@@ -11,6 +11,7 @@
 import type { SanitizerConfig } from '../../types';
 import { EQUATION_SOURCE_ATTR } from './equation-mark';
 import { preservePageReferenceAnchor } from './page-reference';
+import { DATE_MENTION_ATTR, readDateMention } from './date-mention';
 
 /**
  * CSS properties that may remain on color-bearing inline elements (<mark>).
@@ -79,6 +80,13 @@ export const preserveEquationSpan = (node: Element): { [attr: string]: boolean |
   return { [EQUATION_SOURCE_ATTR]: true };
 };
 
+/** Keeps only valid, fixed calendar dates created by the @today action. */
+export const preserveDateMention = (node: Element): { [attr: string]: boolean } | false => {
+  return node.hasAttribute(DATE_MENTION_ATTR) && readDateMention(node.getAttribute('datetime')) !== null
+    ? { datetime: true, [DATE_MENTION_ATTR]: true }
+    : false;
+};
+
 /**
  * Tag → rule map for inline formatting that text-bearing block tools allow in
  * their `text` field. Spread this into a tool's `text` sanitize config so the
@@ -101,4 +109,5 @@ export const INLINE_TEXT_SANITIZE = {
   sub: {},
   mark: preserveColorStyles,
   span: preserveEquationSpan,
+  time: preserveDateMention,
 } as unknown as SanitizerConfig;
