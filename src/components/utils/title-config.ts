@@ -5,6 +5,7 @@ export interface ResolvedTitleConfig {
   /** Null: use the `title.placeholder` message. */
   placeholder: string | null;
   icon: boolean;
+  customEmojis?: TitleConfig['customEmojis'];
   onChange: NonNullable<TitleConfig['onChange']> | null;
   onIconChange: NonNullable<TitleConfig['onIconChange']> | null;
 }
@@ -19,6 +20,7 @@ export const normalizeTitleConfig = (value: BlokConfig['pageTitle']): ResolvedTi
     holder: config.holder ?? null,
     placeholder: config.placeholder === undefined || config.placeholder === '' ? null : config.placeholder,
     icon: config.icon !== false,
+    ...(config.customEmojis ? {customEmojis: config.customEmojis} : {}),
     onChange: config.onChange ?? null,
     onIconChange: config.onIconChange ?? null,
   };

@@ -4,6 +4,7 @@ import type { I18nInstance } from '../../components/utils/tools';
 import { tr } from './i18n';
 import { COVER_TYPES, COVER_MAX_SIZE } from './constants';
 import { promoteToTopLayer, removeFromTopLayer } from '../../components/utils/top-layer';
+import { safeImageSrc } from '../../shared/sanitize-url';
 import { getTabbables } from '../../components/utils/modal-dialog';
 import { isSheetLoaded, loadSheet } from '../../components/utils/lazy-styles';
 import { registerLayer } from '../../components/utils/dismissable-layer';
@@ -27,7 +28,14 @@ export function validateCoverFile(file: File, i18n?: I18nInstance): string | nul
   return null;
 }
 
+export interface CoverGalleryGroup {
+  label: string;
+  items: ReadonlyArray<{label: string; url: string}>;
+}
+
 export interface OpenCoverPickerOptions {
+  /** Optional host-owned gallery, alongside the existing upload and link paths. */
+  gallery?: ReadonlyArray<CoverGalleryGroup>;
   /** Element the picker is visually anchored to (the cover art). */
   anchor: HTMLElement;
   /**
@@ -76,6 +84,72 @@ export function openCoverPicker(opts: OpenCoverPickerOptions): CoverPickerHandle
     },
   });
   dialog.appendChild(surface);
+  if (opts.gallery?.length) {
+    const tabs = surface.querySelector<HTMLElement>('[role="tablist"]')!;
+    const panel = surface.querySelector<HTMLElement>('[role="tabpanel"]')!;
+    const gallery = document.createElement('div');
+    gallery.className = 'blok-cover-gallery';
+    gallery.setAttribute('role', 'tabpanel');
+    const galleryTab = document.createElement('button');
+    galleryTab.type = 'button';
+    galleryTab.className = 'blok-media-empty__tab';
+    galleryTab.setAttribute('role', 'tab');
+    galleryTab.setAttribute('data-tab', 'gallery');
+    galleryTab.textContent = tr(opts.i18n, 'tools.audio.coverGallery', 'Gallery');
+    galleryTab.id = `${panel.id}-gallery-tab`;
+    gallery.id = `${panel.id}-gallery`;
+    galleryTab.setAttribute('aria-controls', gallery.id);
+    gallery.setAttribute('aria-labelledby', galleryTab.id);
+    const existingTabs = [...tabs.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const allTabs = [galleryTab, ...existingTabs];
+    const select = (selected: HTMLButtonElement): void => {
+      const showing = selected === galleryTab;
+      gallery.hidden = !showing;
+      panel.hidden = showing;
+      for (const tab of allTabs) {
+        tab.setAttribute('aria-selected', String(tab === selected));
+        tab.tabIndex = tab === selected ? 0 : -1;
+        if (tab === selected) tab.setAttribute('aria-current', 'true');
+        else tab.removeAttribute('aria-current');
+      }
+      surface.setError(null);
+    };
+    galleryTab.addEventListener('click', () => select(galleryTab));
+    for (const tab of existingTabs) tab.addEventListener('click', () => select(tab));
+    tabs.addEventListener('keydown', (event) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      const current = allTabs.indexOf(event.target as HTMLButtonElement);
+      if (current < 0) return;
+      event.preventDefault(); event.stopImmediatePropagation();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? allTabs.length - 1
+        : (current + (event.key === 'ArrowRight' ? 1 : allTabs.length - 1)) % allTabs.length;
+      allTabs[next].click(); allTabs[next].focus();
+    }, true);
+    for (const group of opts.gallery) {
+      const section = document.createElement('section');
+      const heading = document.createElement('h3');
+      heading.textContent = group.label;
+      const grid = document.createElement('div');
+      grid.className = 'blok-cover-gallery__grid';
+      for (const item of group.items) {
+        const url = safeImageSrc(item.url);
+        if (url === null) continue;
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.setAttribute('aria-label', item.label);
+        option.title = item.label;
+        const image = document.createElement('img');
+        image.src = url; image.alt = ''; image.loading = 'lazy';
+        option.append(image);
+        option.addEventListener('click', () => opts.onUrl(item.url));
+        grid.append(option);
+      }
+      section.append(heading, grid); gallery.append(section);
+    }
+    tabs.prepend(galleryTab);
+    panel.after(gallery);
+    select(galleryTab);
+  }
 
   // The element that owns the picker's ARIA state and regains focus on close.
   const trigger = opts.trigger ?? opts.anchor;

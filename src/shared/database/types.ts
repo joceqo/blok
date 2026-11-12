@@ -1482,6 +1482,8 @@ export interface DatabaseComments {
 }
 
 export interface DatabaseConfig {
+  /** Workspace image emojis offered in row page icon pickers. */
+  customEmojis?: () => Promise<ReadonlyArray<{id: string; name: string; url: string}>>;
   automations?: DatabaseAutomations;
   forms?: DatabaseForms;
   map?: DatabaseMap;
