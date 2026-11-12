@@ -114,13 +114,8 @@ test.describe('annotation (Hint) inline tool', () => {
     await page.keyboard.type('Six extra steps per order.');
     await expect(text).toHaveValue('We moved the oven.\nSix extra steps per order.');
 
-    await page.getByTestId('inline-annotation-subtitle-toggle').click();
-
-    const subtitle = page.getByTestId('inline-annotation-subtitle');
-
-    await expect(subtitle).toBeFocused();
-    await expect(subtitle).toHaveValue('From the team interview');
-    await expect(page.getByTestId('inline-annotation-subtitle-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('inline-annotation-subtitle-toggle')).toHaveCount(0);
+    await expect(page.getByTestId('inline-annotation-subtitle')).toHaveValue('From the team interview');
 
     await page.getByTestId('inline-annotation-done').click();
 
@@ -141,12 +136,44 @@ test.describe('annotation (Hint) inline tool', () => {
     await selectText(page, page.locator(PARAGRAPH_SELECTOR).first(), 'kitchen layout');
     await page.locator(HINT_BUTTON_SELECTOR).click();
     await page.keyboard.type('A quote');
-    await page.getByTestId('inline-annotation-subtitle-toggle').click();
+    // Tab selects the default, so typing replaces it.
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('inline-annotation-subtitle')).toBeFocused();
     await page.keyboard.type('Anna, manager');
     await page.keyboard.press('Enter');
 
     await expect(page.getByTestId('inline-annotation-text')).toBeHidden();
     await expect(page.locator(HINT_SELECTOR)).toHaveAttribute('data-blok-annotation-subtitle', 'Anna, manager');
+  });
+
+  test('the text field is as tall as its text', async ({ page }) => {
+    await createBlok(page, [ PLAIN ]);
+    await selectText(page, page.locator(PARAGRAPH_SELECTOR).first(), 'kitchen layout');
+    await page.locator(HINT_BUTTON_SELECTOR).click();
+
+    const text = page.getByTestId('inline-annotation-text');
+    // The card scales while it opens, so read the layout height, not the painted box.
+    const height = (): Promise<number> => text.evaluate(el => el.clientHeight);
+    const lineHeight = await text.evaluate(el => parseFloat(getComputedStyle(el).lineHeight));
+
+    await expect(text).toBeFocused();
+    expect(await height()).toBeCloseTo(lineHeight, 0);
+
+    await page.keyboard.type('One');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Two');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Three');
+    expect(await height()).toBeCloseTo(lineHeight * 3, 0);
+
+    await text.fill('One');
+    expect(await height()).toBeCloseTo(lineHeight, 0);
+  });
+
+  test('a hint shows a hand cursor while the editor is editable', async ({ page }) => {
+    await createBlok(page, [ WITH_HINT ]);
+
+    await expect(page.locator(HINT_SELECTOR)).toHaveCSS('cursor', 'pointer');
   });
 
   test('a reader sees the card only after hovering for the hint delay', async ({ page }) => {
@@ -192,6 +219,40 @@ test.describe('annotation (Hint) inline tool', () => {
 
     await page.mouse.click(600, 500);
     await expect(card).not.toHaveAttribute('data-state', 'open');
+  });
+
+  test('the card hangs under the phrase on a stem, and the phrase stays lit while it is open', async ({ page }) => {
+    await createBlok(page, [ WITH_HINT ], { readOnly: true });
+
+    const hint = page.locator(HINT_SELECTOR);
+    const card = page.getByTestId('annotation-card');
+    const stem = page.getByTestId('annotation-card-stem');
+
+    await hint.click();
+    await expect(card).toHaveAttribute('data-state', 'open');
+    await expect(card).toHaveAttribute('data-side', 'bottom');
+    await expect(page.getByTestId('annotation-card-text')).toBeVisible();
+
+    // The spring overshoots, so read the boxes once it has settled.
+    await expect.poll(async () => (await stem.boundingBox())?.height).toBe(11);
+
+    const phrase = await hint.boundingBox();
+    const stemBox = await stem.boundingBox();
+    const cardBox = await card.boundingBox();
+
+    if (phrase === null || stemBox === null || cardBox === null) {
+      throw new Error('a box is missing');
+    }
+
+    expect(Math.abs(stemBox.y - (phrase.y + phrase.height))).toBeLessThanOrEqual(1);
+    expect(Math.abs(stemBox.y + stemBox.height - cardBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(stemBox.x + stemBox.width / 2 - (phrase.x + phrase.width / 2))).toBeLessThanOrEqual(1);
+
+    expect(await page.evaluate(() => CSS.highlights.has('blok-annotation-open'))).toBe(true);
+
+    await page.keyboard.press('Escape');
+    await expect(card).not.toHaveAttribute('data-state', 'open');
+    expect(await page.evaluate(() => CSS.highlights.has('blok-annotation-open'))).toBe(false);
   });
 
   test('clicking a hint edits it, Escape saves, and one undo brings the old text back', async ({ page }) => {

@@ -437,6 +437,10 @@ export const DATA_ATTR = {
    *  not a text field selects every block at once.
    *  Public authoring hook. */
   keyboardOwner: 'data-blok-keyboard-owner',
+  /** Marks an editable field that saves plain text, like an audio title.
+   *  The inline toolbar never opens inside it and format shortcuts do
+   *  nothing there. Public authoring hook. */
+  plainText: 'data-blok-plain-text',
   /** Marks a subtree whose right-click belongs to the tool: Blok's block
    *  menu stands down inside it, so a tool's own context menu (a database
    *  view tab's menu) is not replaced by the block menu. Public authoring hook. */
@@ -454,6 +458,10 @@ export const DATA_ATTR = {
    *  `detail.rect` is null once the band grows past the block again.
    *  Public authoring hook. */
   selectionOwner: 'data-blok-selection-owner',
+  /** On a tool's own element while it holds a selection of its own with no
+   *  caret (a table cell range). The value is that selection as JSON; undo
+   *  and redo hand it back to the tool's `restoreHistorySelection`. */
+  toolSelection: 'data-blok-tool-selection',
 
   // ============================================
   // Navigation

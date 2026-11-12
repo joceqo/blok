@@ -7,7 +7,7 @@ import type { I18n, InlineToolbar } from '../../../types/api';
 import type { MarkSpec } from '../../../types/api/marks';
 import type { MenuConfig } from '../../../types/tools';
 import { ANNOTATION_ATTR, ANNOTATION_SUBTITLE_ATTR } from '../../shared/annotation-mark';
-import { IconAnnotation, IconTrash } from '../icons';
+import { IconAnnotation, IconCheck, IconTrash } from '../icons';
 import { applyMark, removeMark } from '../marks/mark-engine';
 import { SelectionUtils } from '../selection/index';
 import { PopoverItemType } from '../utils/popover';
@@ -22,7 +22,6 @@ interface AnnotationNodes {
   wrapper: HTMLElement;
   text: HTMLTextAreaElement;
   subtitle: HTMLInputElement;
-  subtitleToggle: HTMLButtonElement;
   remove: HTMLButtonElement;
 }
 
@@ -68,15 +67,13 @@ export class AnnotationInlineTool implements InlineTool {
 
   private readonly selection: SelectionUtils;
 
-  /** Pre-fills the subtitle line when the writer turns it on. */
+  /** Pre-fills the subtitle line of a new hint. */
   private readonly defaultSubtitle: string;
 
   private readonly nodes: AnnotationNodes;
 
   /** The hint being edited; null while a new one is being written. */
   private hint: HTMLElement | null = null;
-
-  private subtitleOn = false;
 
   /** Closing the menu saves, so a save that already happened must not repeat. */
   private settled = true;
@@ -141,13 +138,12 @@ export class AnnotationInlineTool implements InlineTool {
 
     this.settled = false;
 
-    const subtitle = this.hint?.getAttribute(ANNOTATION_SUBTITLE_ATTR) ?? '';
-
     this.nodes.text.value = this.hint?.getAttribute(ANNOTATION_ATTR) ?? '';
-    this.nodes.subtitle.value = subtitle;
+    this.nodes.subtitle.value = this.hint === null
+      ? this.defaultSubtitle
+      : this.hint.getAttribute(ANNOTATION_SUBTITLE_ATTR) ?? '';
     this.nodes.remove.hidden = this.hint === null;
     this.nodes.remove.style.display = this.hint === null ? 'none' : '';
-    this.setSubtitleOn(subtitle !== '');
     this.fitText();
 
     if (this.hint === null) {
@@ -184,7 +180,7 @@ export class AnnotationInlineTool implements InlineTool {
     this.settled = true;
 
     const text = this.nodes.text.value.trim();
-    const subtitle = this.subtitleOn ? this.nodes.subtitle.value.trim() : '';
+    const subtitle = this.nodes.subtitle.value.trim();
 
     if (this.hint !== null) {
       if (text === '') {
@@ -251,34 +247,6 @@ export class AnnotationInlineTool implements InlineTool {
     return selection !== null && selection.rangeCount > 0 && !selection.isCollapsed ? selection.getRangeAt(0) : null;
   }
 
-  private setSubtitleOn(on: boolean): void {
-    this.subtitleOn = on;
-    this.nodes.subtitleToggle.setAttribute('aria-pressed', String(on));
-    this.nodes.subtitle.hidden = !on;
-    // `hidden` alone loses to the `block` utility on the same element.
-    this.nodes.subtitle.style.display = on ? '' : 'none';
-  }
-
-  private toggleSubtitle(): void {
-    const on = !this.subtitleOn;
-
-    this.setSubtitleOn(on);
-
-    if (!on) {
-      this.nodes.text.focus();
-
-      return;
-    }
-
-    if (this.nodes.subtitle.value === '') {
-      this.nodes.subtitle.value = this.defaultSubtitle;
-    }
-
-    this.nodes.subtitle.focus();
-    // Selected, so typing replaces the default.
-    this.nodes.subtitle.select();
-  }
-
   /** The text field grows with its content instead of scrolling. */
   private fitText(): void {
     this.nodes.text.style.height = 'auto';
@@ -294,6 +262,9 @@ export class AnnotationInlineTool implements InlineTool {
     field.focus();
 
     window.setTimeout(() => {
+      // The card may not be laid out yet when onOpen runs.
+      this.fitText();
+
       if (this.settled || document.activeElement === field || this.nodes.wrapper.contains(document.activeElement)) {
         return;
       }
@@ -310,14 +281,14 @@ export class AnnotationInlineTool implements InlineTool {
 
     const body = document.createElement('div');
 
-    body.className = 'flex flex-col gap-2 px-3 pt-2.5 pb-2.5';
+    body.className = 'flex flex-col gap-2 px-2.5 pt-2 pb-1';
 
     const text = document.createElement('textarea');
 
-    text.rows = 2;
+    text.rows = 1;
     text.placeholder = this.i18n.t('tools.annotation.placeholder');
     text.setAttribute('aria-label', this.i18n.t('toolNames.annotation'));
-    text.className = 'block w-full m-0 p-0 resize-none overflow-hidden bg-transparent border-0 outline-hidden appearance-none font-[inherit] text-[14px] leading-[1.5] text-text-primary placeholder:text-gray-text';
+    text.className = 'block w-full m-0 p-0 resize-none overflow-hidden bg-transparent border-0 outline-hidden appearance-none font-[inherit] text-[15px] leading-[22px] text-text-primary placeholder:text-gray-text';
     text.setAttribute('data-blok-testid', 'inline-annotation-text');
     text.addEventListener('input', () => this.fitText());
     text.addEventListener('keydown', (event: KeyboardEvent) => {
@@ -343,32 +314,27 @@ export class AnnotationInlineTool implements InlineTool {
       }
     });
 
-    body.append(text, subtitle);
+    // Same short rule the reader's card draws before the subtitle.
+    const subtitleRow = document.createElement('div');
+
+    subtitleRow.className = 'flex items-center gap-2 text-gray-text before:content-[""] before:shrink-0 before:w-[14px] before:h-px before:bg-current';
+    subtitle.classList.add('flex-1', 'min-w-0');
+    subtitleRow.append(subtitle);
+    body.append(text, subtitleRow);
 
     const footer = document.createElement('div');
 
-    footer.className = 'flex items-center gap-1 px-1.5 py-1.5 border-0 border-t border-solid border-popover-border';
+    footer.className = 'flex items-center gap-1 px-1 pt-1.5 pb-0.5';
 
-    const button = 'shrink-0 inline-flex items-center justify-center h-7 m-0 rounded-(--blok-radius-control) border-0 font-[inherit] text-[13px] font-medium cursor-pointer outline-hidden transition-colors';
+    const button = 'shrink-0 inline-flex items-center justify-center size-7 p-0 m-0 rounded-full border-0 font-[inherit] text-[13px] font-medium cursor-pointer outline-hidden transition-colors';
     const quiet = 'bg-transparent text-gray-text can-hover:hover:bg-item-hover-bg can-hover:hover:text-text-primary focus-visible:bg-item-hover-bg';
     // Focus stays in the field, so the popover and the saved selection survive the click.
     const keepFocus = (event: Event): void => event.preventDefault();
 
-    const subtitleToggle = document.createElement('button');
-
-    subtitleToggle.type = 'button';
-    // Pressed is gray, never blue.
-    subtitleToggle.className = `${button} ${quiet} px-2 aria-pressed:bg-icon-active-bg aria-pressed:text-text-primary`;
-    subtitleToggle.textContent = this.i18n.t('tools.annotation.subtitle');
-    subtitleToggle.setAttribute('aria-pressed', 'false');
-    subtitleToggle.setAttribute('data-blok-testid', 'inline-annotation-subtitle-toggle');
-    subtitleToggle.addEventListener('mousedown', keepFocus);
-    subtitleToggle.addEventListener('click', () => this.toggleSubtitle());
-
     const remove = document.createElement('button');
 
     remove.type = 'button';
-    remove.className = `${button} ${quiet} w-7 p-0 [&_svg]:size-4 can-hover:hover:text-item-destructive-text`;
+    remove.className = `${button} ${quiet} [&_svg]:size-4 can-hover:hover:text-item-destructive-text`;
     remove.innerHTML = IconTrash;
     remove.setAttribute('aria-label', this.i18n.t('tools.annotation.remove'));
     remove.setAttribute('data-blok-testid', 'inline-annotation-remove');
@@ -382,15 +348,16 @@ export class AnnotationInlineTool implements InlineTool {
     const done = document.createElement('button');
 
     done.type = 'button';
-    done.className = `${button} px-2.5 text-popover-bg bg-text-primary can-hover:hover:opacity-85 focus-visible:opacity-85 transition-opacity`;
-    done.textContent = this.i18n.t('tools.annotation.done');
+    done.className = `${button} [&_svg]:size-4 text-popover-bg bg-text-primary can-hover:hover:scale-108 focus-visible:scale-108 transition-[scale] motion-reduce:transition-none`;
+    done.innerHTML = IconCheck;
+    done.setAttribute('aria-label', this.i18n.t('tools.annotation.done'));
     done.setAttribute('data-blok-testid', 'inline-annotation-done');
     done.addEventListener('mousedown', keepFocus);
     done.addEventListener('click', () => this.confirm());
 
-    footer.append(subtitleToggle, remove, spacer, done);
+    footer.append(remove, spacer, done);
     wrapper.append(body, footer);
 
-    return { wrapper, text, subtitle, subtitleToggle, remove };
+    return { wrapper, text, subtitle, remove };
   }
 }

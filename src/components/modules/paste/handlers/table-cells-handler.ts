@@ -1,4 +1,5 @@
 import type { BlokModules } from '../../../../types-internal/blok-modules';
+import type { SanitizerConfig } from '../../../../../types/configs/sanitizer-config';
 import { isTextSerializable, parseClipboardHtml } from '../../../../tools/table/table-cell-clipboard';
 import { serializeCellBlocksToHtml } from '../../../../tools/table/table-cell-paste';
 import type { CellContent, LegacyCellContent, TableCellsClipboard, TableClipboardCell } from '../../../../tools/table/types';
@@ -8,6 +9,7 @@ import type { HandlerContext } from '../types';
 
 import type { PasteHandler } from './base';
 import { BasePasteHandler } from './base';
+import { cellBlockWithoutUnconfirmedPages, confirmPastedPageIds, pastedPageIds, withChildren } from '../pasted-page-gate';
 
 /**
  * Clamp a payload cell's spans to the payload bounds (malformed payloads must
@@ -169,6 +171,13 @@ export const isTableCellPaste = (context: HandlerContext): boolean => {
  * Priority 90: higher than HTML (40) but lower than BlokData (100).
  */
 export class TableCellsHandler extends BasePasteHandler implements PasteHandler {
+  /** Set when the editor goes; a paste still waiting on the host then drops. */
+  private destroyed = false;
+
+  destroy(): void {
+    this.destroyed = true;
+  }
+
   constructor(
     Blok: BlokModules,
     toolRegistry: ToolRegistry,
@@ -205,6 +214,23 @@ export class TableCellsHandler extends BasePasteHandler implements PasteHandler 
     // where the event fired on the cell-blocks container itself).
     if (isTableCellPaste(context)) {
       return false;
+    }
+
+    const blocks = payload.cells.flat().flatMap(cell => withChildren(cell.blocks));
+    const rulesFor = (tool: string): SanitizerConfig | undefined => this.Blok.Tools.blockTools.get(tool)?.sanitizeConfig;
+    const pageIds = pastedPageIds(blocks, this.Blok.Tools.stubTool, rulesFor);
+
+    if (pageIds.size > 0) {
+      const confirmed = await confirmPastedPageIds(this.Blok, pageIds);
+
+      // The host's resolve may be slow: the editor can be gone by now.
+      if (this.destroyed) {
+        return true;
+      }
+      payload.cells.flat().forEach((cell) => {
+        // eslint-disable-next-line no-param-reassign -- the payload was parsed for this paste
+        cell.blocks = cell.blocks.map(block => cellBlockWithoutUnconfirmedPages(block, confirmed, this.Blok.Tools.stubTool, rulesFor));
+      });
     }
 
     const { BlockManager, Caret } = this.Blok;

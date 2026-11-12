@@ -12,27 +12,7 @@ import { enclosingCellTable } from '../components/utils/enclosing-cell-table';
 import { subtreeEndIndex } from '../components/utils/blocks-tree';
 import { parseUntrustedHtml } from '../components/utils/inert-html';
 import type { InternalMarkdownImportConfig } from './types';
-import { listParentIndices } from '../components/modules/paste/list-nesting';
-import { pastedPageId } from '../components/modules/paste/pasted-page-id';
-
-/**
- * Hang each list item under the item it was indented under. markdownToBlocks
- * is published and keeps its flat lists, so the paste does this on its own.
- * Only `parent` is set: insertMany fills each parent's content from it.
- * @param blocks - the converted batch, in flat document order
- */
-const nestListItemsByDepth = (blocks: OutputBlockData[]): OutputBlockData[] => {
-  const parents = listParentIndices(blocks.map((block) => ({
-    depth: block.type === 'list' ? Number((block.data as { depth?: number }).depth ?? 0) : null,
-    scope: block.parent,
-  })));
-
-  return blocks.map((block, index) => {
-    const parentIndex = parents[index];
-
-    return parentIndex === undefined ? block : { ...block, parent: blocks[parentIndex].id };
-  });
-};
+import { pastedPageId, pastedPageMentions, type PastedPageLink } from '../components/modules/paste/pasted-page-id';
 
 /**
  * Patterns that indicate text is likely Markdown rather than plain text.
@@ -97,12 +77,25 @@ export class MarkdownHandler extends BasePasteHandler implements PasteHandler {
     return hasMarkdownSignals(data) ? 30 : 0;
   }
 
+  /** Set when the editor goes; a paste still waiting on the host then drops. */
+  private destroyed = false;
+
+  destroy(): void {
+    this.destroyed = true;
+  }
+
   async handle(data: unknown, context: HandlerContext): Promise<boolean> {
     if (typeof data !== 'string') {
       return false;
     }
 
     const rawOutputBlocks = await this.convert(data);
+
+    // The host's resolve may be slow: the editor can be gone by now. Handled,
+    // so no later handler pastes it either.
+    if (this.destroyed) {
+      return true;
+    }
 
     if (rawOutputBlocks === null || !rawOutputBlocks.length) {
       return false;
@@ -179,7 +172,7 @@ export class MarkdownHandler extends BasePasteHandler implements PasteHandler {
     const contextParentId = redirectTable !== undefined ? redirectTable.parentId : caretParentId;
 
     // Compose Block instances from OutputBlockData
-    const composed = nestListItemsByDepth(outputBlocks).map(({ id, type, data: blockData, parent }) => ({
+    const composed = outputBlocks.map(({ id, type, data: blockData, parent }) => ({
       block: BlockManager.composeBlock({
         id,
         tool: type,
@@ -282,13 +275,32 @@ export class MarkdownHandler extends BasePasteHandler implements PasteHandler {
 
       // A line break the user pasted is one they can see; keep it. HTML text:
       // an inline paste below writes it into the DOM.
-      const config: InternalMarkdownImportConfig = {
-        softBreaks: true,
-        htmlText: true,
-        pageIdFromHref: (url) => pastedPageId(this.Blok.Tools, url),
-      };
+      const config: InternalMarkdownImportConfig = { softBreaks: true, htmlText: true };
+      const links: PastedPageLink[] = [];
+      const collect: InternalMarkdownImportConfig = {
+        ...config,
+        pageIdFromHref: (href, text) => {
+          if (pastedPageId(this.Blok.Tools, href) !== undefined) {
+            links.push({ href, text });
+          }
 
-      return await markdownToBlocks(data, config);
+          return undefined;
+        },
+      };
+      const blocks = await markdownToBlocks(data, collect);
+
+      if (links.length === 0) {
+        return blocks;
+      }
+
+      // The host's titles may come async; the converter is sync. Ask first,
+      // then convert again with the answers.
+      const pageIds = await pastedPageMentions(this.Blok.Tools, links);
+      const mentions = new Map(links.map(({ href, text }, index) => [`${href}\n${text}`, pageIds[index]]));
+
+      const convert: InternalMarkdownImportConfig = { ...config, pageIdFromHref: (href, text) => mentions.get(`${href}\n${text}`) };
+
+      return await markdownToBlocks(data, convert);
     } catch (e) {
       console.warn('MarkdownHandler: markdown conversion failed, falling back to plain text', e);
 

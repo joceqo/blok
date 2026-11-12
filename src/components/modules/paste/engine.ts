@@ -5,7 +5,7 @@ import type { BlokModules } from '../../../types-internal/blok-modules';
 import { Dom as dom$ } from '../../dom';
 import { composeSanitizerConfig, clean } from '../../utils/sanitizer';
 import { normalizeInlineMarkupHtml } from '../../utils/inline-normalization';
-import { preservePageReferenceAnchor } from '../../../shared/page-reference';
+import { mayHoldPageReference, preservePageReferenceAnchor } from '../../../shared/page-reference';
 import { protectAnnotationSpan } from '../../../shared/inline-text-sanitize';
 
 import { BLOK_MIME_TYPE, NEXT_SPACE_MIMES, NOTION_BLOCKS_V3_MIME, SAFE_STRUCTURAL_TAGS, STRUCTURAL_TAG_ATTRIBUTES } from './constants';
@@ -25,6 +25,7 @@ import { SanitizerConfigBuilder } from './sanitizer-config';
 import type { ToolRegistry } from './tool-registry';
 import type { HandlerContext } from './types';
 import { pasteHtmlAsBlocks } from './html-import';
+import { htmlWithConfirmedPageReferences } from './pasted-page-gate';
 import { parseUntrustedHtml } from '../../utils/inert-html';
 
 /**
@@ -60,10 +61,14 @@ export class PasteEngine {
     ];
   }
 
+  /** Set when the editor goes; a paste still waiting on the host then drops. */
+  private destroyed = false;
+
   /**
    * Closes the link paste menu if it is still open.
    */
   public destroy(): void {
+    this.destroyed = true;
     this.handlers.forEach(handler => handler.destroy?.());
   }
 
@@ -118,10 +123,9 @@ export class PasteEngine {
     // HTML paste path entirely (an empty string makes HtmlHandler bail, so the
     // paste falls through to the plain-text handler).
     const clipboardHtml = dataTransfer.getData('text/html');
-    const rawHtmlData = clipboardHtml && this.config.onBeforePaste
+    const hookedHtml = clipboardHtml && this.config.onBeforePaste
       ? this.config.onBeforePaste(clipboardHtml) ?? ''
       : clipboardHtml;
-
     // Native Blok clipboard data always wins. When absent, fall back to the
     // lossless proprietary flavours of other editors (web→web paste): they
     // carry full block state (checked, language, nesting, colour…) that the
@@ -132,6 +136,17 @@ export class PasteEngine {
       nativeBlokData ||
       this.readNotionBlocksV3(dataTransfer) ||
       this.readNextSpaceBlocks(dataTransfer);
+
+    // Awaited only for a mention the paste will use: block data wins over the
+    // html, and BlokDataHandler checks its own pages.
+    const rawHtmlData = mayHoldPageReference(hookedHtml) && !isBlockList(blokData)
+      ? await htmlWithConfirmedPageReferences(this.Blok, hookedHtml)
+      : hookedHtml;
+
+    // The host's resolve may be slow: the editor can be gone by now.
+    if (this.destroyed) {
+      return;
+    }
 
     // Route to handlers based on data type
     const handled = await this.routeToHandlers(dataTransfer, plainData, rawHtmlData, blokData, pasteTarget, nativeBlokData !== '');
@@ -390,6 +405,21 @@ export class PasteEngine {
     return normalizeInlineMarkupHtml(clean(preprocessed, customConfig));
   }
 }
+
+/**
+ * Whether block data parses to a block list, so BlokDataHandler takes the paste.
+ * @param data - the block data flavour
+ */
+const isBlockList = (data: string): boolean => {
+  if (data === '') {
+    return false;
+  }
+  try {
+    return Array.isArray(JSON.parse(data));
+  } catch {
+    return false;
+  }
+};
 
 /** Every clipboard flavour of one paste. */
 interface ClipboardFlavours {

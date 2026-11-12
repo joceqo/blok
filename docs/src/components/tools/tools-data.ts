@@ -118,7 +118,7 @@ const editor = new Blok({
         option: 'levels',
         type: 'number[]',
         default: '[1,2,3,4,5,6]',
-        description: 'Restrict which heading levels are available.',
+        description: 'Restrict which heading levels are available. A pasted or loaded heading whose level is not in the list takes the nearest allowed level, and the deeper one on a tie. With `[1, 2, 3, 4]`, H5 and H6 become level 4, as in Notion.',
       },
       {
         option: 'defaultLevel',
@@ -1142,7 +1142,7 @@ const editor = new Blok({
         type: '(href: string) => string | null | undefined',
         default: 'undefined',
         description:
-          'Turns a URL back into a page id, or returns `null` when the URL is not a page link. Blok passes an absolute URL.\n\nWith it, pasting a page link offers Mention, which inserts an inline reference to the page instead of a plain link. A link to a known page inside pasted Markdown or HTML becomes that page\'s mention on its own.',
+          'Turns a URL back into a page id, or returns `null` when the URL is not a page link. Blok passes an absolute URL.\n\nWith it, pasting a page link offers Mention, which inserts an inline reference to the page instead of a plain link. In pasted Markdown or HTML, a link to a known page becomes that page\'s mention on its own when its text is the page\'s title (from `resolve`) or the URL itself. A link with other text stays a link.',
       },
       {
         option: 'open',
@@ -1156,7 +1156,7 @@ const editor = new Blok({
         type: '(pageId: string) => PageInfo | null | undefined | Promise<…>',
         default: 'undefined',
         description:
-          'Returns authorized current page metadata. `null` means the page does not exist; `{ access: \'none\' }` hides the title and icon and shows No access; `undefined` leaves a neutral label. A returned title or icon is displayed but never saved in the page block.\n\nThe host must check permissions before returning metadata. `subscribe` triggers another lookup when access or metadata changes.',
+          'Returns authorized current page metadata. `null` means the page does not exist; `{ access: \'none\' }` hides the title and icon and shows No access; `undefined` leaves a neutral label. A returned title or icon is displayed but never saved in the page block.\n\nThe host must check permissions before returning metadata. `subscribe` triggers another lookup when access or metadata changes.\n\nPaste asks it too. Pasted content can name any page id, so a pasted mention or page link stays one only when the page is already in the document or `resolve` returns it with access. Otherwise it pastes as plain text, or as a plain link when it had a URL. Without `resolve`, only pages already in the document stay.',
       },
       {
         option: 'create',
@@ -1408,7 +1408,7 @@ const editor = new Blok({
     type: 'block',
     title: 'Audio',
     description:
-      'A music-player style audio block. It renders an uploaded or linked audio file with a custom control bar. The bar has play/pause, a seek slider, time, volume, playback speed and loop.\n\nAbove the bar the player draws a ridgeline: the track as a landscape of ridges that rolls toward you while it plays. Click or drag on it to seek. The Compact item in the block settings menu hides the ridgeline (`compact`).\n\nThe block also takes optional cover art and title/artist metadata. The cover is a small thumbnail beside the title and artist. Without a cover the block shows a small vinyl record. An optional caption is switched on from the block settings menu (`captionVisible`).\n\nPeaks and duration are decoded once and cached in the saved data, so the player renders instantly on reload.\n\nAudio is sent through a consumer-supplied uploader. When none is provided, the tool falls back to a local blob URL (uploadByFile) or the pasted URL (uploadByUrl).\n\nShare links from Dropbox, GitHub, GitLab, Hugging Face, Google Cloud Storage, and the Internet Archive are rewritten to their direct-content form automatically. Google Drive and OneDrive links also need an `uploadByUrl` backend, because those hosts block anonymous browser hotlinking.\n\nAn optional MIME allowlist and max size gate what is accepted.',
+      'An audio block for any recording: music, a podcast, a voice message, a lecture. It renders an uploaded or linked audio file with a custom control bar. The bar has play/pause, a seek slider, time, volume, playback speed and loop.\n\nAbove the bar the player draws a ridgeline: the track as a landscape of ridges that rolls toward you while it plays. Click or drag on it to seek. The Compact item in the block settings menu hides the ridgeline (`compact`).\n\nThe block also takes optional cover art, a title and an author (saved as `artist`). The cover is a small thumbnail beside the title and author. Without a cover the block shows a small vinyl record. An optional caption is switched on from the block settings menu (`captionVisible`).\n\nPeaks and duration are decoded once and cached in the saved data, so the player renders instantly on reload.\n\nAudio is sent through a consumer-supplied uploader. When none is provided, the tool falls back to a local blob URL (uploadByFile) or the pasted URL (uploadByUrl).\n\nShare links from Dropbox, GitHub, GitLab, Hugging Face, Google Cloud Storage, and the Internet Archive are rewritten to their direct-content form automatically. Google Drive and OneDrive links also need an `uploadByUrl` backend, because those hosts block anonymous browser hotlinking.\n\nAn optional MIME allowlist and max size gate what is accepted.',
     importExample: `import { Audio } from '@bloklabs/core/tools';`,
     configOptions: [
       {
@@ -1456,8 +1456,8 @@ const editor = new Blok({
   url: string;             // Audio source URL — http(s) or blob:
   caption?: string;        // Plain-text caption
   captionVisible?: boolean; // Caption is opt-in — switch it on in block settings
-  title?: string;          // Track title (from file metadata or edited)
-  artist?: string;         // Track artist
+  title?: string;          // Title (from file metadata or edited)
+  artist?: string;         // Author: artist, host or speaker
   coverUrl?: string;       // Cover art image URL
   loop?: boolean;          // Loop playback
   compact?: boolean;       // Compact player: the ridgeline is hidden. Off when absent
@@ -1472,11 +1472,11 @@ const editor = new Blok({
   "id": "aud001",
   "type": "audio",
   "data": {
-    "url": "https://example.com/media/track.mp3",
-    "fileName": "track.mp3",
+    "url": "https://example.com/media/episode-12.mp3",
+    "fileName": "episode-12.mp3",
     "mimeType": "audio/mpeg",
-    "title": "My Song",
-    "artist": "The Artist",
+    "title": "Episode 12: Shipping on Fridays",
+    "artist": "The Release Notes Podcast",
     "alignment": "center"
   }
 }`,
@@ -1875,7 +1875,7 @@ const editor = new Blok({
     type: 'inline',
     title: 'Hint',
     description:
-      'Adds a note to a phrase. A reader sees a dotted underline, and a card with the note opens on hover.\n\nThe writer selects text and presses Hint in the inline toolbar. A small card opens and they type the note. The note is plain text, and line breaks are allowed. A Subtitle toggle adds a quieter second line under the note, for example who said a quote. There is no keyboard shortcut.\n\nFour things save the note.\n\n- The Done button.\n- Cmd/Ctrl+Enter.\n- Escape.\n- A click elsewhere.\n\nAn empty note removes the hint, and so does the remove button. Clicking an existing hint in an editable editor opens the card to edit it.\n\nThe reader card opens half a second after the pointer rests on the phrase. A click pins it. Escape or a click elsewhere closes it. In read-only mode the phrase is focusable, and Enter or Space toggles the card.\n\nThe reader card works in every editor, even one that did not register the tool. Only writing and editing need the tool.\n\nThe tool is opt-in. It is not in `defaultInlineTools` or `allTools`, so register it explicitly under the `annotation` key.\n\nCopying and pasting text between blocks keeps the hint. Find in page and plain-text copy see only the phrase, not the note.\n\nMarkdown export writes each hint as a footnote. The phrase gets a `[^1]` reference, and the note and subtitle go into a `[^1]:` line at the end. Markdown import does not turn footnotes back into hints.',
+      'Adds a note to a phrase. A reader sees a dotted underline, and a card with the note opens on hover.\n\nThe writer selects text and presses Hint in the inline toolbar. A small card opens and they type the note. The note is plain text, and line breaks are allowed. Under the note there is an optional subtitle line, quieter than the note, for example who said a quote. There is no keyboard shortcut.\n\nFour things save the note.\n\n- The Done button.\n- Cmd/Ctrl+Enter.\n- Escape.\n- A click elsewhere.\n\nAn empty note removes the hint, and so does the remove button. Clicking an existing hint in an editable editor opens the card to edit it, and the phrase shows a hand cursor.\n\nThe reader card opens half a second after the pointer rests on the phrase. A click pins it. Escape or a click elsewhere closes it. In read-only mode the phrase is focusable, and Enter or Space toggles the card.\n\nThe reader card works in every editor, even one that did not register the tool. Only writing and editing need the tool.\n\nThe tool is opt-in. It is not in `defaultInlineTools` or `allTools`, so register it explicitly under the `annotation` key.\n\nCopying and pasting text between blocks keeps the hint. Find in page and plain-text copy see only the phrase, not the note.\n\nMarkdown export writes each hint as a footnote. The phrase gets a `[^1]` reference, and the note and subtitle go into a `[^1]:` line at the end. Markdown import does not turn footnotes back into hints.',
     importExample: `import { Annotation } from '@bloklabs/core/tools';`,
     configOptions: [
       {
@@ -1883,7 +1883,7 @@ const editor = new Blok({
         type: 'string',
         default: 'undefined',
         description:
-          'Pre-fills the subtitle line when the writer turns the Subtitle toggle on and the line is empty. The config type is `AnnotationConfig`.',
+          'Pre-fills the subtitle line of a new hint. The writer can change or clear it. The config type is `AnnotationConfig`.',
       },
     ],
     saveDataShape: `// A mark on a run of the block's text field. Both values are plain text,

@@ -82,12 +82,20 @@ export const capCountsItems = (
   row: { name: string; isActive: boolean; onActivate: () => void; closeOnActivate?: boolean }
 ): PopoverItemParams[] => {
   const title = document.createElement('span');
+  const name = document.createElement('span');
   const hint = document.createElement('span');
+  // notion-motion.md Round 16 §9: a switch after the title. The item's aria-checked carries the state.
+  const track = document.createElement('span');
 
   title.setAttribute('data-blok-database-calc-cap', '');
+  name.setAttribute('data-blok-database-calc-cap-title', '');
+  name.textContent = t('tools.database.calcShowLargeCounts');
+  track.setAttribute('data-blok-database-switch-track', '');
+  track.setAttribute('aria-hidden', 'true');
+  track.appendChild(document.createElement('span'));
   hint.setAttribute('data-blok-database-calc-hint', '');
   hint.textContent = t('tools.database.calcShowLargeCountsHint');
-  title.append(t('tools.database.calcShowLargeCounts'), hint);
+  title.append(name, track, hint);
 
   return [
     {
@@ -96,6 +104,8 @@ export const capCountsItems = (
       title: t('tools.database.calcShowLargeCounts'),
       titleEl: title,
       isActive: row.isActive,
+      // The popover flips the item, and with it the switch, while the menu stays open.
+      toggle: true,
       ...(row.closeOnActivate === true ? { closeOnActivate: true } : {}),
       onActivate: row.onActivate,
     },
@@ -136,12 +146,17 @@ export const calculationItems = (
   });
   const checkbox = property.type === 'checkbox';
   const offered = CALCULATIONS_FOR_TYPE[property.type] ?? [];
+  // The menu stays open, so the state is kept here: `cap.capCounts` is the state the menu opened with.
+  const capped = { on: cap?.capCounts === true };
   const capToggle: PopoverItemParams[] = cap === undefined
     ? []
     : capCountsItems((key) => i18n.t(key), {
       name: 'database-calc-cap-counts',
-      isActive: cap.capCounts,
-      onActivate: () => cap.onCapCounts(!cap.capCounts),
+      isActive: capped.on,
+      onActivate: () => {
+        capped.on = !capped.on;
+        cap.onCapCounts(capped.on);
+      },
     });
   const items: PopoverItemParams[] = [
     {
@@ -197,6 +212,8 @@ export interface OpenMenuOptions {
   kind?: 'header' | 'row' | 'card' | 'handle' | 'calc' | 'selection';
   /** Where the menu opens instead of the anchor's box; `positionContext` moves it with the page. */
   at?: { position: DOMRect; positionContext: HTMLElement };
+  /** The least gap to the window's edges, instead of the kind's own. */
+  viewportMargin?: number;
 }
 
 const MENU_CLASS = {
@@ -208,7 +225,15 @@ const MENU_CLASS = {
   selection: DATABASE_CARD_MENU_CLASS,
 } as const;
 
-const MENU_MIN_WIDTH: Partial<Record<NonNullable<OpenMenuOptions['kind']>, string>> = { card: '265px', handle: '265px', calc: CALC_MENU_MIN_WIDTH, selection: '265px' };
+/** Notion's handle menu is 265 wide; the side is picked before the menu is measured. */
+const HANDLE_MENU_WIDTH = 265;
+const HANDLE_MENU_GAP = 5;
+
+const MENU_MIN_WIDTH: Partial<Record<NonNullable<OpenMenuOptions['kind']>, string>> = { card: '265px', handle: `${HANDLE_MENU_WIDTH}px`, calc: CALC_MENU_MIN_WIDTH, selection: '265px' };
+
+/** Left of the handle, or right when a 265px menu and its gap do not fit before the window's left edge. */
+const handleMenuSide = (anchor: HTMLElement): 'left' | 'right' =>
+  anchor.getBoundingClientRect().left - HANDLE_MENU_GAP - HANDLE_MENU_WIDTH < 0 ? 'right' : 'left';
 
 /** Opens a menu under `anchor`; `data-popover-open` marks the anchor while it is up. */
 export const openMenu = (
@@ -221,7 +246,8 @@ export const openMenu = (
     class: menuClass,
     ...(options.kind === 'row' ? { placeLeftOfAnchor: true, viewportMargin: 8 } : {}),
     // notion-motion.md Round 10: the right edge 5px before the handle, centred on it; pushed up to ~12px over the window bottom.
-    ...(options.kind === 'handle' ? { placeLeftOfAnchor: true, offset: 5, viewportMargin: 12 } : {}),
+    // Round 16 §7: with no room on the left it flips to the right, 5px past the handle.
+    ...(options.kind === 'handle' ? { placeLeftOfAnchor: true, asideSide: handleMenuSide(anchor), offset: HANDLE_MENU_GAP, viewportMargin: 12 } : {}),
     // notion-motion.md Round 11: the footer value's menu, 200x123, on the button's bottom edge.
     // Round 12 "Board selection": the ⌘/ menu's top is the first picked card's bottom.
     ...(options.kind === 'calc' || options.kind === 'selection' ? { offset: 0 } : {}),
@@ -235,6 +261,7 @@ export const openMenu = (
     autoFocusFirstItem: false,
     ...(options.searchable === true ? { searchable: true } : {}),
     ...(options.searchPlaceholder !== undefined ? { messages: { search: options.searchPlaceholder } } : {}),
+    ...(options.viewportMargin !== undefined ? { viewportMargin: options.viewportMargin } : {}),
   };
   const at = options.at;
   const popover = new PopoverDesktop(at === undefined ? params : { ...params, position: at.position, positionContext: at.positionContext });

@@ -140,7 +140,7 @@ import { relatedTabSources, thisPageFilter } from './layout-tab-relations';
 import { DatabaseKeyboard } from './database-keyboard';
 import { DatabaseTabBar, VIEW_ICONS } from './database-tab-bar';
 import { foldTitleRow } from './database-view-bar-fold';
-import { IconArrowDiagonal, IconCalendar, IconReplace, IconCreditCard, IconCurrency, IconDatabase, IconDatabaseInline, IconDatabaseLinked, IconFolderQuestion, IconFanDeck, IconPackage, IconPaintBrush, IconTicket, IconEmojiFlag, IconEmojiLightbulb, IconEmojiSmile, IconFileDoc, IconMap, IconMessage, IconTrash, IconCheck, IconChevronRight, IconDownload, IconImage, IconForm, IconViewForm, IconMergeCells, IconPageLayout, IconTable, IconTimeline, IconUpload, IconWand } from '../../components/icons';
+import { IconArrowDiagonal, IconCalendar, IconReplace, IconCreditCard, IconCurrency, IconDatabase, IconDatabaseInline, IconDatabaseLinked, IconFolderQuestion, IconFanDeck, IconPackage, IconPaintBrush, IconTicket, IconEmojiFlag, IconEmojiLightbulb, IconEmojiSmile, IconFileDoc, IconMap, IconMessage, IconTrash, IconCheck, IconChevronRight, IconDownload, IconImage, IconForm, IconViewForm, IconMergeCells, IconPageLayout, IconReturn, IconTable, IconTimeline, IconUpload, IconWand } from '../../components/icons';
 import { PopoverDesktop } from '../../components/utils/popover';
 import { PopoverItemType } from '../../components/utils/popover/components/popover-item';
 import { PopoverEvent } from '@/types/utils/popover/popover-event';
@@ -5873,7 +5873,7 @@ export class DatabaseTool implements BlockTool {
       ...(this.config.feedFooter !== undefined ? { footer: this.config.feedFooter } : {}),
       reactions: this.feedReactions(),
       comments: (rowId) => (this.config.comments === undefined && this.builtInComments.enabled() ? this.builtInComments.feedBox(rowId) : null),
-      actions: (rowId, anchor, card) => this.openFeedActions(rowId, anchor, card),
+      actions: (rowId, anchor, card, event) => this.openFeedActions(rowId, anchor, card, event),
     });
 
     return this.view.createView();
@@ -5927,9 +5927,15 @@ export class DatabaseTool implements BlockTool {
     void this.reactionPicker.open(anchor, undefined, handlers);
   }
 
-  /** The card's More actions (research/19 §2e): the shared row menu, without the view settings rows. */
-  private openFeedActions(rowId: string, anchor: HTMLElement, card: HTMLElement): void {
-    this.openRowMenu(rowId, anchor, card, { viewSettings: false });
+  /**
+   * The card's More actions (research/19 §2e): the shared row menu, without the view settings rows.
+   * notion-motion.md Round 16 §6: its left edge is the click x, and it stays 12px above the window bottom.
+   * The top stays the button's: Notion's was pushed up, so where it starts is unread. A key press keeps the button.
+   */
+  private openFeedActions(rowId: string, anchor: HTMLElement, card: HTMLElement, event: MouseEvent): void {
+    const at = event.detail === 0 ? undefined : { position: new DOMRect(event.clientX, anchor.getBoundingClientRect().top, 0, 0), positionContext: card };
+
+    this.openRowMenu(rowId, anchor, card, { viewSettings: false, viewportMargin: 12, ...(at !== undefined ? { at } : {}) });
   }
 
   /** The active view as CSV, the way this person sees it: filters, sorts, search and visible properties. */
@@ -9368,7 +9374,7 @@ export class DatabaseTool implements BlockTool {
    * `rowMenuItems` as the table's ⋮⋮ so they cannot drift. `card` keeps its
    * hover buttons while the menu is up.
    */
-  private openRowMenu(rowId: string, anchor: HTMLElement, card: HTMLElement, options: { viewSettings: boolean; comment?: boolean; at?: OpenMenuOptions['at']; kind?: 'card' | 'handle' }): void {
+  private openRowMenu(rowId: string, anchor: HTMLElement, card: HTMLElement, options: { viewSettings: boolean; comment?: boolean; at?: OpenMenuOptions['at']; kind?: 'card' | 'handle'; viewportMargin?: number }): void {
     const comment = options.comment === false ? undefined : this.commentLever().comment;
     const writable = (): boolean => !this.readOnly && !this.destroyed;
     const listTargets = (): Array<{ id: string; title: string }> => this.moveTargets();
@@ -9414,6 +9420,7 @@ export class DatabaseTool implements BlockTool {
       searchable: true,
       kind: options.kind ?? 'card',
       ...(options.at !== undefined ? { at: options.at } : {}),
+      ...(options.viewportMargin !== undefined ? { viewportMargin: options.viewportMargin } : {}),
       searchPlaceholder: this.api.i18n.t('tools.database.searchActions'),
       onClose: () => {
         card.removeAttribute('data-popover-open');
@@ -9782,6 +9789,7 @@ export class DatabaseTool implements BlockTool {
     const wrap = document.createElement('div');
     const input = document.createElement('input');
     const done = document.createElement('button');
+    const enter = document.createElement('span');
     const name = this.api.i18n.t('tools.database.newGroup');
     const commit = (): void => {
       const label = input.value.trim();
@@ -9806,9 +9814,19 @@ export class DatabaseTool implements BlockTool {
     done.setAttribute('data-blok-database-layout-section-done', '');
     done.setAttribute('data-blok-database-new-group-done', '');
     done.textContent = this.api.i18n.t('tools.database.layoutSectionDone');
+    // notion-motion.md Round 16 §3: a 12x16 "↵" after the label.
+    enter.setAttribute('data-blok-database-new-group-enter', '');
+    enter.setAttribute('aria-hidden', 'true');
+    enter.innerHTML = IconReturn;
+    done.appendChild(enter);
     done.addEventListener('click', commit);
     wrap.append(input, done);
-    this.showGroupPopover(anchor, [{ type: PopoverItemType.Html, element: wrap, name: 'new-group' }], anchor);
+    // Round 16 §3: 300 wide, its left edge on the button's and its top on the button's bottom.
+    this.showGroupPopover(anchor, [{ type: PopoverItemType.Html, element: wrap, name: 'new-group' }], anchor, {
+      class: `${DATABASE_MENU_CLASS} blok-database-new-group-menu`,
+      minWidth: '300px',
+      offset: 0,
+    });
     input.focus();
   }
 

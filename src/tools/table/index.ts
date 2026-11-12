@@ -762,16 +762,16 @@ export class Table implements BlockTool {
         icon: IconHeaderRow,
         title: i18n.t('tools.table.headerRow'),
         name: 'table-heading-row',
-        isActive: this.model.withHeadings,
-        closeOnActivate: true,
+        // A switch: it toggles in place and the menu stays open (Notion U161).
+        isActive: (): boolean => this.model.withHeadings,
         onActivate: (): void => this.toggleHeadingRow(),
       },
       {
         icon: IconHeaderColumn,
         title: i18n.t('tools.table.headerColumn'),
         name: 'table-heading-column',
-        isActive: this.model.withHeadingColumn,
-        closeOnActivate: true,
+        // A switch: it toggles in place and the menu stays open (Notion U161).
+        isActive: (): boolean => this.model.withHeadingColumn,
         onActivate: (): void => this.toggleHeadingColumn(),
       },
       {
@@ -1639,6 +1639,23 @@ export class Table implements BlockTool {
       this.cellBlocks?.deleteBlocks(blocksToDelete);
       this.grid.deleteColumn(gridEl, colIndex);
     });
+  }
+
+  /**
+   * Undo and redo hand back the cell range this table marked with
+   * `data-blok-tool-selection` (Notion U162).
+   * @param state - the recorded `{ minRow, maxRow, minCol, maxCol }`
+   */
+  public restoreHistorySelection(state: Record<string, unknown>): void {
+    const { minRow, maxRow, minCol, maxCol } = state;
+    const isIndex = (value: unknown, size: number): value is number =>
+      typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < size;
+
+    if (!isIndex(minRow, this.model.rows) || !isIndex(maxRow, this.model.rows) || !isIndex(minCol, this.model.cols) || !isIndex(maxCol, this.model.cols)) {
+      return;
+    }
+
+    this.subsystems.cellSelectionSubsystem?.selectRange({ minRow, maxRow, minCol, maxCol });
   }
 
   public getBlockIdsInRow(rowIndex: number): string[] {

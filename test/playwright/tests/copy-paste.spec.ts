@@ -1617,6 +1617,41 @@ test.describe('copy and paste', () => {
       expect(await page.evaluate(() => (window as unknown as { __imageUploads: string[] }).__imageUploads)).toEqual([]);
     });
 
+    test('keeps a relative url from a real Blok copy', async ({ page }) => {
+      const RELATIVE = '/test/playwright/fixtures/image/shot.png';
+
+      await createUploadingBlok(page, [
+        { id: 'bef', type: 'paragraph', data: { text: 'Before' } },
+        { id: 'img', type: 'image', data: { url: RELATIVE } },
+        { id: 'aft', type: 'paragraph', data: { text: 'After' } },
+      ]);
+      await page.locator('[data-blok-id="bef"] [contenteditable="true"]').click();
+      await page.locator('[data-blok-id="aft"] [contenteditable="true"]').click({ modifiers: ['Shift'] });
+      await expect(page.locator('[data-blok-id="aft"][data-blok-selected="true"]')).toBeVisible();
+
+      const clipboard = await withClipboardEvent(page.locator('[data-blok-id="bef"]'), 'copy');
+
+      expect(clipboard['text/html']).toContain(`src="${RELATIVE}"`);
+      await createUploadingBlok(page, [{ id: 'tgt', type: 'paragraph', data: { text: '' } }]);
+      await page.locator('[data-blok-id="tgt"] [contenteditable="true"]').click();
+      await paste(page, page.locator(':focus'), { 'text/html': clipboard['text/html'] ?? '', 'text/plain': clipboard['text/plain'] ?? '' });
+
+      await expect.poll(async () => (await saveBlok(page)).blocks.find((block) => block.type === 'image')?.data.url).toBe(RELATIVE);
+      expect(await page.evaluate(() => (window as unknown as { __imageUploads: string[] }).__imageUploads)).toEqual([]);
+    });
+
+    for (const forged of ['blob:http://127.0.0.1:4444/6f1c', 'ftp://evil.example/a.png']) {
+      test(`does not keep ${forged.split(':')[0]}: under a forged copy mark`, async ({ page }) => {
+        await createUploadingBlok(page, [{ id: 'tgt', type: 'paragraph', data: { text: '' } }]);
+        await page.locator('[data-blok-id="tgt"] [contenteditable="true"]').click();
+        await paste(page, page.locator(':focus'), { 'text/html': `<p>Look</p><p><img src="${forged}" data-blok-hosted=""></p>`, 'text/plain': 'Look' });
+
+        await expect.poll(async () => (await saveBlok(page)).blocks.map((block) => block.type)).toContain('paragraph');
+        await expect.poll(async () => JSON.stringify((await saveBlok(page)).blocks)).not.toContain(forged);
+        expect(await page.evaluate(() => (window as unknown as { __imageUploads: string[] }).__imageUploads)).toEqual([]);
+      });
+    }
+
     test('is uploaded when the host uploader says so, because the copy mark is only a hint', async ({ page }) => {
       await createUploadingBlok(page, [{ id: 'tgt', type: 'paragraph', data: { text: '' } }], true);
       await page.locator('[data-blok-id="tgt"] [contenteditable="true"]').click();
@@ -1894,6 +1929,59 @@ test.describe('copy and paste', () => {
         expect((JSON.parse(recopied['application/x-blok']) as unknown[]).length).toBe(4);
       });
     }
+  });
+
+  test.describe('Markdown with blocks inside a list item', () => {
+    const tree = async (page: Page): Promise<Array<{ text: unknown; parent: unknown; content: unknown }>> => {
+      const { blocks } = await saveBlok(page);
+      const textOf = (id: unknown): unknown => {
+        const block = blocks.find((b) => b.id === id);
+
+        return block?.data.text ?? block?.data.code ?? block?.type;
+      };
+
+      return blocks.map((b) => ({ text: textOf(b.id), parent: textOf(b.parent), content: b.content?.map(textOf) }));
+    };
+
+    test('pasted at the top level hangs the code block and the nested item under the item', async ({ page }) => {
+      await createBlok(page, { data: { blocks: [{ id: 'target', type: 'paragraph', data: { text: '' } }] }, dataModel: 'hierarchical' });
+      await page.locator('[data-blok-id="target"] [contenteditable="true"]').click();
+      await paste(page, page.locator(':focus'), { 'text/plain': '- Item\n\n  ```\n  code\n  ```\n\n  - Child' });
+
+      await expect.poll(() => tree(page)).toEqual([
+        { text: 'Item', parent: undefined, content: ['code', 'Child'] },
+        { text: 'code', parent: 'Item', content: undefined },
+        { text: 'Child', parent: 'Item', content: undefined },
+      ]);
+    });
+
+    test('pasted into a table cell keeps the nested item under its item, inside the cell', async ({ page }) => {
+      await createBlok(page, {
+        data: { blocks: [
+          { id: 't', type: 'table', data: { withHeadings: false, withHeadingColumn: false, content: [[{ blocks: ['c0'] }, { blocks: ['c1'] }]] }, content: ['c0', 'c1'] },
+          { id: 'c0', type: 'paragraph', parent: 't', data: { text: '' } },
+          { id: 'c1', type: 'paragraph', parent: 't', data: { text: '' } },
+        ] },
+        dataModel: 'hierarchical',
+      });
+      await page.locator('[data-blok-id="c0"] [contenteditable="true"]').click();
+      await paste(page, page.locator(':focus'), { 'text/plain': '- One\n  - Two' });
+
+      const shape = async (): Promise<{ two: unknown; outsideTable: string[] }> => {
+        const { blocks } = await saveBlok(page);
+        const one = blocks.find((b) => b.data.text === 'One');
+        const two = blocks.find((b) => b.data.text === 'Two');
+        const outsideTable = await page.evaluate((ids) => ids.filter((id) => {
+          const holder = document.querySelector(`[data-blok-id="${id}"]`);
+
+          return holder === null || holder.closest('[data-blok-id="t"]') === null;
+        }), [one?.id ?? 'missing', two?.id ?? 'missing']);
+
+        return { two: two === undefined ? undefined : { parentIsOne: two.parent === one?.id, depth: two.data.depth }, outsideTable };
+      };
+
+      await expect.poll(shape).toEqual({ two: { parentIsOne: true, depth: 1 }, outsideTable: [] });
+    });
   });
 
   test.describe('list items placed under a table or container', () => {
