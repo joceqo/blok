@@ -1,3 +1,4 @@
+import type { FileConfig } from '../../../types/tools/file';
 import { openModalDialog } from '../../components/utils/modal-dialog';
 import { safeHttpHref, safePreviewSrc } from './url';
 import { extOf, getPreviewKind, type PreviewKind } from './preview';
@@ -6,15 +7,16 @@ import { extToPrismLang } from './code-languages';
 import { tokenizePrism } from '../code/prism-loader';
 import { applyPrismHighlight, ensurePrismStyles } from '../code/prism-applier';
 import { IconCross, IconDownload, IconLinkExternal } from '../../components/icons';
-import { buildErrorInto } from './preview-error';
+import { buildErrorInto, buildExternalNoticeInto, createTypedPdfUrl } from './preview-error';
 import { renderCode, splitLines } from './code-view';
 import { renderCsv } from './csv-view';
 import { renderLog, renderPlainText } from './log-view';
 import { mountOutline } from './md-outline';
 import { fillOfficeBody, isOfficeKind } from './office-preview';
 import { ScrollHaze } from './preview-scroll-haze';
-import { createSafeObjectUrl } from '../../shared/safe-object-url';
 import { counted, resolvePreviewLabels, type PreviewLabels } from './preview-labels';
+import { supportsPdfJs } from './pdf/pdf-loader';
+import { fillPdfBody, fillRemotePdfBody } from './pdf/pdf-preview';
 import { describePreviewType, isCsv, isLog, metaText, mountViewToggle, OVERLAY_ATTR, type PreviewChrome } from './preview-chrome';
 
 export interface FilePreviewOptions {
@@ -26,6 +28,12 @@ export interface FilePreviewOptions {
   labels: Partial<PreviewLabels> & { close: string };
   /** Element whose direction the preview takes (it mounts outside the editor). */
   directionSource?: Element | null;
+  /** See FileConfig.fetchPreview. */
+  fetchPreview?: FileConfig['fetchPreview'];
+  /** See FileConfig.pdfAssetsUrl. */
+  pdfAssetsUrl?: string;
+  /** See FileConfig.previewEndpoint. */
+  previewEndpoint?: FileConfig['previewEndpoint'];
 }
 
 interface PreviewElements {
@@ -52,20 +60,10 @@ function buildBody(opts: FilePreviewOptions, kind: PreviewKind): HTMLElement {
       return body;
     }
     // Chrome blocks its PDF viewer in any sandboxed frame, and an unsandboxed
-    // http(s) frame runs whatever HTML the server sends. So no http(s) frame.
-    if (!src.startsWith('blob:')) {
-      const notice = document.createElement('div');
-      notice.className = 'blok-file-preview-error';
-      notice.setAttribute('data-role', 'file-preview-external');
-      const link = document.createElement('a');
-      link.className = 'blok-file-preview-download';
-      link.setAttribute('data-action', 'preview-open-external');
-      link.href = src;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = opts.labels.openInNewTab ?? 'Open in new tab';
-      notice.appendChild(link);
-      body.appendChild(notice);
+    // http(s) frame runs whatever HTML the server sends. So no http(s) frame:
+    // pdf.js reads the bytes, or the user gets a link.
+    if (!src.startsWith('blob:') && !supportsPdfJs()) {
+      buildExternalNoticeInto(body, opts, src);
 
       return body;
     }
@@ -116,39 +114,49 @@ function buildSaveLink(opts: FilePreviewOptions, href: string): HTMLAnchorElemen
 }
 
 /**
- * Frames a blob: pdf. A blob url has the editor's origin, so a text/html blob
- * would run as the editor, framed or opened in a tab. Re-typing the bytes as
- * application/pdf makes the browser parse them only as a PDF. No sandbox:
- * Chrome blocks its PDF viewer in every sandboxed frame.
+ * Shows a blob: pdf. A blob url has the editor's origin, so a text/html blob
+ * would run as the editor, framed or opened in a tab. The header links and
+ * the fallback frame use the bytes re-typed as application/pdf, which the
+ * browser parses only as a PDF. pdf.js gets the bytes themselves.
+ * No sandbox on the frame: Chrome blocks its PDF viewer in every sandboxed frame.
  */
 async function fillPdfBlobBody(
-  body: HTMLElement,
+  chrome: PreviewChrome,
   actions: HTMLElement,
   opts: FilePreviewOptions,
-  isClosed: () => boolean,
-  onRelease: (release: () => void) => void,
 ): Promise<void> {
   const response = await fetch(opts.url);
   if (!response.ok) {
     throw new Error(`blob read failed: ${response.status}`);
   }
   const bytes = await response.blob();
-  if (isClosed()) {
+  if (chrome.isClosed()) {
     return;
   }
-  const src = createSafeObjectUrl(new Blob([bytes], { type: 'application/pdf' }));
-  onRelease(() => URL.revokeObjectURL(src));
+  const { url: src, release } = createTypedPdfUrl(bytes);
+  chrome.onRelease(release);
+  const open = buildOpenTabLink(opts);
+  open.href = src;
+  actions.prepend(buildSaveLink(opts, src), open);
 
+  if (supportsPdfJs()) {
+    const data = new Uint8Array(await bytes.arrayBuffer());
+    // Caught here, not by the caller, so the error card can link the re-typed bytes.
+    await fillPdfBody(opts, chrome, { kind: 'data', data }, src).catch(() => {
+      if (!chrome.isClosed()) {
+        buildErrorInto(chrome.body, opts, src);
+      }
+    });
+
+    return;
+  }
   const frame = document.createElement('iframe');
   frame.className = 'blok-file-preview-frame';
   frame.setAttribute('data-role', 'file-preview-frame');
   frame.setAttribute('title', opts.fileName ?? opts.labels.close);
   frame.setAttribute('referrerpolicy', 'no-referrer');
   frame.src = src;
-  body.replaceChildren(frame);
-  const open = buildOpenTabLink(opts);
-  open.href = src;
-  actions.prepend(buildSaveLink(opts, src), open);
+  chrome.body.replaceChildren(frame);
 }
 
 async function renderMarkdown(chrome: PreviewChrome, text: string, opts: FilePreviewOptions): Promise<void> {
@@ -317,8 +325,8 @@ export function openFilePreview(opts: FilePreviewOptions): () => void {
   const state = { closed: false };
   const releases: Array<() => void> = [];
 
-  // Edge haze that marks the previewable content as scrollable. PDFs render in
-  // an iframe with its own scrollbar, so they opt out.
+  // Edge haze that marks the previewable content as scrollable. A PDF in the
+  // browser's frame has its own scrollbar, so only the pdf.js view gets it.
   const haze = new ScrollHaze();
 
   const label = opts.fileName ?? opts.labels.close;
@@ -384,7 +392,10 @@ export function openFilePreview(opts: FilePreviewOptions): () => void {
 
   const startFill = (): Promise<void> => {
     if (kind === 'pdf' && safePreviewSrc(opts.url)?.startsWith('blob:') === true) {
-      return fillPdfBlobBody(body, actions, opts, () => state.closed, (release) => releases.push(release));
+      return fillPdfBlobBody(chrome, actions, opts);
+    }
+    if (kind === 'pdf' && safeHttpHref(opts.url) !== null && supportsPdfJs()) {
+      return fillRemotePdfBody(opts, chrome);
     }
     if (officeKind !== null) {
       return fillOfficeBody(body, opts, officeKind, () => state.closed, (release) => releases.push(release), chrome);
@@ -399,10 +410,10 @@ export function openFilePreview(opts: FilePreviewOptions): () => void {
   // Mount the scroll haze only once the body holds its rendered view — the fill
   // helpers call body.replaceChildren(), which would otherwise wipe the strips.
   // The haze's own MutationObserver then tracks later changes (e.g. the markdown
-  // Preview ⇄ Source toggle). PDFs scroll inside their iframe, so they opt out.
+  // Preview ⇄ Source toggle). Other PDF bodies (frame, link, error) opt out.
   // A fill can fail late, e.g. when a lazy renderer chunk does not load.
   void startFill().then(() => {
-    if (!state.closed && kind !== 'pdf') {
+    if (!state.closed && (kind !== 'pdf' || body.querySelector('[data-role="file-preview-pdf"]') !== null)) {
       haze.init(body);
     }
   }, () => {

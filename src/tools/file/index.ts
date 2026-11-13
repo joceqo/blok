@@ -564,9 +564,23 @@ export class FileTool implements BlockTool {
         logAll: this.api.i18n.t('tools.file.previewLogAll'),
         logErrors: this.api.i18n.t('tools.file.previewLogErrors'),
         logWarnings: this.api.i18n.t('tools.file.previewLogWarnings'),
+        cancel: this.api.i18n.t('notifier.cancel'),
+        pdfPassword: this.api.i18n.t('tools.file.previewPdfPassword'),
+        pdfPasswordWrong: this.api.i18n.t('tools.file.previewPdfPasswordWrong'),
+        pdfOpen: this.api.i18n.t('tools.file.previewPdfOpen'),
+        pdfPageN: this.api.i18n.t('tools.file.previewPdfPageN', { number: '{number}' }),
+        findPlaceholder: this.api.i18n.t('find.placeholder'),
+        findNoResults: this.api.i18n.t('find.noResults'),
+        findPrevious: this.api.i18n.t('find.previous'),
+        findNext: this.api.i18n.t('find.next'),
+        findClose: this.api.i18n.t('find.close'),
+        thumbnails: this.api.i18n.t('tools.file.previewThumbnails'),
       },
       size: this.data.size,
       directionSource: this.root,
+      fetchPreview: this.config.fetchPreview,
+      pdfAssetsUrl: this.config.pdfAssetsUrl,
+      previewEndpoint: this.config.previewEndpoint,
     });
   }
 

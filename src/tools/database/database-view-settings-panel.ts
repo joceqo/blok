@@ -118,6 +118,8 @@ export interface ViewSettingsContext {
   view: () => DatabaseViewConfig;
   /** Localized schema. */
   schema: () => PropertyDefinition[];
+  /** A property's saved type: `schema` shows a formula or rollup as its result type. */
+  storedType?: (propertyId: string) => PropertyType | undefined;
   locked: () => boolean;
   /** Layouts Blok renders. */
   layouts: readonly ViewType[];
@@ -1048,7 +1050,8 @@ export class ViewSettingsPages {
 
       return at === -1 ? LAYOUT_TILE_ORDER.length : at;
     };
-    const types = [...this.ctx.layouts].sort((a, b) => rank(a) - rank(b));
+    // notion-motion.md Round 23 §6: Form is only in Add view. A Form view keeps its own tile (unread in Notion).
+    const types = this.ctx.layouts.filter((type) => type !== 'form' || current === 'form').sort((a, b) => rank(a) - rank(b));
 
     grid.setAttribute('data-blok-database-layout-tiles', '');
     grid.append(...types.map((type) => {
@@ -2208,14 +2211,17 @@ export class ViewSettingsPages {
     if (property.type === 'date') {
       const { lead, operator } = splitOperator(node.operator);
 
-      line.append(button(`database-filter-rule-side-${id}`, this.t(lead === 'end' ? 'dateEnd' : 'dateStart'), (self) => {
+      const sideButton = button(`database-filter-rule-side-${id}`, this.t(lead === 'end' ? 'dateEnd' : 'dateStart'), (self) => {
         openFlyout(self, panel, 'database-filter-side-picker', OPERATOR_FLYOUT_WIDTH, (pick) => (['start', 'end'] as const).map((side) => panelRow({
           label: this.t(side === 'end' ? 'dateEnd' : 'dateStart'),
           testId: `database-filter-side-${side}`,
           checked: (lead === 'end') === (side === 'end'),
           onClick: () => pick(() => save({ operator: joinOperator(side === 'end' ? 'end' : undefined, operator) })),
         })));
-      }));
+      });
+
+      sideButton.setAttribute('data-blok-database-filter-rule-side', '');
+      line.append(sideButton);
     }
     line.append(operatorButton);
     if (controls.length === 1 && only instanceof HTMLInputElement) {
@@ -2223,20 +2229,76 @@ export class ViewSettingsPages {
       only.setAttribute('data-blok-database-filter-rule-value', '');
       line.append(only);
     } else if (controls.length > 0) {
-      const day = DATE_LIKE_TYPES.includes(property.type) && typeof node.value === 'string' && ISO_DAY_VALUE.test(node.value) ? node.value : undefined;
-      const shown = day !== undefined ? longDay(day, editorLocale(this.ctx.i18n)) : filterValueText(node, property, (key, vars) => this.ctx.i18n.t(key, vars), (person) => this.personName(person), (row) => this.ctx.relatedRows?.(property).find((r) => r.id === row)?.title, editorLocale(this.ctx.i18n));
-      const valueButton = button(`database-filter-rule-value-${id}`, shown || this.ctx.i18n.t(VALUE_PLACEHOLDER_KEYS[property.type] ?? 'tools.database.filterValue'), (self) => {
+      const valueText = (rule: Pick<FilterConfig, 'operator' | 'value'>): string => {
+        const day = DATE_LIKE_TYPES.includes(property.type) && typeof rule.value === 'string' && ISO_DAY_VALUE.test(rule.value) ? rule.value : undefined;
+
+        return day !== undefined ? longDay(day, editorLocale(this.ctx.i18n)) : filterValueText(rule, property, (key, vars) => this.ctx.i18n.t(key, vars), (person) => this.personName(person), (row) => this.ctx.relatedRows?.(property).find((r) => r.id === row)?.title, editorLocale(this.ctx.i18n));
+      };
+      const placeholder = this.ctx.i18n.t(VALUE_PLACEHOLDER_KEYS[property.type] ?? 'tools.database.filterValue');
+      const shown = valueText(node);
+      // notion-motion.md Round 23 §2 (r23-adv-btns.raw): a day editor gets "Custom date ⌄" before its "Select a date ⌄".
+      // Not a relative span or a range: the flyout holds the day field and calendar (openRuleValueFlyout).
+      const dayEditor = DATE_LIKE_TYPES.includes(property.type) && dateRuleControls(this.ctx, node, () => undefined) === undefined;
+      const preset = RELATIVE_DATE_VALUES.find((relative) => relative === node.value);
+      const valueButton = button(`database-filter-rule-value-${id}`, shown || placeholder, (self) => {
         openRuleValueFlyout(self, panel, this.ctx, () => findRule(tree(), id), (patch) => {
           write(updateFilterRule(tree(), id, patch.operator === undefined ? patch : { ...patch, operator: keepLead(findRule(tree(), id)?.operator ?? node.operator, patch.operator) }));
+          // r23-adv-tab-btns.raw: the fixed-width day button reads a typed day at once, under the open flyout.
+          const rule = findRule(tree(), id);
+
+          if (!dayEditor || rule === undefined || RELATIVE_DATE_VALUES.some((relative) => relative === rule.value)) return;
+          const text = valueText(rule);
+          const label = self.querySelector('[data-blok-database-panel-label]');
+
+          if (label !== null) label.textContent = text || placeholder;
+          self.toggleAttribute('data-blok-database-filter-placeholder', text === '');
         });
       });
 
       if (shown === '') valueButton.setAttribute('data-blok-database-filter-placeholder', '');
-      line.append(valueButton);
+      if (dayEditor) line.append(this.datePresetButton(panel, id, preset, save));
+      // r22-adv-wk.raw: a preset leaves only the first button.
+      if (!dayEditor || preset === undefined) line.append(valueButton);
+      if (dayEditor) valueButton.setAttribute('data-blok-database-filter-rule-day', '');
     }
     line.append(more);
 
     return line;
+  }
+
+  /**
+   * notion-motion.md Round 22 §2 (r22-adv-preset-rows.raw) and Round 23 §2 (r23-adv-preset.raw): a 180-wide presets
+   * flyout under the button. Blok keeps its ✓ on the current row (user-approved). With a preset the button reads its name.
+   */
+  private datePresetButton(
+    panel: DatabasePanel,
+    id: string,
+    preset: typeof RELATIVE_DATE_VALUES[number] | undefined,
+    save: (patch: Partial<Pick<FilterConfig, 'value'>>) => void
+  ): HTMLElement {
+    const self: HTMLElement = sortChevron(panelRow({
+      label: preset === undefined ? this.t('filterDateCustom') : this.ctx.i18n.t(relativeValueLabelKey(preset)),
+      testId: `database-filter-rule-preset-${id}`,
+      onClick: () => openFlyout(self, panel, 'database-filter-date-menu', DATE_PRESET_FLYOUT_WIDTH, (pick) => [
+        ...RELATIVE_DATE_VALUES.map((relative) => panelRow({
+          label: this.ctx.i18n.t(relativeValueLabelKey(relative)),
+          testId: `database-filter-date-${relative}`,
+          checked: preset === relative,
+          onClick: () => pick(() => save({ value: relative })),
+        })),
+        // As in the simple popover (Round 22 §1, r22-d-t1-custom-ds.raw), Custom date clears the value.
+        panelRow({
+          label: this.t('filterDateCustom'),
+          testId: 'database-filter-date-custom',
+          checked: preset === undefined,
+          onClick: () => pick(() => save({ value: null })),
+        }),
+      ]),
+    }));
+
+    self.setAttribute('data-blok-database-filter-rule-button', '');
+
+    return self;
   }
 
   /** A rule's or group's ⋯: Remove (red), Duplicate, then the rows `extra` gives. A pick saves and redraws. */
@@ -2814,7 +2876,8 @@ export class ViewSettingsPages {
       chevron.setAttribute('aria-hidden', 'true');
       chevron.innerHTML = IconChevronDown;
       button.append(text, chevron);
-      button.addEventListener('click', () => openFlyout(button, panel, flyoutId, OPERATOR_FLYOUT_WIDTH, rows));
+      // notion-motion.md Round 22 §6 (r22-flip-cc-op.raw): above the button, its bottom on the button's top, when it does not fit below.
+      button.addEventListener('click', () => openFlyout(button, panel, flyoutId, OPERATOR_FLYOUT_WIDTH, rows, { flip: true }));
 
       return button;
     };
@@ -2900,12 +2963,13 @@ export class ViewSettingsPages {
       only.setAttribute('data-blok-testid', `database-color-value-${rule.id}`);
       only.setAttribute('data-blok-database-color-rule-value', '');
       only.setAttribute('data-blok-database-color-rule-input', '');
-      // Only "=" was read (r21-cc-num-eq-cc.raw); the other Number operators are unmeasured.
-      if (property.type === 'number' && menuOperatorOf(rule.operator) === 'equals') {
+      const symbol = property.type === 'number' ? COMPARE_SYMBOLS[menuOperatorOf(rule.operator)] : undefined;
+
+      if (symbol !== undefined) {
         const prefix = marked(document.createElement('span'), 'data-blok-database-color-rule-prefix');
 
         prefix.setAttribute('aria-hidden', 'true');
-        prefix.textContent = '=';
+        prefix.textContent = symbol;
         box.append(prefix);
       }
       box.append(only);
@@ -2985,7 +3049,8 @@ export class ViewSettingsPages {
         checked: current() === MATCH_OPTION_COLOR,
         onToggle: (on) => pick(() => write(on ? MATCH_OPTION_COLOR : 'default')),
       }), panelSeparator(), grid];
-    });
+    // notion-motion.md Round 22 §6 (r22-flip-cc-bg.raw, r22-flip-cc-bg2.raw): above the value when it does not fit below.
+    }, { flip: true });
 
     picker.root.querySelector<HTMLElement>('[data-blok-testid="database-color-match-option"]')?.focus();
   }
@@ -3038,7 +3103,8 @@ export class ViewSettingsPages {
                   patch(rule.id, { applyTo });
                   panel.refresh();
                 }),
-              })), { fit: true }),
+              // notion-motion.md Round 22 §6 (r22-flip-cc-apply.raw): above the value when it does not fit below.
+              })), { fit: true, flip: true }),
             }));
           }
           return { id: rule.id, element: card };
@@ -3052,7 +3118,7 @@ export class ViewSettingsPages {
           icon: IconPlus,
           disabled,
           onClick: () => openFlyout(add, panel, 'database-color-property-picker', COLOR_PROPERTY_FLYOUT_WIDTH, (pick) => this.propertyPicker(queryState(), COLOR_RULE_TYPES, (property) => pick(() => {
-            write([...rules(), { id: nanoid(), propertyId: property.id, ...newColorRule(property.type) }]);
+            write([...rules(), { id: nanoid(), propertyId: property.id, ...newColorRule(property.type, this.ctx.storedType?.(property.id)) }]);
             panel.refresh();
           })), { gap: COLOR_PROPERTY_FLYOUT_GAP, flip: true }),
         }), cards.length === 0 ? 'data-blok-database-color-new' : 'data-blok-database-color-add-another');
@@ -3084,6 +3150,9 @@ export class ViewSettingsPages {
 }
 
 /** notion-motion.md Round 20 §2 (r20-adv-*-parts.raw): what an empty advanced value asks for, per type. */
+/** notion-motion.md Round 22 §2 (r22-adv-preset-rows.raw): the advanced "Custom date ⌄" list is 180 wide. */
+const DATE_PRESET_FLYOUT_WIDTH = 180;
+
 const VALUE_PLACEHOLDER_KEYS: Partial<Record<PropertyType, string>> = {
   select: 'tools.database.filterSelectOption',
   multiSelect: 'tools.database.filterSelectOption',
@@ -3120,24 +3189,45 @@ const marked = <T extends HTMLElement>(element: T, attribute: string): T => {
 };
 
 /**
- * What a new colour rule starts on (notion-motion.md Round 20 §4, Round 21 §1): option types on
- * Match option, the five types read on Green. The rest keep gray: unread.
+ * What a new colour rule starts on (notion-motion.md Round 20 §4, Round 21 §1, Round 22 §3): option types on
+ * Match option, the types read on Green. The rest keep gray: unread.
  * Checkbox starts on "is" with no value; every type's flyout offers "is not empty" otherwise.
  */
-const GREEN_RULE_TYPES: readonly PropertyType[] = ['text', 'number', 'date', 'checkbox', 'person'];
+const GREEN_RULE_TYPES: readonly PropertyType[] = [
+  'title', 'text', 'number', 'date', 'checkbox', 'person', 'formula', 'relation', 'rollup',
+  'createdBy', 'createdTime', 'lastEditedBy', 'lastEditedTime',
+];
 
-const newColorRule = (type: PropertyType): Pick<ColorRule, 'operator' | 'value' | 'color'> => {
+/**
+ * `type` is the shown one: a formula comes as its result type. Round 22 §3: a Number formula starts on "="
+ * with its input. A Number rollup (Sum and the like) is unmeasured and keeps "is not empty".
+ */
+const newColorRule = (type: PropertyType, storedType: PropertyType | undefined): Pick<ColorRule, 'operator' | 'value' | 'color'> => {
   const plain = GREEN_RULE_TYPES.includes(type) ? 'green' : 'gray';
+  const numberFormula = type === 'number' && storedType === 'formula';
 
   return {
-    operator: type === 'checkbox' ? 'equals' : 'is_not_empty',
+    operator: type === 'checkbox' || numberFormula ? 'equals' : 'is_not_empty',
     value: null,
     color: MATCH_OPTION_TYPES.includes(type) ? MATCH_OPTION_COLOR : plain,
   };
 };
 
-/** notion-motion.md Round 20 §4, Round 21 §1: the colour rule value types measured reading "Select...". */
-const SELECT_PLACEHOLDER_TYPES: readonly PropertyType[] = ['select', 'status', 'multiSelect', 'date', 'checkbox', 'person'];
+/** notion-motion.md Round 22 §4 (r22-cc-num-*-cc.raw): a Number value box leads with its operator's symbol. */
+const COMPARE_SYMBOLS: Partial<Record<string, string>> = {
+  equals: '=',
+  does_not_equal: '≠',
+  greater_than: '>',
+  less_than: '<',
+  greater_than_or_equal_to: '≥',
+  less_than_or_equal_to: '≤',
+};
+
+/** notion-motion.md Round 20 §4, Round 21 §1, Round 22 §3: the colour rule value types measured reading "Select...". */
+const SELECT_PLACEHOLDER_TYPES: readonly PropertyType[] = [
+  'select', 'status', 'multiSelect', 'date', 'checkbox', 'person',
+  'relation', 'createdBy', 'createdTime', 'lastEditedBy', 'lastEditedTime',
+];
 
 /** notion-motion.md Round 21 §1 (r21-cc-ms-bg.raw): Multi-select's switch reads "Match first option". */
 const matchOptionLabelKey = (property: PropertyDefinition | undefined): string =>

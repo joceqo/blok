@@ -561,11 +561,22 @@ describe('view settings panel', () => {
       h.ctx.layouts = ['table', 'board', 'list', 'gallery', 'calendar', 'timeline', 'chart', 'feed', 'map', 'form'];
       h.open('layout');
 
+      // notion-motion.md Round 23 §6: a Table view's Layout list has no Form; Form stays in Add view.
       expect(tiles().map((tile) => tile.getAttribute('data-blok-database-layout-tile'))).toEqual([
-        'table', 'board', 'timeline', 'calendar', 'list', 'gallery', 'chart', 'feed', 'map', 'form',
+        'table', 'board', 'timeline', 'calendar', 'list', 'gallery', 'chart', 'feed', 'map',
       ]);
       for (const tile of tiles()) expect(tile.querySelector('svg')).not.toBeNull();
       expect(tiles()[1].textContent?.trim()).toBe('tools.database.viewTypeBoard');
+    });
+
+    // A Form view's own Layout list is unread in Notion (Round 23 §6), so it keeps its own tile.
+    it('keeps the Form tile in a Form view\'s own list', () => {
+      const h = harness({ type: 'form' });
+
+      h.ctx.layouts = ['table', 'board', 'form'];
+      h.open('layout');
+
+      expect(tiles().map((tile) => tile.getAttribute('data-blok-database-layout-tile'))).toEqual(['table', 'board', 'form']);
     });
 
     // Notion rings the pick blue; Blok marks it gray with a ✓ (no-blue law, findings "Deliberate deviations").
@@ -1475,12 +1486,127 @@ describe('view settings panel', () => {
       const h = openRule({ propertyId: 'due', operator: 'this_week', value: null });
       const operator = (): string | undefined => (h.state.view.filterTree?.filterRules[0] as { operator?: string } | undefined)?.operator;
 
+      // Round 23 §2 (r23-adv-btns.raw): 4 after the property button, not 8 (database.css).
+      expect(q('database-filter-rule-side-r')?.hasAttribute('data-blok-database-filter-rule-side')).toBe(true);
       click('database-filter-rule-side-r');
       expect(q('database-filter-side-picker')?.style.width).toBe('190px');
       click('database-filter-side-end');
 
       expect(operator()).toBe('end:this_week');
       expect(q('database-filter-rule-side-r')?.textContent?.trim()).toBe('tools.database.dateEnd');
+    });
+
+    // notion-motion.md Round 22 §2 (r22-adv-seldate*.raw, r22-adv-fclick*.raw, r22-adv-t1-tab.raw): the simple popover's
+    // field and calendar; no ⌄ or ⊗ while empty; a click on the empty field opens the presets.
+    describe('a Date "Is" value', () => {
+      const field = (): HTMLInputElement | null => q('database-filter-value-picker')?.querySelector<HTMLInputElement>('[data-blok-database-chip-date-input]') ?? null;
+
+      it('shows the focused field and the month calendar, with no ⌄ or ⊗ while empty', () => {
+        openRule({ propertyId: 'due', operator: 'equals', value: null });
+
+        expect(field()).not.toBeNull();
+        expect(field()).toHaveFocus();
+        expect(q('database-filter-value-picker')?.querySelector('[data-blok-database-chip-month] [data-blok-database-date-day]')).not.toBeNull();
+        expect(exists('database-filter-date-presets')).toBe(false);
+        expect(exists('database-filter-date-clear')).toBe(false);
+        expect(exists('database-filter-date-today')).toBe(false);
+      });
+
+      it('opens the presets from a click on the empty field, and a pick closes the flyout', () => {
+        const h = openRule({ propertyId: 'due', operator: 'equals', value: null });
+
+        field()?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+
+        expect(q('database-filter-date-menu')?.style.width).toBe('240px');
+        expect(q('database-filter-date-custom')?.getAttribute('aria-checked')).toBe('true');
+
+        click('database-filter-date-one_week_ago');
+
+        expect(value(h)).toBe('one_week_ago');
+        expect(exists('database-filter-value-picker')).toBe(false);
+        expect(q('database-filter-rule-preset-r')?.textContent?.trim()).toBe('tools.database.filterDateOneWeekAgo');
+        expect(exists('database-filter-rule-value-r')).toBe(false);
+      });
+
+      // notion-motion.md Round 23 §2 (r23-adv-btns.raw): "Custom date ⌄" then "Select a date ⌄", the second a fixed 165.
+      it('shows a Custom date button before the Select a date button', () => {
+        openRule({ propertyId: 'due', operator: 'equals', value: null });
+        const rule = q('database-filter-rule-r');
+        const preset = q('database-filter-rule-preset-r');
+        const day = q('database-filter-rule-value-r');
+
+        expect(preset?.textContent?.trim()).toBe('tools.database.filterDateCustom');
+        expect(day?.textContent?.trim()).toBe('tools.database.filterSelectDate');
+        expect(day?.hasAttribute('data-blok-database-filter-rule-day')).toBe(true);
+        expect(preset?.nextElementSibling).toBe(day);
+        expect(rule?.contains(preset)).toBe(true);
+      });
+
+      // Round 22 §2 / Round 23 §2 (r22-adv-preset-rows.raw, r23-adv-preset.raw): the presets flyout is 180 wide, under the button.
+      it('opens the presets in a 180-wide flyout from Custom date, and a preset leaves one button', () => {
+        const h = openRule({ propertyId: 'due', operator: 'equals', value: null });
+
+        click('database-filter-rule-preset-r');
+        expect(q('database-filter-date-menu')?.style.width).toBe('180px');
+        expect(q('database-filter-date-custom')?.getAttribute('aria-checked')).toBe('true');
+        click('database-filter-date-tomorrow');
+
+        expect(value(h)).toBe('tomorrow');
+        expect(exists('database-filter-date-menu')).toBe(false);
+        expect(q('database-filter-rule-preset-r')?.textContent?.trim()).toBe('tools.database.filterDateTomorrow');
+        expect(exists('database-filter-rule-value-r')).toBe(false);
+      });
+
+      it('clears a preset from Custom date, bringing the Select a date button back', () => {
+        const h = harness({ filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'r', propertyId: 'due', operator: 'equals', value: 'tomorrow' }] } });
+
+        h.open('filter');
+        click('database-filter-advanced-chip');
+        click('database-filter-rule-preset-r');
+        click('database-filter-date-custom');
+
+        expect(value(h)).toBeNull();
+        expect(exists('database-filter-rule-value-r')).toBe(true);
+      });
+
+      // notion-motion.md Round 23 §2 (r23-adv-tab-btns.raw): after Tab the button reads the day at once, the flyout still open.
+      it('writes the typed day on the button at once on Tab', async () => {
+        openRule({ propertyId: 'due', operator: 'equals', value: null });
+        const input = field();
+
+        if (input === null) throw new Error('no field');
+        input.value = '3/5/25';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.blur();
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
+
+        expect(exists('database-filter-value-picker')).toBe(true);
+        expect(q('database-filter-rule-value-r')?.textContent?.trim()).toBe('March 5, 2025');
+        expect(q('database-filter-rule-value-r')?.hasAttribute('data-blok-database-filter-placeholder')).toBe(false);
+      });
+
+      it('commits typed text on Enter, then shows the day and a ⊗', () => {
+        const h = openRule({ propertyId: 'due', operator: 'equals', value: null });
+        const input = field();
+
+        if (input === null) throw new Error('no field');
+        input.value = '3/5/25';
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+
+        expect(value(h)).toBe('2025-03-05');
+        expect(field()?.value).toBe('March 5, 2025');
+        expect(exists('database-filter-date-clear')).toBe(true);
+      });
+
+      it('picks a calendar day', () => {
+        const h = openRule({ propertyId: 'due', operator: 'equals', value: '2026-11-13' });
+
+        q('database-filter-value-picker')?.querySelector<HTMLElement>('[data-blok-database-date-day="2026-11-20"]')?.click();
+
+        expect(value(h)).toBe('2026-11-20');
+      });
     });
 
     it('starts an advanced Date "Is" rule on Today', () => {
@@ -2038,6 +2164,9 @@ describe('view settings panel', () => {
     it.each([
       ['txt', 'green'], ['num', 'green'], ['due', 'green'], ['cb', 'green'], ['owner', 'green'],
       ['stage', 'match'], ['prog', 'match'], ['tags', 'match'],
+      // notion-motion.md Round 22 §3: Green on these too.
+      ['title', 'green'], ['f', 'green'], ['rel', 'green'], ['roll', 'green'],
+      ['cby', 'green'], ['ct', 'green'], ['lby', 'green'], ['lt', 'green'],
     ])('starts %s on %s, first or second', (id, color) => {
       const h = open();
 
@@ -2051,6 +2180,18 @@ describe('view settings panel', () => {
       expect(add(h, 'cb')).toMatchObject({ operator: 'equals', value: null });
       expect(add(h, 'prog')).toMatchObject({ operator: 'is_not_empty', value: null });
       expect(add(h, 'txt')).toMatchObject({ operator: 'is_not_empty', value: null });
+    });
+
+    // notion-motion.md Round 22 §3: a Number formula starts on "=" with its input. The panel gets it as its result type.
+    it('starts a Number formula on "=", and a plain Number on "is not empty"', () => {
+      const h = open();
+
+      h.ctx.schema = () => [...typed, { id: 'fn', name: 'Double', type: 'number', position: 'c0' }];
+      h.ctx.storedType = (id) => (id === 'fn' ? 'formula' : typed.find((p) => p.id === id)?.type);
+
+      expect(add(h, 'fn')).toMatchObject({ operator: 'equals', value: null, color: 'green' });
+      expect(q(`database-color-value-${h.state.view.colorRules?.[0]?.id ?? ''}`)).toBeInstanceOf(HTMLInputElement);
+      expect(add(h, 'num')).toMatchObject({ operator: 'is_not_empty' });
     });
 
     it('never starts a rule on an operator its own flyout cannot offer', () => {
@@ -2271,8 +2412,8 @@ describe('view settings panel', () => {
       expect(q('database-color-side-c1')?.textContent?.trim()).toBe('tools.database.dateEnd');
     });
 
-    // notion-motion.md Round 21 §1 (r21-cc-num-eq-cc.raw): Number "=" shows the "=" inside the value box.
-    it('puts a "=" before a Number rule\'s value only on "="', () => {
+    // notion-motion.md Round 22 §4 (r22-cc-num-*-cc.raw): each comparison puts its own symbol before the value.
+    it('puts the operator\'s own symbol before a Number rule\'s value', () => {
       const h = harness({ colorRules: [{ id: 'c1', propertyId: 'num', operator: 'equals', value: null, color: 'green' }] });
       const prefix = (): Element | null | undefined => q('database-color-rule-c1')?.querySelector('[data-blok-database-color-rule-prefix]');
 
@@ -2282,10 +2423,29 @@ describe('view settings panel', () => {
       expect(prefix()?.textContent).toBe('=');
       expect(prefix()?.parentElement?.contains(q('database-color-value-c1'))).toBe(true);
 
-      h.ctx.updateView({ colorRules: [{ id: 'c1', propertyId: 'num', operator: 'greater_than', value: null, color: 'green' }] });
+      for (const [operator, symbol] of [
+        ['does_not_equal', '≠'], ['greater_than', '>'], ['less_than', '<'],
+        ['greater_than_or_equal_to', '≥'], ['less_than_or_equal_to', '≤'],
+      ]) {
+        h.ctx.updateView({ colorRules: [{ id: 'c1', propertyId: 'num', operator, value: null, color: 'green' }] });
 
-      expect(prefix()).toBeNull();
-      expect(q('database-color-value-c1')).not.toBeNull();
+        expect(prefix()?.textContent, operator).toBe(symbol);
+      }
+    });
+
+    // notion-motion.md Round 22 §4: a Number formula does the same. A Text rule has no prefix.
+    it('puts the symbol before a Number formula\'s value, and none before a Text one', () => {
+      const h = harness({ colorRules: [
+        { id: 'c1', propertyId: 'fn', operator: 'does_not_equal', value: null, color: 'green' },
+        { id: 'c2', propertyId: 'title', operator: 'equals', value: null, color: 'green' },
+      ] });
+
+      h.ctx.schema = () => [...schema, { id: 'fn', name: 'Double', type: 'number', position: 'c0' }];
+      h.open();
+      click('database-settings-color');
+
+      expect(q('database-color-rule-c1')?.querySelector('[data-blok-database-color-rule-prefix]')?.textContent).toBe('≠');
+      expect(q('database-color-rule-c2')?.querySelector('[data-blok-database-color-rule-prefix]')).toBeNull();
     });
 
     // notion-motion.md Round 21 §2 (r21-board-cc-cc.raw, r21-list-cc-cc.raw): a board says "Card background", a list
@@ -2323,6 +2483,31 @@ describe('view settings panel', () => {
 
         expect(value?.textContent, id).toBe('tools.database.colorValuePlaceholder');
         expect(value?.hasAttribute('data-empty'), id).toBe(true);
+      }
+    });
+
+    // notion-motion.md Round 22 §3: "Select..." on Relation, Created by/time and Last edited by/time too.
+    it('reads "Select..." on Relation, Created and Last edited rules while empty', () => {
+      const h = harness({ colorRules: [
+        { id: 'c1', propertyId: 'rel', operator: 'contains', value: null, color: 'green' },
+        { id: 'c2', propertyId: 'cby', operator: 'contains', value: null, color: 'green' },
+        { id: 'c3', propertyId: 'lby', operator: 'contains', value: null, color: 'green' },
+        { id: 'c4', propertyId: 'ct', operator: 'equals', value: null, color: 'green' },
+        { id: 'c5', propertyId: 'lt', operator: 'equals', value: null, color: 'green' },
+      ] });
+
+      h.ctx.schema = () => [...schema,
+        { id: 'rel', name: 'Rel', type: 'relation', position: 'b0', relation: { targetDatabaseId: 'x' } },
+        { id: 'cby', name: 'Created by', type: 'createdBy', position: 'b1' },
+        { id: 'lby', name: 'Edited by', type: 'lastEditedBy', position: 'b2' },
+        { id: 'ct', name: 'Created', type: 'createdTime', position: 'b3' },
+        { id: 'lt', name: 'Edited', type: 'lastEditedTime', position: 'b4' }];
+      h.ctx.relatedRows = () => [{ id: 'r1', title: 'Alpha' }];
+      h.open();
+      click('database-settings-color');
+
+      for (const id of ['c1', 'c2', 'c3', 'c4', 'c5']) {
+        expect(q(`database-color-value-${id}`)?.textContent, id).toBe('tools.database.colorValuePlaceholder');
       }
     });
 

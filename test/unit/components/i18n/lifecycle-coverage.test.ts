@@ -283,7 +283,7 @@ const getLifecycle = (): ReturnType<typeof deriveLifecycle> => {
 };
 
 describe('current English catalog lifecycle coverage', () => {
-  it('rebuilds a disjoint 2188 + 147 + 564 + 5 closure for all 2904 keys', () => {
+  it('rebuilds a disjoint 2195 + 147 + 565 + 5 closure for all 2912 keys', () => {
     const { lifecycle } = getLifecycle();
     const counts = Object.fromEntries(
       ([
@@ -297,7 +297,7 @@ describe('current English catalog lifecycle coverage', () => {
       ])
     );
 
-    expect(lifecycle.size).toBe(2904);
+    expect(lifecycle.size).toBe(2912);
     expect(counts).toEqual({
       // tools.callout.editIcon moved finite-dynamic -> executable-literal when
       // the callout emoji button stopped being named by the emoji glyph and
@@ -535,7 +535,11 @@ describe('current English catalog lifecycle coverage', () => {
       // +8: a one-unit relative date chip reads "Past week" (tools.database.filterRelativePast*/Next* per unit), by literal.
       // +5: an empty advanced rule value names what to pick (tools.database.filterSelect*), by literal.
       // +1: the Status filter's "Clear selection" row (tools.database.filterClearSelection), by literal.
-      'executable-literal': 2188,
+      // +1: a view tab's hint "Table view of New database" (tools.database.tabViewOf), by literal.
+      // +4: the PDF preview's password prompt, Open button and page names (tools.file.previewPdf*), by literal.
+      // +1: a dashboard tab's hint "Dashboard view" (tools.database.tabView), by literal.
+      // +1: the PDF thumbnail rail's toggle (tools.file.previewThumbnails), by literal.
+      'executable-literal': 2195,
       // +10: the tabs block calls its 9 tools.tabs.* keys and toolbox.preview.tabs by literal.
       // toolNames.page moved here from finite-dynamic when the page-reference picker called it directly.
       // -5: tools.video.back/on/off/speedDecrease/speedIncrease left i18nLabel
@@ -637,7 +641,8 @@ describe('current English catalog lifecycle coverage', () => {
       // +1: a Multi-select colour rule's "Match first option" (tools.database.colorMatchFirstOption), through the panel's t().
       // +1: a board colour rule's "Card background" (tools.database.colorCardBackground), through the panel's t().
       // +8: the typed-speed help line (tools.audio/video.speedEntryRange, TooHigh, TooLow, NotNumber), through speed-entry.ts's t().
-      'registered-namespace-compatible': 564,
+      // +1: the Date filter's "Invalid date" message (tools.database.filterInvalidDate), through the chip's t().
+      'registered-namespace-compatible': 565,
       'catalog-only': 5,
     });
     expect(

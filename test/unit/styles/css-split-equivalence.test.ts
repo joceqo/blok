@@ -1656,6 +1656,14 @@ describe('main.css split — cascade-preserving equivalence', () => {
     // Round 21 lane r23: the colour rule head (name outside the operator), the Text/Number value box and its "=";
     // ... and the opaque rule fill on board cards and list rows; the rule name's lighter ink.
     const DATABASE_R23_BYTES = 3_971;
+    // Lane r24: the Add view tile's 20ms fill and its pressed fill; the OPEN button's pressed fill; the Property visibility row offsets; the plain "+ New group" button; the Add view tile label ink.
+    const DATABASE_R24_BYTES = 1444;
+    // Round 22 lane r25: the Date filter's dark "Invalid date" message (the red typed ink goes); a rule flyout's field 12 down.
+    const DATABASE_R25_BYTES = 634;
+    // Round 23 lane r27: the board card's gray pick under its ⋯ menu; title row, card button and feed pill timings; the "+ New group" plus icon.
+    const DATABASE_R27_BYTES = 1366;
+    // Round 23 lane r26: the advanced Date rule's gaps (4 after the property, 16 before ⋯), its 165-wide day button and the room under its calendar.
+    const DATABASE_R26_BYTES = 820;
     // colors.css: --blok-block-control, the neutral grey of "+" and the drag handle, in three themes.
     const BLOCK_CONTROL_GREY_BYTES = 186;
     // tables.css: the open size card covers a column grip held on the full-screen header line.
@@ -1679,6 +1687,16 @@ describe('main.css split — cascade-preserving equivalence', () => {
     // Fork additions against ffe3c76d3: custom emojis, cover gallery, date mentions
     // and hiding the page header while the loading skeleton is active.
     const DESKTOP_INTEGRATION_BYTES = 2_758;
+    // file.css: PDF pages on the desk, white paper in both themes, and the pdf.js text layer.
+    const PDF_PAGE_VIEW_BYTES = 2_945;
+    // file.css: the PDF password prompt.
+    const PDF_PASSWORD_FORM_BYTES = 410;
+    // file.css: the find field in the PDF page pill.
+    const PDF_FIND_FIELD_BYTES = 329;
+    // file.css: two-finger pinch zooms the PDF pages, not the page.
+    const PDF_PINCH_BYTES = 128;
+    // file.css: the PDF thumbnail rail, its current page ring and the pressed toggle.
+    const PDF_THUMBNAILS_BYTES = 1_793;
     const CEILING = Math.floor(PRE_SPLIT_BYTES * 1.4805) + 1_162 + 2_854 + 9_383 + 3_437 + 952
       + CONVERSION_TYPOGRAPHY_PICKER_BYTES + REMOTE_SELECTION_SHADE_BYTES + EQUATION_EDITING_CHIP_BYTES + INLINE_MENU_MOTION_BYTES
       + SLASH_PILL_SPAN_BYTES
@@ -2091,6 +2109,11 @@ describe('main.css split — cascade-preserving equivalence', () => {
       + EMOJI_STAGE_FLOOR_BYTES
       + EMOJI_COMPACT_GRID_BYTES
       + NESTED_INDENT_COLUMN_BYTES
+      + PDF_PAGE_VIEW_BYTES
+      + PDF_PASSWORD_FORM_BYTES
+      + PDF_FIND_FIELD_BYTES
+      + PDF_PINCH_BYTES
+      + PDF_THUMBNAILS_BYTES
       + DATABASE_ROW_GUTTER_EASE_BYTES
       + DATABASE_TITLE_ROW_FOLD_PROBE_BYTES
       + DATABASE_TITLE_ROW_TOOLBAR_MARKS_BYTES
@@ -2139,6 +2162,10 @@ describe('main.css split — cascade-preserving equivalence', () => {
       + DATABASE_R21_BYTES
       + DATABASE_R22_BYTES
       + DATABASE_R23_BYTES
+      + DATABASE_R24_BYTES
+      + DATABASE_R25_BYTES
+      + DATABASE_R27_BYTES
+      + DATABASE_R26_BYTES
       + CODE_PREVIEW_TAB_BYTES
       + POPOVER_THUMB_GUTTER_BYTES
       + ANNOTATION_UNDERLINE_BYTES

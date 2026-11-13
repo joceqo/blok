@@ -1255,6 +1255,26 @@
   background-color: var(--_blok-group-card-hover, var(--blok-database-card-bg-hover));
 }
 
+/* notion-motion.md Round 23 §3: while its ⋯ menu is open the card is white and picked, 2px in. Notion's pick is blue; the no-blue law makes it gray. */
+[data-blok-database-card]::after {
+  content: '';
+  position: absolute;
+  inset: var(--blok-space-0-5);
+  border-radius: inherit;
+  background-color: var(--blok-icon-active-bg);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms;
+}
+
+[data-blok-database-card][data-blok-database-card-picked]::after {
+  opacity: 1;
+}
+
+[data-blok-database-card][data-popover-open] {
+  background-color: var(--_blok-group-card, var(--blok-database-card-bg));
+}
+
 [data-blok-database-card-active] {
   background-color: var(--_blok-group-card-hover, var(--blok-database-card-bg-hover));
   outline: 2px solid var(--blok-database-card-border-active);
@@ -1358,7 +1378,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background-color 120ms ease, color 120ms ease;
+  /* notion-motion.md Round 23 §4. */
+  transition: background-color 20ms ease-in;
   padding: 0;
   flex-shrink: 0;
 }
@@ -1428,8 +1449,7 @@
 /**
  * Add card / Add column buttons — muted text with hover fill.
  */
-[data-blok-database-add-card],
-[data-blok-database-add-column] {
+[data-blok-database-add-card] {
   background: none;
   border: 1px solid var(--blok-database-add-border);
   cursor: pointer;
@@ -1444,8 +1464,7 @@
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-[data-blok-database-add-card]:hover,
-[data-blok-database-add-column]:hover {
+[data-blok-database-add-card]:hover {
   background-color: var(--blok-database-add-hover-bg);
   color: var(--blok-database-ink);
 }
@@ -1456,12 +1475,41 @@
   color: var(--_blok-group-accent, var(--blok-database-column-accent));
 }
 
+/* notion-motion.md Round 16 §3: "+ New group" is a plain 108x30 button; hover 0.051, press 0.102, 20ms ease-in. */
 [data-blok-database-add-column] {
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
   align-self: flex-start;
   flex-shrink: 0;
-  padding: var(--blok-space-2-5) var(--blok-space-3);
+  height: 30px;
+  /* notion-motion.md Round 23 §5. */
+  padding: 0 var(--blok-space-2) 0 var(--blok-space-1-5);
+  border: none;
   border-radius: var(--blok-radius-control-lg);
+  background: none;
+  color: var(--blok-database-add-text);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 20ms ease-in;
+}
+
+[data-blok-database-add-column-icon] {
+  display: flex;
+  margin-inline-end: var(--blok-space-2);
+}
+
+[data-blok-database-add-column-icon] svg {
+  width: 16px;
+  height: 16px;
+}
+
+[data-blok-database-add-column]:hover {
+  background-color: var(--blok-database-popover-hover);
+}
+
+[data-blok-database-add-column]:active {
+  background-color: var(--blok-database-pressed-bg);
 }
 
 /**
@@ -2761,7 +2809,9 @@ button[data-blok-database-column-count]:hover {
 }
 
 /* Notion's title row: "+" and "…" are 24px (feel/findings-toolbar V02, V03). */
+/* notion-motion.md Round 23 §4: "+" shows and hides at once. */
 [data-blok-database-title-row][data-single-view] [data-blok-database-add-view] {
+  transition: background-color 100ms ease-in-out;
   width: 24px; height: 24px;
   flex-shrink: 0;
   margin-inline-start: var(--blok-space-1);
@@ -2780,7 +2830,8 @@ button[data-blok-database-column-count]:hover {
   border-radius: var(--blok-radius-control);
   cursor: pointer;
   color: var(--blok-database-tab-text);
-  transition: background-color 120ms ease, opacity 120ms ease;
+  /* notion-motion.md Round 23 §4: "…" hides at once; the shown rule fades it in. */
+  transition: background-color 100ms ease-in-out;
   opacity: 0;
 }
 
@@ -2823,6 +2874,12 @@ button[data-blok-database-column-count]:hover {
 [data-blok-database-title-more][data-popover-open],
 [data-blok-database-title-more]:focus-visible {
   opacity: 1;
+}
+
+[data-blok-database-title-row]:hover [data-blok-database-title-more],
+[data-blok-database-title-more][data-popover-open],
+[data-blok-database-title-more]:focus-visible {
+  transition: background-color 100ms ease-in-out, opacity 200ms ease;
 }
 
 /* Measured (research/07): 32px, 6px 12px, label 14px/16.8px 500, 20px icon.
@@ -3385,13 +3442,17 @@ button[data-blok-database-column-count]:hover {
   color: var(--blok-database-ink);
   font: inherit;
   cursor: pointer;
-  transition: background-color 120ms ease;
+  transition: background-color 20ms ease-in;
 }
 
 [data-blok-database-view-option]:hover,
 [data-blok-focused='true'] > [data-blok-database-view-option],
 [data-blok-database-view-option][data-blok-focused='true'] {
   background-color: var(--blok-database-popover-hover);
+}
+
+[data-blok-database-view-option]:active {
+  background-color: var(--blok-database-pressed-bg);
 }
 
 [data-blok-database-view-option-icon] {
@@ -3407,11 +3468,15 @@ button[data-blok-database-column-count]:hover {
   height: 22px;
 }
 
+/* notion-motion.md Round 9, Round 15 §A: the label is rgb(73,72,70), lighter than the glyph, with 0 4px padding. */
 [data-blok-database-view-option-label] {
+  box-sizing: border-box;
   max-width: 100%;
+  padding: 0 var(--blok-space-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--blok-database-option-gray-text);
   font-size: 14px;
   line-height: 20px;
   font-weight: 400;
@@ -3430,6 +3495,12 @@ button[data-blok-database-column-count]:hover {
 [data-blok-database-view-new-source] [data-blok-database-view-option-icon] svg {
   width: 20px;
   height: 20px;
+}
+
+/* The tile label's ink and inset were measured on the tiles only. */
+[data-blok-database-view-new-source] [data-blok-database-view-option-label] {
+  padding: 0;
+  color: inherit;
 }
 
 /* Overflow dropdown items */
@@ -9360,6 +9431,10 @@ textarea[data-blok-database-cell-input] {
   background-image: linear-gradient(var(--blok-database-table-header-hover-bg), var(--blok-database-table-header-hover-bg));
 }
 
+[data-blok-database-table-open]:active {
+  background-image: linear-gradient(var(--blok-database-pressed-bg), var(--blok-database-pressed-bg));
+}
+
 /* ─── URL, email and phone cells: hover pill with Comment and Copy (research/16 §4) ─── */
 
 /* Notion: 52x24 at the cell's right edge, radius 6, the OPEN button's shadow; hover only, no delay (notion-spec-2 §19.23). */
@@ -10874,6 +10949,11 @@ button[data-blok-database-table-group-count]:hover {
   padding-inline-end: var(--blok-space-1);
 }
 
+/* r22-adv-seldate-field.raw: in a rule's value flyout the field sits 12 under the flyout's top. */
+[data-blok-database-chip-date-field][data-blok-database-chip-date-rule] {
+  margin-block-start: var(--blok-space-2);
+}
+
 [data-blok-database-chip-date-field] > button {
   display: inline-flex;
   flex: none;
@@ -10900,13 +10980,32 @@ button[data-blok-database-table-group-count]:hover {
   }
 }
 
-[data-blok-database-chip-date-input][aria-invalid="true"] {
-  color: var(--blok-color-red-text);
+/* r22-d-t5-tip.raw: invalid text keeps its ink. "Invalid date" sits left of the field, on the body. */
+[data-blok-database-chip-date-error] {
+  position: fixed;
+  border-radius: var(--blok-radius-control);
+  background: var(--blok-tooltip-bg);
+  pointer-events: none;
+}
+
+[data-blok-database-chip-date-error] > span {
+  display: block;
+  padding: var(--blok-space-1-25) var(--blok-space-2);
+  color: var(--blok-tooltip-font);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16.8px;
+  white-space: nowrap;
 }
 
 /* r20-ct-wk.raw: seven 32px columns, the first day 20 in from the popover's edge. */
 [data-blok-database-chip-month] {
   padding-inline: var(--blok-space-3-5);
+}
+
+/* r22-adv-cal.raw: in a rule's day flyout the last day row ends 22 above the bottom. */
+[data-blok-database-chip-date-rule] + [data-blok-database-chip-month] {
+  padding-block-end: var(--blok-space-4);
 }
 
 /* notion-motion.md Round 21 §6 (r21-df-is-cal.raw): the calendar starts 20 under the field; ‹ › and ⊗ are 24x24. */
@@ -12257,8 +12356,15 @@ input[data-blok-database-picker-search]:focus {
   padding-block: 0;
 }
 
+/* notion-motion.md Round 9 (r9-vs-propvis.raw): ⋮⋮ at x+12, the glyph at x+36.4, the name at x+62, the eye at x+250. */
 [data-blok-database-panel-page="properties"] [data-blok-database-panel-list-item] {
   margin-inline: var(--blok-space-1);
+  padding-inline: var(--blok-space-1) var(--blok-space-2);
+}
+
+[data-blok-database-panel-page="properties"] [data-blok-database-property-visibility-row] {
+  gap: var(--blok-space-1-5);
+  padding-inline: var(--blok-space-1-5) 0;
 }
 
 /* notion-motion.md Round 9 (r9-vs-filter.raw, r9-vs-sort.raw): the empty Filter and Sort pages put the search
@@ -13012,6 +13118,20 @@ label[data-blok-database-color-rule-box]:has([data-blok-database-color-rule-pref
   background-color: var(--blok-database-sort-button-bg);
   color: var(--blok-database-table-cell-text);
   font-weight: 500;
+}
+
+/* notion-motion.md Round 23 §2 (r23-adv-btns.raw): Date → Start date 4 apart, the rest 8, the last button → ⋯ 16.
+   "Select a date" is a fixed 165, so a picked day does not move the button under its open flyout. */
+[data-blok-database-filter-rule] > [data-blok-database-filter-rule-side] {
+  margin-inline-start: calc(-1 * var(--blok-space-1));
+}
+
+[data-blok-database-filter-rule] > [data-blok-database-filter-rule-button] + [data-blok-database-filter-rule-more] {
+  margin-inline-start: var(--blok-space-2);
+}
+
+[data-blok-database-filter-rule] > [data-blok-database-filter-rule-day] {
+  width: 165px;
 }
 
 /* notion-motion.md Round 20 §1 (r20-st-rows.raw): a Status group row in 500 and its group's ink. Notion's inks
@@ -16435,7 +16555,8 @@ label[data-blok-database-color-rule-box]:has([data-blok-database-color-rule-pref
   box-shadow: var(--blok-database-feed-actions-shadow);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms ease;
+  /* notion-motion.md Round 23 §4: in and out. */
+  transition: opacity 100ms ease-out;
 }
 
 /* Keyboard focus shows it too, so a tab into a resting card finds it. */

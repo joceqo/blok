@@ -908,5 +908,42 @@ describe('resolvePosition', () => {
       expect(result.top).toBe(717 - 12 - 600);
       expect(result.openTop).toBe(false);
     });
+
+    // notion-motion.md Round 23 §1 (r23-flipH-*.raw): the Date filter popover under a chip at 277-301, 4 under it;
+    // 8 from the window top and bottom, 12 sideways. Below when it fits, else above, else it slides up over its chip.
+    describe('with coverVerticalMargin', () => {
+      const chip = {
+        ...base,
+        anchor: rect({ top: 305, bottom: 305, left: 539, right: 799, width: 260, height: 0 }),
+        coverFlipOffset: 32,
+        coverVerticalMargin: 8,
+      };
+      const at = (height: number, innerHeight: number): ReturnType<typeof resolvePosition> => resolvePosition({
+        ...chip,
+        scopeBounds: rect({ top: 0, bottom: innerHeight, left: 0, right: 1512 }),
+        viewportSize: { width: 1512, height: innerHeight },
+        popoverSize: { width: 260, height },
+      });
+
+      it.each([
+        [626, 313, 305, false],
+        [624, 312, 304, false],
+        [622, 311, 303, false],
+        [600, 300, 292, false],
+        [560, 280, 272, false],
+        [530, 265, 8, true],
+      ])('in a %s-tall window, a %s-tall popover sits at %s', (innerHeight, height, top, above) => {
+        const result = at(height, innerHeight);
+
+        expect(result.top).toBe(top);
+        expect(result.openTop).toBe(above);
+      });
+
+      it('keeps 12 sideways', () => {
+        const result = resolvePosition({ ...chip, anchor: rect({ top: 305, bottom: 305, left: 1400, right: 1660, width: 260, height: 0 }), popoverSize: { width: 260, height: 100 } });
+
+        expect(result.left).toBe(1512 - 12 - 260);
+      });
+    });
   });
 });

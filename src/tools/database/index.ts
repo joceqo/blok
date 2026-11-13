@@ -47,7 +47,7 @@ import { resolveDynamicProperties } from './dynamic-values';
 import { safeHref } from '../../components/utils/sanitize-url';
 import { announce } from '../../components/utils/announcer';
 import { bulkCloseClearsSelection, bulkEditableProperties, bulkStartValue, createSelectionBar, watchBulkCloseKey } from './database-selection-bar';
-import { CALC_MENU_MIN_WIDTH, calcMenuAt, calculationItems, DATABASE_CALC_MENU_CLASS, DATABASE_HEADER_MENU_CLASS, moveTargetItems, openMenu, rowMenuFooter, rowMenuItems, selectionActionItems, selectionMenuItems } from './database-table-menus';
+import { CALC_MENU_MIN_WIDTH, CALCULATION_LABEL_KEYS, calcMenuAt, calculationItems, DATABASE_CALC_MENU_CLASS, DATABASE_HEADER_MENU_CLASS, moveTargetItems, openMenu, rowMenuFooter, rowMenuItems, selectionActionItems, selectionMenuItems } from './database-table-menus';
 import type { OpenMenuOptions, RowFavorite } from './database-table-menus';
 import { EmojiPicker, prefetchEmojiPickerData } from '../callout/emoji-picker';
 import { refreshCommentBadges } from './database-comment-badge';
@@ -737,6 +737,8 @@ export class DatabaseTool implements BlockTool {
   private readonly pendingDescriptions = new Map<string, OutputData>();
   private keyboard: DatabaseKeyboard | null = null;
   private cardMenuPopover: PopoverDesktop | null = null;
+  /** Clears the card picked by its ⋯ menu; the pick outlives Escape and goes on the next press. */
+  private dropCardPick: (() => void) | null = null;
   /** The ⌘/ menu of picked board or gallery cards. */
   private selectionMenu: PopoverDesktop | null = null;
   /** Escapes pressed while that menu was up: they close it and keep the pick. */
@@ -2871,6 +2873,7 @@ export class DatabaseTool implements BlockTool {
     this.addPropertyPopover = null;
     this.stopWaitingForIdle();
     this.cardMenuPopover?.destroy();
+    this.dropCardPick?.();
     this.selectionMenu?.destroy();
     this.reactionPicker?.close();
     this.reactionPicker?.getElement().remove();
@@ -5192,6 +5195,7 @@ export class DatabaseTool implements BlockTool {
       onCopyLink: (viewId) => this.copyViewLink(viewId),
       openFullPage: () => (this.fullPageOpener() === undefined ? undefined : (viewId) => this.openFullPage(viewId)),
       onEditTitle: () => this.focusTitle(),
+      sourceTitle: () => (this.title.trim() === '' ? this.api.i18n.t('tools.database.titlePlaceholder') : this.title.trim()),
       ...this.editLayoutOption(),
       display: this.tabDisplay.get(),
       onDisplayChange: (display) => {
@@ -6852,6 +6856,7 @@ export class DatabaseTool implements BlockTool {
       savedView: () => owner.model.getView(context?.viewId ?? this.activeViewId),
       // Filters and sorts read a formula or rollup as its result type.
       schema: () => localizeDatabaseSchema(data().model.getValueSchema(), this.api.i18n),
+      storedType: (propertyId) => data().model.getProperty(propertyId)?.type,
       rowCount: () => data().model.getOrderedRows().length,
       locked: () => owner.structureLocked(),
       readOnly: () => context === undefined ? this.readOnly : !context.authority.writable(),
@@ -7711,7 +7716,7 @@ export class DatabaseTool implements BlockTool {
       schema: localizeDatabaseSchema(this.model.getSchema(), this.api.i18n),
       rows: nesting === undefined ? rows : nesting.nest(rows),
       ...(groups !== undefined ? { groups: nesting === undefined ? groups : groups.map((group) => ({ ...group, rows: nesting.nest(group.rows) })) } : {}),
-      ...(groups !== undefined && viewConfig.hideGroupAggregation === false ? { groupAggregate: this.tableGroupAggregate(viewConfig, groups) } : {}),
+      ...(groups !== undefined && viewConfig.hideGroupAggregation === false ? { groupAggregate: this.tableGroupAggregate(viewConfig, groups), groupAggregateHint: this.tableGroupAggregateHint(viewConfig) } : {}),
       ...(nesting !== undefined ? { nesting: nesting.table } : {}),
       titlePropertyId: titlePropId,
       state,
@@ -7912,6 +7917,14 @@ export class DatabaseTool implements BlockTool {
     const locale = editorLocale(this.api.i18n);
 
     return (groupKey) => groupCalculationText(calculation, groups.find((group) => group.key === groupKey)?.rows ?? [], schema, locale, shownOf);
+  }
+
+  /** Unlike the board's, the table count names Count all too (notion-motion.md Round 12). */
+  private tableGroupAggregateHint(viewConfig: DatabaseViewConfig): string {
+    const schema = localizeDatabaseSchema(this.model.getSchema(), this.api.i18n);
+    const calculation = resolveGroupCalculation(viewConfig, schema.map((property) => this.computedValues.valueProperty(property)));
+
+    return groupCalculationHint(calculation, schema, this.api.i18n) ?? this.api.i18n.t(CALCULATION_LABEL_KEYS[calculation.fn]);
   }
 
   /** What the table view asks of the tool. Each write goes through the row block or the view, then the backend. */
@@ -9530,6 +9543,7 @@ export class DatabaseTool implements BlockTool {
 
     this.cardMenuPopover?.destroy();
     card.setAttribute('data-popover-open', '');
+    this.pickCard(card);
     const favorite = this.favoriteFor(rowId);
     const popover = openMenu(anchor, rowMenuItems({
       i18n: this.api.i18n,
@@ -9560,6 +9574,20 @@ export class DatabaseTool implements BlockTool {
     });
 
     this.cardMenuPopover = popover;
+  }
+
+  /** notion-motion.md Round 23 §3: the card stays picked after Escape; the next press anywhere clears it. */
+  private pickCard(card: HTMLElement): void {
+    this.dropCardPick?.();
+    const drop = (): void => {
+      card.removeAttribute('data-blok-database-card-picked');
+      document.removeEventListener('pointerdown', drop, true);
+      if (this.dropCardPick === drop) this.dropCardPick = null;
+    };
+
+    card.setAttribute('data-blok-database-card-picked', '');
+    document.addEventListener('pointerdown', drop, true);
+    this.dropCardPick = drop;
   }
 
   /** The row menu's Edit icon: the row page opens, then its icon picker. */

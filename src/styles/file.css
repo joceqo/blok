@@ -585,6 +585,19 @@
   background: var(--blok-border-primary);
 }
 
+/* Find in a PDF (pdf-find.ts): the field, its count and the match arrows. */
+.blok-file-preview-find {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--blok-space-0-5);
+}
+.blok-file-preview-find-field {
+  width: 160px;
+}
+.blok-file-preview-find [data-action="preview-find-prev"] svg {
+  transform: rotate(180deg);
+}
+
 /* Scroll haze: gradient strips pinned to the body edges, faded in (by JS) only
    while the active view has hidden content past that edge. `--blok-haze-color`
    is set inline to the scrolling surface's own background so the haze melts into
@@ -1448,6 +1461,213 @@
   padding: var(--blok-space-2) 0 0;
   list-style: none;
   border-top: 1px solid currentColor;
+}
+
+/* --- pdf: pages drawn by pdf.js, centred on the desk ---------------------- */
+/* pdf-view.ts sizes each page box in px and reads the gap and top padding
+   below to find the current page, so change them there together. The paper
+   keeps white in both themes, like docx: a page's own colours assume it. */
+.blok-file-preview-pdf {
+  --blok-pdf-paper: #ffffff;
+  /* Two fingers reach pdf-view.ts as pointer events, which zoom the pages instead of the page. */
+  touch-action: pan-x pan-y;
+}
+
+.blok-file-preview-pdf-pages {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-items: safe center;
+  gap: var(--blok-space-5);
+  min-width: min-content;
+  padding: var(--blok-space-6) var(--blok-space-6) calc(var(--blok-space-14) + var(--blok-space-6));
+}
+
+.blok-file-preview-pdf-page {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  background: var(--blok-pdf-paper);
+  border-radius: var(--blok-radius-mark);
+  box-shadow: var(--blok-image-shadow-resting);
+}
+
+.blok-file-preview-pdf-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* pdf.js text layer: clear text over the canvas, there to select and copy.
+   pdf.js writes --total-scale-factor (pdf-view.ts), --font-height, --scale-x
+   and --rotate; the rest of this chain is copied from its own CSS. */
+.blok-file-preview-pdf-text {
+  --scale-round-x: 1px;
+  --scale-round-y: var(--scale-round-x);
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: clip;
+  color-scheme: only light;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+}
+
+.blok-file-preview-pdf-text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+
+.blok-file-preview-pdf-text > :not(.markedContent),
+.blok-file-preview-pdf-text .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.blok-file-preview-pdf-text .markedContent {
+  display: contents;
+}
+
+.blok-file-preview-pdf-text span[role="img"] {
+  cursor: default;
+  user-select: none;
+}
+
+/* The text stays clear when selected: the canvas below already shows it. */
+.blok-file-preview-pdf-text ::selection {
+  color: transparent;
+  background: var(--blok-selection-inline);
+}
+
+.blok-file-preview-pdf-text br::selection {
+  background: transparent;
+}
+
+/* Links sit over the text; only the links themselves take the pointer. */
+.blok-file-preview-pdf-links {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.blok-file-preview-pdf-links > * {
+  position: absolute;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.blok-file-preview-pdf-links > :focus-visible {
+  outline: 2px solid var(--blok-focus-ring);
+  outline-offset: 1px;
+}
+
+/* Page thumbnails (pdf-thumbs.ts): a rail on the start edge. The pages step
+   aside by its width and refit. The current page is primary ink, never blue. */
+.blok-file-preview-pdf[data-blok-pdf-thumbs] {
+  margin-inline-start: 168px;
+}
+
+.blok-file-preview-pdf-thumbs {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 168px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--blok-space-3);
+  padding: var(--blok-space-4) var(--blok-space-2) calc(var(--blok-space-14) + var(--blok-space-4));
+  border-inline-end: 1px solid var(--blok-border-subtle);
+  background: var(--blok-bg-primary);
+  overflow-y: auto;
+}
+
+.blok-file-preview-pdf-thumbs[hidden] {
+  display: none;
+}
+
+.blok-file-preview-pdf-thumb {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--blok-space-1);
+  padding: var(--blok-space-1);
+  border: 0;
+  border-radius: var(--blok-radius-control-lg);
+  background: transparent;
+  font: inherit;
+  font-size: var(--blok-font-size-ui-small);
+  font-weight: var(--blok-font-weight-medium);
+  color: var(--blok-text-tertiary);
+  cursor: pointer;
+}
+
+.blok-file-preview-pdf-thumb:hover {
+  background: var(--blok-bg-hover);
+}
+
+.blok-file-preview-pdf-thumb-canvas {
+  display: block;
+  background: var(--blok-pdf-paper, #ffffff);
+  border-radius: var(--blok-radius-mark);
+  outline: 1px solid var(--blok-border-primary);
+}
+
+.blok-file-preview-pdf-thumb[aria-current="true"] {
+  color: var(--blok-icon-active-text);
+}
+
+.blok-file-preview-pdf-thumb[aria-current="true"] > canvas {
+  outline: 2px solid var(--blok-icon-active-text);
+  outline-offset: 1px;
+}
+
+.blok-file-preview-icon-button[aria-pressed="true"] {
+  background: var(--blok-icon-active-bg);
+  color: var(--blok-icon-active-text);
+}
+
+/* The password prompt sits in the error card's centred column. */
+.blok-file-preview-pdf-password {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--blok-space-3);
+  width: min(320px, 100%);
+  margin: 0;
+  text-align: center;
+}
+
+.blok-file-preview-pdf-password > input {
+  width: 100%;
+}
+
+.blok-file-preview-pdf-password-actions {
+  display: flex;
+  gap: var(--blok-space-2);
 }
 
 /* --- xlsx and csv: a spreadsheet grid that fills the body ----------------- */

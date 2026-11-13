@@ -585,13 +585,16 @@ describe('DatabaseBoardView', () => {
       expect(view('compact').querySelector('[data-blok-database-board]')?.getAttribute('data-card-layout')).toBe('compact');
     });
 
-    it('prefixes add-column button text with +', () => {
+    // notion-motion.md Round 23 §5: a plus icon, not a typed "+", then the words.
+    it('leads the add-column button with a plus icon instead of a typed +', () => {
       const view = new DatabaseBoardView({ readOnly: false, i18n, options: [], getRows: () => [], titlePropertyId: 'title' });
       const board = view.createView();
 
       const addColBtn = board.querySelector('[data-blok-database-add-column]');
 
-      expect(addColBtn?.textContent).toMatch(/^\+ /);
+      expect(addColBtn?.firstElementChild?.matches('[data-blok-database-add-column-icon]')).toBe(true);
+      expect(addColBtn?.querySelector('[data-blok-database-add-column-icon] svg')).not.toBeNull();
+      expect(addColBtn?.textContent).not.toMatch(/\+/);
     });
 
     it('renders colored dot in column header when color is defined', () => {
@@ -1152,14 +1155,15 @@ describe('DatabaseBoardView', () => {
       expect(addCardBtn.style.borderColor).toBe('');
     });
 
-    it('add-column button matches column width (260px) via flex', () => {
+    // notion-motion.md Round 16 §3: "+ New group" is 108 wide, as wide as its label, not a column.
+    it('add-column button keeps to its label instead of a column width', () => {
       const view = new DatabaseBoardView({ readOnly: false, i18n, options: [], getRows: () => [], titlePropertyId: 'title' });
       const board = view.createView();
 
       const addColBtn = board.querySelector('[data-blok-database-add-column]') as HTMLElement;
 
-      expect(addColBtn.style.minWidth).toBe('260px');
-      expect(addColBtn.style.flex).toBe('0 0 260px');
+      expect(addColBtn.style.minWidth).toBe('');
+      expect(addColBtn.style.flex).toBe('');
     });
   });
 

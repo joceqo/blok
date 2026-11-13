@@ -17,7 +17,8 @@ import {
   splitOperator,
 } from './database-filter-labels';
 import { openFlyout } from './database-sort-flyouts';
-import { editorLocale, formatDatePart, parseDayField, resolveWeekStart } from './cells/date-format';
+import { promoteToTopLayer, removeFromTopLayer } from '../../components/utils/top-layer';
+import { editorLocale, formatDatePart, parseFilterDay, resolveWeekStart } from './cells/date-format';
 import { MonthCalendar } from './cells/month-calendar';
 import { addFilterRule, emptyFilterTree, withEntryIds } from './filter-tree';
 import { RELATIVE_DATE_UNITS, RELATIVE_DATE_VALUES, formatRelativeSpan, parseRelativeSpan, relativeWindow, resolveDay, toLocalDay } from './relative-dates';
@@ -33,6 +34,8 @@ export const OPERATOR_FLYOUT_WIDTH = 190;
 /** notion-motion.md Round 18 §2 (r18-filter-more.raw): the rule ⋯ list. */
 export const MORE_FLYOUT_WIDTH = 240;
 export const MORE_FLYOUT_GAP = 2;
+const INVALID_NOTE_MARGIN = 12;
+const INVALID_NOTE_OVERLAP = 4;
 /** notion-motion.md Round 20 §3 (r20-ct-rel.raw): the presets menu is 240 wide, its top the field's bottom + 6. */
 const DATE_PRESET_MENU_WIDTH = 240;
 const DATE_PRESET_MENU_GAP = 6;
@@ -152,6 +155,15 @@ class FilterChipPages {
   private calendar: MonthCalendar | undefined;
   private calendarDay: string | undefined;
   private calendarRedraw: (() => void) | undefined;
+  /** The "Invalid date" message beside the day field, on the body (the popover clips its overflow). */
+  private invalidNote: HTMLElement | undefined;
+  /** Closes a rule editor's value flyout (`values`). */
+  private closeValues: (() => void) | undefined;
+  /** A pointer is down inside the panel: a field's blur commit waits for its click. */
+  private pointerHeld = false;
+  private trackedRoot: HTMLElement | undefined;
+  /** The simple popover's day field as last drawn, with the text it was drawn with. */
+  private dayField: { input: HTMLInputElement; shown: string } | undefined;
 
   constructor(ctx: ViewSettingsContext, filterId: string, writer?: (patch: Partial<Pick<FilterConfig, 'operator' | 'value'>>) => void) {
     this.ctx = ctx;
@@ -172,6 +184,8 @@ class FilterChipPages {
     return {
       build: (panel) => {
         this.panel = panel;
+        this.trackPointer(panel.root);
+        this.hideInvalid();
         const filter = this.current();
         const property = this.ctx.schema().find((p) => p.id === filter?.propertyId);
 
@@ -184,9 +198,13 @@ class FilterChipPages {
 
   /** The value controls alone: an advanced rule's value flyout. A Checkbox pick calls `done`, as Notion's menu closes. */
   values(done: () => void): PanelPage {
+    this.closeValues = done;
+
     return {
       build: (panel) => {
         this.panel = panel;
+        this.trackPointer(panel.root);
+        this.hideInvalid();
         const filter = this.current();
         const property = this.ctx.schema().find((p) => p.id === filter?.propertyId);
 
@@ -202,6 +220,83 @@ class FilterChipPages {
 
   private t(key: string, vars?: Record<string, string | number>): string {
     return this.ctx.i18n.t(`tools.database.${key}`, vars);
+  }
+
+  /**
+   * Removes what the pages put outside the panel. notion-motion.md Round 23 §1 (r23-o1-*-ds.raw, r23-o2-*-ds.raw):
+   * a close that is not Escape writes a typed day; text that is no day is dropped and the old value stays.
+   */
+  dispose(escape = false): void {
+    this.hideInvalid();
+    const field = this.dayField;
+
+    this.dayField = undefined;
+    if (escape || field === undefined || !field.input.isConnected || this.current() === undefined) return;
+    const text = field.input.value.trim();
+
+    if (text === '' || text === field.shown.trim()) return;
+    const day = parseFilterDay(text, editorLocale(this.ctx.i18n));
+
+    if (day !== null && day !== this.current()?.value) this.update({ value: day });
+  }
+
+  /**
+   * notion-motion.md Round 22 §1 (r22-d-t5-tip.raw): "Invalid date" sits left of the field box, its right edge on the
+   * field's left edge. It is an error message, not a hint: it shows at once, and the popover clips its own overflow.
+   */
+  private showInvalid(input: HTMLInputElement, field: HTMLElement): void {
+    this.hideInvalid();
+    const note = document.createElement('div');
+    const text = document.createElement('span');
+    const box = field.getBoundingClientRect();
+
+    note.id = `blok-database-date-error-${nanoid(6)}`;
+    note.setAttribute('data-blok-interface', 'database-date-error');
+    note.setAttribute('data-blok-database-chip-date-error', '');
+    note.setAttribute('role', 'alert');
+    // The top-layer reset zeroes the box's own padding, so the text carries it.
+    text.textContent = this.t('filterInvalidDate');
+    note.appendChild(text);
+    document.body.appendChild(note);
+    promoteToTopLayer(note);
+    const size = note.getBoundingClientRect();
+
+    // notion-motion.md Round 23 §1 (r23-tip-360.raw, r23-tip-320.raw): with no room on the left it goes under the box,
+    // centred, its top 4 above the box's bottom. Notion's cut-off lies between 0 and 19.3 px of room; Blok keeps 12.
+    const roomLeft = box.left - size.width >= INVALID_NOTE_MARGIN;
+
+    note.style.left = `${roomLeft ? box.left - size.width : box.left + (box.width - size.width) / 2}px`;
+    note.style.top = `${roomLeft ? box.top + (box.height - size.height) / 2 : box.bottom - INVALID_NOTE_OVERLAP}px`;
+    input.setAttribute('aria-describedby', note.id);
+    this.invalidNote = note;
+    // It is placed once, so any scroll takes it away instead of leaving it behind.
+    window.addEventListener('scroll', this.hideInvalidOnScroll, { capture: true, once: true });
+  }
+
+  private readonly hideInvalidOnScroll = (): void => {
+    this.hideInvalid();
+  };
+
+  private hideInvalid(): void {
+    const note = this.invalidNote;
+
+    if (note === undefined) return;
+    this.invalidNote = undefined;
+    window.removeEventListener('scroll', this.hideInvalidOnScroll, { capture: true });
+    document.querySelector(`[aria-describedby="${CSS.escape(note.id)}"]`)?.removeAttribute('aria-describedby');
+    removeFromTopLayer(note);
+    note.remove();
+  }
+
+  private trackPointer(root: HTMLElement): void {
+    if (this.trackedRoot === root) return;
+    this.trackedRoot = root;
+    root.addEventListener('pointerdown', () => {
+      this.pointerHeld = true;
+      document.addEventListener('pointerup', () => {
+        this.pointerHeld = false;
+      }, { once: true, capture: true });
+    }, true);
   }
 
   private current(): Filter | undefined {
@@ -264,7 +359,7 @@ class FilterChipPages {
     header.setAttribute('data-blok-database-chip-header', '');
     if (property.type === 'date') {
       lead.append(
-        this.headerButton('database-filter-side', this.t(part === 'end' ? 'dateEnd' : 'dateStart'), () => panel.push(this.sides())),
+        this.headerButton('database-filter-side', this.t(part === 'end' ? 'dateEnd' : 'dateStart'), (button) => this.sideFlyout(button, panel)),
         this.headerButton('database-filter-operator', opLabel, openOperators)
       );
     } else if (isQuantifiedText(property, filter.operator)) {
@@ -289,24 +384,22 @@ class FilterChipPages {
     return header;
   }
 
-  /** Notion's Start date / End date menu (r13-filter-ops-date.raw). Start date is the plain operator. */
-  private sides(): PanelPage {
-    return {
-      build: (panel) => {
-        const current = this.current()?.operator ?? '';
-        const { lead, operator } = splitOperator(current);
+  /**
+   * Notion's Start date / End date menu (r13-filter-ops-date.raw). Start date is the plain operator.
+   * notion-motion.md Round 22 §2 (r22-sd-simple-rows.raw): a 190x65 flyout under the button. Blok keeps its ✓ on the current side.
+   */
+  private sideFlyout(button: HTMLElement, panel: DatabasePanel): void {
+    const { lead, operator } = splitOperator(this.current()?.operator ?? '');
 
-        return (['start', 'end'] as const).map((side) => panelRow({
-          label: this.t(side === 'end' ? 'dateEnd' : 'dateStart'),
-          testId: `database-filter-side-${side}`,
-          checked: (lead === 'end') === (side === 'end'),
-          onClick: () => {
-            this.update({ operator: joinOperator(side === 'end' ? 'end' : undefined, operator) }, false);
-            panel.back();
-          },
-        }));
-      },
-    };
+    openFlyout(button, panel, 'database-filter-side-picker', OPERATOR_FLYOUT_WIDTH, (pick) => (['start', 'end'] as const).map((side) => panelRow({
+      label: this.t(side === 'end' ? 'dateEnd' : 'dateStart'),
+      testId: `database-filter-side-${side}`,
+      checked: (lead === 'end') === (side === 'end'),
+      onClick: () => pick(() => {
+        this.update({ operator: joinOperator(side === 'end' ? 'end' : undefined, operator) }, false);
+        panel.refresh();
+      }),
+    })), { flip: true });
   }
 
   /** Notion's Any / None / Every menu (r13-filter-ops-rollup.raw). */
@@ -343,7 +436,8 @@ class FilterChipPages {
         // notion-motion.md Round 20 §3: after "is on or after" the focus went to the date field (the other day operators share it).
         return panel.root.querySelector<HTMLElement>('[data-blok-database-chip-date-input]');
       }),
-    })));
+    // notion-motion.md Round 22 §6 (r22-flip-tf-op.raw): above the button, its bottom on the button's top, when it does not fit below.
+    })), { flip: true });
   }
 
   /** notion-motion.md Round 18 §2 (r18-filter-more.raw): 240x65, left on the button's right + 2, top on its top. */
@@ -590,7 +684,8 @@ class FilterChipPages {
   private dateControls(operator: string, value: FilterConfig['value']): HTMLElement[] {
     if (operator === 'is_between') return this.betweenControls(value);
 
-    return this.writer === undefined ? this.dayControls(value) : this.presetRows(value);
+    // notion-motion.md Round 22 §2: a rule editor's value flyout holds the simple popover's field and calendar.
+    return this.dayControls(value, this.writer !== undefined);
   }
 
   /**
@@ -598,7 +693,11 @@ class FilterChipPages {
    * "Select or type a date…" field with ⊗ (once there is a value) and a presets ⌄, then the month calendar.
    * A preset shows its name in the field; a day shows long ("March 5, 2025", Round 14).
    */
-  private dayControls(value: FilterConfig['value']): HTMLElement[] {
+  /**
+   * `advanced`: a rule editor's value flyout (Round 22 §2, r22-adv-seldate*.raw, r22-adv-fclick.raw). No ⌄: a pointer
+   * click on the empty field opens the presets, and a preset pick closes the flyout.
+   */
+  private dayControls(value: FilterConfig['value'], advanced = false): HTMLElement[] {
     const locale = editorLocale(this.ctx.i18n);
     const preset = RELATIVE_DATE_VALUES.find((relative) => relative === value);
     const exact = typeof value === 'string' && DAY.test(value) ? value : undefined;
@@ -617,23 +716,58 @@ class FilterChipPages {
     input.setAttribute('aria-label', this.t('filterExactDate'));
     input.setAttribute('data-blok-database-chip-date-input', '');
     input.setAttribute('data-blok-testid', 'database-filter-value');
-    input.addEventListener('input', () => input.removeAttribute('aria-invalid'));
-    input.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' || event.isComposing) return;
-      event.preventDefault();
-      // The field already shows the value (a preset's name reads back as no date).
-      if (input.value.trim() === shown.trim()) return;
-      const day = parseDayField(input.value, locale, {}, new Date().getFullYear());
+    // Writes the typed text; false when it is no date. Text the field already shows (a preset's name) writes nothing.
+    const commit = (text: string): boolean => {
+      if (text.trim() === shown.trim() || text.trim() === '') return true;
+      const day = parseFilterDay(text, locale);
 
       if (day === null) {
         input.setAttribute('aria-invalid', 'true');
+        this.showInvalid(input, field);
 
-        return;
+        return false;
       }
       this.update({ value: day });
-      this.focusDateField();
+
+      return true;
+    };
+
+    input.addEventListener('input', () => {
+      input.removeAttribute('aria-invalid');
+      this.hideInvalid();
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      if (input.value.trim() !== shown.trim() && commit(input.value)) this.focusDateField();
+    });
+    // notion-motion.md Round 22 §1: Tab and a click inside the popover commit, as Enter does. The write waits until
+    // the click is done, so the redraw never takes the clicked control away; a click that wrote (a day) wins.
+    input.addEventListener('blur', () => {
+      const text = input.value;
+
+      if (text.trim() === shown.trim()) return;
+      const before = this.current()?.value;
+      const done = (): void => {
+        setTimeout(() => {
+          const panel = this.panel;
+
+          // A closed popover writes nothing: Escape closes it before the field's own keydown runs. A click outside is unmeasured.
+          if (this.current()?.value !== before || panel === undefined || !panel.isOpen) return;
+          const inside = panel.root.contains(document.activeElement);
+
+          // r22-d-t1-tab-ds.raw: after Tab the focus is on the new ⊗.
+          if (commit(text) && inside && !pressed) panel.root.querySelector<HTMLElement>('[data-blok-testid="database-filter-date-clear"]')?.focus();
+        }, 0);
+      };
+      const pressed = this.pointerHeld;
+
+      if (pressed) document.addEventListener('pointerup', done, { once: true, capture: true });
+      else done();
     });
     field.appendChild(input);
+    if (!advanced) this.dayField = { input, shown };
     if (value !== null && value !== undefined && value !== '') {
       const clear = document.createElement('button');
 
@@ -648,13 +782,31 @@ class FilterChipPages {
       });
       field.appendChild(clear);
     }
+    if (advanced) {
+      field.setAttribute('data-blok-database-chip-date-rule', '');
+      input.addEventListener('click', (event) => {
+        if (event.detail > 0 && input.value === '') this.presetMenu(field, value);
+      });
+
+      return [field, this.dayCalendar(picked, locale), ...(preset !== undefined ? [this.updatesNote()] : [])];
+    }
     presets.type = 'button';
     presets.setAttribute('data-blok-database-chip-date-presets', '');
     presets.setAttribute('data-blok-testid', 'database-filter-date-presets');
     presets.setAttribute('aria-label', this.t('filterDatePresets'));
     presets.setAttribute('aria-haspopup', 'menu');
     presets.innerHTML = IconChevronDown;
-    presets.addEventListener('click', () => this.presetMenu(field, value));
+    presets.addEventListener('click', () => {
+      // Typed text commits first (Round 22 §1), so the menu opens on the redrawn field.
+      if (input.value.trim() !== shown.trim() && input.value.trim() !== '' && commit(input.value)) {
+        const redrawn = this.panel?.root.querySelector<HTMLElement>('[data-blok-database-chip-date-field]');
+
+        if (redrawn !== null && redrawn !== undefined) this.presetMenu(redrawn, this.current()?.value ?? null);
+
+        return;
+      }
+      this.presetMenu(field, value);
+    });
     field.appendChild(presets);
 
     return [field, this.dayCalendar(picked, locale), ...(preset !== undefined ? [this.updatesNote()] : [])];
@@ -682,7 +834,8 @@ class FilterChipPages {
       redraw: () => this.calendarRedraw?.(),
     }, picked ?? toLocalDay(new Date()));
 
-    if (this.calendar !== undefined && picked !== undefined && picked !== this.calendarDay) calendar.show(picked);
+    // r22-d-t1-custom-ds.raw: a cleared day turns the calendar back to this month.
+    if (this.calendar !== undefined && picked !== this.calendarDay) calendar.show(picked ?? toLocalDay(new Date()));
     this.calendar = calendar;
     this.calendarDay = picked;
     this.calendarRedraw = draw;
@@ -701,8 +854,9 @@ class FilterChipPages {
 
     if (panel === undefined) return;
     const isPreset = (RELATIVE_DATE_VALUES as readonly unknown[]).includes(value);
-    // The anchor is the field box, which takes no focus: Escape hands it to the ⌄.
-    const presetsButton = (): HTMLElement | null => panel.root.querySelector<HTMLElement>('[data-blok-testid="database-filter-date-presets"]');
+    // The anchor is the field box, which takes no focus: Escape hands it to the ⌄, or the field where there is none.
+    const presetsButton = (): HTMLElement | null => panel.root.querySelector<HTMLElement>('[data-blok-testid="database-filter-date-presets"]')
+      ?? panel.root.querySelector<HTMLElement>('[data-blok-database-chip-date-input]');
 
     openFlyout(field, panel, 'database-filter-date-menu', DATE_PRESET_MENU_WIDTH, (pick) => [
       ...RELATIVE_DATE_VALUES.map((relative) => panelRow({
@@ -711,58 +865,27 @@ class FilterChipPages {
         checked: value === relative,
         onClick: () => pick(() => {
           this.update({ value: relative });
+          // r22-adv-wk.raw: in a rule editor's flyout a preset closes the flyout.
+          if (this.writer !== undefined) this.closeValues?.();
 
           return presetsButton();
         }),
       })),
-      // Round 20 §3 (r20-ct-custom.raw): it clears the value and focuses the field.
+      // It clears the value. Round 20 §3 (r20-ct-custom.raw): a preset hands the focus to the field.
+      // Round 22 §1 (r22-d-t1-custom-ds.raw): a typed day hands it to the ⌄.
       panelRow({
         label: this.t('filterDateCustom'),
         testId: 'database-filter-date-custom',
         checked: !isPreset,
         onClick: () => pick(() => {
-          // Measured clearing a preset only; a typed day stays.
-          if (isPreset) this.update({ value: null });
+          const typed = !isPreset && value !== null && value !== undefined && value !== '';
 
-          return this.panel?.root.querySelector<HTMLElement>('[data-blok-database-chip-date-input]');
+          if (isPreset || typed) this.update({ value: null });
+
+          return typed ? presetsButton() : this.panel?.root.querySelector<HTMLElement>('[data-blok-database-chip-date-input]');
         }),
       }),
     ], { gap: DATE_PRESET_MENU_GAP, escapeFocus: presetsButton });
-  }
-
-  /** The advanced rule's value flyout keeps the presets as rows and a YYYY-MM-DD field. */
-  private presetRows(value: FilterConfig['value']): HTMLElement[] {
-    const exact = panelInput({
-      value: typeof value === 'string' && DAY.test(value) ? value : '',
-      placeholder: 'YYYY-MM-DD',
-      label: this.t('filterExactDate'),
-      testId: 'database-filter-value',
-      onInput: (text) => {
-        if (DAY.test(text)) this.update({ value: text });
-      },
-    });
-    const isPreset = (RELATIVE_DATE_VALUES as readonly unknown[]).includes(value);
-
-    return [
-      ...RELATIVE_DATE_VALUES.map((relative) => panelRow({
-        label: this.ctx.i18n.t(relativeValueLabelKey(relative)),
-        testId: `database-filter-date-${relative}`,
-        checked: value === relative,
-        onClick: () => this.update({ value: relative }),
-      })),
-      // notion-motion.md Round 13: the presets end with "Custom date". Round 20 §3 (r20-ct-custom.raw): it clears the value and focuses the field.
-      panelRow({
-        label: this.t('filterDateCustom'),
-        testId: 'database-filter-date-custom',
-        checked: !isPreset,
-        onClick: () => {
-          if (isPreset) this.update({ value: null });
-          this.focusDateField();
-        },
-      }),
-      exact,
-      ...(isPreset ? [this.updatesNote()] : []),
-    ];
   }
 
   /** "Is between": a start and an end day, saved as a date range once both are whole. */
@@ -947,6 +1070,7 @@ const LIST_FILTER_TYPES: readonly PropertyType[] = [
 
 /** notion-motion.md Round 18 §2: the rule popover's top is the chip's bottom + 4, in the bar and on the settings Filters page. */
 const CHIP_POPOVER_GAP = 4;
+const CHIP_POPOVER_WINDOW_MARGIN = 8;
 
 /**
  * Opens a filter chip's popover under the chip. With `host` it is a flyout
@@ -957,14 +1081,21 @@ export const openFilterChip = (anchor: HTMLElement, ctx: ViewSettingsContext, fi
   const property = ctx.schema().find((p) => p.id === filter?.propertyId);
   // A rollup of the Name has a text field, as Notion's 220-wide popover shows (r13-filter-ops-rollup.png).
   const listed = property !== undefined && filter !== undefined && LIST_FILTER_TYPES.includes(property.type) && !isQuantifiedText(property, filter.operator);
+  const pages = new FilterChipPages(ctx, filterId);
   const panel = new DatabasePanel({
     anchor,
-    root: new FilterChipPages(ctx, filterId).root(),
+    root: pages.root(),
     testId: 'database-filter-popover',
     width: listed ? LIST_FILTER_WIDTH : VALUE_FIELD_FILTER_WIDTH,
     backLabel: ctx.i18n.t('tools.database.settingsBack'),
     gap: CHIP_POPOVER_GAP,
-    onClose: () => {
+    // notion-motion.md Round 23 §1 (r23-flipH-*.raw): at most half the window tall, 8 from its top and bottom. Below the
+    // chip when it fits, else above, its bottom 4 over the chip, else it slides up over the chip.
+    flip: true,
+    verticalMargin: CHIP_POPOVER_WINDOW_MARGIN,
+    halfWindow: true,
+    onClose: (escape) => {
+      pages.dispose(escape);
       release?.();
       onClose?.();
     },
@@ -1022,6 +1153,7 @@ export const openRuleValueFlyout = (
     gap,
     flip,
     onClose: (escape) => {
+      pages.dispose();
       release();
       host.refresh();
       if (escape) host.root.querySelector<HTMLElement>(`[data-blok-testid="${CSS.escape(anchor.getAttribute('data-blok-testid') ?? '')}"]`)?.focus();
@@ -1030,7 +1162,7 @@ export const openRuleValueFlyout = (
 
   host.own(flyout);
   flyout.open();
-  flyout.root.querySelector<HTMLElement>('[data-blok-database-select-search], [data-blok-database-panel-input]')?.focus();
+  flyout.root.querySelector<HTMLElement>('[data-blok-database-select-search], [data-blok-database-panel-input], [data-blok-database-chip-date-input]')?.focus();
 
   return flyout;
 };

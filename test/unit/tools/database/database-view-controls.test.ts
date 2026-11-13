@@ -77,6 +77,21 @@ describe('DatabaseViewControls', () => {
     vi.restoreAllMocks();
   });
 
+  // notion-motion.md Round 22 §3: a Number formula's new colour rule starts on "=". The host knows it is a formula.
+  it('starts a Number formula\'s colour rule on "="', () => {
+    const { saved } = setup({
+      schema: () => [...schema, { id: 'fn', name: 'Double', type: 'number', position: 'a3' }],
+      levers: { storedType: (id) => (id === 'fn' ? 'formula' : undefined) },
+    });
+
+    click('database-toolbar-settings');
+    click('database-settings-color');
+    click('database-color-add');
+    click('database-pick-property-fn');
+
+    expect(saved.view.colorRules?.[0]).toMatchObject({ propertyId: 'fn', operator: 'equals' });
+  });
+
   it('draws Filter, Sort, search and settings as named icon buttons, as Notion does (research/07:53)', () => {
     setup();
 
@@ -1374,7 +1389,7 @@ describe('DatabaseViewControls', () => {
       expect(text(q('database-filter-side')?.parentElement)).toBe('tools.database.dateStart tools.database.filteroperator.isrelativetotoday');
 
       click('database-filter-side');
-      const rows = [...document.querySelectorAll('[data-blok-testid^="database-filter-side-"]')].map((el) => el.getAttribute('data-blok-testid'));
+      const rows = [...document.querySelectorAll('[data-blok-testid="database-filter-side-picker"] [data-blok-testid^="database-filter-side-"]')].map((el) => el.getAttribute('data-blok-testid'));
 
       expect(rows).toEqual(['database-filter-side-start', 'database-filter-side-end']);
       expect(text(q('database-filter-side-end'))).toBe('tools.database.dateEnd');
@@ -1384,6 +1399,24 @@ describe('DatabaseViewControls', () => {
 
       expect(controls.effective(saved.view).filters[0]).toMatchObject({ operator: 'end:this_week', value: null });
       expect(text(q('database-filter-side'))).toBe('tools.database.dateEnd');
+    });
+
+    // notion-motion.md Round 22 §2 (r22-sd-simple-rows.raw): a 190-wide flyout under the button, not a new page.
+    // Blok keeps its ✓ on the current side.
+    it('opens Start date / End date as a flyout over the popover, and gives the focus back to its button', () => {
+      open({ operator: 'equals', value: null });
+
+      click('database-filter-side');
+
+      expect(q('database-filter-side-picker')?.style.width).toBe('190px');
+      expect(q('database-filter-popover')?.contains(q('database-filter-side-picker'))).toBe(false);
+      expect(q('database-filter-value')).not.toBeNull();
+      expect(q('database-panel-back')).toBeNull();
+
+      click('database-filter-side-end');
+
+      expect(q('database-filter-side-picker')).toBeNull();
+      expect(q('database-filter-side')).toHaveFocus();
     });
 
     it('keeps End date through the relative editor and an operator pick, and goes back to Start date', () => {
@@ -1454,6 +1487,13 @@ describe('DatabaseViewControls', () => {
 
       afterEach(() => {
         vi.useRealTimers();
+      });
+
+      // notion-motion.md Round 23 §1 (r23-flipH-*.raw): the popover is never taller than half the window.
+      it('caps the popover at half the window', () => {
+        open({ operator: 'equals', value: null });
+
+        expect(popover().style.maxHeight).toBe('50vh');
       });
 
       it('opens on an empty, focused field with a presets ⌄, then this month\'s calendar with no Today button', () => {
@@ -1535,6 +1575,125 @@ describe('DatabaseViewControls', () => {
         expect(document.querySelector('[data-blok-database-chip-note]')).toBeNull();
       });
 
+      // notion-motion.md Round 23 §1 (r23-y*-ds.raw): a day with no year stays this year up to 30 days back, else next year.
+      it.each([
+        ['march 5', '2027-03-05'],
+        ['November 20', '2026-11-20'],
+        ['Nov 13', '2026-11-13'],
+        ['Nov 12', '2026-11-12'],
+        ['Oct 14', '2026-10-14'],
+        ['Oct 13', '2027-10-13'],
+        ['Dec 25', '2026-12-25'],
+        ['3/5/25', '2025-03-05'],
+      ])('reads "%s" as %s', (typed, iso) => {
+        const { controls, saved } = open({ operator: 'equals', value: null });
+
+        field().value = typed;
+        enter(field());
+
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: iso });
+      });
+
+      // notion-motion.md Round 22 §1: Tab and a click inside the popover commit typed text, as Enter does.
+      describe('commits typed text without Enter', () => {
+        const settle = (): Promise<void> => new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
+        const type = (text: string): void => {
+          field().value = text;
+          field().dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        /** A pointer press on `el`: down, the field's blur, up, then the click, as a browser orders them. */
+        const press = (el: Element): void => {
+          el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+          field().blur();
+          el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+          (el as HTMLElement).click();
+        };
+
+        it('on Tab, and hands the focus to the new ⊗ (r22-d-t1-tab-ds.raw)', async () => {
+          const { controls, saved } = open({ operator: 'equals', value: null });
+
+          type('3/5/25');
+          q('database-filter-date-presets')?.focus();
+          await settle();
+
+          expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: '2025-03-05' });
+          expect(field().value).toBe('March 5, 2025');
+          expect(q('database-filter-date-clear')).toHaveFocus();
+        });
+
+        it('on a click inside the popover (r22-d-t2-clickin-ds.raw)', async () => {
+          const { controls, saved } = open({ operator: 'equals', value: null });
+
+          type('2025-03-05');
+          press(popover().querySelector('[data-blok-database-date-month]') as Element);
+          await settle();
+
+          expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: '2025-03-05' });
+        });
+
+        it('lets a clicked day win over the typed text', async () => {
+          const { controls, saved } = open({ operator: 'equals', value: null });
+
+          type('2025-03-05');
+          press(day('2026-11-20') as Element);
+          await settle();
+
+          expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: '2026-11-20' });
+        });
+
+        it('commits before the ⌄ opens its menu, with the ✓ on Custom date', async () => {
+          const { controls, saved } = open({ operator: 'equals', value: null });
+
+          type('3/5/25');
+          press(q('database-filter-date-presets') as Element);
+          await settle();
+
+          expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: '2025-03-05' });
+          expect(q('database-filter-date-custom')?.getAttribute('aria-checked')).toBe('true');
+        });
+
+        // notion-motion.md Round 23 §1 (r23-o1-*-ds.raw, r23-o2-*-ds.raw): a click outside commits a day and drops other text.
+        it('on a click outside the popover', async () => {
+          const { controls, saved } = open({ operator: 'equals', value: null });
+
+          type('3/5/25');
+          document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+          await settle();
+
+          expect(q('database-filter-popover')).toBeNull();
+          expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: '2025-03-05' });
+        });
+
+        it('keeps the old day when a click outside finds no date', async () => {
+          const { controls, saved } = open({ operator: 'equals', value: '2025-03-05' });
+
+          type('March 5, 2025zzz');
+          document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+          await settle();
+
+          expect(q('database-filter-popover')).toBeNull();
+          expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: '2025-03-05' });
+          expect(document.querySelector('[data-blok-database-chip-date-error]')).toBeNull();
+        });
+
+        it('throws the text away on Escape (r22-d-t3-esc-ds.raw)', async () => {
+          const { controls } = open({ operator: 'equals', value: null });
+
+          const input = field();
+
+          type('march 5');
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          expect(q('database-filter-popover')).toBeNull();
+          // A browser blurs the field as the popover closes; jsdom does not.
+          input.dispatchEvent(new FocusEvent('blur'));
+          await settle();
+
+          expect(controls.hasPersonalEdits('v1')).toBe(false);
+        });
+      });
+
       it('keeps a preset when Enter finds its own name in the field', () => {
         const { controls, saved } = open({ operator: 'before', value: 'one_week_ago' });
 
@@ -1552,6 +1711,84 @@ describe('DatabaseViewControls', () => {
 
         expect(field().getAttribute('aria-invalid')).toBe('true');
         expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: null });
+      });
+
+      // notion-motion.md Round 22 §1 (r22-d-t5-*-ds.raw, r22-d-t5-tip.raw): "Invalid date" shows outside the popover,
+      // left of the field, and the text stays.
+      describe('"Invalid date"', () => {
+        const message = (): HTMLElement | null => document.querySelector('[data-blok-database-chip-date-error]');
+
+        it('shows on a failed Enter, outside the popover, and names the field\'s error', () => {
+          open({ operator: 'equals', value: null });
+
+          field().value = 'zzz';
+          enter(field());
+
+          expect(message()?.textContent).toBe('tools.database.filterInvalidDate');
+          expect(message()?.getAttribute('role')).toBe('alert');
+          expect(popover().contains(message())).toBe(false);
+          expect(field().getAttribute('aria-describedby')).toBe(message()?.id);
+          expect(field().value).toBe('zzz');
+        });
+
+        it('shows on a failed Tab, and goes once the text changes', async () => {
+          open({ operator: 'equals', value: null });
+
+          field().value = 'zzz';
+          field().blur();
+          await new Promise((resolve) => {
+            setTimeout(resolve, 0);
+          });
+          expect(message()).not.toBeNull();
+
+          field().value = 'zz';
+          field().dispatchEvent(new Event('input', { bubbles: true }));
+
+          expect(message()).toBeNull();
+          expect(field().hasAttribute('aria-describedby')).toBe(false);
+        });
+
+        it('goes when the popover closes', () => {
+          open({ operator: 'equals', value: null });
+
+          field().value = 'zzz';
+          enter(field());
+          field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+          expect(q('database-filter-popover')).toBeNull();
+          expect(message()).toBeNull();
+        });
+
+        // notion-motion.md Round 23 §1 (r23-tip-360.raw, r23-tip-320.raw): with no room on the left it goes under the
+        // field box, centred on it, its top 4 above the box's bottom.
+        it.each([
+          [100, 'left'],
+          [60, 'below'],
+        ])('with the field box at x %s, sits %s of it', (left, side) => {
+          open({ operator: 'equals', value: null });
+          const box = popover().querySelector('[data-blok-database-chip-date-field]') as HTMLElement;
+
+          vi.spyOn(box, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 101.5, 236, 28));
+          vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+            return this === box ? new DOMRect(left, 101.5, 236, 28) : new DOMRect(0, 0, 80.7, 26.8);
+          });
+          field().value = 'zzz';
+          enter(field());
+
+          const tip = message();
+
+          expect(tip?.style.left).toBe(side === 'left' ? `${left - 80.7}px` : `${left + 118 - 80.7 / 2}px`);
+          expect(tip?.style.top).toBe(side === 'left' ? `${101.5 + (28 - 26.8) / 2}px` : `${101.5 + 28 - 4}px`);
+        });
+
+        it('does not show while typing', () => {
+          open({ operator: 'equals', value: null });
+
+          field().value = 'qq';
+          field().dispatchEvent(new Event('input', { bubbles: true }));
+
+          expect(message()).toBeNull();
+        });
       });
 
       it('picks a clicked day, and steps months without writing', () => {
@@ -1607,15 +1844,17 @@ describe('DatabaseViewControls', () => {
         expect(field()).toHaveFocus();
       });
 
-      // Custom date was measured clearing a preset only: a typed day stays.
-      it('keeps a typed day when Custom date is picked', () => {
+      // notion-motion.md Round 22 §1 (r22-d-t1-custom-ds.raw): Custom date clears a typed day too; the focus goes to the ⌄.
+      it('clears a typed day when Custom date is picked and focuses the ⌄', () => {
         const { controls, saved } = open({ operator: 'equals', value: '2025-03-05' });
 
         click('database-filter-date-presets');
         click('database-filter-date-custom');
 
-        expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: '2025-03-05' });
-        expect(field()).toHaveFocus();
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: null });
+        expect(field().value).toBe('');
+        expect(text(popover().querySelector('[data-blok-database-date-month]'))).toBe('Nov 2026');
+        expect(q('database-filter-date-presets')).toHaveFocus();
       });
 
       it('writes nothing and marks nothing on Enter in an empty field', () => {

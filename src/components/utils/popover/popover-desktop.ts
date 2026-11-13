@@ -136,6 +136,8 @@ export type PopoverDesktopParams = PopoverParams & {
    * above the virtual position's top. Once above, it stays above while open.
    */
   coverFlipOffset?: number;
+  /** With `cover`: the gap to the window's top and bottom edges, when it differs from `viewportMargin`. */
+  coverVerticalMargin?: number;
 };
 
 export class PopoverDesktop extends PopoverAbstract {
@@ -345,6 +347,8 @@ export class PopoverDesktop extends PopoverAbstract {
   /** It opened above: it stays there while open, so a shrinking list keeps its bottom. */
   private coverAbove = false;
 
+  private coverVerticalMargin: number | undefined;
+
   /**
    * Updates the element whose left edge is used for horizontal positioning.
    * @param element - new element to align against, or undefined to fall back to trigger
@@ -403,6 +407,7 @@ export class PopoverDesktop extends PopoverAbstract {
     super(params, itemsRenderParams);
 
     this.coverFlipOffset = params.coverFlipOffset;
+    this.coverVerticalMargin = params.coverVerticalMargin;
 
     if (params.trigger) {
       this.trigger = params.trigger;
@@ -914,6 +919,7 @@ export class PopoverDesktop extends PopoverAbstract {
       cover: this.cover,
       coverFlipOffset: this.coverFlipOffset,
       coverStayAbove: this.coverAbove,
+      coverVerticalMargin: this.coverVerticalMargin,
     });
 
     this.coverAbove = resolved.openTop && this.cover && this.coverFlipOffset !== undefined;

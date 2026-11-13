@@ -363,6 +363,89 @@ test.describe('database view settings', () => {
     expect((await settled())?.top).toBeGreaterThan(full?.top ?? 0);
   });
 
+  // notion-motion.md Round 22 §6 (r22-flip-cc-op.raw): a rule's operator list opens above its button, its bottom on the
+  // button's top, when it does not fit below.
+  test('opens a color rule\'s operator list above its button when it does not fit below', async ({ page }) => {
+    await page.setViewportSize({ width: 1512, height: 530 });
+    await mount(page, blocks({ colorRules: [
+      { id: 'c1', propertyId: 'p-stage', operator: 'is_not_empty', value: null, color: 'match' },
+      { id: 'c2', propertyId: 'p-amount', operator: 'is_not_empty', value: null, color: 'green' },
+      { id: 'c3', propertyId: 'p-stage', operator: 'is_not_empty', value: null, color: 'match' },
+      { id: 'c4', propertyId: 'p-title', operator: 'is_not_empty', value: null, color: 'green' },
+    ] }));
+    await byTestId(page, 'database-toolbar-settings').click();
+    await byTestId(page, 'database-settings-color').click();
+    await byTestId(page, 'database-color-apply-c4').scrollIntoViewIfNeeded();
+    await byTestId(page, 'database-color-operator-c4').click();
+    await expect(byTestId(page, 'database-filter-operator-picker')).toBeVisible();
+    const placed = await page.evaluate(async () => {
+      await Promise.all(document.getAnimations().map((animation) => animation.finished));
+      const list = document.querySelector('[data-blok-testid="database-filter-operator-picker"]')?.getBoundingClientRect();
+      const button = document.querySelector('[data-blok-testid="database-color-operator-c4"]')?.getBoundingClientRect();
+
+      return list === undefined || button === undefined ? null : { bottom: list.bottom, button: button.top, belowEnd: button.bottom + list.height };
+    });
+
+    expect(placed?.belowEnd).toBeGreaterThan(530 - 12);
+    expect(placed?.bottom).toBeCloseTo(placed?.button ?? 0, 0);
+  });
+
+  // notion-motion.md Round 23 §1 (r23-flipH-*.raw): the Date filter popover is at most half the window tall and keeps
+  // 8 from the window's top and bottom. Under a chip at 277 it opens above at 530 and slides up over the chip at 600.
+  const placeDateFilter = async (page: Page, height: number): Promise<{ top: number; bottom: number; height: number; chipTop: number; chipBottom: number } | null> => {
+    await page.setViewportSize({ width: 1512, height });
+    const [database, ...rows] = blocks({ filters: [{ id: 'f1', propertyId: 'p-due', operator: 'equals', value: null }] });
+    const data = database.data as { schema: unknown[] };
+
+    await mount(page, [{ ...database, data: { ...data, schema: [...data.schema, { id: 'p-due', name: 'Due', type: 'date', position: 'a3' }] } }, ...rows]);
+    await page.evaluate(() => {
+      const holder = document.getElementById('blok');
+
+      if (holder !== null) holder.style.marginTop = '0px';
+      const chip = document.querySelector('[data-blok-testid="database-filter-pill-f1"]')?.getBoundingClientRect();
+
+      if (holder !== null && chip !== undefined) holder.style.marginTop = `${277 - chip.top}px`;
+    });
+    await byTestId(page, 'database-filter-pill-f1').click();
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const holder = document.getElementById('blok');
+      const chip = document.querySelector('[data-blok-testid="database-filter-pill-f1"]')?.getBoundingClientRect();
+
+      if (holder !== null && chip !== undefined) holder.style.marginTop = `${parseFloat(holder.style.marginTop) + 277 - chip.top}px`;
+    });
+    await byTestId(page, 'database-filter-pill-f1').click();
+    await expect(byTestId(page, 'database-filter-popover')).toBeVisible();
+    const placed = await page.evaluate(async () => {
+      await Promise.all(document.getAnimations().map((animation) => animation.finished));
+      const panel = document.querySelector('[data-blok-testid="database-filter-popover"]');
+      const box = panel?.closest('[data-blok-popover-container]')?.getBoundingClientRect();
+      const chip = document.querySelector('[data-blok-testid="database-filter-pill-f1"]')?.getBoundingClientRect();
+
+      return box === undefined || chip === undefined ? null : { top: box.top, bottom: box.bottom, height: box.height, chipTop: chip.top, chipBottom: chip.bottom };
+    });
+
+    return placed;
+  };
+
+  test('opens a Date filter popover above its chip, half the window tall, in a 530-tall window', async ({ page }) => {
+    const placed = await placeDateFilter(page, 530);
+
+    expect(placed?.chipTop).toBeCloseTo(277, 0);
+    expect(placed?.height).toBeCloseTo(265, 0);
+    expect(placed?.bottom).toBeCloseTo(277 - 4, 0);
+    expect(placed?.top).toBeCloseTo(8, 0);
+  });
+
+  test('slides a Date filter popover up over its chip, 8 from the bottom, in a 600-tall window', async ({ page }) => {
+    const placed = await placeDateFilter(page, 600);
+
+    expect(placed?.chipTop).toBeCloseTo(277, 0);
+    expect(placed?.height).toBeCloseTo(300, 0);
+    expect(placed?.bottom).toBeCloseTo(600 - 8, 0);
+    expect(placed?.top).toBeLessThan(placed?.chipBottom ?? 0);
+  });
+
   test('searches rows by title and property text', async ({ page }) => {
     await mount(page, blocks());
     await byTestId(page, 'database-toolbar-search').click();
