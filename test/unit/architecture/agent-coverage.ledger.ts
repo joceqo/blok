@@ -51,7 +51,10 @@ const HOST_SEND = 'The host sends this message when an automation runs; the docu
 
 const PLAYBACK = 'Plays, pauses, seeks and scrubs media; playback state is never saved.';
 
+const ERROR_OBJECT = 'Moves the broken object drawn on a failed audio card; the error card is never saved.';
+
 const UI_FILE_ROWS: Record<CapabilityId, Coverage> = {
+  'ui-file:src/tools/audio/error-scenes/stage.ts': exempt('view-only', ERROR_OBJECT),
   'ui-file:src/tools/audio/controls.ts': exempt('view-only', PLAYBACK),
   'ui-file:src/tools/audio/cover-ink.ts': exempt('view-only', PLAYBACK),
   'ui-file:src/tools/audio/waveform.ts': exempt('view-only', PLAYBACK),
@@ -82,6 +85,7 @@ const UI_FILE_ROWS: Record<CapabilityId, Coverage> = {
   'ui-file:src/tools/database/database-new-source-panel.ts': cmds(['database.addProperty', 'database.addView', 'database.addRow'], 'The New database AI prompt asks the host to set the database up, and a Suggested template builds one; an agent adds the properties, views and rows itself.'),
   'ui-file:src/tools/database/cells/cell-popover.ts': exempt('chrome', 'Closes the cell editor popover on Escape; the editors inside it have their own ids.'),
   'ui-file:src/tools/database/cells/date-editor.ts': cmds(['database.setRowValues'], CELL_EDIT),
+  'ui-file:src/tools/database/cells/month-calendar.ts': cmds(['database.setRowValues', 'database.updateView'], 'The month grid picks a day for the date cell (a cell value) or a date filter (the view\'s filters).'),
   'ui-file:src/tools/database/cells/display.ts': exempt('view-only', 'Follows a link or opens a related row from a cell; the document does not change.'),
   'ui-file:src/tools/database/cells/files-editor.ts': cmds(['database.setRowValues'], CELL_EDIT),
   'ui-file:src/tools/database/cells/index.ts': cmds(['database.setRowValues'], 'Clear a place with the × on its name chip.'),
@@ -134,9 +138,13 @@ const UI_FILE_ROWS: Record<CapabilityId, Coverage> = {
   'ui-file:src/tools/file/docx/inline.ts': exempt('view-only', 'A link inside a Word preview scrolls the preview to its bookmark; nothing is saved.'),
   'ui-file:src/tools/file/index.ts': cmds(['file.uploadFile', 'file.setSource'], 'Upload or URL.'),
   'ui-file:src/tools/file/pptx/renderer/navigation.ts': exempt('view-only', 'A link in a PowerPoint preview scrolls to a slide or opens a web page; nothing is saved.'),
+  'ui-file:src/tools/file/code-view.ts': exempt('view-only', 'Wrap, copy and scroll a code preview; nothing is saved.'),
+  'ui-file:src/tools/file/deck-stage.ts': exempt('view-only', 'Turns the slides of a PowerPoint preview; nothing is saved.'),
+  'ui-file:src/tools/file/md-outline.ts': exempt('view-only', 'Scrolls a Markdown preview to a heading; nothing is saved.'),
+  'ui-file:src/tools/file/preview-chrome.ts': exempt('view-only', 'Buttons of the file preview (page, zoom, copy); nothing is saved.'),
   'ui-file:src/tools/file/preview-modal.ts': exempt('view-only', 'Shows a preview of the file; nothing is saved.'),
+  'ui-file:src/tools/file/sheet-grid.ts': exempt('view-only', 'Selects cells in a spreadsheet preview to read their sum; nothing is saved.'),
   'ui-file:src/tools/file/ui.ts': cmds(['block.update'], 'Rename and caption: file.fileName, file.caption.'),
-  'ui-file:src/tools/file/uploading-state.ts': exempt('chrome', 'Cancel button of an in-flight upload. An agent upload (file.uploadFile) finishes before the block exists, so there is nothing to cancel.'),
   'ui-file:src/tools/header/index.ts': exempt('cut-v1', 'Opens and closes a toggle heading. View-state control is cut from v1 by D6 (user can revisit).'),
   'ui-file:src/tools/image/alt-popover.ts': cmds(['block.update'], 'Alt text: image.alt.'),
   'ui-file:src/tools/image/darkroom/adjust-panel.ts': cmds(['block.update'], 'image.adjust sliders.'),
@@ -178,6 +186,8 @@ const UI_FILE_ROWS: Record<CapabilityId, Coverage> = {
   'ui-file:src/tools/toggle/dom-builder.ts': exempt('cut-v1', 'Toggle arrow opens and closes. View-state control is cut from v1 by D6 (user can revisit).'),
   'ui-file:src/tools/toggle/index.ts': exempt('cut-v1', 'Opens and closes the toggle. View-state control is cut from v1 by D6 (user can revisit).'),
   'ui-file:src/tools/video/controls.ts': exempt('view-only', PLAYBACK),
+  'ui-file:src/tools/video/speed-entry.ts': exempt('view-only', PLAYBACK),
+  'ui-file:src/tools/video/speed-wire.ts': exempt('view-only', PLAYBACK),
   'ui-file:src/tools/video/ui.ts': cmds(['video.uploadFile', 'video.setSource', 'block.update'], 'Upload/URL and caption: video.caption.'),
 };
 

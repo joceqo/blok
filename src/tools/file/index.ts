@@ -21,11 +21,12 @@ import type { VideoData } from '../../../types/tools/video';
 import { IconCaption, IconCopy, IconDownload, IconFile, IconLinkExternal, IconReplace } from '../../components/icons';
 import { PASTE_EXTENSIONS, PASTE_MIME_TYPES } from './constants';
 import { renderEmptyState, type EmptyStateElement } from './empty-state';
-import { renderUploadingState, type UploadingStateElement } from './uploading-state';
+import { renderUploadingState, type UploadingStateElement } from '../image/uploading-state';
 import { renderCaptionRow, renderFileCard } from './ui';
 import { Uploader } from './uploader';
 import { FileToolError } from './errors';
 import { uploadErrorMessage } from '../../components/utils/upload-error-message';
+import { uploadErrorLines, type UploadErrorLineKeys, type UploadErrorLines } from '../../components/utils/upload-error-lines';
 import { resolveUploadError } from '../../components/utils/media-upload-error';
 import { safeHttpHref, safePreviewSrc } from './url';
 import { isPreviewable } from './preview';
@@ -36,6 +37,17 @@ import { overrideStatic } from '../../components/utils/override-static';
 import type { LazySheet } from '../../components/utils/lazy-styles';
 
 type ToolState = 'EMPTY' | 'LOADING' | 'RENDERED' | 'ERROR';
+
+const ERROR_LINE_KEYS: UploadErrorLineKeys = {
+  failed: 'tools.file.errorUploadFailed',
+  failedDetail: 'tools.file.errorUploadFailedDetail',
+  tooLargeTitle: 'tools.file.errorFileTooLargeTitle',
+  tooLargeDetail: 'tools.file.errorFileTooLargeDetail',
+  unsupportedTitle: 'tools.file.errorUnsupportedTitle',
+  unsupportedDetail: 'tools.file.errorUnsupportedDetail',
+  invalidUrlTitle: 'tools.file.errorInvalidUrlTitle',
+  invalidUrlDetail: 'tools.file.errorInvalidUrlDetail',
+};
 
 /** Image filenames/URLs that should auto-convert the File block into an Image. */
 const IMAGE_EXTENSION_RE = /\.(png|jpe?g|gif|webp|svg)(?:[?#]|$)/i;
@@ -79,7 +91,8 @@ export class FileTool implements BlockTool {
   private state: ToolState;
   private uploadingEl: UploadingStateElement | null = null;
   private lastFileName: string | null = null;
-  private errorMessage: string | null = null;
+  /** The error card's title and detail. */
+  private errorLines: UploadErrorLines | null = null;
   private previewTeardown: (() => void) | null = null;
   /** When the pending upload is an image, the result converts to an Image block. */
   private pendingImageConversion = false;
@@ -369,7 +382,7 @@ export class FileTool implements BlockTool {
    * @returns false when the block was converted to an image or a video instead
    */
   private showResult(result: FileUploadResult, from: readonly string[]): boolean {
-    this.errorMessage = null;
+    this.errorLines = null;
     this.data = {
       ...this.data,
       url: result.url,
@@ -436,19 +449,23 @@ export class FileTool implements BlockTool {
 
   private applyError(err: unknown, source: { file?: File; url?: string }): void {
     const own = err instanceof FileToolError ? err : null;
+    const t = (key: string): string => this.api.i18n.t(key);
+    const message = uploadErrorMessage(own ?? { code: 'UPLOAD_FAILED' }, t, {
+      tooLarge: 'tools.file.errorFileTooLarge',
+      generic: 'tools.file.errorUploadFailed',
+    });
     const outcome = resolveUploadError({
       tool: 'file',
       error: own,
       cause: err,
-      message: uploadErrorMessage(own ?? { code: 'UPLOAD_FAILED' }, (key) => this.api.i18n.t(key), {
-        tooLarge: 'tools.file.errorFileTooLarge',
-        generic: 'tools.file.errorUploadFailed',
-      }),
+      message,
       source,
       onUploadError: this.config.onUploadError,
     });
 
-    this.errorMessage = outcome.kind === 'message' ? outcome.message : null;
+    this.errorLines = outcome.kind === 'message'
+      ? uploadErrorLines({ error: own, own: message, shown: outcome.message, t, keys: ERROR_LINE_KEYS })
+      : null;
     this.state = outcome.kind === 'message' ? 'ERROR' : 'EMPTY';
     this.renderState();
   }
@@ -513,10 +530,42 @@ export class FileTool implements BlockTool {
         render: this.api.i18n.t('tools.file.previewRender'),
         loading: this.api.i18n.t('tools.file.previewLoading'),
         error: this.api.i18n.t('tools.file.previewError'),
+        errorDetail: this.api.i18n.t('tools.file.previewErrorDetail'),
+        errorNoLinkDetail: this.api.i18n.t('tools.file.errorInvalidUrlDetail'),
         download: this.api.i18n.t('tools.file.previewDownload'),
         openInNewTab: this.api.i18n.t('tools.file.previewOpenInNewTab'),
         backToContent: this.api.i18n.t('tools.file.previewBackToContent'),
+        text: this.api.i18n.t('tools.file.previewTypeText'),
+        // Templates: the preview fills the slots once it has counted.
+        pages: this.api.i18n.t('tools.file.previewPages', { count: '{count}' }),
+        pagesOne: this.api.i18n.t('tools.file.previewPagesOne'),
+        sheets: this.api.i18n.t('tools.file.previewSheets', { count: '{count}' }),
+        sheetsOne: this.api.i18n.t('tools.file.previewSheetsOne'),
+        slides: this.api.i18n.t('tools.file.previewSlides', { count: '{count}' }),
+        slidesOne: this.api.i18n.t('tools.file.previewSlidesOne'),
+        lines: this.api.i18n.t('tools.file.previewLines', { count: '{count}' }),
+        linesOne: this.api.i18n.t('tools.file.previewLinesOne'),
+        rows: this.api.i18n.t('tools.file.previewRows', { count: '{count}' }),
+        rowsOne: this.api.i18n.t('tools.file.previewRowsOne'),
+        pageOf: this.api.i18n.t('tools.file.previewPageOf', { page: '{page}', total: '{total}' }),
+        prevPage: this.api.i18n.t('tools.file.previewPrevPage'),
+        nextPage: this.api.i18n.t('tools.file.previewNextPage'),
+        zoomIn: this.api.i18n.t('tools.file.previewZoomIn'),
+        zoomOut: this.api.i18n.t('tools.file.previewZoomOut'),
+        slideN: this.api.i18n.t('tools.file.previewSlideN', { number: '{number}' }),
+        sum: this.api.i18n.t('tools.file.previewSum'),
+        average: this.api.i18n.t('tools.file.previewAverage'),
+        count: this.api.i18n.t('tools.file.previewCount'),
+        table: this.api.i18n.t('tools.file.previewTable'),
+        wrap: this.api.i18n.t('tools.file.previewWrap'),
+        copy: this.api.i18n.t('tools.file.previewCopy'),
+        copied: this.api.i18n.t('tools.file.previewCopied'),
+        outline: this.api.i18n.t('tools.file.previewOutline'),
+        logAll: this.api.i18n.t('tools.file.previewLogAll'),
+        logErrors: this.api.i18n.t('tools.file.previewLogErrors'),
+        logWarnings: this.api.i18n.t('tools.file.previewLogWarnings'),
       },
+      size: this.data.size,
       directionSource: this.root,
     });
   }
@@ -571,13 +620,13 @@ export class FileTool implements BlockTool {
     const i18n = this.api.i18n;
     return renderUploadingState({
       fileName: this.lastFileName,
-      labels: {
-        uploading: i18n.t('tools.file.uploading'),
-        cancel: i18n.t('tools.file.cancelUpload'),
-        progress: i18n.t('tools.file.uploadProgress'),
-      },
+      // With a file name the shared title ("Uploading") leads; without one this line stands alone.
+      ...(this.lastFileName === null ? { statusLabel: i18n.t('tools.file.uploading') } : {}),
+      cancelLabel: i18n.t('tools.file.cancelUpload'),
+      progressLabel: i18n.t('tools.file.uploadProgress'),
       onCancel: () => this.transitionToEmpty(),
       preview: 'file',
+      i18n,
     });
   }
 
@@ -587,8 +636,18 @@ export class FileTool implements BlockTool {
     wrap.className = 'blok-file-error-state';
     wrap.setAttribute('data-role', 'file-error');
 
-    const message = document.createElement('span');
-    message.textContent = this.errorMessage ?? i18n.t('tools.file.errorUploadFailed');
+    const lines = this.errorLines ?? uploadErrorLines({ error: null, own: '', shown: '', t: (key) => i18n.t(key), keys: ERROR_LINE_KEYS });
+    const text = document.createElement('div');
+    text.className = 'blok-file-error-state__text';
+    const title = document.createElement('span');
+    title.className = 'blok-file-error-state__title';
+    title.setAttribute('data-role', 'file-error-title');
+    title.textContent = lines.title;
+    const detail = document.createElement('span');
+    detail.className = 'blok-file-error-state__detail';
+    detail.setAttribute('data-role', 'file-error-detail');
+    detail.textContent = lines.detail;
+    text.append(title, detail);
 
     const retry = document.createElement('button');
     retry.type = 'button';
@@ -597,7 +656,7 @@ export class FileTool implements BlockTool {
     retry.textContent = i18n.t('tools.file.errorReplace');
     retry.addEventListener('click', () => this.transitionToEmpty());
 
-    wrap.append(message, retry);
+    wrap.append(text, retry);
     return wrap;
   }
 

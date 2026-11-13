@@ -16,6 +16,8 @@ export interface PanelPage {
   returnFocus?: string;
   /** Set as the panel's `data-blok-database-panel-page`, for CSS that holds one page's measured offsets. */
   name?: string;
+  /** The panel's width becomes a floor on this page: it grows to its widest row. */
+  fitContent?: boolean;
   build: (panel: DatabasePanel) => HTMLElement[];
 }
 
@@ -36,6 +38,8 @@ export interface DatabasePanelOptions {
   gap?: number;
   /** Opens beside the anchor, this far right of it, top level with it. */
   beside?: number;
+  /** Opens above the anchor, `gap` over it, when it does not fit below (notion-motion.md Round 21 §1). */
+  flip?: boolean;
   /** `escape` is true when Escape closed the first page. */
   onClose?: (escape: boolean) => void;
 }
@@ -86,6 +90,7 @@ export class DatabasePanel {
       ...(dock ?? {}),
       ...(options.gap !== undefined ? { gap: options.gap } : {}),
       ...(options.beside !== undefined ? { beside: options.beside } : {}),
+      ...(options.flip === true ? { flip: true } : {}),
       onEscape: () => this.back(true),
       onDismiss: () => this.finish(),
     });
@@ -184,6 +189,15 @@ export class DatabasePanel {
     } else {
       this.element.setAttribute('data-blok-database-panel-page', page.name);
     }
+    const fit = page.fitContent === true;
+
+    // Only on a change: an opener may have set its own width (the sort panel's max-content).
+    // database.css lets the popover box follow a fitted width when a refresh grows it.
+    if (fit !== this.element.hasAttribute('data-fit-content')) {
+      this.element.toggleAttribute('data-fit-content', fit);
+      this.element.style.width = fit ? 'max-content' : `${this.options.width}px`;
+      this.element.style.minWidth = fit ? `${this.options.width}px` : '';
+    }
     this.element.replaceChildren(...children);
   }
 
@@ -231,6 +245,8 @@ export class DatabasePanel {
 
   private readonly handleKeydown = (event: KeyboardEvent): void => {
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    // A control with its own arrow keys (a calendar grid) took the key.
+    if (event.defaultPrevented) return;
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
     const items = [...this.element.querySelectorAll<HTMLElement>(FOCUSABLE)];
     const index = items.indexOf(document.activeElement as HTMLElement);

@@ -1,5 +1,6 @@
-import { IconBolt, IconCalendar, IconCheck, IconChevronUpDown, IconCopy, IconCross, IconDatabase, IconDotsHorizontal, IconEyeSlash, IconFilter, IconGallery, IconLink, IconListBulleted, IconLock, IconPaintRoller, IconPlus, IconPreview, IconReplace, IconSort, IconTable, IconTrash, IconWand } from '../../components/icons';
+import { IconBolt, IconCalendar, IconCheck, IconChevronDown, IconChevronRight, IconChevronUpDown, IconCopy, IconCross, IconDatabase, IconDotsHorizontal, IconEyeSlash, IconFilter, IconGallery, IconLink, IconListBulleted, IconLock, IconPaintRoller, IconPlus, IconPreview, IconReplace, IconSort, IconTable, IconTrash, IconWand } from '../../components/icons';
 import type { I18n } from '../../../types';
+import { onHover } from '../../components/utils/tooltip';
 import {
   DatabasePanel,
   panelCloseButton,
@@ -12,6 +13,7 @@ import {
   panelText,
 } from './database-panel';
 import type { PanelPage } from './database-panel';
+import { editorLocale } from './cells/date-format';
 import { propertyTypeMeta } from './database-property-types';
 import {
   FILTERABLE_TYPES,
@@ -19,10 +21,13 @@ import {
   defaultFilterFor,
   filterPillLabel,
   filterPillParts,
+  filterValueText,
+  longDay,
   isQuantifiedText,
   joinOperator,
   keepLead,
   menuOperatorOf,
+  colorRuleOperatorChoices,
   operatorChoicesFor,
   operatorLabelKey,
   operatorNeedsValue,
@@ -36,19 +41,23 @@ import {
   MAX_FILTER_DEPTH,
   addFilterGroup,
   addFilterRule,
+  canGroupFilterNode,
   countFilterRules,
+  duplicateFilterNode,
   emptyFilterTree,
   filterGroupDepth,
+  groupFilterNode,
   isFilterGroup,
   removeFilterNode,
   setFilterConjunction,
+  unwrapFilterGroup,
   updateFilterRule,
   withEntryIds,
 } from './filter-tree';
 import { DEFAULT_RANGE, GROUPABLE_TYPES, defaultGroupSort, groupByChange, rangeOf, subGroupByChange } from './group-keys';
 import { RELATIVE_DATE_UNITS, RELATIVE_DATE_VALUES, formatRelativeSpan, parseRelativeSpan } from './relative-dates';
 import { ME_FILTER_VALUE, THIS_PAGE_FILTER_VALUE } from './database-query';
-import { COLOR_RULE_LAYOUTS, COLOR_RULE_TYPES, isGroupHidden, withGroupFlags } from './view-data';
+import { COLOR_RULE_LAYOUTS, COLOR_RULE_TYPES, MATCH_OPTION_COLOR, MATCH_OPTION_TYPES, isGroupHidden, withGroupFlags } from './view-data';
 import {
   LOAD_LIMITS,
   resolveCardLayout,
@@ -85,11 +94,12 @@ import { nanoid } from 'nanoid';
 import { CARD_LAYOUTS, resolveSubItemsDisplay, resolveSubItemsFilter } from './sub-items';
 import type { PopoverItemParams } from '@/types/utils/popover/popover-item';
 import { automationListPage } from './database-automations-panel';
-import { openSortDirectionFlyout, openSortPropertyFlyout, sortChevron } from './database-sort-flyouts';
-import { dateRuleControls, filterChip, openFilterChip, operatorPick } from './database-filter-chip';
+import { PROPERTY_FLYOUT_WIDTH, openFlyout, openSortDirectionFlyout, openSortPropertyFlyout, sortChevron } from './database-sort-flyouts';
+import { OPERATOR_FLYOUT_WIDTH, dateRuleControls, filterChip, openFilterChip, openRuleValueFlyout, operatorPick } from './database-filter-chip';
 import { VIEW_ICONS } from './database-tab-bar';
 import type { AutomationSettings } from './database-automations-panel';
 import { offersAutofill } from './property-values';
+import { createOptionPill } from './cells/display';
 import { MAP_HEIGHTS, resolveMapBy, resolveMapHeight } from './database-map-view';
 
 export interface ViewGroupEntry {
@@ -102,7 +112,8 @@ export interface ViewGroupEntry {
 
 /** What the panels ask of the database tool. */
 export interface ViewSettingsContext {
-  i18n: Pick<I18n, 't'>;
+  /** `getLocale` dates the filter chips in the editor's language. */
+  i18n: Pick<I18n, 't'> & Partial<Pick<I18n, 'getLocale'>>;
   /** The view as this person sees it: the saved view plus their unsaved filters and sorts. */
   view: () => DatabaseViewConfig;
   /** Localized schema. */
@@ -299,12 +310,15 @@ const sortValue = (sorts: SortConfig[], schema: PropertyDefinition[]): { value?:
   return property === undefined ? countValue(sorts.length) : nameValue(property);
 };
 
-/** notion-motion.md Round 18 §2: one filter reads as its property's name; two or more, or an advanced rule, give the count. */
+/**
+ * notion-motion.md Round 18 §2: one filter reads as its property's name; two or more give the count.
+ * Round 19 §1 (r19-settings.raw): an advanced filter counts once, however many rules it holds.
+ */
 const filterValue = (view: DatabaseViewConfig, schema: PropertyDefinition[]): { value?: string } => {
-  const rules = countFilterRules(view.filterTree);
-  const property = view.filters.length === 1 && rules === 0 ? schema.find((p) => p.id === view.filters[0]?.propertyId) : undefined;
+  const advanced = countFilterRules(view.filterTree) > 0 ? 1 : 0;
+  const property = view.filters.length === 1 && advanced === 0 ? schema.find((p) => p.id === view.filters[0]?.propertyId) : undefined;
 
-  return property === undefined ? countValue(view.filters.length + rules) : nameValue(property);
+  return property === undefined ? countValue(view.filters.length + advanced) : nameValue(property);
 };
 
 const capital = (word: string): string => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
@@ -1578,9 +1592,10 @@ export class ViewSettingsPages {
 
           const translate = (key: string, vars?: Record<string, string | number>): string => this.ctx.i18n.t(key, vars);
           const rowTitle = (id: string): string | undefined => this.ctx.relatedRows?.(property).find((row) => row.id === id)?.title;
-          const parts = filterPillParts(filter, property, translate, (id) => this.personName(id), rowTitle);
+          const locale = editorLocale(this.ctx.i18n);
+          const parts = filterPillParts(filter, property, translate, (id) => this.personName(id), rowTitle, locale);
           // notion-motion.md Round 18 §2: each filter is its chip; a click opens its rule popover under it, the page stays.
-          const chip = filterChip(`database-filter-row-${filter.id}`, filterPillLabel(filter, property, translate, (id) => this.personName(id), rowTitle), {
+          const chip = filterChip(`database-filter-row-${filter.id}`, filterPillLabel(filter, property, translate, (id) => this.personName(id), rowTitle, locale), {
             glyph: propertyTypeMeta(property.type).icon,
             ...parts,
           });
@@ -1637,14 +1652,23 @@ export class ViewSettingsPages {
         );
         const rules = countFilterRules(view.filterTree);
 
-        // Round 18 §2: no Advanced filter row while there is no advanced filter.
+        // notion-motion.md Round 19 §1 (r19-settings-filterpage.raw, r19-settings-advchip.raw): the advanced filter
+        // is its chip; a click opens its popover beside the page, which stays.
         if (rules > 0) {
-          rows.push(panelSeparator(), panelRow({
-            label: this.t('filterAdvanced'),
-            testId: 'database-filter-advanced',
-            value: String(rules),
-            opensPage: true,
-            onClick: () => panel.push(this.advanced()),
+          // Top-level items, as the bar chip counts them: a group is one.
+          const label = this.t('filterRuleCount', { count: view.filterTree?.filterRules.length ?? 0 });
+          const chip = filterChip('database-filter-advanced-chip', label, { glyph: IconFilter, name: label });
+
+          chip.setAttribute('data-active', '');
+          chip.addEventListener('click', () => {
+            openAdvancedFilter(chip, this.ctx, () => panel.refresh(), panel);
+          });
+          // Its own list: the ⠿ and the chip's place match the simple chips, and it cannot mix into their order.
+          rows.unshift(panelReorderList({
+            testId: 'database-filters-advanced',
+            handleLabel: this.t('settingsDragToReorder'),
+            items: [{ id: 'advanced', element: chip }],
+            onMove: () => undefined,
           }));
         }
 
@@ -1682,8 +1706,6 @@ export class ViewSettingsPages {
     update: (patch: Partial<Pick<FilterConfig, 'propertyId' | 'operator' | 'value'>>) => void;
     remove: () => void;
     toAdvanced?: () => void;
-    /** A color rule reads no row page, so "This page" would never match there. */
-    noThisPage?: boolean;
   }): PanelPage {
     return {
       build: (panel) => {
@@ -1740,7 +1762,7 @@ export class ViewSettingsPages {
           ...this.valueControls(property, current, (patch) => {
             rule.update(patch.operator === undefined ? patch : { ...patch, operator: keepLead(current.operator, patch.operator) });
             panel.refresh();
-          }, rule.noThisPage !== true),
+          }),
           panelSeparator(),
         ];
 
@@ -1977,7 +1999,8 @@ export class ViewSettingsPages {
 
   // ─── Advanced filter ───
 
-  advanced(): PanelPage {
+  /** `titled` false: the chip's popover, which Notion draws with no header (r18-adv-open.raw). */
+  advanced(titled = true): PanelPage {
     // Keep rule ids stable until the first edit saves the tree.
     const view = this.ctx.view();
     const fallback = { ...emptyFilterTree(), filterRules: withEntryIds(view.filters) };
@@ -1988,7 +2011,9 @@ export class ViewSettingsPages {
     });
 
     return {
-      title: this.t('filterAdvanced'),
+      ...(titled ? { title: this.t('filterAdvanced') } : {}),
+      // notion-motion.md Round 18 §2 (r18-adv-open.raw): 508.2 wide for one Name rule, the width of its rules.
+      fitContent: true,
       build: (panel) => [
         ...this.groupRows(panel, tree(), 1, tree, write),
         panelSeparator(),
@@ -2014,7 +2039,6 @@ export class ViewSettingsPages {
     write: (next: FilterGroup) => void
   ): HTMLElement[] {
     const rows: HTMLElement[] = [];
-    const schema = this.ctx.schema();
 
     group.filterRules.forEach((node, index) => {
       const prefix = this.conjunctionLabel(panel, group, index, tree, write);
@@ -2022,63 +2046,252 @@ export class ViewSettingsPages {
       if (isFilterGroup(node)) {
         const box = document.createElement('div');
 
+        // notion-motion.md Round 19 §1 (r19-adv-groupmore.raw).
+        const more = this.nodeMore(panel, node.id, { button: `database-filter-group-more-${node.id}`, menu: 'database-filter-group-more-menu', width: GROUP_MORE_WIDTH }, tree, write, (act) => [
+          panelRow({
+            label: this.t('filterTurnIntoFilter'),
+            testId: 'database-filter-turn-into-filter',
+            icon: IconReplace,
+            // Notion's was read on a group of one. Blok never drops rules, so a bigger group cannot turn.
+            disabled: node.filterRules.length !== 1,
+            onClick: () => act(() => unwrapFilterGroup(tree(), node.id)),
+          }),
+          panelRow({
+            label: this.t('filterWrapInGroup'),
+            description: this.t('filterWrapInGroupDescription'),
+            testId: 'database-filter-wrap-in-group',
+            icon: IconReplace,
+            disabled: !canGroupFilterNode(tree(), node.id),
+            onClick: () => act(() => groupFilterNode(tree(), node.id, { id: nanoid(), conjunction: NEW_GROUP_CONJUNCTION })),
+          }),
+        ]);
+
+        const line = document.createElement('div');
+
+        more.setAttribute('data-blok-database-filter-group-more', '');
         box.setAttribute('data-blok-database-filter-group', '');
         box.setAttribute('data-blok-testid', `database-filter-group-${node.id}`);
-        box.append(prefix, ...this.groupRows(panel, node, layer + 1, tree, write), panelRow({
-          label: this.t('filterDeleteGroup'),
-          testId: `database-filter-delete-group-${node.id}`,
-          icon: IconTrash,
-          danger: true,
-          onClick: () => {
-            write(removeFilterNode(tree(), node.id));
-            panel.refresh();
-          },
-        }));
-        rows.push(box);
+        box.append(...this.groupRows(panel, node, layer + 1, tree, write));
+        // notion-motion.md Round 19 §1 (r19-adv-group.raw): the box starts in the property column, its ⋯ in the rules' ⋯ column.
+        line.setAttribute('data-blok-database-filter-group-line', '');
+        line.append(prefix, box, more);
+        rows.push(line);
 
         return;
       }
-      const property = schema.find((p) => p.id === node.propertyId);
-      const line = document.createElement('div');
-
-      line.setAttribute('data-blok-database-filter-rule', '');
-      line.append(prefix, panelRow({
-        label: property === undefined ? this.t('filterGone') : filterPillLabel(node, property, (key, vars) => this.ctx.i18n.t(key, vars), (id) => this.personName(id), (id) => this.ctx.relatedRows?.(property).find((row) => row.id === id)?.title),
-        testId: `database-filter-rule-${node.id}`,
-        opensPage: true,
-        onClick: () => panel.push(this.ruleEditor({
-          read: () => findRule(tree(), node.id),
-          update: (patch) => write(updateFilterRule(tree(), node.id, patch)),
-          remove: () => write(removeFilterNode(tree(), node.id)),
-        })),
-      }));
-      rows.push(line);
+      rows.push(this.ruleLine(panel, node, prefix, tree, write));
     });
 
-    rows.push(panelRow({
+    const addRule = (): void => {
+      write(addFilterRule(tree(), group.id, this.firstRule(group, tree())));
+      panel.refresh();
+    };
+    const canAddGroup = layer < MAX_FILTER_DEPTH && filterGroupDepth(tree(), group.id) < MAX_FILTER_DEPTH;
+    // notion-motion.md Round 18 §2 (r18-adv-addrule.raw): one "+ Add filter rule ⌄" button, its menu under it.
+    // Round 20 §2 (r20-g-lvl3.png): a group that cannot hold a group gets a plain button that adds the rule at once.
+    const add: HTMLElement = canAddGroup ? sortChevron(panelRow({
       label: this.t('filterAddRule'),
       testId: `database-filter-add-rule-${group.id}`,
       icon: IconPlus,
-      onClick: () => panel.push(this.pickProperty(this.t('filterAddRule'), FILTERABLE_TYPES, (property) => {
-        const { id: _id, ...condition } = defaultFilterFor(property);
+      onClick: () => openFlyout(add, panel, 'database-filter-add-menu', ADD_MENU_WIDTH, (pick) => [
+        // Round 19 §1 (r19-adv-two.raw): the rule comes at once as "Name · Contains", no property picker first.
+        panelRow({
+          label: this.t('filterAddRule'),
+          testId: 'database-filter-add-rule',
+          onClick: () => pick(addRule),
+        }),
+        panelRow({
+          label: this.t('filterAddGroup'),
+          description: this.t('filterAddGroupDescription'),
+          testId: 'database-filter-add-group',
+          onClick: () => pick(() => {
+            // Round 19 §1 (r19-adv-group.raw): a new group holds one rule. Round 20 §5: its And/Or is the opposite of its parent's.
+            write(addFilterGroup(tree(), group.id, { id: nanoid(), conjunction: group.conjunction === 'and' ? 'or' : 'and', filterRules: [this.firstRule(group, tree())] }));
+            panel.refresh();
+          }),
+        }),
+      ]),
+    })) : panelRow({
+      label: this.t('filterAddRule'),
+      testId: `database-filter-add-rule-${group.id}`,
+      icon: IconPlus,
+      onClick: addRule,
+    });
 
-        write(addFilterRule(tree(), group.id, { id: nanoid(), ...condition }));
-        panel.back();
-      })),
-    }));
-    if (layer < MAX_FILTER_DEPTH && filterGroupDepth(tree(), group.id) < MAX_FILTER_DEPTH) {
-      rows.push(panelRow({
-        label: this.t('filterAddGroup'),
-        testId: `database-filter-add-group-${group.id}`,
-        icon: IconPlus,
-        onClick: () => {
-          write(addFilterGroup(tree(), group.id, { id: nanoid(), conjunction: 'and', filterRules: [] }));
-          panel.refresh();
-        },
-      }));
-    }
+    add.setAttribute('data-blok-database-filter-add-rule', '');
+    rows.push(add);
 
     return rows;
+  }
+
+  /**
+   * notion-motion.md Round 18 §2 (r18-adv-open.raw): "Where · property ⌄ · operator ⌄ · value · ⋯", edited in
+   * place. The property and operator lists are flyouts under their buttons (r18-adv-prop.raw, r18-adv-op.raw).
+   * A value that is not one text field (options, people, dates) still opens the rule page: Notion's is unread.
+   */
+  private ruleLine(
+    panel: DatabasePanel,
+    node: FilterConfig & { id: string },
+    prefix: HTMLElement,
+    tree: () => FilterGroup,
+    write: (next: FilterGroup) => void
+  ): HTMLElement {
+    const id = node.id;
+    const line = document.createElement('div');
+    const property = this.property(node.propertyId);
+    const save = (patch: Partial<Pick<FilterConfig, 'propertyId' | 'operator' | 'value'>>): void => {
+      write(updateFilterRule(tree(), id, patch));
+      panel.refresh();
+    };
+    const button = (testId: string, label: string, onClick: (self: HTMLElement) => void, icon?: string): HTMLElement => {
+      const self: HTMLElement = sortChevron(panelRow({ label, testId, ...(icon !== undefined ? { icon } : {}), onClick: () => onClick(self) }));
+
+      self.setAttribute('data-blok-database-filter-rule-button', '');
+
+      return self;
+    };
+    // notion-motion.md Round 19 §1 (r19-adv-rulemore.raw): the menu sits under the ⋯.
+    const more = this.nodeMore(panel, id, { button: `database-filter-rule-more-${id}`, menu: 'database-filter-rule-more-menu', width: RULE_MORE_WIDTH }, tree, write, (act) => [
+      panelRow({
+        label: this.t('filterTurnIntoGroup'),
+        testId: 'database-filter-turn-into-group',
+        icon: IconReplace,
+        disabled: !canGroupFilterNode(tree(), id),
+        onClick: () => act(() => groupFilterNode(tree(), id, { id: nanoid(), conjunction: NEW_GROUP_CONJUNCTION })),
+      }),
+    ]);
+
+    more.setAttribute('data-blok-database-filter-rule-more', '');
+    line.setAttribute('data-blok-database-filter-rule', '');
+    line.setAttribute('data-blok-testid', `database-filter-rule-${id}`);
+
+    if (property === undefined) {
+      line.append(prefix, panelText(this.t('filterGone')), more);
+
+      return line;
+    }
+    const opKey = operatorLabelKey(property.type, node.operator);
+    const filterable = this.ctx.schema().filter((p) => FILTERABLE_TYPES.includes(p.type));
+    const ordered = [...filterable.filter((p) => p.type === 'title'), ...filterable.filter((p) => p.type !== 'title').sort((a, b) => a.name.localeCompare(b.name))];
+    const propertyButton = button(`database-filter-rule-property-${id}`, property.name, (self) => {
+      openFlyout(self, panel, 'database-filter-rule-property-picker', PROPERTY_FLYOUT_WIDTH, (pick) => ordered.map((p) => panelRow({
+        label: p.name,
+        icon: propertyTypeMeta(p.type).icon,
+        testId: `database-pick-property-${p.id}`,
+        onClick: () => pick(() => {
+          const { id: _fresh, ...condition } = defaultFilterFor(p);
+
+          save(condition);
+        }),
+      })));
+    }, propertyTypeMeta(property.type).icon);
+    const operatorButton = button(`database-filter-rule-operator-${id}`, opKey === undefined ? node.operator : this.ctx.i18n.t(opKey), (self) => {
+      openFlyout(self, panel, 'database-filter-operator-picker', OPERATOR_FLYOUT_WIDTH, (pick) => operatorChoicesFor(property, node.operator).map((choice) => panelRow({
+        label: this.ctx.i18n.t(choice.labelKey),
+        testId: `database-filter-op-${choice.operator}`,
+        checked: menuOperatorOf(node.operator) === choice.operator,
+        onClick: () => pick(() => {
+          const picked = operatorPick(property, choice.operator, node);
+
+          // notion-motion.md Round 19 §1 (r19-adv-date*.raw): an advanced Date "Is" starts on Today.
+          save(property.type === 'date' && choice.operator === 'equals' && (picked.value === null || picked.value === '') ? { ...picked, value: 'today' } : picked);
+        }),
+      })));
+    });
+    const controls = this.valueControls(property, node, (patch) => {
+      save(patch.operator === undefined ? patch : { ...patch, operator: keepLead(node.operator, patch.operator) });
+    });
+    const [only] = controls;
+
+    line.append(prefix, propertyButton);
+    // notion-motion.md Round 19 §1 (r19-adv-date*.raw): a Date row adds "Start date ⌄" before the operator.
+    if (property.type === 'date') {
+      const { lead, operator } = splitOperator(node.operator);
+
+      line.append(button(`database-filter-rule-side-${id}`, this.t(lead === 'end' ? 'dateEnd' : 'dateStart'), (self) => {
+        openFlyout(self, panel, 'database-filter-side-picker', OPERATOR_FLYOUT_WIDTH, (pick) => (['start', 'end'] as const).map((side) => panelRow({
+          label: this.t(side === 'end' ? 'dateEnd' : 'dateStart'),
+          testId: `database-filter-side-${side}`,
+          checked: (lead === 'end') === (side === 'end'),
+          onClick: () => pick(() => save({ operator: joinOperator(side === 'end' ? 'end' : undefined, operator) })),
+        })));
+      }));
+    }
+    line.append(operatorButton);
+    if (controls.length === 1 && only instanceof HTMLInputElement) {
+      only.setAttribute('data-blok-testid', `database-filter-rule-value-${id}`);
+      only.setAttribute('data-blok-database-filter-rule-value', '');
+      line.append(only);
+    } else if (controls.length > 0) {
+      const day = DATE_LIKE_TYPES.includes(property.type) && typeof node.value === 'string' && ISO_DAY_VALUE.test(node.value) ? node.value : undefined;
+      const shown = day !== undefined ? longDay(day, editorLocale(this.ctx.i18n)) : filterValueText(node, property, (key, vars) => this.ctx.i18n.t(key, vars), (person) => this.personName(person), (row) => this.ctx.relatedRows?.(property).find((r) => r.id === row)?.title, editorLocale(this.ctx.i18n));
+      const valueButton = button(`database-filter-rule-value-${id}`, shown || this.ctx.i18n.t(VALUE_PLACEHOLDER_KEYS[property.type] ?? 'tools.database.filterValue'), (self) => {
+        openRuleValueFlyout(self, panel, this.ctx, () => findRule(tree(), id), (patch) => {
+          write(updateFilterRule(tree(), id, patch.operator === undefined ? patch : { ...patch, operator: keepLead(findRule(tree(), id)?.operator ?? node.operator, patch.operator) }));
+        });
+      });
+
+      if (shown === '') valueButton.setAttribute('data-blok-database-filter-placeholder', '');
+      line.append(valueButton);
+    }
+    line.append(more);
+
+    return line;
+  }
+
+  /** A rule's or group's ⋯: Remove (red), Duplicate, then the rows `extra` gives. A pick saves and redraws. */
+  private nodeMore(
+    panel: DatabasePanel,
+    nodeId: string,
+    ids: { button: string; menu: string; width: number },
+    tree: () => FilterGroup,
+    write: (next: FilterGroup) => void,
+    extra: (act: (next: () => FilterGroup) => void) => HTMLElement[]
+  ): HTMLElement {
+    const more = document.createElement('button');
+
+    more.type = 'button';
+    more.setAttribute('data-blok-testid', ids.button);
+    more.setAttribute('aria-label', this.t('tableMoreActions'));
+    more.innerHTML = IconDotsHorizontal;
+    more.addEventListener('click', () => openFlyout(more, panel, ids.menu, ids.width, (pick) => {
+      const act = (next: () => FilterGroup): void => pick(() => {
+        write(next());
+        panel.refresh();
+      });
+
+      return [
+        panelRow({
+          label: this.t('filterRemove'),
+          testId: 'database-filter-remove',
+          icon: IconTrash,
+          danger: true,
+          onClick: () => act(() => removeFilterNode(tree(), nodeId)),
+        }),
+        panelRow({
+          label: this.t('filterDuplicate'),
+          testId: 'database-filter-duplicate',
+          icon: IconCopy,
+          onClick: () => act(() => duplicateFilterNode(tree(), nodeId)),
+        }),
+        ...extra(act),
+      ];
+    }));
+
+    return more;
+  }
+
+  /**
+   * A new advanced rule, empty, on the property already in use: the last rule in `group`, else the
+   * tree's first rule, else Name (Round 19 §1, Round 20 §2). Which rule Notion copies is unread.
+   */
+  private firstRule(group: FilterGroup, tree: FilterGroup): FilterConfig & { id: string } {
+    const filterable = this.ctx.schema().filter((p) => FILTERABLE_TYPES.includes(p.type));
+    const seed = rulesOf(group).at(-1) ?? rulesOf(tree)[0];
+    const property = filterable.find((p) => p.id === seed?.propertyId) ?? filterable.find((p) => p.type === 'title') ?? filterable[0];
+    const { id: _id, ...condition } = defaultFilterFor(property);
+
+    return { id: nanoid(), ...condition };
   }
 
   /** "Where" on the first rule, the And/Or choice on the second, plain text after (research/08). */
@@ -2094,25 +2307,26 @@ export class ViewSettingsPages {
 
     if (index > 1) return panelText(label);
 
-    return panelRow({
+    // notion-motion.md Round 19 §1 (r19-adv-andor.raw): a flyout under the button, two rows with a hint each.
+    // Blok marks the current one with a checkmark; Notion only tints it.
+    const button: HTMLElement = sortChevron(panelRow({
       label,
       testId: `database-filter-conjunction-${group.id}`,
-      opensPage: true,
-      onClick: () => panel.push({
-        build: (inner) => (['and', 'or'] as const).flatMap((conjunction) => [
-          panelRow({
-            label: this.t(conjunction === 'or' ? 'filterOr' : 'filterAnd'),
-            testId: `database-filter-conjunction-${conjunction}`,
-            checked: group.conjunction === conjunction,
-            onClick: () => {
-              write(setFilterConjunction(tree(), group.id, conjunction));
-              inner.back();
-            },
-          }),
-          panelText(this.t(conjunction === 'or' ? 'filterOrDescription' : 'filterAndDescription')),
-        ]),
-      }),
-    });
+      onClick: () => openFlyout(button, panel, 'database-filter-conjunction-picker', CONJUNCTION_FLYOUT_WIDTH, (pick) => (['and', 'or'] as const).map((conjunction) => panelRow({
+        label: this.t(conjunction === 'or' ? 'filterOr' : 'filterAnd'),
+        description: this.t(conjunction === 'or' ? 'filterOrDescription' : 'filterAndDescription'),
+        testId: `database-filter-conjunction-${conjunction}`,
+        checked: group.conjunction === conjunction,
+        onClick: () => pick(() => {
+          write(setFilterConjunction(tree(), group.id, conjunction));
+          panel.refresh();
+        }),
+      }))),
+    }));
+
+    button.setAttribute('data-blok-database-filter-conjunction', '');
+
+    return button;
   }
 
   // ─── Sorts ───
@@ -2569,6 +2783,214 @@ export class ViewSettingsPages {
 
   // ─── Conditional color ───
 
+  /**
+   * A color rule card's head, the simple filter popover's (notion-motion.md Round 20 §4, r20-cc-sel.raw):
+   * "Select is not empty ⌄", the operator in a 190-wide flyout, then a trash that deletes at once.
+   * A Date rule leads with "Start date ⌄" and a Name rollup with "any ⌄", as the advanced filter's rule.
+   */
+  private colorRuleHeader(
+    panel: DatabasePanel,
+    rule: ColorRule,
+    property: PropertyDefinition | undefined,
+    disabled: boolean,
+    update: (change: Partial<ColorRule>) => void,
+    remove: () => void
+  ): HTMLElement {
+    const header = document.createElement('div');
+    const lead = document.createElement('span');
+    const trash = document.createElement('button');
+    // A flyout list under the button, 190 wide, as the filter popover's operator (Round 18 §2).
+    const headerButton = (testId: string, label: string, flyoutId: string, rows: (pick: (write: () => void) => void) => HTMLElement[]): HTMLButtonElement => {
+      const button = document.createElement('button');
+      const text = document.createElement('span');
+      const chevron = document.createElement('span');
+
+      button.type = 'button';
+      button.disabled = disabled;
+      button.setAttribute('data-blok-database-chip-operator', '');
+      button.setAttribute('data-blok-testid', testId);
+      text.setAttribute('data-blok-database-chip-operator-label', '');
+      text.textContent = label;
+      chevron.setAttribute('aria-hidden', 'true');
+      chevron.innerHTML = IconChevronDown;
+      button.append(text, chevron);
+      button.addEventListener('click', () => openFlyout(button, panel, flyoutId, OPERATOR_FLYOUT_WIDTH, rows));
+
+      return button;
+    };
+    const choice = (testId: string, label: string, checked: boolean, change: Partial<ColorRule>, pick: (write: () => void) => void): HTMLElement => panelRow({
+      label,
+      testId,
+      checked,
+      onClick: () => pick(() => {
+        update(change);
+        panel.refresh();
+      }),
+    });
+
+    // notion-motion.md Round 21 §1: the name is plain text before the buttons, not inside one.
+    const name = (): HTMLElement => {
+      const span = marked(document.createElement('span'), 'data-blok-database-color-rule-name');
+
+      span.textContent = property?.name ?? '';
+
+      return span;
+    };
+
+    header.setAttribute('data-blok-database-chip-header', '');
+    header.setAttribute('data-blok-database-color-rule-header', '');
+    lead.setAttribute('data-blok-database-color-rule-lead', '');
+    if (property === undefined) {
+      lead.textContent = this.t('filterGone');
+    } else {
+      const { lead: part, operator: inner } = splitOperator(rule.operator);
+      const opKey = operatorLabelKey(property.type, rule.operator);
+      // r21-cc-date-cc.raw: "Date is not empty" until the operator takes a value; an End date side keeps its button.
+      const plainDate = property.type === 'date' && part !== 'end' && !operatorNeedsValue(rule.operator);
+
+      header.toggleAttribute('data-blok-database-color-rule-plain-date', plainDate);
+      if (plainDate) {
+        lead.append(name());
+      } else if (property.type === 'date') {
+        lead.append(headerButton(`database-color-side-${rule.id}`, this.t(part === 'end' ? 'dateEnd' : 'dateStart'), 'database-filter-side-picker', (pick) => (['start', 'end'] as const).map((side) =>
+          choice(`database-filter-side-${side}`, this.t(side === 'end' ? 'dateEnd' : 'dateStart'), (part === 'end') === (side === 'end'), { operator: joinOperator(side === 'end' ? 'end' : undefined, inner) }, pick))));
+      } else if (isQuantifiedText(property, rule.operator)) {
+        lead.append(headerButton(`database-color-quantifier-${rule.id}`, this.ctx.i18n.t(`tools.database.filterOperator.${part ?? 'any'}`).toLocaleLowerCase(), 'database-filter-quantifier-picker', (pick) => quantifierChoices().map((q) =>
+          choice(`database-filter-quantifier-${q.operator}`, this.ctx.i18n.t(q.labelKey), (part ?? 'any') === q.operator, { operator: joinOperator(q.operator, inner) }, pick))));
+      }
+      lead.append(headerButton(`database-color-operator-${rule.id}`, (opKey === undefined ? rule.operator : this.ctx.i18n.t(opKey)).toLocaleLowerCase(), 'database-filter-operator-picker', (pick) => colorRuleOperatorChoices(property, rule.operator).map((c) =>
+        choice(`database-filter-op-${c.operator}`, this.ctx.i18n.t(c.labelKey), menuOperatorOf(rule.operator) === c.operator, operatorPick(property, c.operator, rule), pick))));
+      if (property.type !== 'date') lead.prepend(name());
+    }
+    trash.type = 'button';
+    trash.disabled = disabled;
+    trash.setAttribute('data-blok-database-color-rule-delete', '');
+    trash.setAttribute('data-blok-testid', `database-color-delete-${rule.id}`);
+    trash.setAttribute('aria-label', this.t('colorDelete'));
+    trash.innerHTML = IconTrash;
+    trash.addEventListener('click', remove);
+    header.append(lead, trash);
+
+    return header;
+  }
+
+  /**
+   * The value under a color rule's head when its operator takes one (notion-motion.md Round 20 §4,
+   * r20-cc-is.raw): a text field inline, anything else a field that opens the advanced filter's value flyout.
+   * A color rule reads no row page, so "This page" is never offered.
+   */
+  private colorRuleValue(
+    panel: DatabasePanel,
+    rule: ColorRule,
+    property: PropertyDefinition,
+    disabled: boolean,
+    read: () => ColorRule | undefined,
+    update: (change: Partial<ColorRule>) => void
+  ): HTMLElement[] {
+    const save = (change: Partial<Pick<FilterConfig, 'operator' | 'value'>>): void => update(change.operator === undefined ? change : { ...change, operator: keepLead(read()?.operator ?? rule.operator, change.operator) });
+    const controls = this.valueControls(property, rule, save, false);
+    const [only] = controls;
+
+    if (controls.length === 0) return [];
+    // r21-cc-num-field.raw: Text and Number type into a 232x28 box; Number "=" puts a "=" before the input.
+    if (controls.length === 1 && only instanceof HTMLInputElement) {
+      const box = marked(marked(document.createElement('label'), 'data-blok-database-color-rule-field'), 'data-blok-database-color-rule-box');
+
+      only.disabled = disabled;
+      only.setAttribute('data-blok-testid', `database-color-value-${rule.id}`);
+      only.setAttribute('data-blok-database-color-rule-value', '');
+      only.setAttribute('data-blok-database-color-rule-input', '');
+      // Only "=" was read (r21-cc-num-eq-cc.raw); the other Number operators are unmeasured.
+      if (property.type === 'number' && menuOperatorOf(rule.operator) === 'equals') {
+        const prefix = marked(document.createElement('span'), 'data-blok-database-color-rule-prefix');
+
+        prefix.setAttribute('aria-hidden', 'true');
+        prefix.textContent = '=';
+        box.append(prefix);
+      }
+      box.append(only);
+
+      return [box];
+    }
+    // r20-cc-is.raw: a 240×34 button holds the 232×30 field. The flyout opens under it, or above when it does not fit (r21-cc-date-val.raw).
+    const button = document.createElement('button');
+    const field = document.createElement('span');
+    const text = filterValueText(rule, property, (key, vars) => this.ctx.i18n.t(key, vars), (person) => this.personName(person), (row) => this.ctx.relatedRows?.(property).find((r) => r.id === row)?.title, editorLocale(this.ctx.i18n));
+    const scoped: ViewSettingsContext = { ...this.ctx, thisPageDatabase: () => null };
+
+    button.type = 'button';
+    button.disabled = disabled;
+    button.setAttribute('data-blok-database-color-rule-value', '');
+    button.setAttribute('data-blok-testid', `database-color-value-${rule.id}`);
+    button.toggleAttribute('data-empty', text === '');
+    field.setAttribute('data-blok-database-color-rule-field', '');
+    // r20-cc-is.raw, notion-motion.md Round 21 §1: the measured picker types read "Select..." while empty.
+    // Other types are unmeasured and keep "Value".
+    field.textContent = text !== '' ? text : this.t(SELECT_PLACEHOLDER_TYPES.includes(property.type) ? 'colorValuePlaceholder' : 'filterValue');
+    // r20-cc-red.png, r21-cc-st-picked.png: Select and Status picks show as option tokens.
+    if (property.type === 'select' || property.type === 'status') {
+      const picked: unknown[] = Array.isArray(rule.value) ? rule.value : [];
+      const tokens = (property.config?.options ?? []).filter((option) => picked.includes(option.id)).map((option) => createOptionPill(option));
+
+      if (tokens.length > 0) field.replaceChildren(...tokens);
+    }
+    button.append(field);
+    button.addEventListener('click', () => openRuleValueFlyout(button, panel, scoped, read, save, COLOR_VALUE_FLYOUT_WIDTH, COLOR_VALUE_FLYOUT_GAP, true));
+
+    return [button];
+  }
+
+  /**
+   * notion-motion.md Round 20 §4 (r20-cc-bg.raw, r20-cc-swatches.raw): a 190-wide flyout under the value.
+   * A Select rule first gets a focused "Match option" switch and a divider; then 10 swatches with no names,
+   * hinted "Blue background". A pick closes it. Blok marks the current swatch with a neutral ring, not
+   * Notion's blue one (no-blue law); the switch stays blue (approved).
+   */
+  private colorPicker(
+    anchor: HTMLButtonElement,
+    panel: DatabasePanel,
+    property: PropertyDefinition | undefined,
+    current: () => string | undefined,
+    write: (color: string) => void
+  ): void {
+    const picker = openFlyout(anchor, panel, 'database-color-background-picker', COLOR_PICKER_WIDTH, (pick) => {
+      const grid = document.createElement('div');
+
+      grid.setAttribute('data-blok-database-color-swatches', '');
+      grid.append(...COLORS.map((color) => {
+        const swatch = document.createElement('button');
+        const chip = document.createElement('span');
+        const hint = this.t('colorBackgroundHint', { color: this.t(`color${capital(color)}`) });
+
+        swatch.type = 'button';
+        swatch.setAttribute('data-blok-database-color-swatch', '');
+        swatch.setAttribute('data-color', color);
+        swatch.setAttribute('data-blok-testid', `database-color-pick-${color}`);
+        swatch.setAttribute('aria-label', hint);
+        swatch.setAttribute('aria-pressed', String(current() === color));
+        chip.setAttribute('data-blok-database-color-chip', '');
+        chip.setAttribute('data-color', color);
+        swatch.append(chip);
+        onHover(swatch, hint);
+        swatch.addEventListener('click', () => pick(() => write(color)));
+
+        return swatch;
+      }));
+      if (property === undefined || !MATCH_OPTION_TYPES.includes(property.type)) return [grid];
+
+      // Turning it off is unmeasured: the rule takes Default, the first swatch.
+      return [panelSwitch({
+        label: this.t(matchOptionLabelKey(property)),
+        testId: 'database-color-match-option',
+        checked: current() === MATCH_OPTION_COLOR,
+        onToggle: (on) => pick(() => write(on ? MATCH_OPTION_COLOR : 'default')),
+      }), panelSeparator(), grid];
+    });
+
+    picker.root.querySelector<HTMLElement>('[data-blok-testid="database-color-match-option"]')?.focus();
+  }
+
+
   private colors(): PanelPage {
     const rules = (): ColorRule[] => this.ctx.view().colorRules ?? [];
     const write = (next: ColorRule[]): void => this.ctx.updateView({ colorRules: next });
@@ -2587,98 +3009,191 @@ export class ViewSettingsPages {
           card.setAttribute('data-blok-database-color-rule', '');
           card.setAttribute('data-blok-testid', `database-color-rule-${rule.id}`);
           card.append(
-            panelRow({
-              label: property === undefined ? this.t('filterGone') : filterPillLabel(rule, property, (key, vars) => this.ctx.i18n.t(key, vars), (id) => this.personName(id), (id) => this.ctx.relatedRows?.(property).find((row) => row.id === id)?.title),
-              testId: `database-color-condition-${rule.id}`,
-              opensPage: true,
-              disabled,
-              onClick: () => panel.push(this.ruleEditor({
-                read: () => rules().find((r) => r.id === rule.id),
-                update: (change) => patch(rule.id, change),
-                remove: () => write(rules().filter((r) => r.id !== rule.id)),
-                noThisPage: true,
-              })),
+            this.colorRuleHeader(panel, rule, property, disabled, (change) => patch(rule.id, change), () => {
+              write(rules().filter((r) => r.id !== rule.id));
+              panel.refresh();
             }),
-            panelRow({
-              label: this.t('colorPageBackground'),
+            ...(property === undefined ? [] : this.colorRuleValue(panel, rule, property, disabled, () => rules().find((r) => r.id === rule.id), (change) => patch(rule.id, change))),
+            colorSetting({
+              // notion-motion.md Round 21 §2 (r21-board-cc-cc.raw): a board's rule colours the card.
+              label: this.t(view.type === 'board' ? 'colorCardBackground' : 'colorPageBackground'),
               testId: `database-color-background-${rule.id}`,
-              value: this.t(`color${capital(rule.color)}`),
-              opensPage: true,
+              value: this.t(rule.color === MATCH_OPTION_COLOR ? matchOptionLabelKey(property) : `color${capital(rule.color)}`),
+              chip: rule.color === MATCH_OPTION_COLOR ? undefined : rule.color,
               disabled,
-              onClick: () => panel.push({
-                title: this.t('colorPageBackground'),
-                build: (inner) => COLORS.map((color) => {
-                  const row = panelRow({
-                    label: this.t(`color${capital(color)}`),
-                    testId: `database-color-pick-${color}`,
-                    checked: (rules().find((r) => r.id === rule.id)?.color ?? '') === color,
-                    onClick: () => {
-                      patch(rule.id, { color });
-                      inner.back();
-                    },
-                  });
-
-                  row.setAttribute('data-color', color);
-
-                  return row;
-                }),
-              }),
+              onClick: (button) => this.colorPicker(button, panel, property, () => rules().find((r) => r.id === rule.id)?.color, (color) => patch(rule.id, { color })),
             })
           );
           if (view.type === 'table') {
-            card.appendChild(panelRow({
+            card.appendChild(colorSetting({
               label: this.t('colorApplyTo'),
               testId: `database-color-apply-${rule.id}`,
               value: this.t(rule.applyTo === 'property' ? 'colorApplyProperty' : 'colorApplyRow'),
-              opensPage: true,
               disabled,
-              onClick: () => panel.push({
-                title: this.t('colorApplyTo'),
-                build: (inner) => (['row', 'property'] as const).map((applyTo) => panelRow({
-                  label: this.t(applyTo === 'property' ? 'colorApplyProperty' : 'colorApplyRow'),
-                  testId: `database-color-apply-${applyTo}`,
-                  checked: (rules().find((r) => r.id === rule.id)?.applyTo ?? 'row') === applyTo,
-                  onClick: () => {
-                    patch(rule.id, { applyTo });
-                    inner.back();
-                  },
-                })),
-              }),
+              onClick: (button) => openFlyout(button, panel, 'database-color-apply-picker', APPLY_FLYOUT_WIDTH, (pick) => (['row', 'property'] as const).map((applyTo) => panelRow({
+                label: this.t(applyTo === 'property' ? 'colorApplyProperty' : 'colorApplyRow'),
+                testId: `database-color-apply-${applyTo}`,
+                checked: (rules().find((r) => r.id === rule.id)?.applyTo ?? 'row') === applyTo,
+                onClick: () => pick(() => {
+                  patch(rule.id, { applyTo });
+                  panel.refresh();
+                }),
+              })), { fit: true }),
             }));
           }
-          card.appendChild(panelRow({
-            label: this.t('colorDelete'),
-            testId: `database-color-delete-${rule.id}`,
-            icon: IconTrash,
-            danger: true,
-            disabled,
-            onClick: () => {
-              write(rules().filter((r) => r.id !== rule.id));
-              panel.refresh();
-            },
-          }));
-
-          return card;
+          return { id: rule.id, element: card };
         });
 
+        // notion-motion.md Round 20 §4 (r20-cc-new.raw): the property list is a 258-wide flyout, its search focused.
+        // Notion keeps it 4px off the button, above it when it does not fit below (Round 21 §1, r21-cc-add3.raw).
+        const add: HTMLElement = marked(panelRow({
+          label: this.t(cards.length === 0 ? 'colorNew' : 'colorAddAnother'),
+          testId: 'database-color-add',
+          icon: IconPlus,
+          disabled,
+          onClick: () => openFlyout(add, panel, 'database-color-property-picker', COLOR_PROPERTY_FLYOUT_WIDTH, (pick) => this.propertyPicker(queryState(), COLOR_RULE_TYPES, (property) => pick(() => {
+            write([...rules(), { id: nanoid(), propertyId: property.id, ...newColorRule(property.type) }]);
+            panel.refresh();
+          })), { gap: COLOR_PROPERTY_FLYOUT_GAP, flip: true }),
+        }), cards.length === 0 ? 'data-blok-database-color-new' : 'data-blok-database-color-add-another');
+
+        // notion-motion.md Round 20 §4: the intro text shows only while there is no rule.
         return [
-          panelText(this.t('colorBlurb')),
-          ...cards,
-          panelRow({
-            label: this.t(cards.length === 0 ? 'colorNew' : 'colorAddAnother'),
-            testId: 'database-color-add',
-            icon: IconPlus,
-            disabled,
-            onClick: () => panel.push(this.pickProperty(this.t('colorNew'), COLOR_RULE_TYPES, (property) => {
-              write([...rules(), { id: nanoid(), propertyId: property.id, operator: 'is_not_empty', value: null, color: 'gray' }]);
-              panel.back();
-            })),
-          }),
+          ...(cards.length === 0 ? [panelText(this.t('colorBlurb'))] : []),
+          // notion-motion.md Round 20 §4: the list order is each cell's priority; a ⠿ handle reorders it.
+          // A locked view cannot reorder: the cards stand in a plain list.
+          ...(cards.length > 0 && disabled ? [plainColorRules(cards.map((card) => card.element))] : []),
+          ...(cards.length === 0 || disabled ? [] : [marked(panelReorderList({
+            testId: 'database-color-rules',
+            handleLabel: this.t('settingsDragToReorder'),
+            items: cards,
+            onMove: (id, beforeId) => {
+              const all = rules();
+              const moving = all.find((r) => r.id === id);
+              const rest = all.filter((r) => r.id !== id);
+              const at = beforeId === null ? rest.length : rest.findIndex((r) => r.id === beforeId);
+
+              if (moving !== undefined) write([...rest.slice(0, at), moving, ...rest.slice(at)]);
+            },
+          }), 'data-blok-database-color-rules')]),
+          add,
         ];
       },
     };
   }
 }
+
+/** notion-motion.md Round 20 §2 (r20-adv-*-parts.raw): what an empty advanced value asks for, per type. */
+const VALUE_PLACEHOLDER_KEYS: Partial<Record<PropertyType, string>> = {
+  select: 'tools.database.filterSelectOption',
+  multiSelect: 'tools.database.filterSelectOption',
+  status: 'tools.database.filterSelectOption',
+  checkbox: 'tools.database.filterSelectValue',
+  person: 'tools.database.filterSelectPeople',
+  createdBy: 'tools.database.filterSelectPeople',
+  lastEditedBy: 'tools.database.filterSelectPeople',
+  relation: 'tools.database.filterSelectPage',
+  date: 'tools.database.filterSelectDate',
+  createdTime: 'tools.database.filterSelectDate',
+  lastEditedTime: 'tools.database.filterSelectDate',
+};
+
+const ISO_DAY_VALUE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/;
+
+const rulesOf = (group: FilterGroup): FilterRule[] =>
+  group.filterRules.flatMap((node) => (isFilterGroup(node) ? rulesOf(node) : [node]));
+
+/** The rule cards without handles, for a locked view. */
+const plainColorRules = (cards: HTMLElement[]): HTMLElement => {
+  const list = marked(document.createElement('div'), 'data-blok-database-color-rules');
+
+  list.append(...cards);
+
+  return list;
+};
+
+/** Sets a bare attribute database.css styles the element by. */
+const marked = <T extends HTMLElement>(element: T, attribute: string): T => {
+  element.setAttribute(attribute, '');
+
+  return element;
+};
+
+/**
+ * What a new colour rule starts on (notion-motion.md Round 20 §4, Round 21 §1): option types on
+ * Match option, the five types read on Green. The rest keep gray: unread.
+ * Checkbox starts on "is" with no value; every type's flyout offers "is not empty" otherwise.
+ */
+const GREEN_RULE_TYPES: readonly PropertyType[] = ['text', 'number', 'date', 'checkbox', 'person'];
+
+const newColorRule = (type: PropertyType): Pick<ColorRule, 'operator' | 'value' | 'color'> => {
+  const plain = GREEN_RULE_TYPES.includes(type) ? 'green' : 'gray';
+
+  return {
+    operator: type === 'checkbox' ? 'equals' : 'is_not_empty',
+    value: null,
+    color: MATCH_OPTION_TYPES.includes(type) ? MATCH_OPTION_COLOR : plain,
+  };
+};
+
+/** notion-motion.md Round 20 §4, Round 21 §1: the colour rule value types measured reading "Select...". */
+const SELECT_PLACEHOLDER_TYPES: readonly PropertyType[] = ['select', 'status', 'multiSelect', 'date', 'checkbox', 'person'];
+
+/** notion-motion.md Round 21 §1 (r21-cc-ms-bg.raw): Multi-select's switch reads "Match first option". */
+const matchOptionLabelKey = (property: PropertyDefinition | undefined): string =>
+  (property?.type === 'multiSelect' ? 'colorMatchFirstOption' : 'colorMatchOption');
+
+/** notion-motion.md Round 20 §4 (r20-cc-new.raw, r20-cc-srch.raw): the property list is 258 wide, 4px off its button. */
+const COLOR_PROPERTY_FLYOUT_WIDTH = 258;
+const COLOR_PROPERTY_FLYOUT_GAP = 4;
+
+/** notion-motion.md Round 20 §4 (r20-cc-selval.raw): a colour rule's value flyout is 240 wide. */
+const COLOR_VALUE_FLYOUT_WIDTH = 240;
+/** r20-cc-is.raw, r20-cc-selval.raw: the button ends at 493, the flyout starts at 497. */
+const COLOR_VALUE_FLYOUT_GAP = 4;
+
+/** notion-motion.md Round 20 §4 (r20-cc-bg.raw): the colour picker is 190 wide. */
+const COLOR_PICKER_WIDTH = 190;
+
+/** notion-motion.md Round 20 §4 (r20-cc-apply.raw): 112.6 wide in English; a longer label widens it. */
+const APPLY_FLYOUT_WIDTH = 112;
+
+/**
+ * A conditional color card's "Page background" / "Apply to" line. Only the
+ * value is a button, and its flyout opens under it (notion-motion.md Round 20 §4).
+ */
+const colorSetting = (options: { label: string; testId: string; value: string; chip?: string; disabled: boolean; onClick: (button: HTMLButtonElement) => void }): HTMLElement => {
+  const line = document.createElement('div');
+  const label = document.createElement('span');
+  const button = document.createElement('button');
+  const text = document.createElement('span');
+  const chevron = document.createElement('span');
+
+  line.setAttribute('data-blok-database-color-setting', '');
+  label.setAttribute('data-blok-database-color-setting-label', '');
+  label.textContent = options.label;
+  button.type = 'button';
+  button.setAttribute('data-blok-database-color-setting-value', '');
+  button.setAttribute('data-blok-testid', options.testId);
+  button.setAttribute('aria-label', `${options.label}: ${options.value}`);
+  button.disabled = options.disabled;
+  text.textContent = options.value;
+  chevron.setAttribute('aria-hidden', 'true');
+  chevron.innerHTML = IconChevronRight;
+  if (options.chip !== undefined) {
+    const chip = document.createElement('span');
+
+    chip.setAttribute('data-blok-database-color-chip', '');
+    chip.setAttribute('data-color', options.chip);
+    chip.setAttribute('aria-hidden', 'true');
+    button.append(chip);
+  }
+  button.append(text, chevron);
+  button.addEventListener('click', () => options.onClick(button));
+  line.append(label, button);
+
+  return line;
+};
 
 const findRule = (group: FilterGroup, id: string): FilterRule | undefined => {
   for (const node of group.filterRules) {
@@ -2794,19 +3309,36 @@ export const openFilterList = (anchor: HTMLElement, ctx: ViewSettingsContext, te
   return panel;
 };
 
+/** notion-motion.md Round 19 §1 (r19-adv-rulemore.raw, r19-adv-groupmore.raw): the rule and group ⋯ menus. */
+const RULE_MORE_WIDTH = 150.8;
+/** notion-motion.md Round 19 §1 (r19-adv-andor.raw). */
+const CONJUNCTION_FLYOUT_WIDTH = 190.2;
+const GROUP_MORE_WIDTH = 232.4;
+/** A group Blok makes (add, turn into, wrap). Round 19 §1 saw "Or" in a new group once (r19-adv-group2.raw). */
+const NEW_GROUP_CONJUNCTION = 'or';
+
+/** notion-motion.md Round 18 §2 (r18-adv-addrule.raw): the "+ Add filter rule ⌄" menu. */
+const ADD_MENU_WIDTH = 206.9;
+
 /** The advanced filter on its own: "+ Filter"'s "Add advanced filter" footer opens it. */
-export const openAdvancedFilter = (anchor: HTMLElement, ctx: ViewSettingsContext, onClose?: (escape: boolean) => void): DatabasePanel => {
+export const openAdvancedFilter = (anchor: HTMLElement, ctx: ViewSettingsContext, onClose?: (escape: boolean) => void, host?: DatabasePanel): DatabasePanel => {
+  const release = host?.hold();
   const panel = new DatabasePanel({
     anchor,
-    root: new ViewSettingsPages(ctx).advanced(),
+    root: new ViewSettingsPages(ctx).advanced(false),
     testId: 'database-advanced-filter',
+    // The floor under the rules' width (advanced() fits its content). Blok's old fixed width, unmeasured in Notion.
     width: 290,
     // notion-motion.md Round 18 §2 (r18-adv-open.raw): 4px under the "1 rule" chip.
     gap: 4,
     backLabel: ctx.i18n.t('tools.database.settingsBack'),
-    ...(onClose !== undefined ? { onClose } : {}),
+    onClose: (escape) => {
+      release?.();
+      onClose?.(escape);
+    },
   });
 
+  host?.own(panel);
   panel.open();
 
   return panel;

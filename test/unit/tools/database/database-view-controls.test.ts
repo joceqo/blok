@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DatabaseViewControls } from '../../../../src/tools/database/database-view-controls';
 import type { ViewControlsHost } from '../../../../src/tools/database/database-view-controls';
-import type { DatabaseViewConfig, PropertyDefinition } from '../../../../src/tools/database/types';
+import { operatorPick } from '../../../../src/tools/database/database-filter-chip';
+import type { DatabaseViewConfig, FilterRule, PropertyDefinition } from '../../../../src/tools/database/types';
 import { HINT_DELAY, destroy as destroyTooltip } from '../../../../src/components/utils/tooltip';
 import { hover, shownHint } from './hint-harness';
 import { PAGE_LIST_ROLLUP } from '../../../../src/shared/database/value-helpers';
@@ -303,6 +304,297 @@ describe('DatabaseViewControls', () => {
     expect(q('database-filter-bar-add')?.hasAttribute('data-popover-open')).toBe(false);
   });
 
+  // notion-motion.md Round 18 §2 (r18-adv-open.raw, -prop.raw, -op.raw): each rule is edited inline, its pickers are flyouts.
+  describe('advanced filter rules edited inline', () => {
+    const openAdvanced = (): { controls: DatabaseViewControls; saved: { view: DatabaseViewConfig }; ruleId: () => string; rule: () => Record<string, unknown> | undefined } => {
+      const { controls, saved } = setup();
+
+      click('database-toolbar-filter');
+      click('database-filter-picker-advanced');
+      const rule = (): Record<string, unknown> | undefined => controls.effective(saved.view).filterTree?.filterRules[0] as Record<string, unknown> | undefined;
+
+      return { controls, saved, rule, ruleId: () => String(rule()?.id) };
+    };
+    const panelDepthIsOne = (): boolean => document.querySelector('[data-blok-testid="database-advanced-filter"] [data-blok-testid="database-panel-back"]') === null;
+
+    it('draws the rule as property, operator, value and ⋯ controls, in a popover sized to them', () => {
+      const { ruleId } = openAdvanced();
+      const id = ruleId();
+
+      expect(text(q(`database-filter-rule-property-${id}`))).toBe('Name');
+      expect(text(q(`database-filter-rule-operator-${id}`))).toBe('tools.database.filterOperator.contains');
+      expect(q(`database-filter-rule-value-${id}`)).toBeInstanceOf(HTMLInputElement);
+      expect(q(`database-filter-rule-more-${id}`)).not.toBeNull();
+      expect(q('database-advanced-filter')?.style.width).not.toBe('290px');
+    });
+
+    it('opens the property list as a 280-wide flyout, and a pick resets the operator', () => {
+      const { ruleId, rule } = openAdvanced();
+      const id = ruleId();
+
+      click(`database-filter-rule-property-${id}`);
+
+      expect(panelDepthIsOne()).toBe(true);
+      expect(q('database-filter-rule-property-picker')?.style.width).toBe('280px');
+      click('database-pick-property-num');
+
+      expect(rule()).toEqual(expect.objectContaining({ id, propertyId: 'num', operator: 'equals', value: null }));
+      expect(q('database-filter-rule-property-picker')).toBeNull();
+      expect(text(q(`database-filter-rule-property-${id}`))).toBe('Amount');
+    });
+
+    it('opens the operator list as a 190-wide flyout under its button', () => {
+      const { ruleId, rule } = openAdvanced();
+      const id = ruleId();
+
+      click(`database-filter-rule-operator-${id}`);
+
+      expect(panelDepthIsOne()).toBe(true);
+      expect(q('database-filter-operator-picker')?.style.width).toBe('190px');
+      click('database-filter-op-does_not_contain');
+
+      expect(rule()).toEqual(expect.objectContaining({ id, operator: 'does_not_contain' }));
+    });
+
+    it('keeps typing in the value field across the redraw each keystroke causes', () => {
+      const { ruleId, rule } = openAdvanced();
+      const id = ruleId();
+      const type = (value: string): void => {
+        const input = q(`database-filter-rule-value-${id}`) as HTMLInputElement;
+
+        input.focus();
+        input.value = value;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+
+      type('a');
+      type('ab');
+
+      expect(rule()).toEqual(expect.objectContaining({ value: 'ab' }));
+      expect(q(`database-filter-rule-value-${id}`)).toHaveFocus();
+    });
+
+    // notion-motion.md Round 18 §2 (r18-adv-addrule.raw), Round 19 §1 (r19-adv-two.raw, r19-adv-group.raw).
+    it('"+ Add filter rule ⌄" opens a menu; "Add filter rule" adds a Name rule at once, with no picker', () => {
+      const { controls, saved } = openAdvanced();
+      const tree = (): DatabaseViewConfig['filterTree'] => controls.effective(saved.view).filterTree;
+
+      click(`database-filter-add-rule-${tree()?.id ?? ''}`);
+      const menu = q('database-filter-add-menu');
+
+      expect(menu?.style.width).toBe('206.9px');
+      expect(text(q('database-filter-add-rule'))).toBe('tools.database.filterAddRule');
+      expect(text(q('database-filter-add-group')?.querySelector('[data-blok-database-panel-label]'))).toBe('tools.database.filterAddGroup');
+      expect(text(q('database-filter-add-group')?.querySelector('[data-blok-database-panel-description]'))).toBe('tools.database.filterAddGroupDescription');
+      click('database-filter-add-rule');
+
+      expect(q('database-filter-add-menu')).toBeNull();
+      expect(q('database-filter-rule-property-picker')).toBeNull();
+      expect(panelDepthIsOne()).toBe(true);
+      expect(tree()?.filterRules).toEqual([
+        expect.objectContaining({ propertyId: 'title', operator: 'contains' }),
+        expect.objectContaining({ propertyId: 'title', operator: 'contains', value: '' }),
+      ]);
+    });
+
+    it('"Add filter group" adds a group that holds one Name rule', () => {
+      const { controls, saved } = openAdvanced();
+      const tree = (): DatabaseViewConfig['filterTree'] => controls.effective(saved.view).filterTree;
+
+      click(`database-filter-add-rule-${tree()?.id ?? ''}`);
+      click('database-filter-add-group');
+
+      expect(tree()?.filterRules[1]).toEqual(expect.objectContaining({
+        filterRules: [expect.objectContaining({ propertyId: 'title', operator: 'contains', value: '' })],
+      }));
+    });
+
+    // notion-motion.md Round 20 §2 (r20-g-two.raw, r20-g-grp-parts.raw): a new rule takes the property in use.
+    it('seeds a new rule and a new group with the property of the rule above, not always Name', () => {
+      const { controls, saved, ruleId } = openAdvanced();
+      const tree = (): DatabaseViewConfig['filterTree'] => controls.effective(saved.view).filterTree;
+
+      click(`database-filter-rule-property-${ruleId()}`);
+      click('database-pick-property-num');
+      click(`database-filter-add-rule-${tree()?.id ?? ''}`);
+      click('database-filter-add-rule');
+      expect(tree()?.filterRules[1]).toEqual(expect.objectContaining({ propertyId: 'num', operator: 'equals', value: null }));
+
+      click(`database-filter-add-rule-${tree()?.id ?? ''}`);
+      click('database-filter-add-group');
+      expect(tree()?.filterRules[2]).toEqual(expect.objectContaining({
+        filterRules: [expect.objectContaining({ propertyId: 'num', operator: 'equals', value: null })],
+      }));
+    });
+
+    // notion-motion.md Round 20 §5 (r20-g-inner2-parts.raw, r20-g-lvl3add-parts.raw): the opposite of the parent's And/Or.
+    it('gives a new group the opposite And/Or of its parent', () => {
+      const { controls, saved } = openAdvanced();
+      const tree = (): DatabaseViewConfig['filterTree'] => controls.effective(saved.view).filterTree;
+      const rootId = tree()?.id ?? '';
+
+      click(`database-filter-add-rule-${rootId}`);
+      click('database-filter-add-rule');
+      click(`database-filter-conjunction-${rootId}`);
+      click('database-filter-conjunction-or');
+      click(`database-filter-add-rule-${rootId}`);
+      click('database-filter-add-group');
+      const middle = tree()?.filterRules[2];
+
+      expect(middle).toEqual(expect.objectContaining({ conjunction: 'and' }));
+      click(`database-filter-add-rule-${middle?.id ?? ''}`);
+      click('database-filter-add-group');
+      const inner = (tree()?.filterRules[2] as { filterRules: unknown[] } | undefined)?.filterRules[1];
+
+      expect(inner).toEqual(expect.objectContaining({ conjunction: 'or' }));
+    });
+
+    // notion-motion.md Round 20 §2 (r20-g-lvl3.png): the deepest group cannot add a group, so its button has no ⌄ and adds a rule at once.
+    it('gives a third-level group a plain "+ Add filter rule" that adds a rule at once', () => {
+      const { controls, saved } = openAdvanced();
+      const tree = (): DatabaseViewConfig['filterTree'] => controls.effective(saved.view).filterTree;
+
+      click(`database-filter-add-rule-${tree()?.id ?? ''}`);
+      click('database-filter-add-group');
+      const middleId = tree()?.filterRules[1]?.id ?? '';
+
+      click(`database-filter-add-rule-${middleId}`);
+      click('database-filter-add-group');
+      const deepest = (): { id: string; filterRules: unknown[] } | undefined =>
+        (tree()?.filterRules[1] as { filterRules: Array<{ id: string; filterRules: unknown[] }> } | undefined)?.filterRules[1];
+      const add = q(`database-filter-add-rule-${deepest()?.id ?? ''}`);
+
+      expect(add?.querySelector('[data-blok-database-chip-chevron]')).toBeNull();
+      expect(q(`database-filter-add-rule-${middleId}`)?.querySelector('[data-blok-database-chip-chevron]')).not.toBeNull();
+      add?.click();
+
+      expect(q('database-filter-add-menu')).toBeNull();
+      expect(deepest()?.filterRules).toHaveLength(2);
+    });
+
+    const rowsOf = (menu: string): Array<[string | undefined, boolean]> => [...(q(menu)?.querySelectorAll('[data-blok-database-panel-row]') ?? [])]
+      .map((row) => [text(row.querySelector('[data-blok-database-panel-label]')), row.hasAttribute('data-danger')]);
+
+    // notion-motion.md Round 19 §1 (r19-adv-rulemore.raw): 150.8 wide under the ⋯; Remove (red), Duplicate, Turn into group.
+    it('opens the rule ⋯ as Remove, Duplicate and Turn into group', () => {
+      const { ruleId } = openAdvanced();
+
+      click(`database-filter-rule-more-${ruleId()}`);
+
+      expect(panelDepthIsOne()).toBe(true);
+      expect(q('database-filter-rule-more-menu')?.style.width).toBe('150.8px');
+      expect(rowsOf('database-filter-rule-more-menu')).toEqual([
+        ['tools.database.filterRemove', true],
+        ['tools.database.filterDuplicate', false],
+        ['tools.database.filterTurnIntoGroup', false],
+      ]);
+    });
+
+    it('removes, duplicates and groups the rule from its ⋯', () => {
+      const { ruleId, controls, saved } = openAdvanced();
+      const id = ruleId();
+      const rules = (): NonNullable<DatabaseViewConfig['filterTree']>['filterRules'] => controls.effective(saved.view).filterTree?.filterRules ?? [];
+
+      click(`database-filter-rule-more-${id}`);
+      click('database-filter-duplicate');
+      expect(rules()).toHaveLength(2);
+      expect(rules()[1]).toEqual(expect.objectContaining({ propertyId: 'title', operator: 'contains' }));
+      expect(rules()[1].id).not.toBe(id);
+
+      click(`database-filter-rule-more-${id}`);
+      click('database-filter-turn-into-group');
+      expect(rules()[0]).toEqual(expect.objectContaining({ filterRules: [expect.objectContaining({ id })] }));
+
+      click(`database-filter-rule-more-${id}`);
+      click('database-filter-remove');
+      expect(rules()[0]).toEqual(expect.objectContaining({ filterRules: [] }));
+    });
+
+    // notion-motion.md Round 19 §1 (r19-adv-andor.raw): "And ⌄" opens a 190.2-wide flyout, two rows with hints.
+    it('opens And/Or as a flyout under its button, the current one checked', () => {
+      const { controls, saved } = openAdvanced();
+      const tree = (): DatabaseViewConfig['filterTree'] => controls.effective(saved.view).filterTree;
+      const rootId = tree()?.id ?? '';
+
+      click(`database-filter-add-rule-${rootId}`);
+      click('database-filter-add-rule');
+      expect(q(`database-filter-conjunction-${rootId}`)?.querySelector('[data-blok-database-chip-chevron]')).not.toBeNull();
+      click(`database-filter-conjunction-${rootId}`);
+
+      expect(panelDepthIsOne()).toBe(true);
+      expect(q('database-filter-conjunction-picker')?.style.width).toBe('190.2px');
+      const rows = [...(q('database-filter-conjunction-picker')?.querySelectorAll('[data-blok-database-panel-row]') ?? [])];
+
+      expect(rows.map((row) => [
+        text(row.querySelector('[data-blok-database-panel-label]')),
+        text(row.querySelector('[data-blok-database-panel-description]')),
+        row.getAttribute('aria-checked'),
+      ])).toEqual([
+        ['tools.database.filterAnd', 'tools.database.filterAndDescription', 'true'],
+        ['tools.database.filterOr', 'tools.database.filterOrDescription', 'false'],
+      ]);
+      click('database-filter-conjunction-or');
+
+      expect(tree()?.conjunction).toBe('or');
+      expect(q('database-filter-conjunction-picker')).toBeNull();
+      expect(text(q(`database-filter-conjunction-${rootId}`))).toBe('tools.database.filterOr');
+    });
+
+    // notion-motion.md Round 19 §1 (r19-adv-group.raw, r19-adv-group2.raw): "And", then the box in the property column, then its ⋯.
+    it('lays a group out as its And, its box and its ⋯, and a new group reads "Or"', () => {
+      const { controls, saved } = openAdvanced();
+      const tree = (): DatabaseViewConfig['filterTree'] => controls.effective(saved.view).filterTree;
+
+      click(`database-filter-add-rule-${tree()?.id ?? ''}`);
+      click('database-filter-add-group');
+      const group = tree()?.filterRules[1];
+      const groupId = group?.id ?? '';
+      const box = q(`database-filter-group-${groupId}`);
+      const line = box?.parentElement;
+
+      expect(group).toEqual(expect.objectContaining({ conjunction: 'or' }));
+      expect(line?.hasAttribute('data-blok-database-filter-group-line')).toBe(true);
+      expect([...(line?.children ?? [])].map((el) => el.getAttribute('data-blok-testid') ?? el.textContent?.trim())).toEqual([
+        `database-filter-conjunction-${tree()?.id ?? ''}`,
+        `database-filter-group-${groupId}`,
+        `database-filter-group-more-${groupId}`,
+      ]);
+      expect(box?.querySelector('[data-blok-testid^="database-filter-delete-group-"]')).toBeNull();
+
+      click(`database-filter-add-rule-${groupId}`);
+      click('database-filter-add-rule');
+      expect(text(box?.ownerDocument.querySelector(`[data-blok-testid="database-filter-conjunction-${groupId}"]`))).toBe('tools.database.filterOr');
+    });
+
+    // notion-motion.md Round 19 §1 (r19-adv-groupmore.raw): 232.4 wide; Remove, Duplicate, Turn into filter, Wrap in group.
+    it('gives a group its own ⋯: Remove, Duplicate, Turn into filter and Wrap in group', () => {
+      const { controls, saved } = setup();
+      const inner = { id: 'a', propertyId: 'num', operator: 'is_empty', value: null } as const;
+      const rules = (): NonNullable<DatabaseViewConfig['filterTree']>['filterRules'] => controls.effective(saved.view).filterTree?.filterRules ?? [];
+
+      saved.view = { ...saved.view, filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'g', conjunction: 'or', filterRules: [inner] }] } };
+      controls.refresh();
+      click('database-advanced-pill');
+      click('database-filter-group-more-g');
+
+      expect(q('database-filter-group-more-menu')?.style.width).toBe('232.4px');
+      expect(rowsOf('database-filter-group-more-menu')).toEqual([
+        ['tools.database.filterRemove', true],
+        ['tools.database.filterDuplicate', false],
+        ['tools.database.filterTurnIntoFilter', false],
+        ['tools.database.filterWrapInGroup', false],
+      ]);
+      expect(text(q('database-filter-wrap-in-group')?.querySelector('[data-blok-database-panel-description]'))).toBe('tools.database.filterWrapInGroupDescription');
+
+      click('database-filter-wrap-in-group');
+      expect(rules()[0]).toEqual(expect.objectContaining({ filterRules: [expect.objectContaining({ id: 'g' })] }));
+
+      click('database-filter-group-more-g');
+      click('database-filter-turn-into-filter');
+      expect(rules()[0]).toEqual(expect.objectContaining({ filterRules: [inner] }));
+    });
+  });
+
   // notion-motion.md Round 18 §2 (r18-adv-bar.raw): the advanced chip goes first, before the simple chips.
   it('puts the advanced filter chip before the simple filter chips', () => {
     const { controls, saved } = setup();
@@ -316,6 +608,99 @@ describe('DatabaseViewControls', () => {
     const order = [...document.querySelectorAll('[data-blok-database-filter-pills] > [data-blok-database-filter-pill]')].map((el) => el.getAttribute('data-blok-testid'));
 
     expect(order).toEqual(['database-advanced-pill', 'database-filter-pill-f1']);
+  });
+
+  // notion-motion.md Round 19 §1 (r19-adv-group2-bar.raw): rule, rule, group(rule, rule) reads "3 rules".
+  it('counts the advanced chip by its top-level items', () => {
+    const { controls, saved } = setup({ levers: { i18n: { t: (key: string, vars?: Record<string, string | number>) => `${key} ${String(vars?.count ?? '')}` } } });
+    const rule = (id: string): FilterRule => ({ id, propertyId: 'num', operator: 'is_empty', value: null });
+
+    saved.view = {
+      ...saved.view,
+      filterTree: { id: 'root', conjunction: 'and', filterRules: [rule('a'), rule('b'), { id: 'g', conjunction: 'or', filterRules: [rule('c'), rule('d')] }] },
+    };
+    controls.refresh();
+
+    expect(q('database-advanced-pill')?.getAttribute('aria-label')).toBe('tools.database.filterRuleCount 3');
+  });
+
+  // notion-motion.md Round 19 §1 (r19-adv-chipclick.raw): the "N rules" chip opens the advanced popover under it.
+  it('opens the advanced filter under its chip, not view settings', () => {
+    const { controls, saved } = setup();
+
+    saved.view = { ...saved.view, filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'a', propertyId: 'num', operator: 'is_empty', value: null }] } };
+    controls.refresh();
+    click('database-advanced-pill');
+
+    expect(q('database-view-settings')).toBeNull();
+    expect(q('database-advanced-filter')).not.toBeNull();
+    expect(q('database-advanced-pill')?.hasAttribute('data-popover-open')).toBe(true);
+  });
+
+  // notion-motion.md Round 19 §1 (r19-adv-cb*.raw): Checkbox's value is a 220-wide menu of Unchecked and Checked.
+  it('picks an advanced Checkbox value from a menu that closes on the pick', () => {
+    const { controls, saved } = setup({ schema: () => [...schema, { id: 'done', name: 'Done', type: 'checkbox', position: 'a3' }] });
+
+    saved.view = { ...saved.view, filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'r', propertyId: 'done', operator: 'equals', value: null }] } };
+    controls.refresh();
+    click('database-advanced-pill');
+    click('database-filter-rule-value-r');
+
+    expect(q('database-filter-value-picker')?.style.width).toBe('220px');
+    expect(q('database-advanced-filter')?.querySelector('[data-blok-testid="database-panel-back"]')).toBeNull();
+    click('database-filter-checkbox-true');
+
+    expect(controls.effective(saved.view).filterTree?.filterRules[0]).toEqual(expect.objectContaining({ value: true }));
+    expect(q('database-filter-value-picker')).toBeNull();
+    expect(text(q('database-filter-rule-value-r'))).not.toBe('tools.database.filterValue');
+  });
+
+  // notion-motion.md Round 20 §2 (r20-adv-*-parts.raw): an empty advanced value names what to pick, in secondary ink.
+  it.each([
+    ['select', 'equals', 'tools.database.filterSelectOption'],
+    ['multiSelect', 'contains', 'tools.database.filterSelectOption'],
+    ['status', 'equals', 'tools.database.filterSelectOption'],
+    ['checkbox', 'equals', 'tools.database.filterSelectValue'],
+    ['person', 'contains', 'tools.database.filterSelectPeople'],
+    ['createdBy', 'contains', 'tools.database.filterSelectPeople'],
+    ['lastEditedBy', 'contains', 'tools.database.filterSelectPeople'],
+    ['relation', 'contains', 'tools.database.filterSelectPage'],
+    ['date', 'equals', 'tools.database.filterSelectDate'],
+  ] as const)('shows an empty advanced %s value as its placeholder', (type, operator, key) => {
+    const options = [{ id: 'o', label: 'O', position: 'a0' }];
+    const { controls, saved } = setup({
+      schema: () => [...schema, { id: 'p', name: 'P', type, position: 'a3', config: { options } }],
+      levers: { relatedRows: () => [{ id: 'x', title: 'X' }] },
+    });
+
+    saved.view = { ...saved.view, filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'r', propertyId: 'p', operator, value: null }] } };
+    controls.refresh();
+    click('database-advanced-pill');
+
+    expect(text(q('database-filter-rule-value-r'))).toBe(key);
+    expect(q('database-filter-rule-value-r')?.hasAttribute('data-blok-database-filter-placeholder')).toBe(true);
+  });
+
+  // notion-motion.md Round 20 §2 (r20-adv-typed-parts.raw): the advanced button prints the long day; the chip keeps "Mar 5, 2025".
+  it('prints an advanced date value as the long day, March 5, 2025', () => {
+    const { controls, saved } = setup({ schema: () => [...schema, { id: 'due', name: 'Due', type: 'date', position: 'a3' }] });
+
+    saved.view = { ...saved.view, filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'r', propertyId: 'due', operator: 'equals', value: '2025-03-05' }] } };
+    controls.refresh();
+    click('database-advanced-pill');
+
+    expect(text(q('database-filter-rule-value-r'))).toBe(new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(2025, 2, 5)));
+    expect(text(q('database-filter-rule-value-r'))).toContain('2025');
+  });
+
+  it('drops the placeholder mark once the advanced value is set', () => {
+    const { controls, saved } = setup({ schema: () => [...schema, { id: 'done', name: 'Done', type: 'checkbox', position: 'a3' }] });
+
+    saved.view = { ...saved.view, filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'r', propertyId: 'done', operator: 'equals', value: true }] } };
+    controls.refresh();
+    click('database-advanced-pill');
+
+    expect(q('database-filter-rule-value-r')?.hasAttribute('data-blok-database-filter-placeholder')).toBe(false);
   });
 
   it('gives "+ Sort" no advanced footer', () => {
@@ -543,8 +928,10 @@ describe('DatabaseViewControls', () => {
       const chip = q('database-filter-pill-f1');
 
       expect(chip?.querySelector('[data-blok-database-chip-glyph] svg')).not.toBeNull();
-      expect(chip?.querySelector('[data-blok-database-chip-name]')?.textContent).toBe('Select:');
+      // notion-motion.md Round 19 §2 (r19-sel-red-bar.raw): only the name is 500, so the colon sits outside its span.
+      expect(chip?.querySelector('[data-blok-database-chip-name]')?.textContent).toBe('Select');
       expect(chip?.querySelector('[data-blok-database-chip-value]')?.textContent).toBe('Red');
+      expect(chip?.querySelector('[data-blok-database-chip-text]')?.textContent).toBe('Select: Red');
       expect(chip?.querySelector('[data-blok-database-chip-chevron] svg')).not.toBeNull();
       expect(text(chip)).toBe('Select: Red');
       expect(chip?.getAttribute('aria-label')).toBe('Select: Red');
@@ -623,6 +1010,74 @@ describe('DatabaseViewControls', () => {
       click('database-filter-pill-f2');
 
       expect(q('database-filter-popover')?.style.width).toBe('220px');
+    });
+
+    // notion-motion.md Round 19 §2 (r19-cb-new.raw, r19-cb-checked.raw): the Checkbox popover is 220 wide (220×95, 220×132).
+    it('opens a Checkbox filter 220 wide', () => {
+      const env = setup({ schema: () => [...schema, { id: 'done', name: 'Done', type: 'checkbox', position: 'a3' }] });
+
+      env.saved.view = { ...env.saved.view, filters: [{ id: 'f3', propertyId: 'done', operator: 'equals', value: true }] };
+      env.controls.refresh();
+      click('database-filter-pill-f3');
+
+      expect(q('database-filter-popover')?.style.width).toBe('220px');
+    });
+
+    // notion-motion.md Round 20 §1 (r20-st.raw, r20-st-rows.raw, r20-st.png): Status lists group rows, each before its
+    // options, then "Clear selection". No search field; the operator button takes focus.
+    describe('Status', () => {
+      const status: PropertyDefinition = { id: 'st', name: 'Status', type: 'status', position: 'a3', config: { options: [
+        { id: 's1', label: 'Not started', position: 'a0', groupId: 'todo' },
+        { id: 's3', label: 'Done', position: 'a0', groupId: 'complete' },
+        { id: 's4', label: 'Archived', position: 'a1', groupId: 'complete' },
+      ] } };
+      const openStatus = (value: string[] = []): ReturnType<typeof setup> => {
+        const env = setup({ schema: () => [...schema, status] });
+
+        env.saved.view = { ...env.saved.view, filters: [{ id: 'fs', propertyId: 'st', operator: 'equals', value }] };
+        env.controls.refresh();
+        click('database-filter-pill-fs');
+
+        return env;
+      };
+      const valueOf = (env: ReturnType<typeof setup>): unknown => env.controls.effective(env.saved.view).filters[0]?.value;
+
+      it('lists each group before its options, then Clear selection, with no search', () => {
+        openStatus();
+        const rows = [...(q('database-filter-popover')?.querySelectorAll('[data-blok-database-panel-row]') ?? [])]
+          .map((row) => row.getAttribute('data-blok-testid'));
+
+        expect(q('database-filter-popover')?.style.width).toBe('260px');
+        expect(q('database-filter-option-search')).toBeNull();
+        expect(rows).toEqual([
+          'database-filter-status-group-todo', 'database-filter-option-s1',
+          'database-filter-status-group-inProgress',
+          'database-filter-status-group-complete', 'database-filter-option-s3', 'database-filter-option-s4',
+          'database-filter-clear-selection',
+        ]);
+        expect(text(q('database-filter-status-group-complete'))).toBe('Complete');
+        expect(q('database-filter-status-group-complete')?.getAttribute('data-color')).toBe('green');
+        expect(q('database-filter-option-s3')?.hasAttribute('data-blok-database-filter-status-option')).toBe(true);
+        expect(text(q('database-filter-clear-selection'))).toBe('tools.database.filterClearSelection');
+        expect(q('database-filter-operator')).toHaveFocus();
+      });
+
+      it('ticks every option of a group from its row, and unticks them when all are ticked', () => {
+        const env = openStatus(['s1']);
+
+        click('database-filter-status-group-complete');
+        expect(valueOf(env)).toEqual(['s1', 's3', 's4']);
+        expect(q('database-filter-status-group-complete')?.getAttribute('aria-checked')).toBe('true');
+        click('database-filter-status-group-complete');
+        expect(valueOf(env)).toEqual(['s1']);
+      });
+
+      it('clears every pick from Clear selection', () => {
+        const env = openStatus(['s1', 's3']);
+
+        click('database-filter-clear-selection');
+        expect(valueOf(env)).toEqual([]);
+      });
     });
 
     it('heads the popover with "Name operator" and a "…" button, 260 wide', () => {
@@ -882,6 +1337,33 @@ describe('DatabaseViewControls', () => {
       select.dispatchEvent(new Event('change'));
     };
 
+    // notion-motion.md Round 19 §2 (r19-date-is-before-bar.raw): "Date: Before Nov 10", in the editor's language.
+    it('prints a dated chip as a short date in the editor\'s language', () => {
+      const env = setup({ schema: () => [...schema, date], levers: { i18n: { t: (key: string, vars?: Record<string, string | number>) => (vars === undefined ? key : `${key}(${String(vars.value)})`), getLocale: () => 'de' } } });
+
+      env.saved.view = { ...env.saved.view, filters: [{ id: 'f1', propertyId: 'due', operator: 'before', value: '2026-11-10' }] };
+      env.controls.refresh();
+      const day = new Intl.DateTimeFormat('de', { month: 'short', day: 'numeric' }).format(new Date(2026, 10, 10));
+
+      expect(q('database-filter-pill-f1')?.getAttribute('aria-label')).toBe(`Due: tools.database.filterPillBefore(${day})`);
+    });
+
+    // notion-motion.md Round 19 §2 (r19-date-is.raw): after a relative rule, "is" leaves the day empty and the chip goes gray.
+    it('switches a relative date filter to "is" with no day', () => {
+      const { controls, saved } = open({ operator: 'relative_to_today', value: 'this:1:week' });
+
+      click('database-filter-operator');
+      click('database-filter-op-equals');
+
+      expect(controls.effective(saved.view).filters[0]).toMatchObject({ operator: 'equals', value: null });
+      expect(q('database-filter-pill-f1')?.hasAttribute('data-active')).toBe(false);
+    });
+
+    // notion-motion.md Round 19 §1 (r19-adv-date-is.raw): an advanced Date "is" rule starts on Today.
+    it('keeps Today when a rule editor switches a span to "is"', () => {
+      expect(operatorPick(date, 'equals', { operator: 'relative_to_today', value: 'this:1:week' })).toEqual({ operator: 'equals', value: 'today' });
+    });
+
     // notion-motion.md Round 13 (r13-filter-date.png, r13-filter-ops-date.raw): "Start date ⌄ is relative to today ⌄",
     // the first button choosing Start date / End date.
     it('heads a date filter with the Start date / End date chooser in place of the name', () => {
@@ -949,24 +1431,212 @@ describe('DatabaseViewControls', () => {
       expect(controls.effective(saved.view).filters[0]).toMatchObject({ operator: 'relative_to_today', value: 'this:1:month' });
     });
 
-    it('ends the "Is" presets with Custom date, checked while no preset is picked (notion-motion.md Round 13)', () => {
-      open({ operator: 'equals', value: null });
+    // notion-motion.md Round 20 §3 (r20-ct.raw, r20-ct-rel.raw, r20-ct-wk.raw, r20-ct-custom.raw, r20-ct-2025.raw):
+    // one "Select or type a date…" field with a presets ⌄, and the month calendar under it.
+    describe('"is" day field and calendar', () => {
+      const popover = (): HTMLElement => {
+        const el = q('database-filter-popover');
 
-      const presets = [...document.querySelectorAll('[data-blok-testid^="database-filter-date-"]')].map((el) => el.getAttribute('data-blok-testid'));
+        if (el === null) throw new Error('no popover');
 
-      expect(presets.at(-1)).toBe('database-filter-date-custom');
-      expect(text(q('database-filter-date-custom'))).toBe('tools.database.filterDateCustom');
-      expect(q('database-filter-date-custom')?.getAttribute('aria-checked')).toBe('true');
+        return el;
+      };
+      const field = (): HTMLInputElement => q('database-filter-value') as HTMLInputElement;
+      const day = (iso: string): HTMLElement | null => popover().querySelector(`[data-blok-database-date-day="${iso}"]`);
+      const enter = (el: Element): void => {
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+      };
 
-      click('database-filter-date-custom');
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 10, 13, 10, 0));
+      });
 
-      expect(q('database-filter-value')).toHaveFocus();
-    });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
 
-    it('leaves Custom date unchecked on a preset', () => {
-      open({ operator: 'equals', value: 'today' });
+      it('opens on an empty, focused field with a presets ⌄, then this month\'s calendar with no Today button', () => {
+        open({ operator: 'equals', value: null });
 
-      expect(q('database-filter-date-custom')?.getAttribute('aria-checked')).toBe('false');
+        expect(field().placeholder).toBe('tools.database.filterDatePlaceholder');
+        expect(field().value).toBe('');
+        expect(field()).toHaveFocus();
+        expect(q('database-filter-date-presets')?.getAttribute('aria-label')).toBe('tools.database.filterDatePresets');
+        expect(q('database-filter-date-clear')).toBeNull();
+        expect(q('database-filter-date-today')).toBeNull();
+        expect(text(popover().querySelector('[data-blok-database-date-month]'))).toBe('Nov 2026');
+        expect(popover().querySelector('[data-blok-database-date-today]')).toBeNull();
+        expect(day('2026-11-13')?.hasAttribute('data-today')).toBe(true);
+        expect(popover().querySelector('[data-blok-database-date-day][aria-selected="true"]')).toBeNull();
+        expect(document.querySelector('[data-blok-database-chip-note]')).toBeNull();
+      });
+
+      it('lists the presets then Custom date under the field, 240 wide, with the ✓ on Custom date while empty', () => {
+        open({ operator: 'equals', value: null });
+
+        click('database-filter-date-presets');
+        const rows = [...(q('database-filter-date-menu')?.querySelectorAll('[data-blok-testid^="database-filter-date-"]') ?? [])].map((el) => el.getAttribute('data-blok-testid'));
+
+        expect(rows).toEqual([
+          'database-filter-date-today', 'database-filter-date-tomorrow', 'database-filter-date-yesterday', 'database-filter-date-one_week_ago',
+          'database-filter-date-one_week_from_now', 'database-filter-date-one_month_ago', 'database-filter-date-one_month_from_now', 'database-filter-date-custom',
+        ]);
+        expect(q('database-filter-date-menu')?.style.width).toBe('240px');
+        expect(text(q('database-filter-date-custom'))).toBe('tools.database.filterDateCustom');
+        expect(q('database-filter-date-custom')?.getAttribute('aria-checked')).toBe('true');
+        expect(q('database-filter-date-today')?.getAttribute('aria-checked')).toBe('false');
+      });
+
+      it('writes a preset\'s name into the field, marks its day and notes that it follows the date', () => {
+        const { controls, saved } = open({ operator: 'equals', value: null });
+
+        click('database-filter-date-presets');
+        click('database-filter-date-one_week_ago');
+
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ operator: 'equals', value: 'one_week_ago' });
+        expect(q('database-filter-date-menu')).toBeNull();
+        expect(field().value).toBe('tools.database.filterDateOneWeekAgo');
+        expect(day('2026-11-06')?.getAttribute('aria-selected')).toBe('true');
+        expect(day('2026-11-13')?.hasAttribute('data-today')).toBe(true);
+        expect(text(document.querySelector('[data-blok-database-chip-note]'))).toBe('tools.database.filterUpdatesWithDate');
+        expect(q('database-filter-date-clear')).not.toBeNull();
+
+        click('database-filter-date-presets');
+        expect(q('database-filter-date-one_week_ago')?.getAttribute('aria-checked')).toBe('true');
+        expect(q('database-filter-date-custom')?.getAttribute('aria-checked')).toBe('false');
+      });
+
+      it('clears a preset from Custom date and focuses the empty field', () => {
+        const { controls, saved } = open({ operator: 'equals', value: 'one_week_ago' });
+
+        click('database-filter-date-presets');
+        click('database-filter-date-custom');
+
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ operator: 'equals', value: null });
+        expect(field()).toHaveFocus();
+        expect(field().value).toBe('');
+        expect(document.querySelector('[data-blok-database-chip-note]')).toBeNull();
+      });
+
+      it('commits a typed date on Enter, not while typing, and turns the calendar to its month', () => {
+        const { controls, saved } = open({ operator: 'equals', value: null });
+
+        field().value = 'March 5, 2025';
+        field().dispatchEvent(new Event('input', { bubbles: true }));
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: null });
+
+        enter(field());
+
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ operator: 'equals', value: '2025-03-05' });
+        expect(field().value).toBe('March 5, 2025');
+        expect(text(popover().querySelector('[data-blok-database-date-month]'))).toBe('Mar 2025');
+        expect(day('2025-03-05')?.getAttribute('aria-selected')).toBe('true');
+        expect(document.querySelector('[data-blok-database-chip-note]')).toBeNull();
+      });
+
+      it('keeps a preset when Enter finds its own name in the field', () => {
+        const { controls, saved } = open({ operator: 'before', value: 'one_week_ago' });
+
+        enter(field());
+
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ operator: 'before', value: 'one_week_ago' });
+        expect(field().hasAttribute('aria-invalid')).toBe(false);
+      });
+
+      it('marks text that is no date and writes nothing', () => {
+        const { controls, saved } = open({ operator: 'equals', value: null });
+
+        field().value = 'soon';
+        enter(field());
+
+        expect(field().getAttribute('aria-invalid')).toBe('true');
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: null });
+      });
+
+      it('picks a clicked day, and steps months without writing', () => {
+        const { controls, saved } = open({ operator: 'on_or_after', value: null });
+
+        popover().querySelector<HTMLButtonElement>('[data-blok-database-date-next]')?.click();
+        expect(text(popover().querySelector('[data-blok-database-date-month]'))).toBe('Dec 2026');
+        expect(controls.hasPersonalEdits('v1')).toBe(false);
+
+        day('2026-12-24')?.click();
+
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ operator: 'on_or_after', value: '2026-12-24' });
+        expect(field().value).toBe('December 24, 2026');
+        expect(text(popover().querySelector('[data-blok-database-date-month]'))).toBe('Dec 2026');
+      });
+
+      it('keeps the focus on a day picked with Enter after the page redraws', () => {
+        const { controls, saved } = open({ operator: 'equals', value: '2026-11-20' });
+
+        day('2026-11-20')?.focus();
+        day('2026-11-20')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+        expect(day('2026-11-21')).toHaveFocus();
+        day('2026-11-21')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+        expect(day('2026-11-28')).toHaveFocus();
+        day('2026-11-28')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+        expect(day('2026-11-21')).toHaveFocus();
+
+        enter(day('2026-11-21') as HTMLElement);
+
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: '2026-11-21' });
+        expect(day('2026-11-21')).toHaveFocus();
+      });
+
+      it('clears the value from ⊗ and focuses the field', () => {
+        const { controls, saved } = open({ operator: 'equals', value: '2025-03-05' });
+
+        expect(field().value).toBe('March 5, 2025');
+        expect(q('database-filter-date-clear')?.getAttribute('aria-label')).toBe('tools.database.dateClear');
+
+        click('database-filter-date-clear');
+
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: null });
+        expect(field()).toHaveFocus();
+      });
+
+      // Round 20 §3: after "is on or after" was picked, focus went to the date input, not the operator button.
+      it('focuses the date field after an operator pick that shows it', () => {
+        open({ operator: 'relative_to_today', value: 'this:1:week' });
+
+        click('database-filter-operator');
+        click('database-filter-op-on_or_after');
+
+        expect(field()).toHaveFocus();
+      });
+
+      // Custom date was measured clearing a preset only: a typed day stays.
+      it('keeps a typed day when Custom date is picked', () => {
+        const { controls, saved } = open({ operator: 'equals', value: '2025-03-05' });
+
+        click('database-filter-date-presets');
+        click('database-filter-date-custom');
+
+        expect(controls.effective(saved.view).filters[0]).toMatchObject({ value: '2025-03-05' });
+        expect(field()).toHaveFocus();
+      });
+
+      it('writes nothing and marks nothing on Enter in an empty field', () => {
+        const { controls } = open({ operator: 'equals', value: null });
+
+        enter(field());
+
+        expect(field().hasAttribute('aria-invalid')).toBe(false);
+        expect(controls.hasPersonalEdits('v1')).toBe(false);
+      });
+
+      it('gives the focus back to the ⌄ when Escape closes its menu', () => {
+        open({ operator: 'equals', value: null });
+
+        click('database-filter-date-presets');
+        q('database-filter-date-today')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+        expect(q('database-filter-date-menu')).toBeNull();
+        expect(q('database-filter-popover')).not.toBeNull();
+        expect(q('database-filter-date-presets')).toHaveFocus();
+      });
     });
 
     it('opens an old "past month" filter as Past 1 month and writes nothing until a change', () => {
@@ -983,7 +1653,7 @@ describe('DatabaseViewControls', () => {
       const { controls } = open({ operator: 'does_not_equal', value: 'today' });
 
       expect(text(q('database-filter-operator'))).toBe('tools.database.filteroperator.isnot');
-      expect(q('database-filter-date-today')?.getAttribute('aria-checked')).toBe('true');
+      expect((q('database-filter-value') as HTMLInputElement).value).toBe('tools.database.filterDateToday');
       expect(controls.hasPersonalEdits('v1')).toBe(false);
 
       click('database-filter-operator');

@@ -17,7 +17,7 @@ export const sortChevron = (row: HTMLElement): HTMLElement => {
 };
 
 /** notion-motion.md Round 17 §5: the rule's property list is 280 wide, its direction list 180. */
-const PROPERTY_FLYOUT_WIDTH = 280;
+export const PROPERTY_FLYOUT_WIDTH = 280;
 const DIRECTION_FLYOUT_WIDTH = 180;
 
 /**
@@ -30,8 +30,8 @@ export const openFlyout = (
   host: DatabasePanel,
   testId: string,
   width: number,
-  rows: (pick: (write: () => void) => void) => HTMLElement[],
-  place: { beside?: number } = {}
+  rows: (pick: (write: () => HTMLElement | null | undefined | void) => void) => HTMLElement[],
+  place: { beside?: number; fit?: boolean; gap?: number; flip?: boolean; escapeFocus?: () => HTMLElement | null | undefined } = {}
 ): DatabasePanel => {
   const release = host.hold();
   const focusKey = anchor.getAttribute('data-blok-testid') ?? '';
@@ -40,20 +40,25 @@ export const openFlyout = (
     root: {
       // database.css: the measured row pitch, the same for sort and filter lists.
       name: 'sort-flyout',
+      // `width` becomes a floor: the list grows to its widest row.
+      ...(place.fit === true ? { fitContent: true } : {}),
       build: () => rows((write) => {
         flyout.close();
-        write();
-        host.root.querySelector<HTMLElement>(`[data-blok-testid="${CSS.escape(focusKey)}"]`)?.focus();
+        // A write may name the control that takes the focus next; otherwise it goes back to the anchor.
+        const next = write();
+
+        (next ?? host.root.querySelector<HTMLElement>(`[data-blok-testid="${CSS.escape(focusKey)}"]`))?.focus();
       }),
     },
     testId,
     width,
     backLabel: '',
-    gap: 0,
+    gap: place.gap ?? 0,
     ...(place.beside !== undefined ? { beside: place.beside } : {}),
+    ...(place.flip === true ? { flip: true } : {}),
     onClose: (escape) => {
       release();
-      if (escape) anchor.focus();
+      if (escape) (place.escapeFocus?.() ?? anchor).focus();
     },
   });
 

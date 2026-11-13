@@ -283,7 +283,7 @@ const getLifecycle = (): ReturnType<typeof deriveLifecycle> => {
 };
 
 describe('current English catalog lifecycle coverage', () => {
-  it('rebuilds a disjoint 2121 + 147 + 539 + 5 closure for all 2812 keys', () => {
+  it('rebuilds a disjoint 2188 + 147 + 564 + 5 closure for all 2904 keys', () => {
     const { lifecycle } = getLifecycle();
     const counts = Object.fromEntries(
       ([
@@ -297,7 +297,7 @@ describe('current English catalog lifecycle coverage', () => {
       ])
     );
 
-    expect(lifecycle.size).toBe(2812);
+    expect(lifecycle.size).toBe(2904);
     expect(counts).toEqual({
       // tools.callout.editIcon moved finite-dynamic -> executable-literal when
       // the callout emoji button stopped being named by the emoji glyph and
@@ -526,7 +526,16 @@ describe('current English catalog lifecycle coverage', () => {
       // -14: the media empty state lost its tabs, hint line and tablist name: tools.<tool>.emptyUpload,
       // emptyOrDropHere (tools.file.emptyDropHint), emptySourceAria, tools.audio.coverUpload and
       // coverSourceAria have no caller now. Still shipped: they are in BlokMessageKey since 2.1.0.
-      'executable-literal': 2121,
+      // -1: tools.audio.coverOrDropHere has no caller: the ink well shows the uploader's sentence (coverHint). Still shipped.
+      // -1: the audio error card dropped its badge; tools.audio.errorBadge has no caller now. Still shipped.
+      // +22: every media error card has a title and a detail: the audio (10), file (8) and video (4) error*Title / error*Detail keys, by literal.
+      // +28: the file preview's counts, pager, zoom, slide, status bar, table, wrap, copy, outline and log filter labels (tools.file.preview*), by literal.
+      // +1: a negated filter chip reads "Not Red" (tools.database.filterPillNot), by literal.
+      // +4: a dated filter chip reads "Before Nov 10" (tools.database.filterPillBefore, After, OnOrBefore, OnOrAfter), by literal.
+      // +8: a one-unit relative date chip reads "Past week" (tools.database.filterRelativePast*/Next* per unit), by literal.
+      // +5: an empty advanced rule value names what to pick (tools.database.filterSelect*), by literal.
+      // +1: the Status filter's "Clear selection" row (tools.database.filterClearSelection), by literal.
+      'executable-literal': 2188,
       // +10: the tabs block calls its 9 tools.tabs.* keys and toolbox.preview.tabs by literal.
       // toolNames.page moved here from finite-dynamic when the page-reference picker called it directly.
       // -5: tools.video.back/on/off/speedDecrease/speedIncrease left i18nLabel
@@ -618,7 +627,17 @@ describe('current English catalog lifecycle coverage', () => {
       // -3: chartTypeNumber, duplicateView and deleteView moved to executable-literal (dashboard menus).
       // -3: tools.video.back, speedDecrease and speedIncrease have a caller again (the speed submenu).
       // +14: the retired media empty state keys above.
-      'registered-namespace-compatible': 539,
+      // +1: tools.audio.coverOrDropHere, above.
+      // +2 / -1: the advanced chip's tools.database.filterRuleCount_one/_other replace filterRuleCount, via the controls' t().
+      // +1: tools.audio.errorBadge, see above.
+      // +1: a conditional color rule's Match option (tools.database.colorMatchOption), via the panel's t().
+      // +1: a colour swatch's hint, "Blue background" (tools.database.colorBackgroundHint), via the panel's t().
+      // +1: an empty Select colour rule value reads "Select..." (tools.database.colorValuePlaceholder), through the panel's t().
+      // +2: the date filter field's placeholder and its presets ⌄ (tools.database.filterDatePlaceholder, filterDatePresets), through the chip's t().
+      // +1: a Multi-select colour rule's "Match first option" (tools.database.colorMatchFirstOption), through the panel's t().
+      // +1: a board colour rule's "Card background" (tools.database.colorCardBackground), through the panel's t().
+      // +8: the typed-speed help line (tools.audio/video.speedEntryRange, TooHigh, TooLow, NotNumber), through speed-entry.ts's t().
+      'registered-namespace-compatible': 564,
       'catalog-only': 5,
     });
     expect(

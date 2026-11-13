@@ -1594,6 +1594,13 @@ describe('main.css split — cascade-preserving equivalence', () => {
     // audio.css: the cover picker's ink well surface (the well, heading, button, link field, error line,
     // keyboard rings, the narrow layout) and the pop of a cover just picked.
     const AUDIO_INK_WELL_BYTES = 4_780;
+    // file.css: the finished file preview: header badge and facts, status bar, floating pill, spreadsheet grid,
+    // code guides, hover band and minimap, log lines, the Markdown outline rail and the slide stage.
+    const FILE_PREVIEW_FINISHED_BYTES = 9_000;
+    // audio.css + video.css: the field that stands in for the big speed number (the Well: one box for
+    // the number and the open field, the hidden-copy sizer, the help line that swaps in for the presets),
+    // measured 798 + 804, then the Well 1_958 + 1_976.
+    const MEDIA_SPEED_ENTRY_BYTES = 5_536;
     // database.css: the tab bar "+" is round, header-icon ink, a 200ms fade, and shows on keyboard focus,
     // plus 124 for the 19.2px header glyphs in an 18px slot and the dark timeline panel shadow and header ink,
     // plus 233 for the right-aligned calculations and the 26px "Calculate" box that fades in on its own cell.
@@ -1631,8 +1638,24 @@ describe('main.css split — cascade-preserving equivalence', () => {
     const DATABASE_R14TABS_BYTES = 901;
     // Round 16 lane r16: calculation submenus fade with no scale; the table selection bar and row halo fade out; the 300x36 New group popover; the 99+ row's switch layout.
     const DATABASE_R16_BYTES = 423 + 978 + 941 + 1445;
+    // Round 18 lane r18b: the advanced filter's inline rule row (Where, property, operator, value, ⋯), its fitted popover box, the And/Or column.
+    const DATABASE_R18B_BYTES = 2_493 + 245;
     // Dashboard widgets: the grid gaps, the widget card, its fixed header and ⋯ over a scrolling view, Add widget, the empty state, the drop line; and the hidden New button.
     const DATABASE_DASHBOARD_BYTES = 3_548;
+    // Round 20 lane r20b: a conditional color card's label / value-button lines; the rule handle on the card's edge; the colour swatches;
+    // the filled rule cards, their header trash and value field, and the intro's blue button.
+    const DATABASE_R20B_BYTES = 1_316 + 739 + 3_258 + 3_032;
+    // Round 20 lane r20a: the Status filter's group rows and options, and the advanced value placeholder.
+    const DATABASE_R20A_BYTES = 1_878;
+    // Round 21 lane r21: the And/Or button's 61px Notion width, so "And" reads in full; the rule buttons' weight 500.
+    // ... and the colour card's 100px height, its value button holding the 232px field.
+    const DATABASE_R21_BYTES = 542 + 20 + 853;
+    // Round 22 lane r22: the simple Date filter's day field, its ⊗ and presets ⌄, and the calendar's 32px columns.
+    // ... and Round 21's calendar 20 under the field, 24px ‹ › and ⊗, and the note with no rule.
+    const DATABASE_R22_BYTES = 1_979;
+    // Round 21 lane r23: the colour rule head (name outside the operator), the Text/Number value box and its "=";
+    // ... and the opaque rule fill on board cards and list rows; the rule name's lighter ink.
+    const DATABASE_R23_BYTES = 3_971;
     // colors.css: --blok-block-control, the neutral grey of "+" and the drag handle, in three themes.
     const BLOCK_CONTROL_GREY_BYTES = 186;
     // tables.css: the open size card covers a column grip held on the full-screen header line.
@@ -2106,13 +2129,21 @@ describe('main.css split — cascade-preserving equivalence', () => {
       + DATABASE_R14ROWS_BYTES
       + DATABASE_R14TABS_BYTES
       + DATABASE_R16_BYTES
+      + DATABASE_R18B_BYTES
       + DATABASE_DASHBOARD_BYTES
+      + DATABASE_R20B_BYTES
+      + DATABASE_R20A_BYTES
+      + DATABASE_R21_BYTES
+      + DATABASE_R22_BYTES
+      + DATABASE_R23_BYTES
       + CODE_PREVIEW_TAB_BYTES
       + POPOVER_THUMB_GUTTER_BYTES
       + ANNOTATION_UNDERLINE_BYTES
       + ANNOTATION_TETHER_BYTES
       + AUDIO_COMPACT_WIRE_BYTES
-      + AUDIO_INK_WELL_BYTES;
+      + AUDIO_INK_WELL_BYTES
+      + FILE_PREVIEW_FINISHED_BYTES
+      + MEDIA_SPEED_ENTRY_BYTES;
     const counted = new Set<string>();
     // A lazy entry holds no rules of its own, only the import of the sheet it loads.
     const actual = lazyEntries().reduce(

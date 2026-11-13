@@ -129,28 +129,19 @@
   100% { transform: scale(1) }
 }
 
-@keyframes blok-audio-glitch {
-  0%, 80%, 96% { height: var(--blok-audio-flatline) }
-  84% { height: 16px }
-  88% { height: 6px }
-  92% { height: 20px }
-}
-
-@keyframes blok-audio-ping {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--blok-audio-error-ink) 45%, transparent) }
-  100% { box-shadow: 0 0 0 6px transparent }
-}
-
 @keyframes blok-audio-rise {
   from { opacity: 0; transform: translateY(6px) }
   to { opacity: 1; transform: translateY(0) }
 }
 
-@keyframes blok-audio-skip {
-  0%, 82% { transform: rotate(-14deg) }
-  86% { transform: rotate(-6deg) }
-  90% { transform: rotate(-14deg) }
-  94% { transform: rotate(-8deg) }
+@keyframes blok-audio-speed-roll-down {
+  from { opacity: 0; transform: translateY(-0.45em) }
+  to { opacity: 1; transform: translateY(0) }
+}
+
+@keyframes blok-audio-speed-roll-up {
+  from { opacity: 0; transform: translateY(0.45em) }
+  to { opacity: 1; transform: translateY(0) }
 }
 
 @keyframes blok-block-target-pulse {
@@ -281,11 +272,6 @@
 @keyframes blok-emoji-picker-in {
   from { transform: translateY(4px) scale(0.96) }
   to { transform: translateY(0) scale(1) }
-}
-
-@keyframes blok-file-bar-sheen {
-  from { transform: translateX(-100%) }
-  to { transform: translateX(100%) }
 }
 
 @keyframes blok-file-preview-backdrop-in {
@@ -425,11 +411,6 @@
   100% { width: 92% }
 }
 
-@keyframes blok-image-shimmer {
-  from { transform: translateX(-100%) }
-  to { transform: translateX(100%) }
-}
-
 @keyframes blok-image-unmend {
   from { background-color: color-mix(in srgb, var(--blok-text-primary) 3%, var(--blok-bg-secondary)); border-color: var(--blok-border-subtle) }
 }
@@ -509,7 +490,7 @@
 
 @keyframes blok-media-preview-flap {
   0%, 100% { transform: rotate(45deg) scaleY(1) rotate(-45deg) }
-  40% { transform: rotate(45deg) scaleY(-0.45) rotate(-45deg) }
+  40% { transform: rotate(45deg) scaleY(0.45) rotate(-45deg) }
   70% { transform: rotate(45deg) scaleY(1.12) rotate(-45deg) }
 }
 

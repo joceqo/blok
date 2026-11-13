@@ -285,9 +285,8 @@ describe('AudioTool', () => {
     await Promise.resolve();
 
     const error = el.querySelector('[data-role="audio-error"]');
-    expect(error?.textContent).toContain(
-      'Audio from Google Drive can’t be played directly. Download the file and upload it here instead.',
-    );
+    expect(error?.querySelector('[data-role="audio-error-title"]')?.textContent).toBe('Google Drive audio can’t play here');
+    expect(error?.querySelector('[data-role="audio-error-message"]')?.textContent).toBe('Download the file and upload it here instead.');
   });
 
   it('shows a OneDrive-specific error when the link needs an upload backend', async () => {
@@ -308,9 +307,8 @@ describe('AudioTool', () => {
     await Promise.resolve();
 
     const error = el.querySelector('[data-role="audio-error"]');
-    expect(error?.textContent).toContain(
-      'Audio from OneDrive can’t be played directly. Download the file and upload it here instead.',
-    );
+    expect(error?.querySelector('[data-role="audio-error-title"]')?.textContent).toBe('OneDrive audio can’t play here');
+    expect(error?.querySelector('[data-role="audio-error-message"]')?.textContent).toBe('Download the file and upload it here instead.');
   });
 
   describe('error state', () => {
@@ -335,10 +333,10 @@ describe('AudioTool', () => {
       expect(error?.getAttribute('data-reason')).toBe('google-drive');
     });
 
-    it('tops a share-link failure with a playful badge, not the service name', async () => {
+    it('shows a share-link failure as one of the four broken objects', async () => {
       const el = await failDriveLink({});
-      const badge = el.querySelector('[data-role="audio-error"] [data-role="audio-error-source"]');
-      expect(badge?.textContent).toBe('Needle skipped');
+      const scene = el.querySelector('[data-role="audio-error"]')?.getAttribute('data-scene');
+      expect(['shattered', 'ink-burst', 'sand', 'pulled-plug']).toContain(scene);
     });
 
     it('lets the user upload the downloaded file straight from the error', async () => {

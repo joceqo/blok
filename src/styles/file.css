@@ -214,97 +214,6 @@
 }
 
 
-/* ─── Uploading ───────────────────────────────────────────────────── */
-
-[data-blok-tool="file"] .blok-file-uploading {
-  display: flex;
-  align-items: center;
-  gap: var(--blok-space-3);
-  padding: var(--blok-space-3) var(--blok-space-3-5);
-  border: 1px solid var(--blok-border-subtle);
-  border-radius: var(--blok-radius-block);
-  background: var(--blok-bg-primary);
-  box-shadow: var(--blok-image-shadow-resting);
-}
-[data-blok-tool="file"] .blok-file-uploading-label {
-  flex: 0 1 auto;
-  min-width: 0;
-  font-size: var(--blok-font-size-ui-label);
-  color: var(--blok-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-[data-blok-tool="file"] .blok-file-bar {
-  flex: 1 1 auto;
-  height: 6px;
-  border-radius: var(--blok-radius-pill);
-  background: var(--blok-bg-hover);
-  overflow: hidden;
-}
-[data-blok-tool="file"] .blok-file-bar-fill {
-  position: relative;
-  height: 100%;
-  border-radius: var(--blok-radius-pill);
-  background: var(--blok-color-accent);
-  overflow: hidden;
-  transition: width var(--blok-duration-standard) var(--blok-ease-standard);
-}
-/* A highlight band sweeps across the filled portion on a loop, so the bar
-   reads as "still working" even when the width sits at a value between
-   progress updates. */
-[data-blok-tool="file"] .blok-file-bar-fill::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--blok-overlay-shimmer) 50%,
-    transparent 100%
-  );
-  transform: translateX(-100%);
-  animation: blok-file-bar-sheen 1.15s var(--blok-ease-standard) infinite;
-}
-@keyframes blok-file-bar-sheen {
-  from { transform: translateX(-100%); }
-  to   { transform: translateX(100%); }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-blok-tool="file"] .blok-file-bar-fill::after { animation: none; }
-}
-[data-blok-tool="file"] .blok-file-cancel {
-  flex: 0 0 auto;
-  padding: var(--blok-space-1-5) var(--blok-space-3);
-  border: 0;
-  border-radius: var(--blok-radius-control);
-  background: transparent;
-  font-size: var(--blok-font-size-ui-label);
-  font-weight: var(--blok-font-weight-medium);
-  color: var(--blok-text-secondary);
-  cursor: pointer;
-  transition: background-color var(--blok-duration-base) var(--blok-ease-standard);
-}
-[data-blok-tool="file"] .blok-file-cancel:hover {
-  background: var(--blok-bg-hover);
-  color: var(--blok-text-primary);
-}
-/* With a block preview the drawing is the progress indicator; the bar stays
-   for assistive tech only. */
-[data-blok-tool="file"] .blok-file-uploading[data-preview] {
-  position: relative;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 200px;
-  padding: var(--blok-space-5) var(--blok-space-3);
-}
-[data-blok-tool="file"] .blok-file-uploading[data-preview] .blok-file-bar {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  clip-path: inset(50%);
-}
-
 /* ─── Error ───────────────────────────────────────────────────────── */
 
 [data-blok-tool="file"] .blok-file-error-state {
@@ -318,9 +227,14 @@
   font-size: var(--blok-font-size-ui-label);
   color: var(--blok-item-destructive-text);
 }
-[data-blok-tool="file"] .blok-file-error-state span {
+[data-blok-tool="file"] .blok-file-error-state__text {
+  display: flex;
+  flex-direction: column;
   flex: 1 1 auto;
   min-width: 0;
+}
+[data-blok-tool="file"] .blok-file-error-state__title {
+  font-weight: var(--blok-font-weight-semibold);
 }
 [data-blok-tool="file"] .blok-file-retry {
   flex: 0 0 auto;
@@ -447,14 +361,37 @@
   gap: var(--blok-space-2);
 }
 
-.blok-file-preview-title-icon {
+.blok-file-preview-badge {
+  --blok-file-badge-color: var(--blok-text-secondary);
+
   flex: 0 0 auto;
-  display: inline-flex;
-  color: var(--blok-text-secondary);
+  display: grid;
+  place-items: center;
+  min-width: 28px;
+  height: 22px;
+  padding-inline: var(--blok-space-1-25);
+  border-radius: var(--blok-radius-control);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  color: var(--blok-file-badge-color);
+  background: color-mix(in srgb, var(--blok-file-badge-color) 13%, transparent);
 }
-.blok-file-preview-title-icon svg {
-  width: 18px;
-  height: 18px;
+.blok-file-preview-badge[data-file-category="pdf"] {
+  --blok-file-badge-color: var(--blok-file-icon-pdf);
+}
+.blok-file-preview-badge[data-file-category="document"] {
+  --blok-file-badge-color: var(--blok-file-icon-document);
+}
+.blok-file-preview-badge[data-file-category="spreadsheet"] {
+  --blok-file-badge-color: var(--blok-file-icon-spreadsheet);
+}
+.blok-file-preview-badge[data-file-category="presentation"] {
+  --blok-file-badge-color: var(--blok-file-icon-presentation);
+}
+.blok-file-preview-badge[data-file-category="code"] {
+  --blok-file-badge-color: var(--blok-file-icon-code);
 }
 
 .blok-file-preview-title-text {
@@ -467,6 +404,20 @@
   text-overflow: ellipsis;
 }
 
+.blok-file-preview-meta {
+  flex: 0 0 auto;
+  font-size: var(--blok-font-size-ui-compact);
+  color: var(--blok-text-secondary);
+  white-space: nowrap;
+}
+.blok-file-preview-meta::before {
+  content: '·';
+  margin-inline-end: var(--blok-space-1);
+}
+.blok-file-preview-meta:empty {
+  display: none;
+}
+
 .blok-file-preview-actions {
   grid-column: 3;
   grid-row: 1;
@@ -477,6 +428,8 @@
 }
 
 .blok-file-preview-open,
+.blok-file-preview-save,
+.blok-file-preview-icon-button,
 .blok-file-preview-close {
   display: flex;
   align-items: center;
@@ -496,11 +449,15 @@
     color var(--blok-duration-base) var(--blok-ease-standard);
 }
 .blok-file-preview-open svg,
+.blok-file-preview-save svg,
+.blok-file-preview-icon-button svg,
 .blok-file-preview-close svg {
   width: 18px;
   height: 18px;
 }
 .blok-file-preview-open:hover,
+.blok-file-preview-save:hover,
+.blok-file-preview-icon-button:hover,
 .blok-file-preview-close:hover {
   background: var(--blok-bg-hover);
   color: var(--blok-text-primary);
@@ -518,6 +475,114 @@
      always fully cover the body, so this is invisible except during that
      animation. */
   background: var(--blok-bg-primary);
+}
+
+/* These set a display of their own, which would beat the `hidden` attribute. */
+.blok-file-preview-bar[hidden],
+.blok-file-preview-rail[hidden] {
+  display: none;
+}
+
+/* Status bar under the body: quiet facts on one side, text buttons on the other. */
+.blok-file-preview-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--blok-space-1);
+  min-height: 36px;
+  padding-inline: var(--blok-space-2);
+  border-top: 1px solid var(--blok-border-subtle);
+  font-size: var(--blok-font-size-ui-compact);
+  color: var(--blok-text-secondary);
+  background: var(--blok-bg-primary);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.blok-file-preview-bar-text {
+  padding-inline: var(--blok-space-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.blok-file-preview-bar-text b {
+  font-weight: var(--blok-font-weight-medium);
+  color: var(--blok-text-primary);
+}
+.blok-file-preview-bar-spacer {
+  flex: 1 1 auto;
+}
+.blok-file-preview-bar-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--blok-space-1-5);
+  padding: var(--blok-space-1-25) var(--blok-space-2-5);
+  border: 0;
+  border-radius: var(--blok-radius-control);
+  background: transparent;
+  color: var(--blok-text-secondary);
+  font: inherit;
+  font-weight: var(--blok-font-weight-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  transition:
+    background-color var(--blok-duration-base) var(--blok-ease-standard),
+    color var(--blok-duration-base) var(--blok-ease-standard);
+}
+.blok-file-preview-bar-button:hover {
+  background: var(--blok-bg-hover);
+  color: var(--blok-text-primary);
+}
+.blok-file-preview-bar-button[aria-pressed="true"] {
+  background: var(--blok-item-hover-bg);
+  color: var(--blok-text-primary);
+}
+.blok-file-preview-bar-icon {
+  display: inline-flex;
+}
+.blok-file-preview-bar-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* Floating pill: page and zoom controls over the bottom of the body. */
+.blok-file-preview-pill {
+  position: absolute;
+  inset-inline-start: 50%;
+  bottom: var(--blok-space-4);
+  z-index: var(--blok-z-relative);
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--blok-space-0-5);
+  padding: var(--blok-space-1);
+  border-radius: var(--blok-radius-pill);
+  background: var(--blok-bg-primary);
+  box-shadow: var(--blok-image-shadow-resting), 0 0 0 1px var(--blok-border-subtle);
+  font-size: var(--blok-font-size-ui-compact);
+  color: var(--blok-text-secondary);
+  white-space: nowrap;
+}
+[dir="rtl"] .blok-file-preview-pill {
+  transform: translateX(50%);
+}
+.blok-file-preview-pill .blok-file-preview-icon-button {
+  --file-action-size: 28px;
+}
+.blok-file-preview-pill-text {
+  min-width: 44px;
+  padding-inline: var(--blok-space-2);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.blok-file-preview-pill-text b {
+  font-weight: var(--blok-font-weight-medium);
+  color: var(--blok-text-primary);
+}
+.blok-file-preview-pill-divider {
+  width: 1px;
+  height: 16px;
+  margin-inline: var(--blok-space-1);
+  background: var(--blok-border-primary);
 }
 
 /* Scroll haze: gradient strips pinned to the body edges, faded in (by JS) only
@@ -655,28 +720,185 @@
 
 /* Code files get a line-number gutter and wrap long lines instead of
    scrolling sideways. The gutter shares the pre's font and line-height, and
-   preview-modal.ts stretches a number over every row its wrapped line takes. */
+   code-view.ts stretches a number over every row its wrapped line takes.
+   The minimap stands in for the scrollbar, so the pre shows none. */
 .blok-file-preview-pre[data-role="file-preview-code"] {
+  /* Width of the minimap strip (code-view.ts, MAP_WIDTH + its padding). */
+  --blok-file-map-width: 84px;
+  /* code-view.ts sets both: columns per indent level, px per minimap bar. */
+  --blok-file-guide-step: 2ch;
+  --blok-file-map-step: 4px;
+
+  position: relative;
   display: flex;
   align-items: flex-start;
   overflow-x: hidden;
+  padding-inline: 0 calc(var(--blok-file-map-width) + var(--blok-space-5));
+  scrollbar-gutter: auto;
+  scrollbar-width: none;
+}
+.blok-file-preview-pre[data-role="file-preview-code"]::-webkit-scrollbar {
+  display: none;
+}
+
+.blok-file-preview-code-area {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .blok-file-preview-pre[data-role="file-preview-code"] code {
-  flex: 1 1 auto;
-  min-width: 0;
+  display: block;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
+/* Wrap lines off: lines keep their length and the pre scrolls sideways. The
+   numbers stay put, so they need a fill to cover the code passing under. */
+.blok-file-preview-pre[data-role="file-preview-code"][data-wrap="false"] {
+  overflow-x: auto;
+}
+.blok-file-preview-pre[data-wrap="false"] .blok-file-preview-code-area {
+  flex: 0 0 auto;
+  min-width: auto;
+}
+.blok-file-preview-pre[data-role="file-preview-code"][data-wrap="false"] code {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.blok-file-preview-pre[data-wrap="false"] .blok-file-preview-gutter {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 2;
+  background: var(--blok-bg-primary);
+}
+
 .blok-file-preview-gutter {
+  position: relative;
+  z-index: 1;
   flex: none;
+  box-sizing: content-box;
   min-width: 2ch;
-  margin-inline-end: var(--blok-space-5);
+  padding-inline: var(--blok-space-6) var(--blok-space-5);
   text-align: right;
   color: var(--blok-text-secondary);
   font-variant-numeric: tabular-nums;
   user-select: none;
+}
+.blok-file-preview-gutter > [data-hover] {
+  color: var(--blok-text-primary);
+}
+
+/* The band under the pointer's line; code-view.ts sets its top and height. */
+.blok-file-preview-line-hover {
+  position: absolute;
+  inset-inline: 0;
+  background: var(--blok-bg-hover);
+  pointer-events: none;
+}
+
+/* Indent guides: a strip per line, striped once per indent step. */
+.blok-file-preview-guides {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.blok-file-preview-guides > div {
+  /* An unindented line has no guide; code-view.ts widens the indented ones. */
+  width: 0;
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--blok-border-primary) 0 1px,
+    transparent 1px var(--blok-file-guide-step)
+  );
+}
+
+/* Minimap: a bar per line and a window that follows the scroll. */
+.blok-file-preview-minimap {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-end: 0;
+  box-sizing: border-box;
+  /* Same width as --blok-file-map-width on the code pre, which is not its ancestor. */
+  width: 84px;
+  padding: var(--blok-space-4) var(--blok-space-2-5);
+  border-inline-start: 1px solid var(--blok-border-subtle);
+  background: var(--blok-bg-primary);
+  cursor: pointer;
+  touch-action: none;
+  overflow: hidden;
+}
+.blok-file-preview-minimap-bars {
+  position: relative;
+}
+.blok-file-preview-minimap-bars > i {
+  display: block;
+  height: calc(var(--blok-file-map-step) / 2);
+  margin-bottom: calc(var(--blok-file-map-step) / 2);
+  border-radius: var(--blok-radius-mark);
+  background: var(--blok-text-tertiary);
+  opacity: 0.55;
+}
+.blok-file-preview-minimap-window {
+  position: absolute;
+  inset-inline: calc(var(--blok-space-2-5) * -1);
+  border-block: 1px solid var(--blok-border-primary);
+  background: var(--blok-item-hover-bg);
+}
+
+/* A narrow modal has no room for the minimap; the code takes its strip back. */
+@media (max-width: 700px) {
+  .blok-file-preview-minimap {
+    display: none;
+  }
+  .blok-file-preview-pre[data-role="file-preview-code"] {
+    padding-inline-end: var(--blok-space-5);
+  }
+}
+
+/* Log files: a numbered row per line. log-view.ts wraps the timestamp, the
+   level word and each `key=` so they can be dimmed or coloured. */
+.blok-file-preview-log {
+  padding-inline: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.blok-file-preview-log-line {
+  position: relative;
+  padding-inline: calc(var(--blok-space-14) + var(--blok-space-5)) var(--blok-space-6);
+}
+/* The number comes from data-line, so a filtered list keeps the file's numbers. */
+.blok-file-preview-log-line::before {
+  content: attr(data-line);
+  position: absolute;
+  inset-inline-start: 0;
+  width: var(--blok-space-14);
+  text-align: right;
+  color: var(--blok-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.blok-file-preview-log-line:hover {
+  background: var(--blok-bg-hover);
+}
+.blok-file-preview-log-line [data-part="time"],
+.blok-file-preview-log-line [data-part="key"] {
+  color: var(--blok-text-tertiary);
+}
+.blok-file-preview-log-line [data-part="level"] {
+  font-weight: var(--blok-font-weight-medium);
+  color: var(--blok-text-secondary);
+}
+.blok-file-preview-log-line[data-level="error"] [data-part="level"] {
+  color: var(--blok-color-red-text);
+}
+.blok-file-preview-log-line[data-level="warn"] [data-part="level"] {
+  color: var(--blok-color-orange-text);
+}
+.blok-file-preview-log-line[data-level="error"] {
+  background: color-mix(in srgb, var(--blok-color-red-text) 7%, transparent);
 }
 
 /* Markdown source is prose, not code: soft-wrap it so long lines stop
@@ -890,6 +1112,92 @@
   font-weight: var(--blok-font-weight-semibold);
 }
 
+/* Outline rail: a dash per heading on the body's edge. md-outline.ts sets
+   data-open while the pointer is over it or the keyboard is in it, and that
+   opens it into the list of headings. */
+.blok-file-preview-rail {
+  position: absolute;
+  top: 50%;
+  inset-inline-end: var(--blok-space-3-5);
+  z-index: var(--blok-z-relative);
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-height: 80%;
+  padding: var(--blok-space-2);
+  border-radius: var(--blok-radius-surface);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.blok-file-preview-rail button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--blok-space-2-5);
+  width: 100%;
+  padding: var(--blok-space-1-25) 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--blok-font-size-ui-compact);
+  color: var(--blok-text-secondary);
+  text-align: start;
+  cursor: pointer;
+  appearance: none;
+}
+.blok-file-preview-rail-dash {
+  flex: none;
+  width: 16px;
+  height: 2px;
+  border-radius: var(--blok-radius-mark);
+  background: var(--blok-text-tertiary);
+  transition: background-color var(--blok-duration-standard) var(--blok-ease-standard);
+}
+.blok-file-preview-rail [data-level="3"] .blok-file-preview-rail-dash {
+  width: 10px;
+}
+.blok-file-preview-rail-label {
+  display: none;
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.blok-file-preview-rail [aria-current="true"] {
+  font-weight: var(--blok-font-weight-medium);
+  color: var(--blok-text-primary);
+}
+.blok-file-preview-rail [aria-current="true"] .blok-file-preview-rail-dash {
+  background: var(--blok-text-primary);
+}
+.blok-file-preview-rail button:hover {
+  color: var(--blok-text-primary);
+}
+.blok-file-preview-rail[data-open] {
+  align-items: stretch;
+  padding: var(--blok-space-2) var(--blok-space-3);
+  background: var(--blok-bg-primary);
+  box-shadow: var(--blok-image-shadow-resting), 0 0 0 1px var(--blok-border-subtle);
+}
+.blok-file-preview-rail[data-open] button {
+  justify-content: flex-start;
+}
+.blok-file-preview-rail[data-open] .blok-file-preview-rail-label {
+  display: block;
+}
+.blok-file-preview-rail[data-open] .blok-file-preview-rail-dash {
+  display: none;
+}
+.blok-file-preview-rail[data-open] [data-level="3"] {
+  padding-inline-start: var(--blok-space-3);
+}
+@media (max-width: 700px) {
+  .blok-file-preview-rail {
+    display: none;
+  }
+}
+
 /* Segmented Rendered / Raw switch — a pill track in the header's centre
    slot, with the active segment lifted onto the primary surface. */
 .blok-file-preview-toggle {
@@ -952,6 +1260,20 @@
   flex: 1 1 auto;
   min-height: 0;
   color: var(--blok-text-secondary);
+}
+
+.blok-file-preview-error__title,
+.blok-file-preview-error__detail {
+  margin: 0;
+  text-align: center;
+}
+.blok-file-preview-error__title {
+  font-weight: var(--blok-font-weight-semibold);
+  color: var(--blok-text-primary);
+}
+/* the two lines read as one pair inside the column's wider gap */
+.blok-file-preview-error__detail {
+  margin-block-start: calc(var(--blok-space-2) * -1);
 }
 
 .blok-file-preview-download {
@@ -1063,6 +1385,7 @@
 .blok-file-preview-docx {
   --blok-docx-paper: #ffffff;
   --blok-docx-ink: #000000;
+  --blok-docx-zoom: 1;
 
   padding: 0;
 }
@@ -1071,21 +1394,26 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--blok-space-6);
+  /* Zoomed-in pages are wider than the view: `safe` keeps their start edge reachable. */
+  align-items: safe center;
+  gap: var(--blok-space-5);
+  min-width: min-content;
   background: transparent;
-  padding: clamp(var(--blok-space-5), 4vw, var(--blok-space-10)) var(--blok-space-5);
+  /* The bottom room keeps the last lines clear of the floating pill. */
+  padding: var(--blok-space-6) var(--blok-space-6) calc(var(--blok-space-14) + var(--blok-space-6));
 }
 
-/* A page wider than the modal (landscape) shrinks to fit instead of clipping. */
+/* page-pager.ts sets --blok-docx-zoom: fit-to-view times the reader's zoom. */
 .blok-file-preview-docx .blok-docx {
   box-sizing: border-box;
-  max-width: 100%;
+  flex: none;
+  zoom: var(--blok-docx-zoom, 1);
   overflow-wrap: break-word;
   font: 10pt / normal "Times New Roman", serif;
   color: var(--blok-docx-ink);
   background: var(--blok-docx-paper);
-  border: 1px solid var(--blok-border-subtle);
-  border-radius: var(--blok-radius-surface);
+  /* Paper: square corners and a soft drop, like a sheet on a desk. */
+  border-radius: var(--blok-radius-mark);
   box-shadow: var(--blok-image-shadow-resting);
   text-underline-position: from-font;
 }
@@ -1122,80 +1450,194 @@
   border-top: 1px solid currentColor;
 }
 
-/* --- xlsx: a single crisp data card, centred on the desk ------------------ */
-/* A small sheet centres in the modal instead of stranding in the top-left; the
-   `safe` keyword makes a sheet larger than the viewport fall back to start
-   alignment (scrollable) rather than clipping its first rows/columns. */
+/* --- xlsx and csv: a spreadsheet grid that fills the body ----------------- */
+/* sheet-grid.ts builds the table. Letters and numbers stick to the top and the
+   start edge; the sheet's own first row sticks under the letters. */
 .blok-file-preview-xlsx {
-  display: flex;
-  align-items: safe center;
-  justify-content: safe center;
-  padding: var(--blok-space-6);
+  background: var(--blok-bg-primary);
+  scrollbar-gutter: auto;
 }
 
-.blok-file-preview-xlsx-table {
+.blok-file-preview-grid {
+  /* Height of the letters row; the frozen first row sticks right under it. */
+  --blok-file-grid-head: 26px;
+  /* Sticky cells sit over scrolling ones, so their fill must be opaque. */
+  --blok-file-grid-chrome: color-mix(in srgb, var(--blok-text-primary) 4%, var(--blok-bg-primary));
+
+  min-width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 0.8125rem;
-  line-height: var(--blok-line-height-tight);
-  background: var(--blok-bg-primary);
-  border: 1px solid var(--blok-border-subtle);
-  border-radius: var(--blok-radius-surface);
-  box-shadow: var(--blok-image-shadow-resting);
-  overflow: hidden;
+  font-size: var(--blok-font-size-ui-label);
+  line-height: 1.25;
+  user-select: none;
 }
 
-.blok-file-preview-xlsx-table td {
-  min-width: 3rem;
-  padding: var(--blok-space-2) var(--blok-space-3);
+.blok-file-preview-grid td,
+.blok-file-preview-grid th {
+  min-width: 84px;
+  padding: var(--blok-space-1-75) var(--blok-space-3);
   border-inline-end: 1px solid var(--blok-border-subtle);
   border-bottom: 1px solid var(--blok-border-subtle);
-  white-space: pre;
+  font-weight: var(--blok-font-weight-regular);
+  text-align: start;
+  white-space: nowrap;
+  background: var(--blok-bg-primary);
+}
+
+.blok-file-preview-grid td {
+  cursor: cell;
 }
 
 /* Numbers right-align with tabular figures so columns read like a spreadsheet. */
-.blok-file-preview-xlsx-table td.blok-file-preview-xlsx-num {
-  text-align: right;
+.blok-file-preview-grid td.blok-file-preview-xlsx-num {
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
-.blok-file-preview-xlsx-table td:last-child {
-  border-inline-end: 0;
+.blok-file-preview-grid td[data-bold] {
+  font-weight: var(--blok-font-weight-semibold);
 }
 
-.blok-file-preview-xlsx-table tr:last-child td {
-  border-bottom: 0;
+.blok-file-preview-grid th {
+  position: sticky;
+  z-index: 2;
+  padding: var(--blok-space-1) var(--blok-space-2);
+  font-size: var(--blok-font-size-ui-small);
+  text-align: center;
+  color: var(--blok-text-tertiary);
+  background: var(--blok-file-grid-chrome);
 }
 
-/* First row reads as the header band; alternating rows aid horizontal scanning. */
-.blok-file-preview-xlsx-table tr:first-child td {
-  font-weight: 600;
+.blok-file-preview-grid thead th {
+  top: 0;
+  height: var(--blok-file-grid-head);
+}
+
+.blok-file-preview-grid tbody th,
+.blok-file-preview-grid thead th:first-child {
+  inset-inline-start: 0;
+  width: 40px;
+  min-width: 40px;
+}
+
+/* The corner stays over both the letters and the numbers. */
+.blok-file-preview-grid thead th:first-child {
+  z-index: 4;
+}
+
+/* Selected range: its letters and numbers go to primary ink on a gray fill. */
+.blok-file-preview-grid th[data-active] {
+  font-weight: var(--blok-font-weight-semibold);
   color: var(--blok-text-primary);
-  background: var(--blok-bg-secondary);
+  background: color-mix(in srgb, var(--blok-text-primary) 10%, var(--blok-bg-primary));
 }
 
-.blok-file-preview-xlsx-table tr:nth-child(even) td {
-  background: var(--blok-bg-secondary);
+.blok-file-preview-grid tr[data-grid-head] td {
+  position: sticky;
+  top: var(--blok-file-grid-head);
+  z-index: 1;
+  font-weight: var(--blok-font-weight-semibold);
+  border-bottom-color: var(--blok-border-primary);
 }
 
-/* --- pptx: stacked slide cards -------------------------------------------- */
-/* The viewer sizes each card to its slide scaled to the container width, so the
-   column only stacks the cards with vertical room and centres them. */
+.blok-file-preview-grid tr[data-grid-head] th {
+  top: var(--blok-file-grid-head);
+  z-index: 3;
+}
+
+/* sheet-grid.ts draws the range outline as inline inset shadows. */
+.blok-file-preview-grid td[data-selected] {
+  background: color-mix(in srgb, var(--blok-text-primary) 7%, var(--blok-bg-primary));
+}
+
+.blok-file-preview-grid-tabs {
+  display: inline-flex;
+  gap: var(--blok-space-0-5);
+}
+
+.blok-file-preview-grid-status {
+  display: contents;
+}
+
+/* A sheet is wide: its modal takes more of the screen. */
+.blok-file-preview[data-preview-kind="xlsx"] {
+  width: min(1120px, 100%);
+}
+
+/* --- pptx: a stage and a filmstrip ----------------------------------------- */
+/* deck-stage.ts builds both. The strip holds the real slides at thumbnail
+   size; the stage shows a copy of the current one and sizes its own frame. */
 .blok-file-preview-pptx {
+  /* Behind a slide that draws no background of its own. */
+  --blok-pptx-paper: #ffffff;
+
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  /* Nothing scrolls here but the strip, so no gutter is kept at the sides. */
+  scrollbar-gutter: auto;
+}
+
+.blok-file-preview-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.blok-file-preview-stage-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--blok-radius-control);
+  background: var(--blok-pptx-paper);
+  box-shadow: var(--blok-image-shadow-resting);
+  cursor: pointer;
+}
+
+/* Two sheets overlap while one slides out and the next slides in. */
+.blok-file-preview-stage-sheet {
+  position: absolute;
+  inset: 0;
+  background: var(--blok-pptx-paper);
+}
+
+.blok-file-preview-film {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: safe center;
+  gap: var(--blok-space-1-5);
+  padding: var(--blok-space-2-5) var(--blok-space-3);
+  border-top: 1px solid var(--blok-border-subtle);
+  background: var(--blok-bg-primary);
+  overflow-x: auto;
+}
+
+.blok-file-preview-thumb {
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--blok-space-6);
-  padding: var(--blok-space-6) 0;
+  gap: var(--blok-space-1);
+  padding: var(--blok-space-1);
+  border-radius: var(--blok-radius-control-lg);
+  font-size: var(--blok-font-size-ui-small);
+  font-weight: var(--blok-font-weight-medium);
+  color: var(--blok-text-tertiary);
+  cursor: pointer;
 }
-
-/* flex-shrink: 0 is load-bearing — a tall deck overflows the modal, and without
-   it the flex column would compress each slide wrapper below its real height,
-   then `overflow: hidden` (for the rounded corners) would clip the slide body
-   down to just its title band. The shadow + radius carry the card framing. */
-.blok-file-preview-pptx > * {
-  flex-shrink: 0;
-  border-radius: var(--blok-radius-surface);
-  box-shadow: var(--blok-image-shadow-resting);
-  overflow: hidden;
+.blok-file-preview-thumb:hover {
+  background: var(--blok-bg-hover);
+}
+.blok-file-preview-thumb > div {
+  border-radius: var(--blok-radius-mark);
+  outline: 1px solid var(--blok-border-primary);
+}
+/* The current slide: primary ink, never blue. */
+.blok-file-preview-thumb[aria-current="true"] {
+  color: var(--blok-text-primary);
+}
+.blok-file-preview-thumb[aria-current="true"] > div {
+  outline: 2px solid var(--blok-text-primary);
+  outline-offset: 1px;
 }

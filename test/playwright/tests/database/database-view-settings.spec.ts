@@ -178,13 +178,43 @@ test.describe('database view settings', () => {
     await byTestId(page, 'database-settings-filter').click();
     await byTestId(page, 'database-filter-advanced').click();
     await byTestId(page, 'database-filter-add-rule-root').click();
-    await byTestId(page, 'database-pick-property-p-amount').click();
+    await byTestId(page, 'database-filter-add-rule').click();
+    await expect(byTestId(page, 'database-filter-add-menu')).toHaveCount(0);
     await byTestId(page, 'database-filter-add-rule-root').click();
-    await byTestId(page, 'database-pick-property-p-stage').click();
+    await byTestId(page, 'database-filter-add-rule').click();
     await byTestId(page, 'database-filter-conjunction-root').click();
     await byTestId(page, 'database-filter-conjunction-or').click();
 
     await expect(byTestId(page, 'database-advanced-pill')).toHaveText('2 rules');
+  });
+
+  // notion-motion.md Round 19 §1 (r19-adv-andor.raw): "And ⌄" is 61 wide and reads in full.
+  test('shows the whole "And" on the root conjunction button', async ({ page }) => {
+    const rule = { propertyId: 'p-title', operator: 'contains', value: '' };
+
+    await mount(page, blocks({ filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'f1', ...rule }, { id: 'f2', ...rule }] } }));
+    await byTestId(page, 'database-advanced-pill').click();
+
+    const button = byTestId(page, 'database-filter-conjunction-root');
+
+    await expect(button).toHaveText('And');
+
+    // The popover scales in on open; measure after it settles.
+    const fit = await button.evaluate(async (element) => {
+      await Promise.all(document.getAnimations().map((animation) => animation.finished));
+      const label = element.querySelector('[data-blok-database-panel-label]');
+
+      if (label === null) return null;
+      const range = document.createRange();
+
+      range.selectNodeContents(label);
+
+      return { text: range.getBoundingClientRect().width, box: label.getBoundingClientRect().width, button: element.getBoundingClientRect().width };
+    });
+
+    expect(fit).not.toBeNull();
+    expect(fit?.text).toBeLessThanOrEqual(fit?.box ?? 0);
+    expect(fit?.button).toBeGreaterThanOrEqual(61);
   });
 
   test('groups by a select and hides a group', async ({ page }) => {
@@ -236,8 +266,101 @@ test.describe('database view settings', () => {
     await byTestId(page, 'database-color-add').click();
     await byTestId(page, 'database-pick-property-p-amount').click();
 
-    await expect(page.locator('[data-row-id="r1"][data-blok-database-color="gray"]')).toHaveCount(1);
+    // notion-motion.md Round 21 §1: a new Number rule starts on Green.
+    await expect(page.locator('[data-row-id="r1"][data-blok-database-color="green"]')).toHaveCount(1);
     await expect(page.locator('[data-row-id="r3"][data-blok-database-color]')).toHaveCount(0);
+  });
+
+  // notion-motion.md Round 20 §4 (r20-cc-list-style.raw, r20-cc-is.raw, r20-cc-selval.raw), Round 21 §1 (r21-cc-*-cc.raw).
+  test('lays out conditional color cards and the value field at Notion\'s sizes', async ({ page }) => {
+    await mount(page, blocks({ colorRules: [
+      { id: 'c1', propertyId: 'p-stage', operator: 'is_not_empty', value: null, color: 'match' },
+      { id: 'c2', propertyId: 'p-stage', operator: 'equals', value: null, color: 'match' },
+      { id: 'c3', propertyId: 'p-amount', operator: 'equals', value: null, color: 'gray' },
+      { id: 'c4', propertyId: 'p-title', operator: 'contains', value: null, color: 'gray' },
+    ] }));
+    await byTestId(page, 'database-toolbar-settings').click();
+    await byTestId(page, 'database-settings-color').click();
+    await byTestId(page, 'database-color-value-c2').click();
+    await expect(byTestId(page, 'database-filter-value-picker')).toBeVisible();
+
+    const box = await page.evaluate(async () => {
+      await Promise.all(document.getAnimations().map((animation) => animation.finished));
+      const rect = (selector: string): DOMRect | undefined => document.querySelector(selector)?.getBoundingClientRect();
+      const one = rect('[data-blok-testid="database-color-rule-c1"]');
+      const two = rect('[data-blok-testid="database-color-rule-c2"]');
+      const wrapper = rect('[data-blok-testid="database-color-value-c2"]');
+      const field = rect('[data-blok-testid="database-color-value-c2"] [data-blok-database-color-rule-field]');
+      const flyout = rect('[data-blok-testid="database-filter-value-picker"]');
+      const three = rect('[data-blok-testid="database-color-rule-c3"]');
+      const input = rect('[data-blok-testid="database-color-rule-c3"] [data-blok-database-color-rule-box]');
+      const four = rect('[data-blok-testid="database-color-rule-c4"]');
+      const name = document.querySelector('[data-blok-testid="database-color-rule-c1"] [data-blok-database-color-rule-name]');
+      const label = document.querySelector('[data-blok-testid="database-color-operator-c1"] [data-blok-database-chip-operator-label]');
+      const textRect = (node: Element | null | undefined): DOMRect | undefined => {
+        if (!node) return undefined;
+        const range = document.createRange();
+
+        range.selectNodeContents(node);
+
+        return range.getBoundingClientRect();
+      };
+      const nameText = textRect(name);
+      const labelText = textRect(label);
+
+      if (!one || !two || !wrapper || !field || !flyout || !three || !input || !four || !nameText || !labelText) return null;
+
+      return {
+        card: [one.width, one.height],
+        wrapper: [wrapper.x - two.x, wrapper.y - two.y, wrapper.width, wrapper.height],
+        field: [field.x - two.x, field.y - two.y, field.width, field.height],
+        flyout: [flyout.x - wrapper.x, flyout.y - wrapper.bottom, flyout.width],
+        input: [input.x - three.x, input.y - three.y, input.width, input.height],
+        heights: [two.height, three.height, four.height],
+        gap: Math.round((labelText.x - nameText.right) * 10) / 10,
+      };
+    });
+
+    expect(box?.card).toEqual([258, 100]);
+    expect(box?.heights).toEqual([143, 141, 137]);
+    expect(box?.gap).toBe(4);
+    expect(box?.wrapper).toEqual([9, 36, 240, 34]);
+    expect(box?.field).toEqual([13, 38, 232, 30]);
+    expect(box?.flyout).toEqual([0, 4, 240]);
+    // r21-cc-num-field.raw: a 232x28 box 36 down the card.
+    expect(box?.input).toEqual([13, 36, 232, 28]);
+  });
+
+  // notion-motion.md Round 21 §1 (r21-cc-add3.raw, r21-cc-add3-srch.raw): the property list opens above
+  // "Add another" when it does not fit below, its bottom 4 over the button, and keeps that bottom while filtered.
+  test('opens the color property list above "Add another" when it does not fit below', async ({ page }) => {
+    await page.setViewportSize({ width: 1512, height: 560 });
+    await mount(page, blocks({ colorRules: [
+      { id: 'c1', propertyId: 'p-stage', operator: 'is_not_empty', value: null, color: 'match' },
+      { id: 'c2', propertyId: 'p-amount', operator: 'is_not_empty', value: null, color: 'green' },
+      { id: 'c3', propertyId: 'p-title', operator: 'is_not_empty', value: null, color: 'green' },
+    ] }));
+    await byTestId(page, 'database-toolbar-settings').click();
+    await byTestId(page, 'database-settings-color').click();
+    await byTestId(page, 'database-color-add').click();
+    await expect(byTestId(page, 'database-color-property-picker')).toBeVisible();
+    // The click may scroll the panel, so the button is read once the list is open.
+    const settled = async (): Promise<{ top: number; bottom: number; add: number } | null> => page.evaluate(async () => {
+      await Promise.all(document.getAnimations().map((animation) => animation.finished));
+      const rect = document.querySelector('[data-blok-testid="database-color-property-picker"]')?.getBoundingClientRect();
+      const add = document.querySelector('[data-blok-testid="database-color-add"]')?.getBoundingClientRect();
+
+      return rect === undefined || add === undefined ? null : { top: rect.top, bottom: rect.bottom, add: add.top };
+    });
+    const full = await settled();
+
+    expect(full?.bottom).toBeCloseTo((full?.add ?? 0) - 4, 0);
+
+    await page.keyboard.type('Am');
+    await expect(byTestId(page, 'database-pick-property-p-stage')).toHaveCount(0);
+    // The list re-places on its next resize callback.
+    await expect.poll(async () => Math.round((await settled())?.bottom ?? 0)).toBe(Math.round((full?.add ?? 0) - 4));
+    expect((await settled())?.top).toBeGreaterThan(full?.top ?? 0);
   });
 
   test('searches rows by title and property text', async ({ page }) => {

@@ -315,3 +315,187 @@ describe('conditional color on calendar, timeline and feed (research/05 §6.2)',
     expect(ruleBody(database, '[data-blok-database-color="green"]')).toContain('--_blok-database-rule-bg: var(--blok-database-option-green-bg)');
   });
 });
+
+describe('conditional color fill on a table (notion-motion.md Round 20 §4)', () => {
+  /** The opaque swatch fills Notion paints on a row or cell, light theme. */
+  const LIGHT: Record<string, string> = {
+    brown: 'rgb(245, 237, 233)',
+    orange: 'rgb(251, 235, 222)',
+    yellow: 'rgb(249, 243, 220)',
+    purple: 'rgb(243, 235, 249)',
+    pink: 'rgb(250, 233, 241)',
+    red: 'rgb(252, 233, 231)',
+  };
+  /** These three match the measured starter tiles, light and dark (research/26 §6). */
+  const TILE = ['gray', 'green', 'blue'];
+  const COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
+  const lightRoot = ruleBody(database, ':where([data-blok-interface])');
+  const darkMedia = ruleBody(database, ':where(:root:not([data-blok-theme="light"]) [data-blok-interface])');
+  const darkTheme = ruleBody(database, ':where([data-blok-theme="dark"] [data-blok-interface])');
+
+  it('paints a table row or cell with the opaque swatch fill, not the option tag colour', () => {
+    for (const color of COLORS) {
+      expect(ruleBody(database, `[data-blok-database-table] [data-blok-database-color="${color}"]`), color)
+        .toContain(`--_blok-database-rule-bg: var(--blok-database-rule-${color}-bg)`);
+    }
+    for (const [color, fill] of Object.entries(LIGHT)) {
+      expect(lightRoot, color).toContain(`--blok-database-rule-${color}-bg: ${fill}`);
+    }
+    for (const color of TILE) {
+      expect(lightRoot, color).toContain(`--blok-database-rule-${color}-bg: var(--blok-database-starter-tile-${color}-bg)`);
+    }
+    expect(lightRoot).toContain('--blok-database-rule-default-bg: transparent');
+  });
+
+  // notion-motion.md Round 21 §2 (r21-board-cards.raw, r21-list-rows.raw): a board card and a list row take the
+  // same opaque fill, green rgb(232, 241, 236). Default stays as before: an unmatched card is white.
+  it('paints a board card and a list row with the opaque swatch fill too', () => {
+    for (const color of COLORS.filter((c) => c !== 'default')) {
+      for (const scope of ['[data-blok-database-board] [data-blok-database-card]', '[data-blok-database-list] [data-blok-database-list-row]']) {
+        expect(ruleBody(database, `${scope}[data-blok-database-color="${color}"]`), `${scope} ${color}`)
+          .toContain(`--_blok-database-rule-bg: var(--blok-database-rule-${color}-bg)`);
+      }
+    }
+  });
+
+  it('has a dark fill for every colour, in both dark blocks', () => {
+    for (const body of [darkMedia, darkTheme]) {
+      for (const color of Object.keys(LIGHT)) {
+        expect(body, color).toContain(`--blok-database-rule-${color}-bg: var(--blok-color-${color}-bg)`);
+      }
+    }
+  });
+});
+
+describe('conditional color card lines (notion-motion.md Round 20 §4)', () => {
+  it('sets the label in the ink and the value button in the value ink with a 16px chevron', () => {
+    expect(ruleBody(database, '[data-blok-database-color-setting]')).toContain('display: flex');
+    expect(ruleBody(database, '[data-blok-database-color-setting-label]')).toContain('color: var(--blok-database-ink)');
+    const value = ruleBody(database, '[data-blok-database-color-setting-value]');
+
+    expect(value).toContain('color: var(--blok-database-panel-value-text)');
+    expect(value).toContain('font-size: 14px');
+    expect(ruleBody(database, '[data-blok-database-color-setting-value] svg')).toContain('width: 16px');
+  });
+});
+
+describe('conditional color rule handle (notion-motion.md Round 20 §4)', () => {
+  const HANDLE = '[data-blok-database-color-rules] [data-blok-database-panel-handle]';
+
+  it('is a 12x22 hover handle straddling the card\'s left edge, in the icon ink', () => {
+    const body = ruleBody(database, HANDLE);
+
+    expect(body).toContain('position: absolute');
+    expect(body).toContain('inset-inline-start: -8px');
+    expect(body).toContain('width: 12px');
+    expect(body).toContain('height: 22px');
+    expect(body).toContain('opacity: 0');
+    expect(body).toContain('color: var(--blok-database-table-header-icon)');
+    expect(ruleBody(database, '[data-blok-database-color-rules] [data-blok-database-panel-list-item]:hover > [data-blok-database-panel-handle]')).toContain('opacity: 1');
+  });
+});
+
+describe('conditional color swatches (notion-motion.md Round 20 §4, r20-cc-swatches.raw)', () => {
+  const COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
+
+  it('lays 10 swatches in 2 rows of 5: 30x30 buttons holding 26x26 chips, radius 6', () => {
+    const grid = ruleBody(database, '[data-blok-database-color-swatches]');
+
+    expect(grid).toContain('grid-template-columns: repeat(5, 30px)');
+    expect(grid).toContain('gap: var(--blok-space-2) var(--blok-space-1)');
+    expect(grid).toContain('padding: var(--blok-space-2)');
+    const swatch = ruleBody(database, '[data-blok-database-color-swatch]');
+
+    expect(swatch).toContain('width: 30px');
+    expect(swatch).toContain('height: 30px');
+    expect(swatch).toContain('padding: var(--blok-space-0-5)');
+    expect(swatch).toContain('border-radius: var(--blok-radius-control)');
+    const chip = ruleBody(database, '[data-blok-database-color-swatch] > [data-blok-database-color-chip]');
+
+    expect(chip).toContain('width: 26px');
+    expect(chip).toContain('border-radius: var(--blok-radius-control)');
+  });
+
+  it('fills each chip with the row fill and rings it with the option colour; Default rings gray', () => {
+    for (const color of COLORS) {
+      const body = ruleBody(database, `[data-blok-database-color-chip][data-color="${color}"]`);
+
+      expect(body, color).toContain(`background-color: var(--blok-database-rule-${color}-bg)`);
+      expect(body, color).toContain(`--_blok-database-chip-ring: var(--blok-database-option-${color === 'default' ? 'gray' : color}-bg)`);
+    }
+  });
+
+  it('marks the current swatch with a neutral ring, never blue', () => {
+    expect(ruleBody(database, '[data-blok-database-color-swatch][aria-pressed="true"]')).toContain('box-shadow: inset 0 0 0 2px var(--blok-icon-active-text)');
+  });
+
+  it('shows a 16x16 chip, radius 4, before the picked colour name', () => {
+    const chip = ruleBody(database, '[data-blok-database-color-setting-value] > [data-blok-database-color-chip]');
+
+    expect(chip).toContain('width: 16px');
+    expect(chip).toContain('height: 16px');
+    expect(chip).toContain('border-radius: var(--blok-radius-control-sm)');
+  });
+});
+
+describe('conditional color page (notion-motion.md Round 20 §4, r20-cc-intro.raw, r20-cc-list-style.raw)', () => {
+  it('fills a rule card, borders it in the same colour, radius 10, 12px apart', () => {
+    const card = ruleBody(database, '[data-blok-database-color-rule]');
+
+    expect(card).toContain('background-color: var(--blok-database-color-rule-bg)');
+    expect(card).toContain('border: 1px solid var(--blok-database-color-rule-bg)');
+    expect(card).toContain('border-radius: var(--blok-radius-surface)');
+    expect(ruleBody(database, '[data-blok-database-color-rules]')).toContain('gap: var(--blok-space-3)');
+    expect(database).toContain('--blok-database-color-rule-bg: var(--blok-database-place-view-head-bg)');
+  });
+
+  it('gives the header a 24x24 trash with a 16px icon', () => {
+    const trash = ruleBody(database, '[data-blok-database-color-rule-delete]');
+
+    expect(trash).toContain('width: 24px');
+    expect(trash).toContain('height: 24px');
+    expect(trash).toContain('color: var(--blok-database-table-header-icon)');
+    expect(ruleBody(database, '[data-blok-database-color-rule-delete] svg')).toContain('width: 16px');
+  });
+
+  it('draws the value as a 30-tall field with a 1px ring', () => {
+    const field = ruleBody(database, '[data-blok-database-color-rule-field]');
+
+    expect(field).toContain('height: 30px');
+    expect(field).toContain('background-color: var(--blok-database-panel-input-bg)');
+    expect(field).toContain('box-shadow: inset 0 0 0 1px var(--blok-database-table-control-border)');
+  });
+
+  // notion-motion.md Round 21 §1: name outside the button, 4 from name text to operator text, 6 between two buttons.
+  it('pads the rule head\'s operator 0 2px and starts it 2px after the name', () => {
+    const op = ruleBody(database, '[data-blok-database-color-rule-header] [data-blok-database-chip-operator]');
+
+    expect(op).toContain('padding-inline: var(--blok-space-0-5)');
+    expect(op).toContain('margin-inline-start: var(--blok-space-0-5)');
+    expect(op).toContain('gap: var(--blok-space-1)');
+    expect(ruleBody(database, '[data-blok-database-color-rule-header] [data-blok-database-chip-operator] + [data-blok-database-chip-operator]')).toContain('margin-inline-start: var(--blok-space-1-5)');
+    expect(ruleBody(database, '[data-blok-database-color-rule-header][data-blok-database-color-rule-plain-date]')).toContain('padding-block-start: var(--blok-space-1)');
+    // Notion's name is lighter than the operator (400 rgb(161, 158, 153)); Blok keeps its AA step of that ink.
+    expect(ruleBody(database, '[data-blok-database-color-rule-name]')).toContain('color: var(--blok-database-ink-tertiary)');
+  });
+
+  // notion-motion.md Round 21 §1 (r21-cc-num-field.raw): a 232x28 box, padding 3px 6px; Number's "=" before the input.
+  it('types Text and Number values into a 28-tall box padded 3px 6px', () => {
+    const box = ruleBody(database, 'label[data-blok-database-color-rule-box]');
+
+    expect(box).toContain('height: 28px');
+    expect(box).toContain('padding: var(--blok-space-0-75) var(--blok-space-1-5)');
+    expect(box).toContain('gap: var(--blok-space-1-5)');
+    expect(ruleBody(database, 'label[data-blok-database-color-rule-box]:has([data-blok-database-color-rule-prefix])')).toContain('margin-block-end: calc(var(--blok-space-0-75) + var(--blok-space-1))');
+    expect(ruleBody(database, '[data-blok-database-color-rule-box] > [data-blok-database-panel-input]')).toContain('height: 20px');
+  });
+
+  it('makes "New color setting" a blue button and "Add another" a bordered one, both 28 tall', () => {
+    const fresh = ruleBody(database, '[data-blok-database-panel-row][data-blok-database-color-new]');
+
+    expect(fresh).toContain('background-color: var(--blok-database-new-bg)');
+    expect(fresh).toContain('color: var(--blok-database-new-text)');
+    expect(fresh).toContain('font-weight: 500');
+    expect(ruleBody(database, '[data-blok-database-panel-row][data-blok-database-color-add-another]')).toContain('border: 1px solid var(--blok-database-feed-actions-border)');
+  });
+});

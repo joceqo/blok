@@ -57,7 +57,6 @@
 /* the size limit rides at the end of the sentence and never breaks inside */
 .blok-media-empty__meta {
   display: inline-block;
-  margin-inline-start: var(--blok-space-1);
   color: var(--blok-text-tertiary);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -312,7 +311,7 @@
 /* the dog-ear lifts off the page, then drops back with a small bounce */
 @keyframes blok-media-preview-flap {
   0%, 100% { transform: rotate(45deg) scaleY(1) rotate(-45deg); }
-  40% { transform: rotate(45deg) scaleY(-0.45) rotate(-45deg); }
+  40% { transform: rotate(45deg) scaleY(0.45) rotate(-45deg); }
   70% { transform: rotate(45deg) scaleY(1.12) rotate(-45deg); }
 }
 
@@ -379,7 +378,10 @@
    embed scenes and the search drawing keep the shared rules above. ----- */
 .blok-media-preview__scan,
 .blok-media-preview__playhead { fill: var(--blok-color-accent); stroke: none; opacity: 0; }
+/* The veil sits inside the screen's clip, and the screen's outline is drawn
+   again above it: a bare veil hid the border on the side still loading. */
 .blok-media-preview__veil { fill: var(--blok-media-preview-tone); stroke: none; }
+.blok-media-preview__screen-edge { fill: none; }
 [data-blok-media-preview="image"] .blok-media-preview__veil { transform-origin: 50% 100%; transform: scaleY(0); }
 [data-blok-media-preview="video"] .blok-media-preview__veil { transform-origin: 100% 50%; transform: scaleX(0); }
 .blok-media-preview__chunks { opacity: 0; }

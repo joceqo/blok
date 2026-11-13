@@ -2,7 +2,8 @@ import { nanoid } from 'nanoid';
 import { RELATIVE_DATE_OPERATORS, RELATIVE_DATE_VALUES, parseRelativeSpan } from './relative-dates';
 import type { RelativeDateUnit } from './relative-dates';
 import { ME_FILTER_VALUE, THIS_PAGE_FILTER_VALUE } from './database-query';
-import { isPageListRollup } from '../../shared/database/value-helpers';
+import { isPageListRollup, statusGroupOf } from '../../shared/database/value-helpers';
+import { formatDatePart, formatShortDatePart, resolveLocale, toLocalDate } from './cells/date-format';
 import type { FilterConfig, PropertyDefinition, PropertyType, SortConfig } from './types';
 
 type Translate = (key: string, vars?: Record<string, string | number>) => string;
@@ -145,6 +146,13 @@ export const operatorChoicesFor = (property: PropertyDefinition, operator: strin
 
 export const operatorChoices = (type: PropertyType): OperatorChoice[] => OPERATORS[type];
 
+/** notion-motion.md Round 21 §1: a Status colour rule adds the emptiness checks its filter lacks. */
+const STATUS_COLOR_RULE = [op('equals', 'is'), op('does_not_equal', 'isNot'), ...EMPTY];
+
+/** A conditional colour rule's operators: the filter's, except Status. */
+export const colorRuleOperatorChoices = (property: PropertyDefinition, operator: string): OperatorChoice[] =>
+  (property.type === 'status' && !isRollupList(property) ? STATUS_COLOR_RULE : operatorChoicesFor(property, operator));
+
 /** The windows "Is within" offers, in menu order. */
 export const WITHIN_OPERATORS = ['this_week', 'past_week', 'past_month', 'past_year', 'next_week', 'next_month', 'next_year'] as const;
 
@@ -216,10 +224,10 @@ export const defaultFilterFor = (property: PropertyDefinition): FilterConfig & {
 
   switch (property.type) {
     case 'date':
-    case 'lastEditedTime':
       return { ...base, operator: 'this_week', value: null };
-    // notion-motion.md Round 13: Created time opens on "is" with no date, so it hides nothing.
+    // notion-motion.md Round 13 and Round 20 §1: "is" with no date, so it hides nothing.
     case 'createdTime':
+    case 'lastEditedTime':
       return { ...base, operator: 'equals', value: null };
     case 'number':
     case 'uniqueId':
@@ -233,7 +241,8 @@ export const defaultFilterFor = (property: PropertyDefinition): FilterConfig & {
     case 'lastEditedBy':
     case 'relation':
       return { ...base, operator: 'contains', value: [] };
-    case 'checkbox': return { ...base, operator: 'equals', value: true };
+    // notion-motion.md Round 19 §2 (r19-cb-new.raw): no value yet, so it hides nothing.
+    case 'checkbox': return { ...base, operator: 'equals', value: null };
     case 'richText':
     case 'files':
     case 'formula':
@@ -258,6 +267,49 @@ const THIS_LABEL_KEYS: Record<RelativeDateUnit, string> = {
   year: 'tools.database.filterDateThisYear',
 };
 
+/** "Past week", not "Past 1 weeks" (Round 19 §2). One key per unit, so each locale can agree its words. */
+const ONE_SPAN_LABEL_KEYS: Record<'past' | 'next', Record<RelativeDateUnit, string>> = {
+  past: {
+    day: 'tools.database.filterRelativePastDay',
+    week: 'tools.database.filterRelativePastWeek',
+    month: 'tools.database.filterRelativePastMonth',
+    year: 'tools.database.filterRelativePastYear',
+  },
+  next: {
+    day: 'tools.database.filterRelativeNextDay',
+    week: 'tools.database.filterRelativeNextWeek',
+    month: 'tools.database.filterRelativeNextMonth',
+    year: 'tools.database.filterRelativeNextYear',
+  },
+};
+
+/** The stored day shape `toLocalDate` reads as wall-clock time. */
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/;
+
+/**
+ * A saved day as the chip prints it: "Nov 10" (Round 19 §2), "Mar 5, 2025" in
+ * another year (Round 20 §1). The value comes from
+ * document data, so a day off the calendar ("2026-02-30") stays as saved: the
+ * formatter throws on an invalid date, and `Date` would roll it into another day.
+ */
+const onCalendar = (part: string): boolean => {
+  const match = ISO_DAY.exec(part);
+
+  if (match === null) return false;
+  const [, y, m, d, hh = '0', mm = '0'] = match;
+  const date = toLocalDate(part);
+
+  return !Number.isNaN(date.getTime())
+    && date.getFullYear() === Number(y) && date.getMonth() === Number(m) - 1 && date.getDate() === Number(d)
+    && Number(hh) < 24 && Number(mm) < 60;
+};
+
+const shortDay = (part: string, locale: string): string =>
+  (onCalendar(part) ? formatShortDatePart(part, locale, undefined, toLocalDate(part).getFullYear() !== new Date().getFullYear()) : part);
+
+/** A saved day as an advanced rule's button prints it: "March 5, 2025" (Round 20 §2, r20-adv-typed-parts.raw). */
+export const longDay = (part: string, locale: string): string => (onCalendar(part) ? formatDatePart(part, locale) : part);
+
 const isRelativeValue = (value: unknown): value is typeof RELATIVE_DATE_VALUES[number] =>
   typeof value === 'string' && (RELATIVE_DATE_VALUES as readonly string[]).includes(value);
 
@@ -267,7 +319,8 @@ export const filterValueText = (
   property: PropertyDefinition,
   t: Translate,
   personName: (id: string) => string | undefined = () => undefined,
-  rowTitle: (id: string) => string | undefined = () => undefined
+  rowTitle: (id: string) => string | undefined = () => undefined,
+  locale: string = resolveLocale(undefined)
 ): string => {
   const { value } = filter;
   const operator = splitOperator(filter.operator).operator;
@@ -281,15 +334,20 @@ export const filterValueText = (
 
     if (span === undefined) return '';
     if (span.direction === 'this') return t(THIS_LABEL_KEYS[span.unit]);
+    if (span.count === 1) return t(ONE_SPAN_LABEL_KEYS[span.direction][span.unit]);
 
     return t(`tools.database.filterRelative${span.direction === 'past' ? 'Past' : 'Next'}`, { count: span.count, unit: t(`tools.database.filterUnit${span.unit.charAt(0).toUpperCase()}${span.unit.slice(1)}`) });
   }
   if (operator === 'is_between') {
     const range = typeof value === 'string' ? value.split('/') : [];
 
-    return range.length === 2 ? `${range[0]} → ${range[1]}` : '';
+    return range.length === 2 ? `${shortDay(range[0], locale)} → ${shortDay(range[1], locale)}` : '';
   }
-  if (property.type === 'checkbox') return value === true ? t('tools.database.filterChecked') : t('tools.database.filterUnchecked');
+  if (property.type === 'checkbox') {
+    if (typeof value !== 'boolean') return '';
+
+    return value ? t('tools.database.filterChecked') : t('tools.database.filterUnchecked');
+  }
   if (property.type === 'person' || property.type === 'createdBy' || property.type === 'lastEditedBy') {
     return idsOf(value).map((id) => (id === ME_FILTER_VALUE ? t('tools.database.filterMe') : personName(id) ?? '')).filter((name) => name !== '').join(', ');
   }
@@ -304,36 +362,93 @@ export const filterValueText = (
     return ids.map((id) => options.find((o) => o.id === id)?.label ?? '').filter((label) => label !== '').join(', ');
   }
   if (['date', 'createdTime', 'lastEditedTime'].includes(property.type) && isRelativeValue(value)) return t(relativeValueLabelKey(value));
+  if (isDateType(property.type) && typeof value === 'string') return shortDay(value, locale);
 
   return typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 };
 
-/** Types whose pill names the operator too (notion-motion.md Round 18 §2). Other types are unread. */
-const PILL_OPERATOR_TYPES: ReadonlySet<PropertyType> = new Set(['title', 'text', 'url', 'email', 'phone', 'number', 'uniqueId']);
+/**
+ * A Status chip's values in pick order, a group whose every option is picked named once by the group
+ * (notion-motion.md Round 20 §1, r20-st-grp-bar.raw). The advanced button keeps the options (r20-adv-st-val.raw).
+ */
+const statusChipValue = (property: PropertyDefinition, value: unknown): string => {
+  const ids = idsOf(value);
+  const options = property.config?.options ?? [];
+  const named = new Set<string>();
+
+  return ids.map((id) => {
+    const group = statusGroupOf(property, id);
+
+    if (group === undefined) return '';
+    if (!options.filter((o) => statusGroupOf(property, o.id)?.id === group.id).every((o) => ids.includes(o.id))) {
+      return options.find((o) => o.id === id)?.label ?? '';
+    }
+    if (named.has(group.id)) return '';
+    named.add(group.id);
+
+    return group.name;
+  }).filter((name) => name !== '').join(', ');
+};
+
+/** Types whose pill names the operator (notion-motion.md Round 18 §2, Round 19 §2, Round 20 §1). */
+const PILL_OPERATOR_TYPES: ReadonlySet<PropertyType> = new Set([
+  'title', 'text', 'url', 'email', 'phone', 'number', 'uniqueId', 'select', 'status', 'checkbox',
+  'multiSelect', 'person', 'createdBy', 'lastEditedBy', 'date', 'createdTime', 'lastEditedTime', 'relation',
+]);
+
+/** Operators whose words wrap the value: "Not Red", "Before Nov 10" (Round 19 §2). */
+const PILL_TEMPLATE_KEYS: Readonly<Record<string, string>> = {
+  does_not_equal: 'tools.database.filterPillNot',
+  before: 'tools.database.filterPillBefore',
+  after: 'tools.database.filterPillAfter',
+  on_or_before: 'tools.database.filterPillOnOrBefore',
+  on_or_after: 'tools.database.filterPillOnOrAfter',
+};
+
+/** How a pill shows its operator: a template around the value, a word before it, or nothing. */
+const pillOperator = (type: PropertyType, operator: string): { template: string } | { word: string; colon: boolean } | undefined => {
+  if (!PILL_OPERATOR_TYPES.has(type) || !operatorNeedsValue(operator)) return undefined;
+  const key = operatorLabelKey(type, operator);
+
+  // "Number = 5": the symbol stands in for the colon.
+  if (type === 'number' || type === 'uniqueId') return key === undefined ? undefined : { word: key, colon: false };
+  const template = PILL_TEMPLATE_KEYS[operator];
+
+  if (template !== undefined) return { template };
+  // "is" prints no word: "Text: a", "Select: Red".
+  if (operator === 'equals' || operator === 'is_between' || operator === 'relative_to_today') return undefined;
+
+  return key === undefined ? undefined : { word: key, colon: true };
+};
 
 /**
- * A pill's two parts: "Name:" + "Contains a", "Number" + "= 5" (Round 18 §2,
- * no colon before a symbol), "Due:" + "This week" (research/08), or "Due" + "".
+ * A pill's parts: "Name" + ":" + "Contains a", "Number" + "= 5" (no colon),
+ * "Select" + ":" + "Not Red", or "Due" alone before it has a value (Round 18 §2, Round 19 §2).
+ * The colon is its own part: only the name is weight 500.
  */
 export const filterPillParts = (
   filter: Pick<FilterConfig, 'operator' | 'value'>,
   property: PropertyDefinition,
   t: Translate,
   personName?: (id: string) => string | undefined,
-  rowTitle?: (id: string) => string | undefined
-): { name: string; value: string } => {
-  const value = filterValueText(filter, property, t, personName, rowTitle);
+  rowTitle?: (id: string) => string | undefined,
+  locale?: string
+): { name: string; colon: boolean; value: string } => {
+  const name = property.name;
+  const value = property.type === 'status' && idsOf(filter.value).length > 0
+    ? statusChipValue(property, filter.value)
+    : filterValueText(filter, property, t, personName, rowTitle, locale);
 
-  if (value === '') return { name: property.name, value };
+  if (value === '') return { name, colon: false, value };
   const { lead, operator } = splitOperator(filter.operator);
-  const key = lead === undefined && PILL_OPERATOR_TYPES.has(property.type) && operatorNeedsValue(operator)
-    ? operatorLabelKey(property.type, operator)
-    : undefined;
+  // A rollup's quantifier is no operator word (Round 13 reads "Names: des"); an End date side keeps its operator.
+  // A "This page" relation chip keeps it too: "Place: Contains This page" (notion-motion.md Round 21 §5).
+  const shown = (lead === undefined || lead === 'end') && !isRollupList(property) ? pillOperator(property.type, operator) : undefined;
 
-  if (key === undefined) return { name: `${property.name}:`, value };
-  const symbol = property.type === 'number' || property.type === 'uniqueId';
+  if (shown === undefined) return { name, colon: true, value };
+  if ('template' in shown) return { name, colon: true, value: t(shown.template, { value }) };
 
-  return { name: symbol ? property.name : `${property.name}:`, value: `${t(key)} ${value}` };
+  return { name, colon: shown.colon, value: `${t(shown.word)} ${value}` };
 };
 
 /** The whole pill as one line, for its label. */
@@ -342,11 +457,12 @@ export const filterPillLabel = (
   property: PropertyDefinition,
   t: Translate,
   personName?: (id: string) => string | undefined,
-  rowTitle?: (id: string) => string | undefined
+  rowTitle?: (id: string) => string | undefined,
+  locale?: string
 ): string => {
-  const { name, value } = filterPillParts(filter, property, t, personName, rowTitle);
+  const { name, colon, value } = filterPillParts(filter, property, t, personName, rowTitle, locale);
 
-  return value === '' ? name : `${name} ${value}`;
+  return value === '' ? name : `${name}${colon ? ':' : ''} ${value}`;
 };
 
 /** Per-type sort labels from the header menu (research/08). */

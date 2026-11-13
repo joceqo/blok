@@ -1831,7 +1831,7 @@
     import { mountPositionPicker } from './src/playground/position-picker.ts';
     import { mountHistoryDrawer, playgroundTicketUrl } from './src/playground/history-drawer.ts';
     import { scopeStylesheet } from './src/playground/scope-view-css.ts';
-    import { renderUploadingState as renderFileUploadingState } from './src/tools/file/uploading-state.ts';
+    import { renderUploadingState as renderFileUploadingState } from './src/tools/image/uploading-state.ts';
     import { renderErrorState as renderAudioErrorState } from './src/tools/audio/ui.ts';
     import { renderErrorState as renderVideoErrorState } from './src/tools/video/ui.ts';
     // Default import only — the json-as-string vite plugin rewrites JSON
@@ -4840,6 +4840,7 @@
           { label: 'Google Drive error', blocks: [{ id: 'au-drive-error', type: 'audio', data: { url: '' } }] },
           { label: 'Uploading', demoPick: 'mp3', toolConfig: { audio: { uploader: { uploadByFile: (file, ctx) => { ctx?.onProgress?.(64); return new Promise(() => {}); } } } }, blocks: [{ id: 'au-uploading', type: 'audio', data: { url: '' } }] },
           { label: 'Upload failed', demoPick: 'mp3', toolConfig: { audio: { uploader: { uploadByFile: () => Promise.reject(new Error('Playground: this upload always fails')) } } }, blocks: [{ id: 'au-upload-error', type: 'audio', data: { url: '' } }] },
+          { label: 'Too large', demoPick: 'mp3', toolConfig: { audio: { maxSize: 50 * 1024 } }, blocks: [{ id: 'au-too-large', type: 'audio', data: { url: '' } }] },
           { label: 'With caption', blocks: [{ id: 'au-caption', type: 'audio', data: {
             url: '/samples/soundhelix-song-1.mp3',
             title: 'SoundHelix Song 1',
@@ -4892,15 +4893,15 @@
             mimeType: 'text/markdown',
           } }] },
           { label: 'Word document', blocks: [{ id: 'fl-docx', type: 'file', data: {
-            url: '/samples/service-agreement.docx',
+            url: '/samples/service-agreement-full.docx',
             fileName: 'service-agreement.docx',
-            size: 1603,
+            size: 2022,
             mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           } }] },
           { label: 'Spreadsheet', blocks: [{ id: 'fl-xlsx', type: 'file', data: {
-            url: '/samples/quarterly-budget.xlsx',
+            url: '/samples/quarterly-budget-formatted.xlsx',
             fileName: 'quarterly-budget.xlsx',
-            size: 3408,
+            size: 4818,
             mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
           } }] },
           { label: 'Presentation', blocks: [{ id: 'fl-pptx', type: 'file', data: {
@@ -4937,6 +4938,18 @@
             url: '/samples/release-notes.txt',
             fileName: 'release-notes.txt',
             size: 1583,
+            mimeType: 'text/plain',
+          } }] },
+          { label: 'CSV table', blocks: [{ id: 'fl-csv', type: 'file', data: {
+            url: '/samples/customers.csv',
+            fileName: 'customers.csv',
+            size: 747,
+            mimeType: 'text/csv',
+          } }] },
+          { label: 'Log file', blocks: [{ id: 'fl-log', type: 'file', data: {
+            url: '/samples/server.log',
+            fileName: 'server.log',
+            size: 1231,
             mimeType: 'text/plain',
           } }] },
           { label: 'With caption', blocks: [{ id: 'fl-caption', type: 'file', data: {
@@ -5322,13 +5335,13 @@
         if (audioDriveErrRoot) {
           audioDriveErrRoot.setAttribute('data-state', 'error');
           audioDriveErrRoot.replaceChildren(renderAudioErrorState({
-            message: 'Audio from Google Drive can’t be played directly. Download the file and upload it here instead.',
+            title: 'Google Drive audio can’t play here',
+            detail: 'Download the file and upload it here instead.',
             service: 'google-drive',
-            badge: 'Needle skipped',
             replaceLabel: 'Replace',
             onReplace: () => {},
             upload: { label: 'Choose audio', accept: 'audio/*', onFile: () => {} },
-          }));
+          }).element);
         }
 
         // Force the transient file-upload loading state. The uploader resolves
@@ -5338,7 +5351,6 @@
           fileUploadingRoot.replaceChildren();
           const uploadingEl = renderFileUploadingState({
             fileName: 'tracemonkey-paper.pdf',
-            labels: { uploading: 'Uploading', cancel: 'Cancel', progress: 'Upload progress' },
             onCancel: () => {},
             preview: 'file',
           });

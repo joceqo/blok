@@ -3,7 +3,8 @@ import { DatabaseModel } from '../../../../src/tools/database/database-model';
 import { openFilterPill, openViewSettings } from '../../../../src/tools/database/database-view-settings-panel';
 import type { ViewSettingsContext, ViewSettingsStart } from '../../../../src/tools/database/database-view-settings-panel';
 import type { DatabasePanel } from '../../../../src/tools/database/database-panel';
-import type { DatabaseViewConfig, PropertyDefinition } from '../../../../src/tools/database/types';
+import type { ColorRule, DatabaseViewConfig, FilterGroup, FilterRule, PropertyDefinition } from '../../../../src/tools/database/types';
+import { COLOR_RULE_TYPES } from '../../../../src/tools/database/view-data';
 import { IconTable, IconViewBoard } from '../../../../src/components/icons';
 import { PopoverItemType } from '../../../../src/components/utils/popover/components/popover-item';
 import { PAGE_LIST_ROLLUP } from '../../../../src/shared/database/value-helpers';
@@ -1070,6 +1071,19 @@ describe('view settings panel', () => {
 
       expect(valueOf()).toBe('2');
     });
+
+    // notion-motion.md Round 19 §1 (r19-settings.raw): an advanced filter of 3 items and 4 rules reads "1".
+    it('counts an advanced filter as one filter', () => {
+      const rule = (id: string): FilterRule => ({ id, propertyId: 'num', operator: 'is_empty', value: null });
+      const filterTree: FilterGroup = { id: 'root', conjunction: 'and', filterRules: [rule('a'), rule('b'), { id: 'g', conjunction: 'or', filterRules: [rule('c'), rule('d')] }] };
+
+      harness({ filterTree }).open();
+      expect(valueOf()).toBe('1');
+
+      document.body.innerHTML = '';
+      harness({ filterTree, filters: [{ id: 'f1', propertyId: 'num', operator: 'equals', value: 5 }] }).open();
+      expect(valueOf()).toBe('2');
+    });
   });
 
   // notion-motion.md Round 18 §2 (r18-settings-addfilter.raw): an empty "Add filter" list says "No results".
@@ -1098,7 +1112,7 @@ describe('view settings panel', () => {
 
       expect(chip?.hasAttribute('data-blok-database-filter-pill')).toBe(true);
       expect(chip?.hasAttribute('data-active')).toBe(true);
-      expect(chip?.querySelector('[data-blok-database-chip-name]')?.textContent).toBe('Name:');
+      expect(chip?.querySelector('[data-blok-database-chip-name]')?.textContent).toBe('Name');
       expect(exists('database-filters-list-handle-f1')).toBe(true);
     });
 
@@ -1127,10 +1141,46 @@ describe('view settings panel', () => {
       expect(exists('database-filter-advanced')).toBe(false);
     });
 
-    it('keeps the Advanced filter row when an advanced filter exists', () => {
-      withFilter({ filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'a', propertyId: 'num', operator: 'is_empty', value: null }] } });
+    // notion-motion.md Round 19 §1 (r19-settings-filterpage.raw, r19-settings-advchip.raw): the advanced filter is its chip.
+    // notion-motion.md Round 19 §1 (r19-adv-group2-bar.raw): rule, rule, group(rule, rule) reads "3 rules", as on the bar chip.
+    it('counts the advanced chip on the Filters page by its top-level items', () => {
+      const rule = (id: string): FilterRule => ({ id, propertyId: 'num', operator: 'is_empty', value: null });
 
-      expect(exists('database-filter-advanced')).toBe(true);
+      const h = harness({ filterTree: { id: 'root', conjunction: 'and', filterRules: [rule('a'), rule('b'), { id: 'g', conjunction: 'or', filterRules: [rule('c'), rule('d')] }] } });
+
+      h.ctx.i18n = { t: (key: string, params?: Record<string, string | number>) => `${key} ${String(params?.count ?? '')}` };
+      h.open('filter');
+
+      expect(q('database-filter-advanced-chip')?.textContent).toContain('tools.database.filterRuleCount 3');
+    });
+
+    it('lists the advanced filter as its chip, which opens the advanced popover beside the page', () => {
+      withFilter({ filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'a', propertyId: 'num', operator: 'is_empty', value: null }] } });
+      const chip = q('database-filter-advanced-chip');
+
+      expect(exists('database-filter-advanced')).toBe(false);
+      expect(chip?.hasAttribute('data-blok-database-filter-pill')).toBe(true);
+      expect(settings()?.contains(chip)).toBe(true);
+      expect(exists('database-filters-advanced-handle-advanced')).toBe(true);
+
+      click('database-filter-advanced-chip');
+      const popover = q('database-advanced-filter');
+
+      expect(popover).not.toBeNull();
+      expect(settings()?.contains(popover)).toBe(false);
+      expect(settings()?.querySelector('[data-blok-testid="database-filter-advanced-chip"]')).not.toBeNull();
+    });
+
+    // notion-motion.md Round 19 §1 (r19-adv-sel-red.raw): the operator has its own button, so the value button reads "Red" alone.
+    it('names only the value on an advanced rule\'s value button', () => {
+      withFilter({ filterTree: { id: 'root', conjunction: 'and', filterRules: [
+        { id: 'a', propertyId: 'stage', operator: 'does_not_equal', value: ['o1'] },
+        { id: 'b', propertyId: 'owner', operator: 'contains', value: ['me'] },
+      ] } });
+      click('database-filter-advanced-chip');
+
+      expect(q('database-filter-rule-value-a')?.textContent?.trim()).toBe('Idea');
+      expect(q('database-filter-rule-value-b')?.textContent?.trim()).toBe('tools.database.filterMe');
     });
   });
 
@@ -1351,7 +1401,7 @@ describe('view settings panel', () => {
 
     if (add === null) throw new Error('no advanced filter add button');
     add.click();
-    click('database-pick-property-due');
+    click('database-filter-add-rule');
 
     expect(h.state.view.filters).toEqual([]);
     expect(h.state.view.filterTree?.filterRules).toHaveLength(3);
@@ -1369,8 +1419,9 @@ describe('view settings panel', () => {
     const root = (): string => h.state.view.filterTree?.id ?? '';
 
     click(`database-filter-add-rule-${root()}`);
-    click('database-pick-property-num');
-    click(`database-filter-add-group-${root()}`);
+    click('database-filter-add-rule');
+    click(`database-filter-add-rule-${root()}`);
+    click('database-filter-add-group');
 
     const tree = h.state.view.filterTree;
     const layer2 = tree?.filterRules.find((node) => 'filterRules' in node);
@@ -1378,15 +1429,77 @@ describe('view settings panel', () => {
     expect(tree?.filterRules).toHaveLength(2);
     expect(exists(`database-filter-conjunction-${root()}`)).toBe(true);
 
-    click(`database-filter-add-group-${layer2?.id ?? ''}`);
+    click(`database-filter-add-rule-${layer2?.id ?? ''}`);
+    click('database-filter-add-group');
     const layer3 = h.state.view.filterTree?.filterRules
       .flatMap((node) => ('filterRules' in node ? node.filterRules : []))
       .find((node) => 'filterRules' in node);
 
     expect(layer3).toBeDefined();
     expect(exists(`database-filter-add-rule-${layer3?.id ?? ''}`)).toBe(true);
-    expect(exists(`database-filter-add-group-${layer3?.id ?? ''}`)).toBe(false);
+    click(`database-filter-add-rule-${layer3?.id ?? ''}`);
+    expect(exists('database-filter-add-menu')).toBe(false);
+    expect(exists('database-filter-add-group')).toBe(false);
     expect(h.ctx.updateView).not.toHaveBeenCalled();
+  });
+
+  // notion-motion.md Round 19 §1 (r19-adv-sel*.raw, r19-adv-cb*.raw): a value that is not text is a flyout under its button.
+  describe('advanced rule value flyouts', () => {
+    const openRule = (rule: Record<string, unknown>): Harness => {
+      const h = harness({ filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'r', ...rule } as never] } });
+
+      h.open('filter');
+      click('database-filter-advanced-chip');
+      click('database-filter-rule-value-r');
+
+      return h;
+    };
+    const value = (h: Harness): unknown => (h.state.view.filterTree?.filterRules[0] as { value?: unknown } | undefined)?.value;
+    const pushed = (): boolean => document.querySelector('[data-blok-testid="database-advanced-filter"] [data-blok-testid="database-panel-back"]') !== null;
+
+    it('picks a Select option in a 260-wide flyout, the rule list staying', () => {
+      const h = openRule({ propertyId: 'stage', operator: 'equals', value: null });
+      const flyout = q('database-filter-value-picker');
+
+      expect(pushed()).toBe(false);
+      expect(flyout?.style.width).toBe('260px');
+      expect(q('database-advanced-filter')?.contains(flyout)).toBe(false);
+      click('database-filter-option-o1');
+
+      expect(value(h)).toEqual(['o1']);
+      expect(q('database-filter-value-picker')).not.toBeNull();
+    });
+
+    // r19-adv-date*.raw: Date rows carry "Start date ⌄" after the property; its list is Notion's 190-wide side menu.
+    it('gives a Date rule a Start date / End date button with a flyout', () => {
+      const h = openRule({ propertyId: 'due', operator: 'this_week', value: null });
+      const operator = (): string | undefined => (h.state.view.filterTree?.filterRules[0] as { operator?: string } | undefined)?.operator;
+
+      click('database-filter-rule-side-r');
+      expect(q('database-filter-side-picker')?.style.width).toBe('190px');
+      click('database-filter-side-end');
+
+      expect(operator()).toBe('end:this_week');
+      expect(q('database-filter-rule-side-r')?.textContent?.trim()).toBe('tools.database.dateEnd');
+    });
+
+    it('starts an advanced Date "Is" rule on Today', () => {
+      const h = openRule({ propertyId: 'due', operator: 'this_week', value: null });
+
+      click('database-filter-rule-operator-r');
+      click('database-filter-op-equals');
+
+      expect(h.state.view.filterTree?.filterRules[0]).toEqual(expect.objectContaining({ operator: 'equals', value: 'today' }));
+    });
+
+    it('keeps a text value as a field in the row', () => {
+      const h = harness({ filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'r', propertyId: 'title', operator: 'contains', value: '' }] } });
+
+      h.open('filter');
+      click('database-filter-advanced-chip');
+
+      expect(q('database-filter-rule-value-r')).toBeInstanceOf(HTMLInputElement);
+    });
   });
 
   it('sets And or Or on a group', () => {
@@ -1402,7 +1515,7 @@ describe('view settings panel', () => {
     });
 
     h.open('filter');
-    click('database-filter-advanced');
+    click('database-filter-advanced-chip');
     click('database-filter-conjunction-root');
     click('database-filter-conjunction-or');
 
@@ -1803,7 +1916,7 @@ describe('view settings panel', () => {
     h.ctx.thisPageDatabase = () => 'a';
     h.open();
     click('database-settings-color');
-    click('database-color-condition-c1');
+    click('database-color-value-c1');
 
     expect(document.querySelector('[data-blok-testid="database-filter-related-r1"]')).not.toBeNull();
     expect(document.querySelector('[data-blok-testid="database-filter-related-this-page"]')).toBeNull();
@@ -1830,14 +1943,459 @@ describe('view settings panel', () => {
     click('database-pick-property-num');
     const [rule] = h.state.view.colorRules ?? [];
 
-    expect(rule).toMatchObject({ propertyId: 'num', operator: 'is_not_empty', color: 'gray' });
+    expect(rule).toMatchObject({ propertyId: 'num', operator: 'is_not_empty', color: 'green' });
 
+    click(`database-color-background-${rule.id}`);
+    click('database-color-pick-gray');
     click(`database-color-background-${rule.id}`);
     click('database-color-pick-green');
     click(`database-color-apply-${rule.id}`);
     click('database-color-apply-property');
 
     expect(h.state.view.colorRules?.[0]).toMatchObject({ color: 'green', applyTo: 'property' });
+  });
+
+  // notion-motion.md Round 20 §4 (r20-cc-apply.raw): "Apply to" opens a flyout under its value: Entire row, This property.
+  it('opens "Apply to" as a flyout under its value and keeps the color page', () => {
+    const h = harness({ colorRules: [{ id: 'c1', propertyId: 'num', operator: 'is_not_empty', value: null, color: 'gray' }] });
+    const panel = h.open();
+
+    click('database-settings-color');
+    click('database-color-apply-c1');
+    const flyout = q('database-color-apply-picker');
+
+    expect(flyout).not.toBeNull();
+    expect(panel.root.contains(flyout)).toBe(false);
+    expect(q('database-color-apply-row')?.getAttribute('aria-checked')).toBe('true');
+    expect(q('database-color-apply-property')?.textContent).toBe('tools.database.colorApplyProperty');
+
+    click('database-color-apply-property');
+
+    expect(h.state.view.colorRules?.[0].applyTo).toBe('property');
+    expect(q('database-color-apply-picker')).toBeNull();
+    expect(q('database-color-apply-c1')?.textContent?.trim()).toBe('tools.database.colorApplyProperty');
+  });
+
+  // notion-motion.md Round 20 §4 (r20-cc-is.raw): the card's trash is "Delete conditional color rule".
+  it('names the rule trash "Delete conditional color rule", as Notion does', async () => {
+    const { default: en } = await import('../../../../src/components/i18n/locales/en.json');
+
+    expect(en['tools.database.colorDelete']).toBe('Delete conditional color rule');
+  });
+
+  it('names the cell choice "This property", as Notion does', async () => {
+    const { default: en } = await import('../../../../src/components/i18n/locales/en.json');
+
+    expect(en['tools.database.colorApplyProperty']).toBe('This property');
+  });
+
+  // notion-motion.md Round 20 §4: a new Select rule starts on "Match option".
+  it('starts a new Select rule on "Match option"', () => {
+    const h = harness();
+
+    h.open();
+    click('database-settings-color');
+    click('database-color-add');
+    click('database-pick-property-stage');
+    const [rule] = h.state.view.colorRules ?? [];
+
+    expect(rule).toMatchObject({ propertyId: 'stage', color: 'match' });
+    expect(q(`database-color-background-${rule.id}`)?.textContent?.trim()).toBe('tools.database.colorMatchOption');
+  });
+
+  // notion-motion.md Round 21 §1: what a new rule starts on, per type, also as a second rule.
+  describe('a new conditional color rule (Round 21)', () => {
+    const typed: PropertyDefinition[] = [
+      ...schema,
+      { id: 'txt', name: 'Notes', type: 'text', position: 'b0' },
+      { id: 'cb', name: 'Done', type: 'checkbox', position: 'b1' },
+      { id: 'tags', name: 'Tags', type: 'multiSelect', position: 'b2', config: { options: [{ id: 'm1', label: 'One', position: 'a0' }] } },
+      { id: 'f', name: 'Formula', type: 'formula', position: 'b3' },
+      { id: 'rel', name: 'Rel', type: 'relation', position: 'b4', relation: { targetDatabaseId: 'x' } },
+      { id: 'roll', name: 'Roll', type: 'rollup', position: 'b5' },
+      { id: 'cby', name: 'Created by', type: 'createdBy', position: 'b6' },
+      { id: 'ct', name: 'Created', type: 'createdTime', position: 'b7' },
+      { id: 'lby', name: 'Edited by', type: 'lastEditedBy', position: 'b8' },
+      { id: 'lt', name: 'Edited', type: 'lastEditedTime', position: 'b9' },
+    ];
+    const add = (h: Harness, id: string): ColorRule => {
+      click('database-color-add');
+      click(`database-pick-property-${id}`);
+      const rules = h.state.view.colorRules ?? [];
+
+      return rules[rules.length - 1];
+    };
+    const open = (view: Partial<DatabaseViewConfig> = {}): Harness => {
+      const h = harness(view);
+
+      h.ctx.schema = () => typed;
+      h.open();
+      click('database-settings-color');
+
+      return h;
+    };
+
+    it.each([
+      ['txt', 'green'], ['num', 'green'], ['due', 'green'], ['cb', 'green'], ['owner', 'green'],
+      ['stage', 'match'], ['prog', 'match'], ['tags', 'match'],
+    ])('starts %s on %s, first or second', (id, color) => {
+      const h = open();
+
+      expect(add(h, id).color).toBe(color);
+      expect(add(h, id).color).toBe(color);
+    });
+
+    it('starts Checkbox on "is" with no value and every other type on "is not empty"', () => {
+      const h = open();
+
+      expect(add(h, 'cb')).toMatchObject({ operator: 'equals', value: null });
+      expect(add(h, 'prog')).toMatchObject({ operator: 'is_not_empty', value: null });
+      expect(add(h, 'txt')).toMatchObject({ operator: 'is_not_empty', value: null });
+    });
+
+    it('never starts a rule on an operator its own flyout cannot offer', () => {
+      const h = open();
+
+      for (const property of typed.filter((p) => COLOR_RULE_TYPES.includes(p.type))) {
+        const rule = add(h, property.id);
+
+        click(`database-color-operator-${rule.id}`);
+        const picked = document.querySelector('[data-blok-testid="database-filter-operator-picker"] [aria-checked="true"]');
+
+        expect(picked?.getAttribute('data-blok-testid'), property.type).toBe(`database-filter-op-${rule.operator}`);
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        q('database-filter-operator-picker')?.closest('[data-blok-popover]')?.remove();
+      }
+    });
+
+    // The Status filter keeps Is, Is not (database-filter-labels.test.ts).
+    it('offers Is, Is not, Is empty, Is not empty on a Status rule', () => {
+      open({ colorRules: [{ id: 'c1', propertyId: 'prog', operator: 'is_not_empty', value: null, color: 'match' }] });
+      const ops = (): (string | null)[] => [...document.querySelectorAll('[data-blok-testid="database-filter-operator-picker"] [data-blok-testid^="database-filter-op-"]')]
+        .map((el) => el.getAttribute('data-blok-testid'));
+
+      click('database-color-operator-c1');
+      expect(ops()).toEqual(['database-filter-op-equals', 'database-filter-op-does_not_equal', 'database-filter-op-is_empty', 'database-filter-op-is_not_empty']);
+    });
+
+    it('labels the Multi-select switch and value "Match first option", Status "Match option"', () => {
+      open({ colorRules: [
+        { id: 'c1', propertyId: 'tags', operator: 'is_not_empty', value: null, color: 'match' },
+        { id: 'c2', propertyId: 'prog', operator: 'is_not_empty', value: null, color: 'match' },
+      ] });
+
+      expect(q('database-color-background-c1')?.textContent?.trim()).toBe('tools.database.colorMatchFirstOption');
+      expect(q('database-color-background-c2')?.textContent?.trim()).toBe('tools.database.colorMatchOption');
+      click('database-color-background-c1');
+      expect(q('database-color-match-option')?.textContent).toContain('tools.database.colorMatchFirstOption');
+      expect(q('database-color-match-option')?.getAttribute('aria-checked')).toBe('true');
+      click('database-color-pick-red');
+      click('database-color-background-c2');
+      expect(q('database-color-match-option')?.textContent).toContain('tools.database.colorMatchOption');
+    });
+  });
+
+  // notion-motion.md Round 20 §4: a ⠿ handle on each card reorders the rules; the order is their priority.
+  it('reorders conditional color rules by their handle', () => {
+    const h = harness({
+      colorRules: [
+        { id: 'c1', propertyId: 'num', operator: 'is_not_empty', value: null, color: 'gray' },
+        { id: 'c2', propertyId: 'stage', operator: 'is_not_empty', value: null, color: 'green' },
+      ],
+    });
+
+    h.open();
+    click('database-settings-color');
+    const handle = q('database-color-rules-handle-c1');
+
+    expect(handle?.getAttribute('aria-label')).toBe('tools.database.settingsDragToReorder');
+    handle?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+
+    expect(h.state.view.colorRules?.map((rule) => rule.id)).toEqual(['c2', 'c1']);
+  });
+
+  // notion-motion.md Round 20 §4 (r20-cc-bg.raw, r20-cc-swatches.raw): a 190-wide flyout, Match option, 10 swatches.
+  describe('conditional color picker', () => {
+    const COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
+
+    it('opens under the value with a focused Match option switch and ten unnamed swatches', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'stage', operator: 'is_not_empty', value: null, color: 'match' }] });
+      const panel = h.open();
+
+      click('database-settings-color');
+      click('database-color-background-c1');
+      const flyout = q('database-color-background-picker');
+      const toggle = q('database-color-match-option');
+
+      expect(flyout?.style.width).toBe('190px');
+      expect(panel.root.contains(flyout)).toBe(false);
+      expect(toggle?.getAttribute('aria-checked')).toBe('true');
+      expect(toggle).toHaveFocus();
+      expect([...(flyout?.querySelectorAll('[data-blok-database-color-swatch]') ?? [])].map((el) => el.getAttribute('data-color'))).toEqual(COLORS);
+      expect(q('database-color-pick-blue')?.textContent).toBe('');
+      expect(q('database-color-pick-blue')?.getAttribute('aria-label')).toBe('tools.database.colorBackgroundHint');
+    });
+
+    it('closes on a swatch pick, turns Match option off and shows the swatch before the name', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'stage', operator: 'is_not_empty', value: null, color: 'match' }] });
+
+      h.open();
+      click('database-settings-color');
+      click('database-color-background-c1');
+      click('database-color-pick-blue');
+
+      expect(h.state.view.colorRules?.[0].color).toBe('blue');
+      expect(q('database-color-background-picker')).toBeNull();
+      expect(q('database-color-background-c1')?.querySelector('[data-blok-database-color-chip]')?.getAttribute('data-color')).toBe('blue');
+
+      click('database-color-background-c1');
+
+      expect(q('database-color-match-option')?.getAttribute('aria-checked')).toBe('false');
+      expect(q('database-color-pick-blue')?.getAttribute('aria-pressed')).toBe('true');
+      expect(q('database-color-pick-red')?.getAttribute('aria-pressed')).toBe('false');
+
+      click('database-color-match-option');
+
+      expect(h.state.view.colorRules?.[0].color).toBe('match');
+    });
+
+    it('has no Match option for a rule on a property without options', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'num', operator: 'is_not_empty', value: null, color: 'gray' }] });
+
+      h.open();
+      click('database-settings-color');
+      click('database-color-background-c1');
+
+      expect(q('database-color-background-picker')).not.toBeNull();
+      expect(q('database-color-match-option')).toBeNull();
+    });
+  });
+
+  // notion-motion.md Round 20 §4 (r20-cc-intro.raw, r20-cc-sel.raw, r20-cc-list-style.raw, r20-cc-ops.raw, r20-cc-del*.raw).
+  describe('conditional color page', () => {
+    const note = (): Element | null => document.querySelector('[data-blok-testid="database-view-settings"] [data-blok-database-panel-note]');
+
+    it('shows the intro text and a "New color setting" button while there is no rule', () => {
+      harness().open();
+      click('database-settings-color');
+
+      expect(note()?.textContent).toBe('tools.database.colorBlurb');
+      expect(q('database-color-add')?.hasAttribute('data-blok-database-color-new')).toBe(true);
+    });
+
+    it('drops the intro once a rule exists and heads each card "Property operator ⌄" with a trash', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'stage', operator: 'is_not_empty', value: null, color: 'match' }] });
+
+      h.open();
+      click('database-settings-color');
+      const operator = q('database-color-operator-c1');
+
+      expect(note()).toBeNull();
+      expect(q('database-color-add')?.hasAttribute('data-blok-database-color-add-another')).toBe(true);
+      expect(q('database-color-rule-c1')?.querySelector('[data-blok-database-chip-header]')?.contains(operator)).toBe(true);
+      // notion-motion.md Round 21 §1: the property name is plain text outside the operator button.
+      expect(operator?.textContent?.trim()).toBe('tools.database.filteroperator.isnotempty');
+      expect(operator?.previousElementSibling?.textContent).toBe('Stage');
+      expect(operator?.previousElementSibling?.hasAttribute('data-blok-database-color-rule-name')).toBe(true);
+      expect(q('database-color-delete-c1')?.getAttribute('aria-label')).toBe('tools.database.colorDelete');
+      expect(q('database-color-condition-c1')).toBeNull();
+    });
+
+    it('picks the operator from a 190-wide flyout under the header button', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'stage', operator: 'is_not_empty', value: null, color: 'match' }] });
+      const panel = h.open();
+
+      click('database-settings-color');
+      click('database-color-operator-c1');
+      const flyout = q('database-filter-operator-picker');
+
+      expect(flyout?.style.width).toBe('190px');
+      expect(panel.root.contains(flyout)).toBe(false);
+      click('database-filter-op-equals');
+
+      expect(h.state.view.colorRules?.[0].operator).toBe('equals');
+      expect(q('database-filter-operator-picker')).toBeNull();
+    });
+
+    it('shows a value field under the header when the operator takes one, opening the value flyout', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'stage', operator: 'equals', value: null, color: 'match' }] });
+
+      h.open();
+      click('database-settings-color');
+      const card = q('database-color-rule-c1');
+      const header = card?.querySelector('[data-blok-database-chip-header]');
+
+      expect(header?.nextElementSibling).toBe(q('database-color-value-c1'));
+      click('database-color-value-c1');
+      expect(q('database-filter-value-picker')).not.toBeNull();
+    });
+
+    // notion-motion.md Round 20 §4 (r20-cc-is.raw, r20-cc-red.png): an empty Select value reads "Select...", a pick shows its token.
+    it('shows a Select rule\'s value as its option token, and "Select..." while empty', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'stage', operator: 'equals', value: null, color: 'match' }] });
+
+      h.open();
+      click('database-settings-color');
+
+      expect(q('database-color-value-c1')?.textContent).toBe('tools.database.colorValuePlaceholder');
+
+      h.ctx.updateView({ colorRules: [{ id: 'c1', propertyId: 'stage', operator: 'equals', value: ['o1'], color: 'match' }] });
+      const token = q('database-color-value-c1')?.querySelector('[data-blok-database-option-pill]');
+
+      expect(token?.textContent).toBe('Idea');
+      expect(q('database-color-value-c1')?.hasAttribute('data-empty')).toBe(false);
+    });
+
+    // notion-motion.md Round 21 §1 (r21-cc-date-cc.raw, r21-cc-date-is-cc.raw): "Date is not empty" until the operator
+    // takes a value, then "Start date ⌄ is ⌄".
+    it('heads a Date rule with its name until the operator takes a value', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'due', operator: 'is_not_empty', value: null, color: 'green' }] });
+      const header = (): Element | null | undefined => q('database-color-rule-c1')?.querySelector('[data-blok-database-color-rule-header]');
+
+      h.open();
+      click('database-settings-color');
+
+      expect(q('database-color-side-c1')).toBeNull();
+      expect(header()?.querySelector('[data-blok-database-color-rule-name]')?.textContent).toBe('Due');
+      expect(header()?.hasAttribute('data-blok-database-color-rule-plain-date')).toBe(true);
+
+      h.ctx.updateView({ colorRules: [{ id: 'c1', propertyId: 'due', operator: 'equals', value: null, color: 'green' }] });
+
+      expect(q('database-color-side-c1')?.textContent?.trim()).toBe('tools.database.dateStart');
+      expect(header()?.querySelector('[data-blok-database-color-rule-name]')).toBeNull();
+      expect(header()?.hasAttribute('data-blok-database-color-rule-plain-date')).toBe(false);
+
+      // An End date side stays visible, or the rule would look like it reads the start.
+      h.ctx.updateView({ colorRules: [{ id: 'c1', propertyId: 'due', operator: 'end:is_empty', value: null, color: 'green' }] });
+
+      expect(q('database-color-side-c1')?.textContent?.trim()).toBe('tools.database.dateEnd');
+    });
+
+    // notion-motion.md Round 21 §1 (r21-cc-num-eq-cc.raw): Number "=" shows the "=" inside the value box.
+    it('puts a "=" before a Number rule\'s value only on "="', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'num', operator: 'equals', value: null, color: 'green' }] });
+      const prefix = (): Element | null | undefined => q('database-color-rule-c1')?.querySelector('[data-blok-database-color-rule-prefix]');
+
+      h.open();
+      click('database-settings-color');
+
+      expect(prefix()?.textContent).toBe('=');
+      expect(prefix()?.parentElement?.contains(q('database-color-value-c1'))).toBe(true);
+
+      h.ctx.updateView({ colorRules: [{ id: 'c1', propertyId: 'num', operator: 'greater_than', value: null, color: 'green' }] });
+
+      expect(prefix()).toBeNull();
+      expect(q('database-color-value-c1')).not.toBeNull();
+    });
+
+    // notion-motion.md Round 21 §2 (r21-board-cc-cc.raw, r21-list-cc-cc.raw): a board says "Card background", a list
+    // "Page background"; neither has "Apply to".
+    it.each([
+      ['board', 'tools.database.colorCardBackground'],
+      ['list', 'tools.database.colorPageBackground'],
+      ['table', 'tools.database.colorPageBackground'],
+    ] as const)('labels a %s rule\'s background %s', (type, label) => {
+      harness({ type, colorRules: [{ id: 'c1', propertyId: 'num', operator: 'is_not_empty', value: null, color: 'green' }] }).open();
+      click('database-settings-color');
+
+      expect(q('database-color-rule-c1')?.querySelector('[data-blok-database-color-setting-label]')?.textContent).toBe(label);
+      expect(exists('database-color-apply-c1')).toBe(type === 'table');
+    });
+
+    // notion-motion.md Round 21 §1: "Select..." on Status, Multi-select, Date, Checkbox and Person too.
+    it('reads "Select..." on every measured picker type while empty', () => {
+      const h = harness({ colorRules: [
+        { id: 'c1', propertyId: 'prog', operator: 'equals', value: null, color: 'match' },
+        { id: 'c2', propertyId: 'tags', operator: 'contains', value: null, color: 'match' },
+        { id: 'c3', propertyId: 'due', operator: 'equals', value: null, color: 'green' },
+        { id: 'c4', propertyId: 'cb', operator: 'equals', value: null, color: 'green' },
+        { id: 'c5', propertyId: 'owner', operator: 'contains', value: null, color: 'green' },
+      ] });
+
+      h.ctx.schema = () => [...schema,
+        { id: 'tags', name: 'Tags', type: 'multiSelect', position: 'b0', config: { options: [{ id: 'm1', label: 'One', position: 'a0' }] } },
+        { id: 'cb', name: 'Done', type: 'checkbox', position: 'b1' }];
+      h.open();
+      click('database-settings-color');
+
+      for (const id of ['c1', 'c2', 'c3', 'c4', 'c5']) {
+        const value = q(`database-color-value-${id}`);
+
+        expect(value?.textContent, id).toBe('tools.database.colorValuePlaceholder');
+        expect(value?.hasAttribute('data-empty'), id).toBe(true);
+      }
+    });
+
+    // notion-motion.md Round 21 §1 (r21-cc-st-picked.png): a Status pick shows as its option token.
+    it('shows a Status pick as its option token', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'prog', operator: 'equals', value: ['s1'], color: 'match' }] });
+
+      h.open();
+      click('database-settings-color');
+
+      expect(q('database-color-value-c1')?.querySelector('[data-blok-database-option-pill]')?.textContent).toBe('Not started');
+      expect(q('database-color-value-c1')?.hasAttribute('data-empty')).toBe(false);
+    });
+
+    // notion-motion.md Round 20 §4 (r20-cc-new.raw): the property list is a 258-wide flyout with a focused search.
+    it('picks a new rule\'s property from a flyout and stays on the color page', () => {
+      const h = harness();
+      const panel = h.open();
+
+      click('database-settings-color');
+      click('database-color-add');
+      const flyout = q('database-color-property-picker');
+
+      expect(flyout).not.toBeNull();
+      expect(panel.root.contains(flyout)).toBe(false);
+      expect(flyout?.style.width).toBe('258px');
+      expect(flyout?.querySelector('[data-blok-testid="database-property-picker-search"]')).toHaveFocus();
+
+      click('database-pick-property-num');
+      const [rule] = h.state.view.colorRules ?? [];
+
+      expect(q('database-color-property-picker')).toBeNull();
+      expect(q(`database-color-rule-${rule.id}`)).not.toBeNull();
+      expect(panel.root.contains(q('database-color-add'))).toBe(true);
+    });
+
+    // notion-motion.md Round 20 §4 (r20-cc-selval.raw): the value flyout is 240 wide, not the advanced filter's 260.
+    it('opens a 240-wide value flyout', () => {
+      harness({ colorRules: [{ id: 'c1', propertyId: 'stage', operator: 'equals', value: null, color: 'match' }] }).open();
+      click('database-settings-color');
+      click('database-color-value-c1');
+
+      expect(q('database-filter-value-picker')?.style.width).toBe('240px');
+    });
+
+    it('deletes a rule at once with its trash, and the last delete brings back the intro', () => {
+      const h = harness({ colorRules: [{ id: 'c1', propertyId: 'num', operator: 'is_not_empty', value: null, color: 'gray' }] });
+
+      h.open();
+      click('database-settings-color');
+      click('database-color-delete-c1');
+
+      expect(h.state.view.colorRules).toEqual([]);
+      expect(note()?.textContent).toBe('tools.database.colorBlurb');
+    });
+  });
+
+  it('keeps conditional color rules in order while the view is locked', () => {
+    const h = harness({
+      colorRules: [
+        { id: 'c1', propertyId: 'num', operator: 'is_not_empty', value: null, color: 'gray' },
+        { id: 'c2', propertyId: 'stage', operator: 'is_not_empty', value: null, color: 'green' },
+      ],
+    });
+
+    h.state.locked = true;
+    h.open();
+    click('database-settings-color');
+    q('database-color-rules-handle-c1')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }));
+
+    expect(h.state.view.colorRules?.map((rule) => rule.id)).toEqual(['c1', 'c2']);
+    expect(q('database-color-rules-handle-c1')).toBeNull();
+    expect(document.querySelector('[data-blok-database-color-rules]')).not.toBeNull();
   });
 
   it('blocks shared edits while locked, but not personal filters', () => {

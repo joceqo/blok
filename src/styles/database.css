@@ -245,6 +245,20 @@
   --blok-database-starter-tile-purple-ink: var(--blok-color-purple-text);
   --blok-database-starter-tile-pink-bg: var(--blok-color-pink-bg);
   --blok-database-starter-tile-pink-ink: var(--blok-color-pink-text);
+  /* Conditional color on a table row or cell: Notion's opaque swatch fills (notion-motion.md Round 20 §4).
+     Gray, green and blue equal the measured starter tiles, so they follow those into dark. */
+  --blok-database-rule-default-bg: transparent;
+  --blok-database-rule-gray-bg: var(--blok-database-starter-tile-gray-bg);
+  --blok-database-rule-brown-bg: rgb(245, 237, 233);
+  --blok-database-rule-orange-bg: rgb(251, 235, 222);
+  --blok-database-rule-yellow-bg: rgb(249, 243, 220);
+  --blok-database-rule-green-bg: var(--blok-database-starter-tile-green-bg);
+  --blok-database-rule-blue-bg: var(--blok-database-starter-tile-blue-bg);
+  --blok-database-rule-purple-bg: rgb(243, 235, 249);
+  --blok-database-rule-pink-bg: rgb(250, 233, 241);
+  --blok-database-rule-red-bg: rgb(252, 233, 231);
+  /* A conditional color card (r20-cc-list-style.raw): rgb(249, 248, 247), Notion's panel surface. */
+  --blok-database-color-rule-bg: var(--blok-database-place-view-head-bg);
   /* "More templates" (research/26 §2): modal bg, source card fill. Dark is unmeasured. */
   --blok-database-tpl-gallery-bg: rgb(249, 248, 247);
   --blok-database-tpl-gallery-card-bg: rgba(66, 35, 3, 0.03);
@@ -630,6 +644,13 @@
     --blok-database-starter-tile-blue-ink: var(--blok-database-option-blue-text);
     --blok-database-starter-tile-gray-bg: rgb(56, 56, 54);
     --blok-database-starter-tile-gray-ink: var(--blok-database-option-gray-text);
+    /* Unmeasured in dark: the conditional fills take Blok's block colours. */
+    --blok-database-rule-brown-bg: var(--blok-color-brown-bg);
+    --blok-database-rule-orange-bg: var(--blok-color-orange-bg);
+    --blok-database-rule-yellow-bg: var(--blok-color-yellow-bg);
+    --blok-database-rule-purple-bg: var(--blok-color-purple-bg);
+    --blok-database-rule-pink-bg: var(--blok-color-pink-bg);
+    --blok-database-rule-red-bg: var(--blok-color-red-bg);
     --blok-database-tpl-gallery-bg: rgb(25, 25, 25);
     --blok-database-tpl-gallery-card-bg: rgba(255, 255, 255, 0.03);
     --blok-database-confirm-shadow: rgb(56, 56, 54) 0 0 0 1px, rgba(25, 25, 25, 0.64) 0 24px 48px, rgba(25, 25, 25, 0.56) 0 4px 12px;
@@ -979,6 +1000,13 @@
   --blok-database-starter-tile-blue-ink: var(--blok-database-option-blue-text);
   --blok-database-starter-tile-gray-bg: rgb(56, 56, 54);
   --blok-database-starter-tile-gray-ink: var(--blok-database-option-gray-text);
+  /* Unmeasured in dark: the conditional fills take Blok's block colours. */
+  --blok-database-rule-brown-bg: var(--blok-color-brown-bg);
+  --blok-database-rule-orange-bg: var(--blok-color-orange-bg);
+  --blok-database-rule-yellow-bg: var(--blok-color-yellow-bg);
+  --blok-database-rule-purple-bg: var(--blok-color-purple-bg);
+  --blok-database-rule-pink-bg: var(--blok-color-pink-bg);
+  --blok-database-rule-red-bg: var(--blok-color-red-bg);
   --blok-database-tpl-gallery-bg: rgb(25, 25, 25);
   --blok-database-tpl-gallery-card-bg: rgba(255, 255, 255, 0.03);
   --blok-database-confirm-shadow: rgb(56, 56, 54) 0 0 0 1px, rgba(25, 25, 25, 0.64) 0 24px 48px, rgba(25, 25, 25, 0.56) 0 4px 12px;
@@ -7362,6 +7390,13 @@ textarea[data-blok-database-property-description][data-blok-field] {
   border-radius: var(--blok-radius-surface);
 }
 
+/* A panel sized to its rows (the advanced filter): the box follows it when a redraw makes it wider.
+   The popover's min-width is its show()-time --width, so it goes to 0 too. */
+[data-blok-popover-custom-class~='blok-database-panel'] [data-blok-popover-container]:has([data-blok-database-panel][data-fit-content]) {
+  inline-size: max-content;
+  min-inline-size: 0;
+}
+
 /* research/35 §2.3, research/27 18.png: on a full-page database View settings is a side panel from under the
    toolbar row to the window bottom. database-panel.ts sets the panel's height. */
 [data-blok-popover][data-blok-popover-custom-class~='blok-database-docked-page'] > [data-blok-popover-container] {
@@ -8370,7 +8405,8 @@ textarea[data-blok-database-cell-input] {
 }
 
 /* The box is field.css's look; Notion's text is 14px/16.8px. */
-[data-blok-database-date-field][data-blok-field] {
+[data-blok-database-date-field][data-blok-field],
+[data-blok-database-chip-date-field][data-blok-field] {
   font-size: 14px;
   line-height: 16.8px;
 }
@@ -10677,8 +10713,20 @@ button[data-blok-database-table-group-count]:hover {
   transform: rotate(180deg);
 }
 
+/* notion-motion.md Round 19 §2: one text span, cut at 180px. Only the name is 500; a chip with no value is 400 throughout. */
+[data-blok-database-chip-text] {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 [data-blok-database-chip-name] {
   font-weight: 500;
+}
+
+[data-blok-database-filter-pill]:not([data-active]) [data-blok-database-chip-name] {
+  font-weight: 400;
 }
 
 [data-blok-database-chip-divider] {
@@ -10716,6 +10764,11 @@ button[data-blok-database-table-group-count]:hover {
   color: var(--blok-database-ink-secondary);
   font: inherit;
   cursor: pointer;
+}
+
+/* notion-motion.md Round 18 §2 (r18-filter-one.raw): the operator is 18 tall, the ⋯ stays 20. */
+[data-blok-database-chip-operator] {
+  height: 18px;
 }
 
 [data-blok-database-chip-operator]:hover,
@@ -10811,6 +10864,69 @@ button[data-blok-database-table-group-count]:hover {
 [data-blok-database-chip-day][data-today] {
   color: var(--blok-color-red-text);
   font-weight: 600;
+}
+
+/* notion-motion.md Round 20 §3 (r20-ct.raw): the "is" day field, 236x28 in the 260 popover, with ⊗ and the presets ⌄
+   (20x20, tertiary ink) inside it. The box is field.css's look. */
+[data-blok-database-chip-date-field][data-blok-field] {
+  margin-inline: var(--blok-space-2);
+  gap: var(--blok-space-1);
+  padding-inline-end: var(--blok-space-1);
+}
+
+[data-blok-database-chip-date-field] > button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--blok-radius-control-sm);
+  background: transparent;
+  color: var(--blok-database-ink-tertiary);
+  cursor: pointer;
+}
+
+[data-blok-database-chip-date-field] > button svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (hover: hover) {
+  [data-blok-database-chip-date-field] > button:hover {
+    background-color: var(--blok-database-hover-bg);
+  }
+}
+
+[data-blok-database-chip-date-input][aria-invalid="true"] {
+  color: var(--blok-color-red-text);
+}
+
+/* r20-ct-wk.raw: seven 32px columns, the first day 20 in from the popover's edge. */
+[data-blok-database-chip-month] {
+  padding-inline: var(--blok-space-3-5);
+}
+
+/* notion-motion.md Round 21 §6 (r21-df-is-cal.raw): the calendar starts 20 under the field; ‹ › and ⊗ are 24x24. */
+[data-blok-database-chip-month] [data-blok-database-date-header] {
+  margin-top: var(--blok-space-5);
+}
+
+[data-blok-database-chip-month] :is([data-blok-database-date-prev], [data-blok-database-date-next]),
+[data-blok-database-chip-date-field] > [data-blok-database-chip-date-clear] {
+  width: 24px;
+  height: 24px;
+}
+
+[data-blok-database-chip-date-field] > [data-blok-database-chip-date-clear] {
+  border-radius: var(--blok-radius-pill);
+}
+
+/* Round 21 §6: under the day calendar the note has no rule above it. */
+[data-blok-database-chip-month] ~ [data-blok-database-chip-note] {
+  border-block-start: none;
 }
 
 [data-blok-database-chip-note] {
@@ -12165,6 +12281,11 @@ input[data-blok-database-picker-search]:focus {
   margin-block-start: var(--blok-space-0-25);
 }
 
+/* notion-motion.md Round 18 §2 (r18-adv-addrule.raw), Round 19 §1 (r19-adv-groupmore.raw, r19-adv-andor.raw): a row with a hint is 45 tall. */
+[data-blok-database-panel-page="sort-flyout"] > [data-blok-database-panel-row]:has(> [data-blok-database-panel-text]) {
+  min-height: 45px;
+}
+
 /* Round 10 "Group by list": "None" has no icon and keeps its text at x+12. */
 [data-blok-database-panel-page="pick"] [data-blok-database-property-picker-list] > [data-blok-database-panel-row]:has(> [data-blok-database-panel-icon]),
 [data-blok-database-panel-page="picker"] [data-blok-database-picker-list] > [data-blok-database-panel-row]:has(> [data-blok-database-panel-icon]) {
@@ -12395,6 +12516,28 @@ input[data-blok-database-picker-search]:focus {
   height: 14px;
 }
 
+/* notion-motion.md Round 20 §4: a 12x22 handle on the card's left edge (x - 8), shown on hover.
+   Its top is unmeasured: level with the card's header. */
+[data-blok-database-color-rules] [data-blok-database-panel-list-item] {
+  position: relative;
+}
+
+[data-blok-database-color-rules] [data-blok-database-panel-handle] {
+  position: absolute;
+  inset-block-start: var(--blok-space-1);
+  inset-inline-start: -8px;
+  z-index: 1;
+  width: 12px;
+  height: 22px;
+  color: var(--blok-database-table-header-icon);
+  opacity: 0;
+}
+
+[data-blok-database-color-rules] [data-blok-database-panel-list-item]:hover > [data-blok-database-panel-handle],
+[data-blok-database-color-rules] [data-blok-database-panel-handle]:focus-visible {
+  opacity: 1;
+}
+
 /* findings V14 (12-notion-propvis.png): "Shown in table" with a 12px "Hide all", then glyph, name, eye. */
 [data-blok-database-property-visibility-header] {
   display: flex;
@@ -12464,12 +12607,182 @@ input[data-blok-database-picker-search]:focus {
   opacity: 0.4;
 }
 
-[data-blok-database-filter-group],
+/* notion-motion.md Round 20 §4 (r20-cc-list-style.raw): 258-wide filled cards, radius 10, 12px apart.
+   The card's inner padding is unmeasured. */
+[data-blok-database-color-rules] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--blok-space-3);
+  padding: var(--blok-space-1) var(--blok-space-3) var(--blok-space-3);
+}
+
+/* r20-cc-list-style.raw: the trash sits 6 down (1 border + 5), the lines 32 apart, the card 100 tall. */
 [data-blok-database-color-rule] {
-  margin-block: var(--blok-space-1);
-  padding-block: var(--blok-space-1);
-  border: 1px solid var(--blok-database-table-border);
-  border-radius: var(--blok-radius-control-lg);
+  padding: 5px var(--blok-space-1);
+  border: 1px solid var(--blok-database-color-rule-bg);
+  border-radius: var(--blok-radius-surface);
+  background-color: var(--blok-database-color-rule-bg);
+}
+
+/* r21-cc-*-cc.raw: the name's text starts 13 in from the card, as the lines below it. */
+[data-blok-database-color-rule-header] {
+  padding: 0 0 0 var(--blok-space-2);
+}
+
+/* r21-cc-date-cc.raw: "Date is not empty" sits 4px lower; the card is 104, not 100. */
+[data-blok-database-color-rule-header][data-blok-database-color-rule-plain-date] {
+  padding-block-start: var(--blok-space-1);
+}
+
+/* r21-cc-st-is-cc.raw: the name is 400 and lighter than the operator; Blok's AA step of that ink. */
+[data-blok-database-color-rule-name] {
+  color: var(--blok-database-ink-tertiary);
+}
+
+[data-blok-database-color-rule-lead] {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+/* notion-motion.md Round 21 §1: the operator button is padded 0 2px and starts 2px after the name,
+   so name text to operator text is 4; its ⌄ sits 4 after the text (29.6 wide for "is"). Two buttons stand 6 apart ("Start date ⌄ is ⌄", r21-cc-date-is-cc.raw). */
+[data-blok-database-color-rule-header] [data-blok-database-chip-operator] {
+  gap: var(--blok-space-1);
+  margin-inline-start: var(--blok-space-0-5);
+  padding-inline: var(--blok-space-0-5);
+}
+
+[data-blok-database-color-rule-header] [data-blok-database-chip-operator] + [data-blok-database-chip-operator] {
+  margin-inline-start: var(--blok-space-1-5);
+}
+
+[data-blok-database-color-rule-delete] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--blok-radius-control);
+  background: transparent;
+  color: var(--blok-database-table-header-icon);
+  cursor: pointer;
+}
+
+[data-blok-database-color-rule-delete]:hover:not(:disabled),
+:where(:root:not([data-blok-modality="pointer"])) [data-blok-database-color-rule-delete]:focus-visible {
+  background-color: var(--blok-database-table-header-hover-bg);
+}
+
+[data-blok-database-color-rule-delete] svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* r20-cc-is.raw: a 240x34 button 9 in and 36 down, holding the 232x30 field 13 in and 38 down. */
+/* r21-cc-st-is-cc.raw: the card with a field is 143. */
+button[data-blok-database-color-rule-value] {
+  display: block;
+  width: calc(100% - 2 * var(--blok-space-1));
+  height: 34px;
+  margin: var(--blok-space-1-5) var(--blok-space-1) var(--blok-space-0-75);
+  padding: var(--blok-space-0-5) var(--blok-space-1);
+  border: none;
+  border-radius: var(--blok-radius-control);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+button[data-blok-database-color-rule-value]:hover:not(:disabled) {
+  background-color: var(--blok-database-table-header-hover-bg);
+}
+
+/* r21-cc-num-field.raw, r21-cc-text-contains-cc.raw: a 232x28 box, padding 3px 6px, 36 down the card;
+   the card is 137 for Text and 141 for Number "=". */
+label[data-blok-database-color-rule-box] {
+  display: flex;
+  align-items: center;
+  gap: var(--blok-space-1-5);
+  width: calc(100% - 2 * var(--blok-space-2));
+  height: 28px;
+  margin: var(--blok-space-1-5) var(--blok-space-2) var(--blok-space-0-75);
+  padding: var(--blok-space-0-75) var(--blok-space-1-5);
+  cursor: text;
+}
+
+label[data-blok-database-color-rule-box]:has([data-blok-database-color-rule-prefix]) {
+  margin-block-end: calc(var(--blok-space-0-75) + var(--blok-space-1));
+}
+
+/* r21-cc-num-eq-cc.raw: "=" 14px 400 rgb(161, 158, 153), Blok's placeholder ink. */
+[data-blok-database-color-rule-prefix] {
+  flex: none;
+  color: var(--blok-database-panel-value-text);
+}
+
+[data-blok-database-color-rule-box] > [data-blok-database-panel-input] {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+/* r20-cc-is.raw: 232x30, radius 6, padding 4px 6px. */
+[data-blok-database-color-rule-field] {
+  display: block;
+  height: 30px;
+  line-height: 22px;
+  padding: var(--blok-space-1) var(--blok-space-1-5);
+  border: none;
+  border-radius: var(--blok-radius-control);
+  background-color: var(--blok-database-panel-input-bg);
+  box-shadow: inset 0 0 0 1px var(--blok-database-table-control-border);
+  color: var(--blok-database-ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+[data-blok-database-color-rule-value][data-empty] > [data-blok-database-color-rule-field] {
+  color: var(--blok-database-panel-value-text);
+}
+
+/* r20-cc-intro.raw: a blue 258x28 "New color setting", 14px 500, radius 6; the blue is Blok's AA step of it. */
+[data-blok-database-panel-row]:is([data-blok-database-color-new], [data-blok-database-color-add-another]) {
+  justify-content: center;
+  width: calc(100% - 2 * var(--blok-space-3));
+  margin-inline: var(--blok-space-3);
+  margin-block-end: var(--blok-space-2);
+}
+
+[data-blok-database-panel-row][data-blok-database-color-new] {
+  background-color: var(--blok-database-new-bg);
+  color: var(--blok-database-new-text);
+  font-weight: 500;
+}
+
+[data-blok-database-panel-row][data-blok-database-color-new]:hover:not(:disabled) {
+  background-color: var(--blok-database-new-hover-bg);
+}
+
+[data-blok-database-panel-row][data-blok-database-color-new] [data-blok-database-panel-icon] {
+  color: inherit;
+}
+
+/* r20-cc-two.raw: "Add another" is bordered, 1px rgb(240, 239, 237). */
+[data-blok-database-panel-row][data-blok-database-color-add-another] {
+  border: 1px solid var(--blok-database-feed-actions-border);
 }
 
 [data-blok-database-filter-rule],
@@ -12477,6 +12790,113 @@ input[data-blok-database-picker-search]:focus {
   display: flex;
   align-items: center;
 }
+
+/* A card's "Page background" / "Apply to" line: only the value is a button (notion-motion.md Round 20 §4).
+   r20-cc-list-style.raw: the lines are 32 apart (Page background y 348, Apply to y 380). */
+[data-blok-database-color-setting] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--blok-space-2);
+  min-height: 32px;
+  padding-inline: var(--blok-space-2);
+}
+
+[data-blok-database-color-setting-label] {
+  color: var(--blok-database-ink);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+[data-blok-database-color-setting-value] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--blok-space-1);
+  min-height: 24px;
+  padding: 0 var(--blok-space-1);
+  border: none;
+  border-radius: var(--blok-radius-control);
+  background: transparent;
+  color: var(--blok-database-panel-value-text);
+  font: inherit;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+[data-blok-database-color-setting-value]:hover:not(:disabled),
+:where(:root:not([data-blok-modality="pointer"])) [data-blok-database-color-setting-value]:focus-visible {
+  background-color: var(--blok-database-table-header-hover-bg);
+}
+
+[data-blok-database-color-setting-value]:disabled {
+  cursor: default;
+}
+
+[data-blok-database-color-setting-value] svg {
+  width: 16px;
+  height: 16px;
+  color: var(--blok-database-table-gutter-icon);
+}
+
+/* Colour picker (notion-motion.md Round 20 §4, r20-cc-swatches.raw): 2 rows of 5 swatches. A chip's fill is
+   the row fill; its 1px ring is the option tag colour (Default rings like Gray). Hover is unmeasured. */
+[data-blok-database-color-swatches] {
+  display: grid;
+  grid-template-columns: repeat(5, 30px);
+  gap: var(--blok-space-2) var(--blok-space-1);
+  justify-content: space-between;
+  padding: var(--blok-space-2);
+}
+
+[data-blok-database-color-swatch] {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  padding: var(--blok-space-0-5);
+  border: none;
+  border-radius: var(--blok-radius-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+[data-blok-database-color-swatch]:hover,
+:where(:root:not([data-blok-modality="pointer"])) [data-blok-database-color-swatch]:focus-visible {
+  background-color: var(--blok-database-table-header-hover-bg);
+}
+
+/* Notion rings the current swatch blue; Blok's selected states stay neutral. */
+[data-blok-database-color-swatch][aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--blok-icon-active-text);
+}
+
+[data-blok-database-color-chip] {
+  flex: 0 0 auto;
+  box-shadow: inset 0 0 0 1px var(--_blok-database-chip-ring);
+}
+
+[data-blok-database-color-swatch] > [data-blok-database-color-chip] {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--blok-radius-control);
+}
+
+[data-blok-database-color-setting-value] > [data-blok-database-color-chip] {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--blok-radius-control-sm);
+}
+
+[data-blok-database-color-chip][data-color="default"] { --_blok-database-chip-ring: var(--blok-database-option-gray-bg); background-color: var(--blok-database-rule-default-bg); }
+[data-blok-database-color-chip][data-color="gray"] { --_blok-database-chip-ring: var(--blok-database-option-gray-bg); background-color: var(--blok-database-rule-gray-bg); }
+[data-blok-database-color-chip][data-color="brown"] { --_blok-database-chip-ring: var(--blok-database-option-brown-bg); background-color: var(--blok-database-rule-brown-bg); }
+[data-blok-database-color-chip][data-color="orange"] { --_blok-database-chip-ring: var(--blok-database-option-orange-bg); background-color: var(--blok-database-rule-orange-bg); }
+[data-blok-database-color-chip][data-color="yellow"] { --_blok-database-chip-ring: var(--blok-database-option-yellow-bg); background-color: var(--blok-database-rule-yellow-bg); }
+[data-blok-database-color-chip][data-color="green"] { --_blok-database-chip-ring: var(--blok-database-option-green-bg); background-color: var(--blok-database-rule-green-bg); }
+[data-blok-database-color-chip][data-color="blue"] { --_blok-database-chip-ring: var(--blok-database-option-blue-bg); background-color: var(--blok-database-rule-blue-bg); }
+[data-blok-database-color-chip][data-color="purple"] { --_blok-database-chip-ring: var(--blok-database-option-purple-bg); background-color: var(--blok-database-rule-purple-bg); }
+[data-blok-database-color-chip][data-color="pink"] { --_blok-database-chip-ring: var(--blok-database-option-pink-bg); background-color: var(--blok-database-rule-pink-bg); }
+[data-blok-database-color-chip][data-color="red"] { --_blok-database-chip-ring: var(--blok-database-option-red-bg); background-color: var(--blok-database-rule-red-bg); }
 
 [data-blok-database-filter-rule] > [data-blok-database-panel-note] {
   flex: 0 0 48px;
@@ -12486,6 +12906,182 @@ input[data-blok-database-picker-search]:focus {
 
 [data-blok-database-sort-row] {
   gap: var(--blok-space-2);
+}
+
+/*
+ * notion-motion.md Round 18 §2 (r18-adv-open.raw), popover at x 539: the row 8 down, the property button at +76,
+ * buttons 32 tall and 8 apart (712.1 → 720.1), the value text 164 wide, 14 after the operator and 16 before
+ * the 32×32 ⋯, which ends 8 short of the edge. The 4/60/8 split of the 76 and the field's 6/8 padding are
+ * derived from those rects, not read.
+ */
+[data-blok-database-filter-rule] {
+  flex-wrap: nowrap;
+  gap: var(--blok-space-2);
+  padding: var(--blok-space-1);
+}
+
+[data-blok-database-filter-rule] > [data-blok-database-panel-note],
+[data-blok-database-filter-group-line] > [data-blok-database-panel-note] {
+  flex-basis: 60px;
+}
+
+/* The And/Or choice holds the same column, so every rule's property button lines up at +76. */
+[data-blok-database-filter-rule] > [data-blok-database-panel-row]:not([data-blok-database-filter-rule-button]),
+[data-blok-database-filter-group-line] > [data-blok-database-panel-row] {
+  flex: 0 0 60px;
+  width: 60px;
+}
+
+/*
+ * Round 19 §1 (r19-adv-andor.raw): "And ⌄" is 61 wide at x 546, so it starts 1px left of the column and the
+ * property button still starts at +76. In 60px "And" (26.4 at 14px 500) lost its "nd". A longer word grows the button.
+ */
+[data-blok-database-filter-rule] > [data-blok-database-panel-row][data-blok-database-filter-conjunction],
+[data-blok-database-filter-group-line] > [data-blok-database-panel-row][data-blok-database-filter-conjunction] {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 61px;
+}
+
+/*
+ * notion-motion.md Round 19 §1 (r19-adv-group.raw): the group's And/Or and ⋯ stay in the outer columns, and the
+ * box fills the property column on. Inside, rules and "+ Add filter rule" are 8 apart, the box 80 tall for one rule.
+ */
+[data-blok-database-filter-group-line] {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--blok-space-2);
+  padding: var(--blok-space-1);
+}
+
+[data-blok-database-filter-group-line] > [data-blok-database-panel-note] {
+  flex-shrink: 0;
+  padding-block: 0;
+  padding-inline: var(--blok-space-2) 0;
+  line-height: 32px;
+}
+
+[data-blok-database-filter-group] {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--blok-space-2);
+  min-width: 0;
+  padding: var(--blok-space-2) var(--blok-space-2) 0;
+  border: none;
+  border-radius: var(--blok-radius-control);
+  background-color: var(--blok-database-column-bg);
+}
+
+[data-blok-database-filter-group] > [data-blok-database-filter-rule],
+[data-blok-database-filter-group] > [data-blok-database-filter-group-line] {
+  padding: 0;
+}
+
+/* Round 18 §2 (r18-adv-open.raw) and Round 19 §1 (r19-adv-group.raw): "+ Add filter rule ⌄" is 32 tall. */
+[data-blok-database-filter-add-rule] {
+  height: 32px;
+}
+
+/* notion-motion.md Round 19 §1 (r19-adv-andor.raw): "And ⌄" is a white bordered button like the rule's, in the 60 column. */
+[data-blok-database-filter-conjunction] {
+  justify-content: space-between;
+  margin-inline-start: -1px;
+  gap: var(--blok-space-1);
+  height: 32px;
+  padding: 0 var(--blok-space-2);
+  border: 1px solid var(--blok-database-table-control-border);
+  border-radius: var(--blok-radius-control);
+  background-color: var(--blok-database-sort-button-bg);
+  color: var(--blok-database-table-cell-text);
+  font-weight: 500;
+}
+
+[data-blok-database-filter-conjunction]:hover:not(:disabled),
+[data-blok-database-filter-conjunction][data-popover-open] {
+  background-color: var(--blok-database-sort-button-hover-bg);
+}
+
+[data-blok-database-filter-rule] > [data-blok-database-filter-rule-button] {
+  flex: 0 0 auto;
+  width: auto;
+  height: 32px;
+  padding: 0 var(--blok-space-2);
+  border: 1px solid var(--blok-database-table-control-border);
+  border-radius: var(--blok-radius-control);
+  background-color: var(--blok-database-sort-button-bg);
+  color: var(--blok-database-table-cell-text);
+  font-weight: 500;
+}
+
+/* notion-motion.md Round 20 §1 (r20-st-rows.raw): a Status group row in 500 and its group's ink. Notion's inks
+   (rgb(142,139,134), rgb(39,131,222), rgb(70,161,113)) fail AA at 14px, so the row takes the option ink. */
+[data-blok-database-filter-status-group] {
+  font-weight: 500;
+}
+
+[data-blok-database-filter-status-group][data-color="default"] { color: var(--blok-database-option-default-text); }
+[data-blok-database-filter-status-group][data-color="gray"] { color: var(--blok-database-option-gray-text); }
+[data-blok-database-filter-status-group][data-color="brown"] { color: var(--blok-database-option-brown-text); }
+[data-blok-database-filter-status-group][data-color="orange"] { color: var(--blok-database-option-orange-text); }
+[data-blok-database-filter-status-group][data-color="yellow"] { color: var(--blok-database-option-yellow-text); }
+[data-blok-database-filter-status-group][data-color="green"] { color: var(--blok-database-option-green-text); }
+[data-blok-database-filter-status-group][data-color="blue"] { color: var(--blok-database-option-blue-text); }
+[data-blok-database-filter-status-group][data-color="purple"] { color: var(--blok-database-option-purple-text); }
+[data-blok-database-filter-status-group][data-color="pink"] { color: var(--blok-database-option-pink-text); }
+[data-blok-database-filter-status-group][data-color="red"] { color: var(--blok-database-option-red-text); }
+
+/* Options sit 8px further in than their group (checkbox x 563 vs 555): 8 + 8. */
+[data-blok-database-filter-status-option] {
+  padding-inline-start: var(--blok-space-4);
+}
+
+/* notion-motion.md Round 20 §2: an empty value's placeholder. Blok's AA secondary ink, darker than Notion's rgb(125,122,117). */
+[data-blok-database-filter-rule] > [data-blok-database-filter-rule-button][data-blok-database-filter-placeholder] {
+  color: var(--blok-database-ink-secondary);
+}
+
+[data-blok-database-filter-rule] > [data-blok-database-filter-rule-button]:hover:not(:disabled),
+[data-blok-database-filter-rule] > [data-blok-database-filter-rule-button][data-popover-open],
+:where(:root:not([data-blok-modality="pointer"])) [data-blok-database-filter-rule] > [data-blok-database-filter-rule-button]:focus-visible {
+  background-color: var(--blok-database-sort-button-hover-bg);
+}
+
+[data-blok-database-filter-rule] > [data-blok-database-filter-rule-value] {
+  flex: 1 0 auto;
+  width: 164px;
+  height: 32px;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: var(--blok-space-1-5) var(--blok-space-2);
+  box-sizing: content-box;
+}
+
+[data-blok-database-filter-rule-more],
+[data-blok-database-filter-group-more] {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: var(--blok-radius-control);
+  background: transparent;
+  color: var(--blok-database-ink-secondary);
+  cursor: pointer;
+}
+
+[data-blok-database-filter-rule-more]:hover,
+[data-blok-database-filter-group-more]:hover {
+  background-color: var(--blok-database-table-header-hover-bg);
+}
+
+[data-blok-database-filter-rule-more] svg,
+[data-blok-database-filter-group-more] svg {
+  width: 16px;
+  height: 16px;
 }
 
 /* r35:497-509, r10-sort-popover.png: rules 40px apart, the first 8px down, Add sort 6px under the last, 5px under Delete sort. */
@@ -12548,6 +13144,38 @@ input[data-blok-database-picker-search]:focus {
 [data-blok-database-color="purple"] { --_blok-database-rule-bg: var(--blok-database-option-purple-bg); background-color: var(--_blok-database-rule-bg); }
 [data-blok-database-color="pink"] { --_blok-database-rule-bg: var(--blok-database-option-pink-bg); background-color: var(--_blok-database-rule-bg); }
 [data-blok-database-color="red"] { --_blok-database-rule-bg: var(--blok-database-option-red-bg); background-color: var(--_blok-database-rule-bg); }
+
+/* A table row or cell takes the opaque swatch fill (notion-motion.md Round 20 §4), and so do a board card and a
+   list row (Round 21 §2, r21-board-cards.raw, r21-list-rows.raw). An unmatched card stays white, so Default is
+   left out for them. The other layouts are unmeasured. */
+[data-blok-database-table] [data-blok-database-color="default"] { --_blok-database-rule-bg: var(--blok-database-rule-default-bg); }
+[data-blok-database-table] [data-blok-database-color="gray"],
+[data-blok-database-board] [data-blok-database-card][data-blok-database-color="gray"],
+[data-blok-database-list] [data-blok-database-list-row][data-blok-database-color="gray"] { --_blok-database-rule-bg: var(--blok-database-rule-gray-bg); }
+[data-blok-database-table] [data-blok-database-color="brown"],
+[data-blok-database-board] [data-blok-database-card][data-blok-database-color="brown"],
+[data-blok-database-list] [data-blok-database-list-row][data-blok-database-color="brown"] { --_blok-database-rule-bg: var(--blok-database-rule-brown-bg); }
+[data-blok-database-table] [data-blok-database-color="orange"],
+[data-blok-database-board] [data-blok-database-card][data-blok-database-color="orange"],
+[data-blok-database-list] [data-blok-database-list-row][data-blok-database-color="orange"] { --_blok-database-rule-bg: var(--blok-database-rule-orange-bg); }
+[data-blok-database-table] [data-blok-database-color="yellow"],
+[data-blok-database-board] [data-blok-database-card][data-blok-database-color="yellow"],
+[data-blok-database-list] [data-blok-database-list-row][data-blok-database-color="yellow"] { --_blok-database-rule-bg: var(--blok-database-rule-yellow-bg); }
+[data-blok-database-table] [data-blok-database-color="green"],
+[data-blok-database-board] [data-blok-database-card][data-blok-database-color="green"],
+[data-blok-database-list] [data-blok-database-list-row][data-blok-database-color="green"] { --_blok-database-rule-bg: var(--blok-database-rule-green-bg); }
+[data-blok-database-table] [data-blok-database-color="blue"],
+[data-blok-database-board] [data-blok-database-card][data-blok-database-color="blue"],
+[data-blok-database-list] [data-blok-database-list-row][data-blok-database-color="blue"] { --_blok-database-rule-bg: var(--blok-database-rule-blue-bg); }
+[data-blok-database-table] [data-blok-database-color="purple"],
+[data-blok-database-board] [data-blok-database-card][data-blok-database-color="purple"],
+[data-blok-database-list] [data-blok-database-list-row][data-blok-database-color="purple"] { --_blok-database-rule-bg: var(--blok-database-rule-purple-bg); }
+[data-blok-database-table] [data-blok-database-color="pink"],
+[data-blok-database-board] [data-blok-database-card][data-blok-database-color="pink"],
+[data-blok-database-list] [data-blok-database-list-row][data-blok-database-color="pink"] { --_blok-database-rule-bg: var(--blok-database-rule-pink-bg); }
+[data-blok-database-table] [data-blok-database-color="red"],
+[data-blok-database-board] [data-blok-database-card][data-blok-database-color="red"],
+[data-blok-database-list] [data-blok-database-list-row][data-blok-database-color="red"] { --_blok-database-rule-bg: var(--blok-database-rule-red-bg); }
 
 @media (prefers-reduced-motion: reduce) {
   [data-blok-database-view-toolbar] > button,
