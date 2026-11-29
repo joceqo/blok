@@ -29,6 +29,13 @@ export interface AiClient {
 type Bridge = {invoke(command: string, args?: Record<string, unknown>): Promise<unknown>};
 export const nativeBridge = (): Bridge | undefined => (window as Window & {__TAURI_INTERNALS__?: Bridge}).__TAURI_INTERNALS__;
 export const aiChanged = (): void => { window.dispatchEvent(new Event('blok:ai-settings-changed')); };
+export const chatApproval = (ref: WorkspaceRef) => {
+  const key = 'blok:ai:approval:' + workspaceKey(ref);
+  return {
+    read: (): 'always' | 'review' => localStorage.getItem(key) === 'always' ? 'always' : 'review',
+    write: (mode: 'always' | 'review'): void => localStorage.setItem(key, mode),
+  };
+};
 export const selectionKey = (ref: WorkspaceRef): string => `blok:ai:selection:${workspaceKey(ref)}`;
 export function createAiClient(ref: WorkspaceRef): AiClient {
   const native = nativeBridge();

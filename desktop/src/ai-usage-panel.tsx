@@ -1,3 +1,4 @@
+import {feedbackTotals} from './chat-feedback';
 import {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis} from 'recharts';
@@ -47,10 +48,12 @@ function UsagePanel({workspace,client}:{workspace:WorkspaceRef;client:Pick<AiCli
     // Indexing runs on the server and other windows can finish a chat independently.
     const timer = window.setInterval(update,30_000);
     window.addEventListener('focus',update);
+    window.addEventListener('blok:chat-feedback',update);
     document.addEventListener('visibilitychange',update);
     return () => {
       clearInterval(timer);
       window.removeEventListener('focus',update);
+      window.removeEventListener('blok:chat-feedback',update);
       document.removeEventListener('visibilitychange',update);
     };
   },[]);
@@ -73,6 +76,7 @@ function UsagePanel({workspace,client}:{workspace:WorkspaceRef;client:Pick<AiCli
     });
     return () => gate.abort();
   },[workspace,client,end,days,period,refresh]);
+  const ratings=useMemo(()=>feedbackTotals(workspace,shiftDay(end,1-days),end),[workspace,days,end,refresh]);
   const ready = result?.period === period;
   const rows = ready ? result.rows : [];
   const calls = rows.reduce((n,row)=>n+row.calls,0);
@@ -170,6 +174,10 @@ function UsagePanel({workspace,client}:{workspace:WorkspaceRef;client:Pick<AiCli
         <p>{t('{done} / {pages} pages traitées · {chunks} passages',{done:result.index.processed,pages:result.index.pages,chunks:result.index.passages})}</p>
       </div>}
     </>}
+    <section aria-label="Retours sur les réponses"><h3>Retours sur les réponses</h3>
+      <p>{ratings.up} votes utiles · {ratings.down} votes à corriger</p>
+      <p>{ratings.corrections} reformulations détectées · {ratings.confirmations} confirmations détectées sur cet appareil</p>
+    </section>
   </div>;
 }
 

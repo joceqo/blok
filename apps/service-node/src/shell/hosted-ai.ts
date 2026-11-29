@@ -1,3 +1,4 @@
+import { redactAiSecrets } from './ai-egress.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { PoolClient } from 'pg';
@@ -195,7 +196,7 @@ export function createHostedAi(pool: PgPool, fetcher: typeof fetch = fetch, keyS
       if (!object(item) || !['user','assistant'].includes(String(item.role))) throw new AiError(400,'Message IA invalide');
       if (typeof item.content === 'string' && item.content) {
         bytes += Buffer.byteLength(item.content);
-        return {role:item.role,content:item.content};
+        return {role:item.role,content:redactAiSecrets(item.content)};
       }
       const parts = item.content;
       if (item.role !== 'user' || index !== messages.length - 1 || !Array.isArray(parts) ||
@@ -212,7 +213,7 @@ export function createHostedAi(pool: PgPool, fetcher: typeof fetch = fetch, keyS
         if (imageBytes > 5 << 20) throw new AiError(400,'Les images dépassent 5 Mio');
         return {type:'input_image',image_url:part.image_url};
       });
-      return {role:'user',content:[{type:'input_text',text:parts[0].text}, ...images]};
+      return {role:'user',content:[{type:'input_text',text:redactAiSecrets(parts[0].text)}, ...images]};
     });
     if (bytes > 64<<10) throw new AiError(400,'La demande IA dépasse 64 Kio');
     let model: string;
@@ -220,14 +221,14 @@ export function createHostedAi(pool: PgPool, fetcher: typeof fetch = fetch, keyS
       const requested = input.model || credential.model;
       if (!modelId(requested)) throw new AiError(400,'Choisissez un modèle OpenAI');
       model = requested;
-      return {model,instructions:system,input:history,store:false,max_output_tokens:4096};
+      return {model,instructions:redactAiSecrets(system),input:history,store:false,max_output_tokens:4096};
     });
     if (out.status !== 'completed' || !Array.isArray(out.output)) throw new AiError(502,'OpenAI n’a pas terminé la réponse');
     const text = out.output.flatMap(item => object(item) && item.type === 'message' && Array.isArray(item.content) ? item.content : [])
       .filter(p => object(p) && p.type === 'output_text' && typeof p.text === 'string').map(p => p.text).join('');
     if (!text || Buffer.byteLength(text) > 64<<10) throw new AiError(502,'Réponse OpenAI invalide');
     await recordAiUsage(pool,user.workspace_id,user.user_id,'chat',out.usage,out.model ?? model!,out.service_tier);
-    return c.json({text,model:modelId(out.model) ? out.model : model!,source:cred.scope});
+    return c.json({text:redactAiSecrets(text),model:modelId(out.model) ? out.model : model!,source:cred.scope});
   });
   app.post('/editor-respond',limit(512<<10),async c => {
     const input: unknown = await c.req.json().catch(() => null);
