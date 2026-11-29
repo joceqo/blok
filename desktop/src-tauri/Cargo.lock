@@ -339,6 +339,7 @@ dependencies = [
  "keyring",
  "libc",
  "mp3lame-sys",
+ "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",
