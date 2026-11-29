@@ -112,7 +112,12 @@ export async function exportWorkspace(
   options: ExportOptions,
   signal: AbortSignal,
 ): Promise<Blob> {
-  const index = await repo.loadExportIndex(signal);
+  const index = await repo.loadExportIndex(signal).catch((cause: unknown) => {
+    signal.throwIfAborted();
+    throw new Error(shellText('Lecture de la liste des pages impossible ({reason}).', {
+      reason: cause instanceof Error ? cause.message : String(cause),
+    }), { cause });
+  });
   const remote = repo.ref.kind === 'remote' ? repo.ref.server : null;
   const paths = pagePaths(index, options, remote !== null);
   if (!paths.size) throw new Error(shellText('Aucune page ne correspond à ces options.'));
@@ -134,7 +139,10 @@ export async function exportWorkspace(
         signal,
         credentials: 'omit',
       });
-      if (!response.ok) throw new Error(shellText('Impossible de lire une pièce jointe.'));
+      if (!response.ok) {
+        const file = embedded ? label : new URL(source).pathname;
+        throw new Error(shellText('Pièce jointe {file} indisponible (HTTP {status}).', { file, status: response.status }));
+      }
       const blob = await response.blob();
       const name = fileStem(
         label || (embedded ? 'media' : new URL(source).pathname.split('/').pop()!),
@@ -365,13 +373,28 @@ export async function exportWorkspace(
     };
   }
 
+  // Chromium can replace a generator error with "Failed to fetch" when consuming
+  // the ZIP response as a Blob. Keep the page error while the browser streams the ZIP.
+  let pageError: Error | undefined;
   async function* files(): AsyncGenerator<Entry> {
     for (const [id, path] of paths) {
       signal.throwIfAborted();
-      const document = await repo.readExportPage(id, options.privatePages, signal);
       const page = pages.get(id)!;
-      yield* renderPage(path, page.title, document, page.cover);
+      try {
+        const document = await repo.readExportPage(id, options.privatePages, signal);
+        yield* renderPage(path, page.title, document, page.cover);
+      } catch (cause) {
+        pageError = new Error(shellText('Export de « {title} » ({id}) impossible. {reason}', {
+          title: page.title, id, reason: cause instanceof Error ? cause.message : String(cause),
+        }), { cause });
+        throw pageError;
+      }
     }
   }
-  return downloadZip(files()).blob();
+  try {
+    return await downloadZip(files()).blob();
+  } catch (cause) {
+    signal.throwIfAborted();
+    throw pageError ?? cause;
+  }
 }

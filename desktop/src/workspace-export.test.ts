@@ -25,6 +25,29 @@ describe('workspace ZIP export', () => {
     return texts;
   }
 
+  it('exports text without fetching media and identifies a refused attachment in a full export', async () => {
+    vi.stubGlobal('Uint8Array', new TextEncoder().encode('').constructor);
+    const failedFetch = vi.fn(async () => new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', failedFetch);
+    const repo = {
+      ref: { kind: 'remote' as const, id: 'remote', name: 'Test', server: 'https://blok.example', workspaceId: 'w', accountId: 'a' },
+      loadExportIndex: async () => ({ activeId: 'p', pages: [{ id: 'p', title: 'Budget', parentId: null }] }),
+      readExportPage: async () => ({ blocks: [
+        { id: 'text', type: 'paragraph', data: { text: 'Saved budget' } },
+        { id: 'image', type: 'image', data: { url: '/files/example.png' } },
+      ] }),
+      assetUrl: async () => 'https://blok.example/files/example.png?grant=private',
+    };
+    const signal = new AbortController().signal;
+    const blob = await exportWorkspace(repo, { ...settings, privatePages: true, attachments: false }, signal);
+    const zip = readZip(await blob.arrayBuffer());
+    expect(new TextDecoder().decode(await zip.read(zip.entries[0]))).toContain('Saved budget');
+    expect(failedFetch).not.toHaveBeenCalled();
+    const full = exportWorkspace(repo, { ...settings, privatePages: true }, signal);
+    await expect(full).rejects.toThrow(/Budget.*\(p\).*\/files\/example.png.*503/);
+    await expect(full).rejects.not.toThrow(/grant=/);
+  });
+
   it('preserves imported CSV values and only includes rows and row bodies in the selected views', async () => {
     const repo = workspaceRepository(initialWorkspace);
     const {
