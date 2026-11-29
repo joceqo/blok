@@ -1,4 +1,12 @@
 .team-icon { display:inline-grid; place-items:center; vertical-align:middle; inline-size:1em; block-size:1em; line-height:1; font-weight:500; }
+/*
+ * An emoji is the mark, so it gets the whole slot and no plate behind it —
+ * Notion plates only the initial it falls back to. `font-size` first: the box
+ * is 1em OF THAT, so box == font-size, which is how the glyph lands centred
+ * instead of sitting on the baseline.
+ */
+.team-icon-emoji { display:block; font-size:var(--team-icon-emoji, .9em); inline-size:1em; block-size:1em; line-height:1; white-space:nowrap; font-family:"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol",sans-serif; font-weight:400; }
+.team-icon:has(.team-icon-emoji) { inline-size:auto; block-size:auto; }
 .team-icon :is(svg,img) { display:block; inline-size:100%; block-size:100%; object-fit:contain; }
 button.team-icon-trigger { display:inline-grid; place-items:center; flex:none; width:1.65em; height:1.65em; padding:0; border:0; border-radius:5px; background:var(--desktop-hover); color:inherit; font:inherit; cursor:pointer; }
 .team-icon-trigger:hover { background:color-mix(in srgb,var(--desktop-ink) 14%,var(--desktop-strip)); }

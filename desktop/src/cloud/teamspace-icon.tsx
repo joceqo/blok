@@ -14,7 +14,11 @@ export function TeamspaceIcon({value, name}: {value:string; name:string}) {
     dangerouslySetInnerHTML={{__html:symbol[2]}}/>;
   if (value.startsWith('data:image/png;base64,')) return <span className="team-icon" aria-hidden="true"><img src={value} alt=""/></span>;
   const fallback = Array.from(name.trim())[0]?.toLocaleUpperCase() || 'T';
-  return <span className="team-icon" aria-hidden="true">{value && type !== 'icon' ? value : fallback}</span>;
+  // An emoji is drawn by the emoji font, whose metrics sit it on the baseline:
+  // centring the box is not enough, the glyph has to own a box of its own at
+  // its own size (Notion draws it at .9 of the slot, line-height 1).
+  if (value && type !== 'icon') return <span className="team-icon" aria-hidden="true"><span className="team-icon-emoji">{value}</span></span>;
+  return <span className="team-icon" aria-hidden="true">{fallback}</span>;
 }
 
 type PickerProps = {value:string; onChange:(next:string)=>void; disabled?:boolean; label?: string; name?:string};

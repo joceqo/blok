@@ -20,7 +20,6 @@ import { connectGoogleCalendar } from './calendar-sources';
 import { CalendarList } from './calendarcn/components/calendar-list';
 import { SidebarOverlay } from './calendarcn/components/sidebar-overlay';
 import { SidebarProvider } from './calendarcn/components/ui/sidebar';
-import { Avatar, AvatarFallback } from './calendarcn/components/ui/avatar';
 import { Button } from './calendarcn/components/ui/button';
 import {
   DropdownMenu,
@@ -173,10 +172,6 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
 
   const spaces = options.workspaces?.entries() ?? [];
   const connected = spaces.filter((entry) => entry.connected);
-  const activeEntry = connected.find((entry) => entry.id === options.workspaces?.activeId);
-  const account = activeEntry?.store.remote?.client.currentSession?.user;
-  const profile =
-    account?.name || (activeEntry?.ref.kind === 'remote' ? activeEntry.ref.userName : undefined);
   const writable = connected.filter((entry) => entry.canEdit);
   const canCreate = options.workspaces ? writable.length > 0 : options.canEdit;
   const selectedOwner = selection?.owner;
@@ -271,11 +266,6 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
         >
           <Plus />
         </Button>
-      )}
-      {profile && (
-        <Avatar size="sm" role="img" aria-label={profile} title={profile}>
-          <AvatarFallback>{Array.from(profile.trim())[0]?.toLocaleUpperCase()}</AvatarFallback>
-        </Avatar>
       )}
     </>
   );

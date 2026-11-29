@@ -1021,7 +1021,13 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     onSearch: showPageSearch,
     onHome: openHome,
     onChat: () => ws.assistant.open(),
-    onNewChat: () => ws.assistant.newChat(),
+    onNewChat: () => {
+      // Reachable from every tab, so it carries the tab with it: opening the
+      // panel while the navigation still reads Home leaves the two disagreeing
+      // about where the user is.
+      ws.frame.setChatActive(true);
+      ws.assistant.newChat();
+    },
     onLibrary: () => openLibrary(),
     onInviteMembers: ref.kind === 'remote' && !ref.embedded && ref.role === 'admin'
       ? () => ws.footer.dispatchEvent(new CustomEvent('blok:desktop-open-settings', {detail: 'invites'})) : undefined,

@@ -144,7 +144,6 @@ export const Sidebar = ({
           <SidebarChats
             chats={options.chats}
             onOpen={id => options.onOpenChat?.(id)}
-            onNew={() => options.onNewChat?.()}
           />
         ) : (
           <SidebarTree

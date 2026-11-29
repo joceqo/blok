@@ -20,7 +20,7 @@ describe('sidebar chat list', () => {
 
   it('lists the conversations, newest first, and opens the one picked', () => {
     const onOpen = vi.fn();
-    const { host, done } = render({ chats: () => chats, onOpen, onNew: vi.fn() });
+    const { host, done } = render({ chats: () => chats, onOpen });
 
     const rows = [...host.querySelectorAll('[data-blok-sidebar-chat]')];
     expect(rows).toHaveLength(2);
@@ -32,21 +32,24 @@ describe('sidebar chat list', () => {
   });
 
   it('names a conversation that has no title yet by what was said in it', () => {
-    const { host, done } = render({ chats: () => chats, onOpen: vi.fn(), onNew: vi.fn() });
+    const { host, done } = render({ chats: () => chats, onOpen: vi.fn() });
     const untitled = host.querySelector('[data-blok-sidebar-chat="b"]');
     expect(untitled?.textContent).toContain('Sans titre encore');
     done();
   });
 
-  it('offers to start one, and says so when there are none', () => {
-    const onNew = vi.fn();
-    const { host, done } = render({ chats: () => [], onOpen: vi.fn(), onNew });
+  /**
+   * Starting a conversation belongs to the navigation every tab shares, not to
+   * this panel. Drawn in both, it appeared twice and at two different
+   * indents — and the sidebar shifted under the pointer on the way between
+   * tabs, which is the one thing a tab switch must never do.
+   */
+  it('says so when there are none, and leaves starting one to the shared navigation', () => {
+    const { host, done } = render({ chats: () => [], onOpen: vi.fn() });
 
     expect(host.querySelectorAll('[data-blok-sidebar-chat]')).toHaveLength(0);
-    const start = host.querySelector<HTMLButtonElement>('[data-blok-sidebar-new-chat]');
-    expect(start).not.toBeNull();
-    start?.click();
-    expect(onNew).toHaveBeenCalled();
+    expect(host.querySelector('[data-blok-sidebar-new-chat]')).toBeNull();
+    expect(host.querySelector('[data-blok-sidebar-chats-empty]')?.textContent).toContain('assistant');
     done();
   });
 });

@@ -359,6 +359,11 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
   border-radius: 4px; background: #343434; color: #d4d4d4; font-weight: 600;
 }
 [data-desktop-menu-avatar] { width: 36px; height: 36px; font-size: 20px; }
+/* The plate belongs to the initial. An emoji IS the mark: it takes the slot bare. */
+[data-desktop-avatar] { --team-icon-emoji: 18px; }
+[data-desktop-menu-avatar] { --team-icon-emoji: 32px; }
+[data-desktop-avatar]:has(.team-icon-emoji),
+[data-desktop-menu-avatar]:has(.team-icon-emoji) { background: none; }
 [data-desktop-shell][data-blok-theme="light"] [data-desktop-avatar],
 [data-desktop-shell][data-blok-theme="light"] [data-desktop-menu-avatar] { background: #e9e9e7; color: #555; }
 [data-desktop-footer-menu] {
