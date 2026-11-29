@@ -30,6 +30,14 @@ export function createAgentRoutes(options: AgentRouteOptions): AgentRoutes {
         }
       }
 
+      if (url.pathname === '/limits' && request.method === 'GET') {
+        try {
+          return Response.json(await sessions.limits());
+        } catch (error) {
+          return Response.json({ error: reason(error) }, { status: 502 });
+        }
+      }
+
       if (url.pathname === '/ask' && request.method === 'POST') {
         const body = await request.json().catch(() => null) as
           { conversationId?: unknown; text?: unknown; resumeThreadId?: unknown; cwd?: unknown } | null;

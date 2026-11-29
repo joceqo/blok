@@ -98,6 +98,48 @@ it('streams the answer as it is written', async () => {
   expect(chunks.join('')).toBe('bonjour');
 });
 
+/**
+ * A plan name alone says nothing about what is left. The window, how much of
+ * it is spent and when it resets are what tell a user whether to ask now or
+ * wait — and whether a refusal means "retry" or "you are out".
+ */
+it('reads how much of the subscription window is spent, and when it resets', async () => {
+  const rpc = fakeRpc();
+  rpc.call = vi.fn(async (method: string) => {
+    if (method !== 'account/rateLimits/read') return {};
+    return {
+      ordinaryUsageAllowed: true,
+      rateLimits: {
+        primary: { usedPercent: 62, windowDurationMins: 10080, resetsAt: 1796378594 },
+        credits: { hasCredits: false, unlimited: false, balance: null },
+        planType: 'self_serve_business_prolite',
+        spendControlReached: false,
+      },
+    };
+  }) as any;
+  const sessions = createAgentSessions({ rpc: rpc as any });
+
+  expect(await sessions.limits()).toEqual({
+    usedPercent: 62,
+    windowMinutes: 10080,
+    resetsAt: 1796378594,
+    planType: 'self_serve_business_prolite',
+    allowed: true,
+    credits: { hasCredits: false, unlimited: false, balance: null },
+  });
+});
+
+it('says nothing it was not told, rather than guessing a quota', async () => {
+  const rpc = fakeRpc();
+  rpc.call = vi.fn(async () => ({ rateLimits: null })) as any;
+  const sessions = createAgentSessions({ rpc: rpc as any });
+
+  const limits = await sessions.limits();
+
+  expect(limits.usedPercent).toBeUndefined();
+  expect(limits.allowed).toBe(true);
+});
+
 it('reads the account so the app can show which subscription is paying', async () => {
   const rpc = fakeRpc();
   const sessions = createAgentSessions({ rpc: rpc as any });

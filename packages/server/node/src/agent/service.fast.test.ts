@@ -4,6 +4,7 @@ import { createAgentRoutes } from './service.ts';
 const sessions = (over: Partial<Record<string, unknown>> = {}) => ({
   ask: vi.fn(async () => ({ text: 'bonjour', threadId: 'th-1' })),
   account: vi.fn(async () => ({ type: 'chatgpt', planType: 'pro' })),
+  limits: vi.fn(async () => ({ usedPercent: 62, resetsAt: 1796378594, allowed: true })),
   threadOf: vi.fn(() => 'th-1'),
   forget: vi.fn(),
   ...over,
@@ -23,6 +24,15 @@ it('answers which subscription is paying, so the app can show it', async () => {
 
   expect(response.status).toBe(200);
   await expect(response.json()).resolves.toMatchObject({ type: 'chatgpt', planType: 'pro' });
+});
+
+it('answers how much of the subscription is left, so the app can warn before a refusal', async () => {
+  const routes = createAgentRoutes({ sessions: sessions() });
+
+  const response = await routes.handle(new Request('http://local/limits'));
+
+  expect(response.status).toBe(200);
+  await expect(response.json()).resolves.toMatchObject({ usedPercent: 62, allowed: true });
 });
 
 it('carries the conversation id through, so the thread is reused', async () => {

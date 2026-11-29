@@ -7,9 +7,23 @@ import type { RpcClient } from './rpc.ts';
  * second question know the first; starting a thread per question is what the
  * one-shot `codex exec` route did, and why nothing was ever remembered.
  */
+/** What is left of the subscription, in terms a user can act on. */
+export interface AgentLimits {
+  /** How much of the current window is spent, when the CLI says. */
+  usedPercent?: number;
+  windowMinutes?: number;
+  /** Unix seconds at which the window starts over. */
+  resetsAt?: number;
+  planType?: string;
+  /** False once the plan refuses ordinary usage: waiting will not help. */
+  allowed: boolean;
+  credits?: { hasCredits?: boolean; unlimited?: boolean; balance?: number | null };
+}
+
 export interface AgentSessions {
   ask(conversationId: string, text: string, options?: AskOptions): Promise<AgentAnswer>;
   account(): Promise<unknown>;
+  limits(): Promise<AgentLimits>;
   /** The thread a conversation is pinned to, for the caller to persist. */
   threadOf(conversationId: string): string | undefined;
   forget(conversationId: string): void;
@@ -101,6 +115,28 @@ export function createAgentSessions(options: AgentSessionOptions): AgentSessions
     async account() {
       const read = await rpc.call('account/read', {}) as { account?: unknown };
       return read?.account ?? read;
+    },
+    async limits() {
+      const read = await rpc.call('account/rateLimits/read', {}) as {
+        ordinaryUsageAllowed?: boolean;
+        rateLimits?: {
+          primary?: { usedPercent?: number; windowDurationMins?: number; resetsAt?: number } | null;
+          planType?: string;
+          credits?: { hasCredits?: boolean; unlimited?: boolean; balance?: number | null };
+        } | null;
+      } | null;
+      const quota = read?.rateLimits ?? null;
+      const primary = quota?.primary ?? null;
+      // Only what was actually reported: a missing percentage is unknown, and
+      // showing a 0 there would read as "nothing spent".
+      return {
+        ...(typeof primary?.usedPercent === 'number' ? { usedPercent: primary.usedPercent } : {}),
+        ...(typeof primary?.windowDurationMins === 'number' ? { windowMinutes: primary.windowDurationMins } : {}),
+        ...(typeof primary?.resetsAt === 'number' ? { resetsAt: primary.resetsAt } : {}),
+        ...(typeof quota?.planType === 'string' ? { planType: quota.planType } : {}),
+        allowed: read?.ordinaryUsageAllowed !== false,
+        ...(quota?.credits === undefined ? {} : { credits: quota.credits }),
+      };
     },
     threadOf(conversationId) { return threads.get(conversationId); },
     forget(conversationId) { threads.delete(conversationId); queues.delete(conversationId); },
