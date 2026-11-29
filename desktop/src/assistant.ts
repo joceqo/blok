@@ -1,6 +1,7 @@
 import { recordDeviceUsage } from './ai-usage-store';
-import {shellText} from './shell-i18n';
-import { createAiClient, nativeBridge, selectionKey } from './ai-client';
+import {shellText, shellI18n} from './shell-i18n';
+import {skillsFor, SKILL_LANGUAGE} from '../../src/shared/skills';
+import { createAiClient, chatApproval, nativeBridge, selectionKey } from './ai-client';
 import type { WorkspaceRef } from './workspace-registry';
 import type { AgentModel, AgentModelContentBlock } from '../../types/api';
 import type { CliCommand, CliStatus } from '../../src/shell/agent-model';
@@ -52,6 +53,19 @@ export async function agentUsage(): Promise<AgentUsage | undefined> {
   } catch { return undefined; }
 }
 
+/** Every provider the local service can speak for, each with its own account. */
+export async function agentProviderUsage(): Promise<(AgentUsage & { provider: string })[]> {
+  const native = bridge();
+  if (!native) return [];
+  try {
+    const origin = await native.invoke('embedded_agent_origin') as string;
+    if (!origin) return [];
+    const response = await fetch(new URL('/providers', origin), { signal: AbortSignal.timeout(12000) });
+    if (!response.ok) return [];
+    return await response.json() as (AgentUsage & { provider: string })[];
+  } catch { return []; }
+}
+
 export async function providerStatus(provider: Provider): Promise<ProviderStatus> {
   const native = bridge();
   if (!native) return { provider, installed: false, connected: false, version: '' };
@@ -70,6 +84,13 @@ export async function inspectNativeProvider(command: CliCommand, signal: AbortSi
 
 type AgentPhase = 'checking' | 'starting' | 'thinking' | 'responding' | 'web_search' | 'command' | 'tool';
 
+/**
+ * The same moment, reported again: connecting, preparing, thinking, writing.
+ * They belong in the live line. What is left — a web search, a command, a tool
+ * call — is something the turn DID, and earns a row in the record.
+ */
+const BEATS = new Set<AgentPhase>(['checking', 'starting', 'thinking', 'responding']);
+
 const phaseLabel = (provider: Provider, phase: AgentPhase): string => {
   const name = provider === 'codex' ? 'Codex' : 'Claude Code';
 
@@ -82,7 +103,7 @@ const phaseLabel = (provider: Provider, phase: AgentPhase): string => {
   return `${name} rédige sa réponse…`;
 };
 
-export async function askAssistant(provider: Provider, question: string, pageText: string, onProgress?: (status: string) => void, signal?: AbortSignal, workspace?: WorkspaceRef, images?: string[]): Promise<string> {
+export async function askAssistant(provider: Provider, question: string, pageText: string, onProgress?: (status: string, kind?: 'deed' | 'beat') => void, signal?: AbortSignal, workspace?: WorkspaceRef, images?: string[], webSearch = false, onDraft?: (text: string) => void): Promise<string> {
   const native = bridge();
   if (!native) throw new Error('L’assistant IA est disponible dans l’app Blok pour macOS.');
   if (signal?.aborted) throw signal.reason;
@@ -90,10 +111,18 @@ export async function askAssistant(provider: Provider, question: string, pageTex
   const progress = new Channel<{ phase: AgentPhase }>();
   const cancel = (): void => { void native.invoke('agent_cancel', { runId }).catch(() => undefined); };
 
-  progress.onmessage = (event) => onProgress?.(phaseLabel(provider, event.phase));
+  progress.onmessage = (event) => onProgress?.(phaseLabel(provider, event.phase), BEATS.has(event.phase) ? 'beat' : 'deed');
+  // Opened only when someone is watching: with no reader, the whole answer
+  // would cross the bridge again on every update for nothing.
+  let draft: Channel<{ text: string }> | undefined;
+  if (onDraft) {
+    const reader = onDraft;
+    draft = new Channel<{ text: string }>();
+    draft.onmessage = (event) => reader(event.text);
+  }
   signal?.addEventListener('abort', cancel, { once: true });
   try {
-    const result = await native.invoke('agent_ask', { provider, question, pageText, ...(images?.length ? {images} : {}), runId, onProgress: progress }) as string | {text:string;usage?:unknown};
+    const result = await native.invoke('agent_ask', { provider, question, pageText, ...(images?.length ? {images} : {}), ...(webSearch && {webSearch}), runId, onProgress: progress, ...(draft ? {onDraft: draft} : {}) }) as string | {text:string;usage?:unknown};
     if (workspace && !signal?.aborted) await recordDeviceUsage(workspace,'chat',provider,typeof result==='string' ? undefined : result.usage);
     return typeof result==='string' ? result : result.text;
   } finally {
@@ -104,11 +133,13 @@ export async function askAssistant(provider: Provider, question: string, pageTex
 const plain = (content: string | AgentModelContentBlock[]): string =>
   typeof content === 'string' ? content : content.map((block) => block.type === 'text' && typeof block.text === 'string' ? block.text : '').join('\n');
 
-export const nativeAgentModel = (provider: Provider, onProgress?: (status: string) => void, workspace?:WorkspaceRef): AgentModel => async (request) => {
+export const nativeAgentModel = (provider: Provider, onProgress?: (status: string, kind?: 'deed' | 'beat') => void, workspace?:WorkspaceRef, webSearch = false): AgentModel => async (request) => {
   if (request.signal.aborted) throw request.signal.reason;
   const history = request.messages.slice(-9).map((message) => `${message.role}: ${plain(message.content)}`).join('\n\n');
   const prompt = `${request.system}\n\n${history}`.slice(-100_000);
-  const answer = await askAssistant(provider, prompt, '', onProgress, request.signal, workspace, request.images);
+  const onStream = request.onStream;
+  const answer = await askAssistant(provider, prompt, '', onProgress, request.signal, workspace, request.images, webSearch,
+    onStream && ((text) => onStream({type:'text', text})));
   if (request.signal.aborted) throw request.signal.reason;
   return { content: [{ type: 'text', text: answer }], stop_reason: 'end_turn' };
 };
@@ -163,26 +194,36 @@ export function createWorkspaceAssistant(ref: WorkspaceRef) {
   const client = createAiClient(ref);
   const key = selectionKey(ref);
   let fallback: string | null = null;
-  let cachedModels: string[] = [];
-  let catalogFor = '';
+  let automatic: string | null = null;
   return {
     acceptAttachments: true,
+    providerSettingsKey: key,
+    approval: chatApproval(ref),
+    supportsWebSearch: (id: string) => !!nativeBridge() && (id === 'codex' || id === 'claude'),
+    skills: skillsFor('caret').map(({skill}) => ({
+      id:skill.id, label:shellI18n.t(`assistant.action.${skill.id}`),
+      prompt:[skill.prompts.caret, 'Return the result in the chat.', SKILL_LANGUAGE].join(' '),
+    })),
     async listProviders(signal: AbortSignal): Promise<{id:string;label:string}[]> {
       const result: {id:string;label:string}[] = [];
       let configFailure: unknown;
+      let defaultOpenAI: string | null = null;
       if (client.available) {
         try {
           const config = await client.config(signal);
           if(config.effective.source !== 'none' && config.effective.model) {
-            const stamp=JSON.stringify(config.effective);
-            if(catalogFor !== stamp) { cachedModels=[]; catalogFor=stamp; }
-            try { cachedModels=(await client.models(undefined,signal)).models.map(model=>model.id); }
-            catch(error) { if(signal.aborted) throw error; }
-            const modelIds=[...new Set([config.effective.model,...cachedModels].filter(Boolean))];
+            const modelIds = [config.effective.model];
+            // Honour a specific model saved by the former composer picker.
+            const stored = localStorage.getItem(key);
+            if (stored?.startsWith('openai:') && stored !== 'openai:' + config.effective.model) {
+              const previous = stored.slice('openai:'.length);
+              const catalog = await client.models(undefined, signal).catch(() => ({models: []}));
+              if (catalog.models.some(model => model.id === previous)) modelIds.push(previous);
+            }
             const scope=config.effective.source === 'personal' ? 'clé personnelle' : 'clé du workspace';
             result.push(...modelIds.map(model=>({id:`openai:${model}`,label:shellText("OpenAI · {v0} · {v1}", {v0: model, v1: scope})})));
-            fallback=config.effective.model ? `openai:${config.effective.model}` : result[0]?.id ?? null;
-          } else {fallback=null;cachedModels=[];catalogFor='';}
+            defaultOpenAI = 'openai:' + config.effective.model;
+          }
         } catch(error) { configFailure=error; }
       }
       if(nativeBridge()) {
@@ -191,16 +232,22 @@ export function createWorkspaceAssistant(ref: WorkspaceRef) {
       }
       signal.throwIfAborted();
       if(configFailure && result.length === 0) throw configFailure;
+      fallback = defaultOpenAI;
+      automatic = defaultOpenAI ?? result.find(item => item.id === selectedProvider())?.id ?? result[0]?.id ?? null;
       return result;
     },
-    preferredProvider: (): string | null => localStorage.getItem(key) ?? fallback ?? selectedProvider(),
+    preferredProvider: (): string | null => {
+      const stored = localStorage.getItem(key);
+      if (stored === 'openai') return fallback ?? 'openai';
+      return !stored || stored === 'auto' ? automatic : stored;
+    },
     onProviderSelected: (id: string): void => { localStorage.setItem(key,id); },
-    modelFor: (id: string, onProgress: (status:string)=>void): AgentModel => {
-      if(id === 'codex' || id === 'claude') return nativeAgentModel(id,onProgress,ref);
+    modelFor: (id: string, onProgress: (status:string, kind?:'deed'|'beat')=>void, webSearch = false): AgentModel => {
+      if(id === 'codex' || id === 'claude') return nativeAgentModel(id,onProgress,ref,webSearch);
       return async(request)=>{
         if(!id.startsWith('openai:')) throw new Error('Fournisseur indisponible.');
         const model=id.slice('openai:'.length);
-        onProgress(`En attente de la réponse de ${model}…`);
+        onProgress(`En attente de la réponse de ${model}…`, 'beat');
         const recent = request.messages.slice(-20);
         const messages = recent.map((message, index) => {
           const text = plain(message.content);

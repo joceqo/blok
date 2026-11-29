@@ -42,6 +42,8 @@ export interface AssistantRunHooks {
   onActivity?(activity: string, input?: unknown): void;
   onStream?(event: AgentModelStreamEvent): void;
   onToolDone?(id: string, name: string, result: AgentToolResult): void;
+  /** Ask before the editor applies this batch. */
+  confirmWrite?(batch: AgentBatch, signal: AbortSignal): Promise<boolean>;
   /** After each applied batch. */
   onExecuted?(changed: ChangedSet): void;
   onDiscarded?(outcome: DiscardOutcome): void;
@@ -56,6 +58,7 @@ export interface InternalTurnOptions {
   /** False: publish and follow, but draw no local caret, marker or pulse. */
   drawLocal: boolean;
   onExecuted?(changed: ChangedSet): void;
+  confirmWrite?: AssistantRunHooks['confirmWrite'];
   onApproval?: AssistantRunHooks['onApproval'];
 }
 
@@ -183,7 +186,7 @@ export class AgentAPI extends Module {
       },
       subscribe: (listener: () => void) => this.subscribe(listener),
       ask: (prompt: string, options?: AgentAskOptions) => this.ask(prompt, options),
-      openAssistant: (options?: { prompt?: string }) => this.Blok.Assistant.open({ prompt: options?.prompt }),
+      openAssistant: (options) => this.Blok.Assistant.open(options),
     };
   }
 
@@ -227,7 +230,7 @@ export class AgentAPI extends Module {
     hooks: AssistantRunHooks = {}
   ): AgentRun {
     // The live preview stands in for the local caret and pulse. No follow: the page stays where the user left it.
-    return this.ask(prompt, { context: false }, place, thinking, hooks, { drawLocal: false, onExecuted: hooks.onExecuted, onApproval: hooks.onApproval });
+    return this.ask(prompt, { context: false }, place, thinking, hooks, { drawLocal: false, onExecuted: hooks.onExecuted, onApproval: hooks.onApproval, confirmWrite: hooks.confirmWrite });
   }
 
   public destroy(): void {

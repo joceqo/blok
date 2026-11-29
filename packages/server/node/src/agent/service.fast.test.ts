@@ -32,6 +32,30 @@ it('answers which subscription is paying, so the app can show it', async () => {
  * refused the very caller this service exists for — and without the matching
  * header the browser would have dropped the answer even once allowed.
  */
+it('lists every provider it can speak for, each with what it actually knows', async () => {
+  const routes = createAgentRoutes({
+    sessions: sessions(),
+    readClaude: async () => ({ allowed: true, email: 'a@b.c', planType: 'team' }),
+  });
+
+  const body = await (await routes.handle(new Request('http://local/providers'))).json() as any[];
+
+  expect(body.map((entry) => entry.provider)).toEqual(['Codex', 'Claude Code']);
+  expect(body[0]).toMatchObject({ usedPercent: 62 });
+  // Claude Code reports no quota, so the entry carries none — the card draws
+  // an account without a bar instead of a bar standing for nothing.
+  expect(body[1]).toMatchObject({ provider: 'Claude Code', planType: 'team' });
+  expect(body[1].usedPercent).toBeUndefined();
+});
+
+it('leaves out a provider nobody is signed in to', async () => {
+  const routes = createAgentRoutes({ sessions: sessions(), readClaude: async () => undefined });
+
+  const body = await (await routes.handle(new Request('http://local/providers'))).json() as any[];
+
+  expect(body.map((entry) => entry.provider)).toEqual(['Codex']);
+});
+
 it('serves a caller it was told to allow, and says so in a header', async () => {
   const routes = createAgentRoutes({ sessions: sessions(), allowedOrigins: ['tauri://localhost', 'http://127.0.0.1:1234'] });
 

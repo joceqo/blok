@@ -1,4 +1,4 @@
-import type { AgentSessions } from './session.ts';
+import type { AgentLimits, AgentSessions } from './session.ts';
 
 /**
  * The agent, over HTTP, for whoever holds the page: the desktop shell today,
@@ -18,6 +18,8 @@ export interface AgentRouteOptions {
    * already confined to the loopback the service listens on.
    */
   allowedOrigins?: readonly string[];
+  /** Claude Code's account, when its CLI is installed and signed in. */
+  readClaude?(): Promise<AgentLimits | undefined>;
 }
 
 const sse = (event: string, data: unknown): string => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -50,6 +52,16 @@ export function createAgentRoutes(options: AgentRouteOptions): AgentRoutes {
         } catch (error) {
           return Response.json({ error: reason(error) }, { status: 502 });
         }
+      }
+
+      if (url.pathname === '/providers' && request.method === 'GET') {
+        // Each provider answers for its own subscription; one being absent or
+        // signed out must not take the others' figures down with it.
+        const [codex, claude] = await Promise.all([
+          sessions.limits().then((limits) => ({ provider: 'Codex', ...limits }), () => undefined),
+          options.readClaude?.().then((account) => (account === undefined ? undefined : { provider: 'Claude Code', ...account }), () => undefined),
+        ]);
+        return forOrigin(origin, Response.json([codex, claude].filter((entry) => entry !== undefined)));
       }
 
       if (url.pathname === '/limits' && request.method === 'GET') {

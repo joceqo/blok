@@ -63,8 +63,8 @@
   z-index: 30;
   bottom: 14px;
   inset-inline-end: 14px;
-  width: min(406px, calc(100vw - 28px));
-  height: min(430px, calc(100dvh - 76px));
+  width: min(452px, calc(100vw - 28px));
+  height: min(500px, calc(100dvh - 76px));
   background: var(--desktop-strip, var(--blok-popover-bg, #fff));
   border: 1px solid var(--blok-popover-border, rgba(55, 53, 47, 0.16));
   border-radius: var(--blok-radius-dialog, 18px);
@@ -120,13 +120,10 @@
 [data-blok-agent-panel][data-blok-agent-mode="floating"] [data-blok-chat-suggestions] { width: 100%; margin: 4px 0 0; gap: 2px; }
 [data-blok-agent-panel][data-blok-agent-mode="floating"] [data-blok-chat-suggestion] { min-height: 33px; padding: 5px 3px; }
 [data-blok-agent-panel][data-blok-agent-mode="floating"] [data-blok-agent-composer] {
-  width: calc(100% - 24px); margin: 8px 12px 12px;
+  width: calc(100% - 30px); margin: 8px 15px 15px;
 }
 [data-blok-agent-panel][data-blok-agent-mode="floating"] [data-blok-chat-composer] {
   background: var(--blok-bg-light, #f7f6f3); gap: 4px;
-}
-[data-blok-agent-panel][data-blok-agent-mode="floating"] textarea:placeholder-shown {
-  min-height: 36px; max-height: 36px;
 }
 
 /* The full-page welcome keeps its composer with the mascot and prompt. */

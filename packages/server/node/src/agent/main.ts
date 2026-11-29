@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { launchAgent } from './launch.ts';
 import { createAgentSessions } from './session.ts';
 import { createAgentRoutes } from './service.ts';
+import { claudeStatusReader, readClaudeAccount, readClaudeUsage } from './claude.ts';
 
 /**
  * The agent service: one long-lived CLI, its threads, and an HTTP door.
@@ -29,6 +30,12 @@ export async function startAgentService(options: {
   const routes = createAgentRoutes({
     sessions,
     ...(options.allowedOrigins === undefined ? {} : { allowedOrigins: options.allowedOrigins }),
+    readClaude: async () => {
+      const account = await readClaudeAccount(claudeStatusReader());
+      if (account === undefined) return undefined;
+      const windows = await readClaudeUsage();
+      return windows === undefined ? account : { ...account, windows };
+    },
   });
 
   const server = createServer((incoming, outgoing) => {

@@ -548,6 +548,24 @@ export class AssistantBody extends Module {
           this.discarded = outcome;
         },
         onPageWritten: () => this.pageWritten(),
+        ...(this.config.agent?.assistant?.reviewEveryWrite?.() && {
+          confirmWrite: async (batch, signal) => {
+            const bar = this.bar;
+            if (!bar?.isOpen || signal.aborted) return false;
+            const { I18n } = this.Blok;
+            const changes = batch.commands.map(({name, args}) => {
+              const detail = [args.title, args.text, args.type, args.blockId].find(value => typeof value === 'string');
+              return detail ? name + ' · ' + String(detail).slice(0, 100) : name;
+            }).join(', ');
+            const stop = (): void => bar.settleApproval(false);
+            signal.addEventListener('abort', stop, {once:true});
+            try {
+              return await bar.askApproval(I18n.t('assistant.confirmWrites', {changes}), {
+                approve: I18n.t('assistant.shareApprove'), deny: I18n.t('assistant.shareDeny'),
+              });
+            } finally { signal.removeEventListener('abort', stop); }
+          },
+        }),
         onApproval: (request, signal) => this.askApproval(request, signal),
       });
 

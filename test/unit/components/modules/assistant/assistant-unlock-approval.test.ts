@@ -46,7 +46,7 @@ const scripted = (...responses: AgentModelResponse[]): AgentModel & { requests: 
 };
 
 const createEditor = async (
-  model: AgentModel | null, denied: DatabasePermissionAction[] = [], title = 'Tasks', isLocked = true, versionHistory?: AgentVersionHistory
+  model: AgentModel | null, denied: DatabasePermissionAction[] = [], title = 'Tasks', isLocked = true, versionHistory?: AgentVersionHistory, reviewEveryWrite?: () => boolean
 ): Promise<TestEditor> => {
   const holder = document.createElement('div');
 
@@ -71,7 +71,7 @@ const createEditor = async (
         },
       }],
     },
-    ...(model === null ? {} : { agent: { assistant: { model, name: 'Writer' }, ...(versionHistory !== undefined && { versionHistory }) } }),
+    ...(model === null ? {} : { agent: { assistant: { model, name: 'Writer', reviewEveryWrite }, ...(versionHistory !== undefined && { versionHistory }) } }),
   }) as unknown as TestEditor;
 
   editors.push(editor);
@@ -121,6 +121,18 @@ describe('Ask AI asks the person before it unlocks a database', () => {
     editors.splice(0).forEach((editor) => editor.destroy());
     document.body.innerHTML = '';
     vi.restoreAllMocks();
+  });
+
+  it('keeps the database locked when the general edit review is declined', async () => {
+    const model = scripted(unlockCall, answer('Left it locked.'));
+    const editor = await createEditor(model, [], 'Tasks', true, undefined, () => true);
+    editor.agent.openAssistant();
+    submit('Unlock the database');
+    const review = await within(bar()).findByRole('group', {name:/Apply these changes.*database.setLock/});
+    fireEvent.click(within(review).getByRole('button', {name:'Keep as is'}));
+    await waitFor(() => expect(within(bar()).getByText('Left it locked.')).toBeVisible());
+    expect(unlockResult(model)).toContain('REJECTED');
+    expect(await locked(editor)).toBe(true);
   });
 
   it('shows Unlock and Keep locked, and Unlock unlocks', async () => {

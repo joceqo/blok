@@ -18,6 +18,11 @@ export interface AgentLimits {
   /** False once the plan refuses ordinary usage: waiting will not help. */
   allowed: boolean;
   credits?: { hasCredits?: boolean; unlimited?: boolean; balance?: number | null };
+  /** Each quota window this plan has. A plan may run several at once. */
+  windows?: { name: string; usedPercent: number; resetsAt?: number }[];
+  /** Whose subscription this is — a card says which account is being spent. */
+  email?: string;
+  workspaceName?: string;
 }
 
 export interface AgentSessions {
@@ -127,6 +132,12 @@ export function createAgentSessions(options: AgentSessionOptions): AgentSessions
       } | null;
       const quota = read?.rateLimits ?? null;
       const primary = quota?.primary ?? null;
+      // Asked beside the quota: a percentage without a name does not say whose
+      // plan is running out, and a Mac can be signed into more than one.
+      const identity = await rpc.call('account/read', {}).then(
+        (answer) => (answer as { account?: { email?: string; workspaceName?: string; planType?: string } } | null)?.account ?? null,
+        () => null,
+      );
       // Only what was actually reported: a missing percentage is unknown, and
       // showing a 0 there would read as "nothing spent".
       return {
@@ -136,6 +147,10 @@ export function createAgentSessions(options: AgentSessionOptions): AgentSessions
         ...(typeof quota?.planType === 'string' ? { planType: quota.planType } : {}),
         allowed: read?.ordinaryUsageAllowed !== false,
         ...(quota?.credits === undefined ? {} : { credits: quota.credits }),
+        ...(typeof identity?.email === 'string' ? { email: identity.email } : {}),
+        ...(typeof identity?.workspaceName === 'string' ? { workspaceName: identity.workspaceName } : {}),
+        ...(typeof quota?.planType === 'string' || typeof identity?.planType !== 'string'
+          ? {} : { planType: identity.planType }),
       };
     },
     threadOf(conversationId) { return threads.get(conversationId); },

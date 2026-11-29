@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { askAssistant, bindAssistantButton, createAssistantButton } from './assistant';
+import { describe, expect, it, vi } from 'vitest';
+import { askAssistant, bindAssistantButton, createAssistantButton, createWorkspaceAssistant, nativeAgentModel } from './assistant';
 
 describe('desktop AI trigger', () => {
   it('returns the launcher when the floating panel is minimized', async () => {
@@ -69,6 +69,20 @@ describe('desktop AI trigger outside a page', () => {
 });
 
 describe('desktop AI request', () => {
+  it.each(['codex','claude'])('passes an explicit web choice through to %s only for that request', async provider => {
+    const invoke = vi.fn(async (_command:string, _args?: Record<string,unknown>) => 'Réponse');
+    vi.stubGlobal('__TAURI_INTERNALS__', {transformCallback:() => 1, invoke});
+    try {
+      const adapter = createWorkspaceAssistant({kind:'local', id:'test', name:'Test'});
+      expect(adapter.supportsWebSearch(provider)).toBe(true);
+      expect(adapter.supportsWebSearch('openai:test')).toBe(false);
+      const request = {system:'', messages:[], tools:[], signal:new AbortController().signal};
+      await adapter.modelFor(provider, vi.fn(), true)(request);
+      await adapter.modelFor(provider, vi.fn())(request);
+      const asks = invoke.mock.calls.filter(([command]) => command === 'agent_ask');
+      expect(asks.map(([, args]) => args?.webSearch)).toEqual([true, undefined]);
+    } finally { vi.unstubAllGlobals(); }
+  });
   it('sends cancellation to Tauri for the active CLI process', async () => {
     const previous = (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
     const calls: { command: string; args: Record<string, unknown> | undefined }[] = [];
@@ -100,6 +114,71 @@ describe('desktop AI request', () => {
     } finally {
       if (previous === undefined) Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
       else Object.assign(window, { __TAURI_INTERNALS__: previous });
+    }
+  });
+});
+
+describe('what the turn did, versus the same moment reported again', () => {
+  it('records a deed and leaves a heartbeat to the live line', async () => {
+    const previous = (window as unknown as {__TAURI_INTERNALS__?: unknown}).__TAURI_INTERNALS__;
+    let channel: {onmessage?: (event: {phase: string}) => void} | undefined;
+    Object.assign(window, {
+      __TAURI_INTERNALS__: {
+        // A Channel registers itself through the host before invoke sees it.
+        transformCallback: () => 1,
+        invoke: (command: string, args?: Record<string, unknown>) => {
+          if (command !== 'agent_ask') return Promise.reject(new Error(command));
+          channel = args?.onProgress as typeof channel;
+          return Promise.resolve('Réponse');
+        },
+      },
+    });
+    try {
+      const seen: [string, string | undefined][] = [];
+      const answer = askAssistant('codex', 'Question', '', (status, kind) => seen.push([status, kind]));
+      await vi.waitFor(() => expect(channel?.onmessage).toBeTypeOf('function'));
+      for (const phase of ['checking', 'starting', 'thinking', 'responding', 'web_search', 'command', 'tool']) {
+        channel!.onmessage!({phase});
+      }
+      await answer;
+      expect(seen.map(([, kind]) => kind)).toEqual(
+        ['beat', 'beat', 'beat', 'beat', 'deed', 'deed', 'deed']);
+      expect(seen.find(([, kind]) => kind === 'deed')?.[0]).toBe('Recherche sur le Web…');
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+      else Object.assign(window, {__TAURI_INTERNALS__: previous});
+    }
+  });
+});
+
+describe('the answer as it is written', () => {
+  it('passes each draft on as the whole answer so far', async () => {
+    const previous = (window as unknown as {__TAURI_INTERNALS__?: unknown}).__TAURI_INTERNALS__;
+    let draft: {onmessage?: (event: {text: string}) => void} | undefined;
+    Object.assign(window, {
+      __TAURI_INTERNALS__: {
+        transformCallback: () => 1,
+        invoke: (command: string, args?: Record<string, unknown>) => {
+          if (command !== 'agent_ask') return Promise.reject(new Error(command));
+          draft = args?.onDraft as typeof draft;
+          return Promise.resolve('Cette page décrit le sommaire flottant.');
+        },
+      },
+    });
+    try {
+      const seen: string[] = [];
+      const model = nativeAgentModel('codex');
+      const answer = model({system: 'S', messages: [{role: 'user', content: 'Q'}], tools: [],
+        signal: new AbortController().signal,
+        onStream: (event) => { if (event.type === 'text') seen.push(event.text); }});
+      await vi.waitFor(() => expect(draft?.onmessage).toBeTypeOf('function'));
+      draft!.onmessage!({text: 'Cette page décrit'});
+      draft!.onmessage!({text: 'Cette page décrit le sommaire flottant.'});
+      expect(await answer).toMatchObject({content: [{type: 'text', text: 'Cette page décrit le sommaire flottant.'}]});
+      expect(seen).toEqual(['Cette page décrit', 'Cette page décrit le sommaire flottant.']);
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+      else Object.assign(window, {__TAURI_INTERNALS__: previous});
     }
   });
 });

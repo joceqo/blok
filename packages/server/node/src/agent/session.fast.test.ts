@@ -129,6 +129,20 @@ it('reads how much of the subscription window is spent, and when it resets', asy
   });
 });
 
+it('names the account the quota belongs to, so a card can show whose it is', async () => {
+  const rpc = fakeRpc();
+  rpc.call = vi.fn(async (method: string) => {
+    if (method === 'account/read') return { account: { type: 'chatgpt', email: 'a@b.c', planType: 'pro', workspaceName: 'Nexenture' } };
+    return { ordinaryUsageAllowed: true, rateLimits: { primary: { usedPercent: 10 } } };
+  }) as any;
+  const sessions = createAgentSessions({ rpc: rpc as any });
+
+  const limits = await sessions.limits();
+
+  expect(limits.email).toBe('a@b.c');
+  expect(limits.workspaceName).toBe('Nexenture');
+});
+
 it('says nothing it was not told, rather than guessing a quota', async () => {
   const rpc = fakeRpc();
   rpc.call = vi.fn(async () => ({ rateLimits: null })) as any;
