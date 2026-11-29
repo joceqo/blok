@@ -155,7 +155,6 @@ export function exportPage(doc: Doc, extra: Record<string, unknown>): Record<str
   const s = store();
   try {
     s.applyRemoteUpdate(encodeStateAsUpdate(doc));
-    if (s.values.size) throw new Error('A page projection cannot represent host-owned history values');
     for (const key of s.page.keys())
       if (!['title', 'icon', 'cover'].includes(key)) throw new Error('Unprojectable page field: ' + key);
     for (const [id, block] of s.blocksMap) {
@@ -164,6 +163,7 @@ export function exportPage(doc: Doc, extra: Record<string, unknown>): Record<str
       for (const key of block.keys())
         if (!blockKeys.has(key)) throw new Error('Unprojectable block field: ' + key);
     }
+    // history.track() stores host values in the journal's Yjs map. The page JSON only projects editor content.
     const result = output(s, extra);
     if (!Array.isArray(result.blocks) || result.blocks.length !== s.blocksMap.size)
       throw new Error('Unprojectable block structure');

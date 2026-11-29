@@ -1,11 +1,11 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Doc, applyUpdate } from 'yjs';
+import { Doc, applyUpdate, encodeStateAsUpdate } from 'yjs';
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import { inspectJournal } from '../journal/inspect.ts';
 import { envelope, exportPage, matchesProjection, restorePage, seedUpdate } from './page-document.ts';
-import { pageDirectory } from './page-seed.ts';
+import { initializePage, newBaseline, pageDirectory } from './page-seed.ts';
 import { preparePageStorage } from './page-storage.ts';
 
 const secret = 'x'.repeat(40);
@@ -43,6 +43,32 @@ it('round-trips editor metadata, paragraph text and snapshot envelope fields', (
     expect(() => exportPage(doc, {})).toThrow(/Unprojectable Yjs root/);
   } finally {
     doc.destroy();
+  }
+});
+
+it('reattaches a journal with tracked host values and keeps them outside the page JSON', async () => {
+  const page = { title: 'Sprints', blocks: [] };
+  const original = new Doc();
+  const recovered = new Doc();
+  try {
+    applyUpdate(original, seedUpdate(page));
+    original.getMap('values').set('title', 'Tracked title');
+    const baseline = newBaseline(encodeStateAsUpdate(original));
+    const lineage = baseline.lineage.toString('hex');
+    await initializePage(root, 'page', baseline, '{}', async () => {});
+    // An existing Go journal has no Node projection anchor on its first open.
+    await rm(join(pageDirectory(root, 'page'), 'node-projection.json'));
+    const storage = await remote(JSON.stringify({ version: '4', lineage, sequence: '0', data: page }));
+    await inspectJournal(storage.directory, frame => applyUpdate(recovered, frame.update));
+    await storage.attach(recovered, lineage, 0n);
+    expect(storage.validate(recovered)).toEqual(page);
+    expect(recovered.getMap('values').get('title')).toBe('Tracked title');
+    applyUpdate(recovered, restorePage(recovered, { ...page, title: 'Restored page title' }));
+    expect(storage.validate(recovered).title).toBe('Restored page title');
+    expect(recovered.getMap('values').get('title')).toBe('Tracked title');
+  } finally {
+    original.destroy();
+    recovered.destroy();
   }
 });
 
