@@ -54,6 +54,21 @@ export function createReactPageFrame(
     recents: [...new Set(options.recentIds ?? [])].slice(0, 50),
   };
 
+  // Picking Home moves the tab here, where `mode` lives. Leaving that to the
+  // host meant every caller had to remember to clear it, and none did outside
+  // the calendar route — so from the chat tab, Home did nothing at all.
+  const navigation: SidebarOptions = {
+    ...options,
+    onHome: options.onHome && (() => {
+      if (state.mode !== 'home') {
+        state.menuRevision += 1;
+        state.mode = 'home';
+      }
+      options.onHome?.();
+      render();
+    }),
+  };
+
   function reveal() {
     if (!options.collapsedByDefault) return;
     const parent = state.pages.find((page) => page.id === state.activeId)?.parentId;
@@ -102,7 +117,7 @@ export function createReactPageFrame(
         <>
           <SidebarMenuRevision.Provider value={state.menuRevision}>
             <Sidebar
-              options={options}
+              options={navigation}
               pages={state.pages}
               pagesStatus={state.pagesStatus}
               activeId={state.activeId}

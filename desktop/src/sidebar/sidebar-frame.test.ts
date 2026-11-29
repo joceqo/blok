@@ -139,3 +139,22 @@ it('offers the teamspaces shortcut only once a teamspace exists', () => {
     teamFrame(true).element.querySelector('[data-blok-sidebar-shortcuts]')?.textContent,
   ).toContain('Espaces d’équipe');
 });
+
+it('leaves the chat tab when Home is picked, instead of staying put', () => {
+  const onHome = vi.fn();
+  const frame = createReactPageFrame({
+    pages: [{ id: 'a', parentId: null, title: 'a' }],
+    activeId: 'a',
+    onOpen: vi.fn(), onCreate: vi.fn(), onHome, onChat: vi.fn(),
+  });
+  const current = () =>
+    frame.element.querySelector('[data-blok-sidebar-modes] [aria-current]')?.textContent;
+  frame.setChatActive(true);
+  expect(current()).toBe('Discussions');
+  // The frame owns the tab, so picking Home moves it. It used to wait for the
+  // host to call setChatActive(false), which nothing did outside the calendar
+  // route — so from the chat tab, Home did nothing at all.
+  frame.element.querySelector<HTMLElement>('[aria-keyshortcuts="Control+1"]')?.click();
+  expect(current()).toBe('Accueil');
+  expect(onHome).toHaveBeenCalledTimes(1);
+});

@@ -6,7 +6,10 @@
 .sidebar-resize-tooltip {
   position: absolute;
   left: 100%;
-  z-index: 2;
+  /* Il déborde sur la page, et la sidebar n'ouvre pas de contexte
+     d'empilement : il partage donc celui de la page. Au-dessus de sa barre
+     d'outils collante (12) et du pied (20), sous les menus et les calques. */
+  z-index: 30;
   width: max-content;
   pointer-events: none;
   padding: 4px 8px;
