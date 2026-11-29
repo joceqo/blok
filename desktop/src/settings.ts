@@ -30,7 +30,6 @@ import { mountAiSettings } from './ai-settings';
 import { mountCustomEmojiSettings } from './custom-emoji-settings';
 import { mountWorkspaceBackup } from './workspace-backup';
 import { mountMcpSettings } from './mcp-settings';
-import {loadReactGrab, reactGrabAvailable} from './react-grab';
 import { mountInstanceSettings, type InstancePanel } from './instance/instance-settings';
 import { welcomePageId, welcomeRightsPageId } from './welcome-seed';
 
@@ -567,7 +566,6 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
   tab('connections',shellText("Connexions"),'apps',client ? 'comptes serveur distant espace' : 'comptes serveur distant espace mcp');
   if (client) tab('mcp',shellText("Blok MCP"),'connections','accès jetons codex clients serveur');
   tab('emojis',shellText("Émojis"),'emoji','emoji image icône logo');
-  if (reactGrabAvailable) tab('developer',shellText("Développeur"),'connections','react grab inspecter composant sélection source');
   if (currentWorkspace.kind === 'remote' && options.teamPages) {
     group(shellText("Organisation"));
     tab('teams',shellText("Espaces d’équipe"),'people','teamspaces groupes membres équipes propriétaires accès',IconBuilding);
@@ -741,19 +739,7 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
       });
       return;
     }
-    if (panel === 'developer' && reactGrabAvailable) {
-      content.append(el('h1', 'data-desktop-settings-title', shellText("Développeur")), el('p', 'data-desktop-settings-intro', shellText("Inspectez les composants de l’interface de Blok.")));
-      const feedback = el('div', 'data-desktop-settings-feedback');
-      feedback.setAttribute('data-react-grab-ignore', '');
-      const grab = actionButton('data-desktop-settings-grab', shellText("Sélectionner un élément"), 'connections');
-      const hint = el('small', 'data-desktop-settings-grab-hint', shellText("React Grab · ⌘/Ctrl + ⇧ + G"));
-      grab.addEventListener('click', () => {
-        grab.disabled = true;
-        void loadReactGrab().then((api) => { api.activate(); hint.textContent = shellText("Sélectionnez un élément, puis collez-le dans le chat."); })
-          .catch(() => { hint.textContent = shellText("Chargement impossible. Réessayez."); }).finally(() => { grab.disabled = false; });
-      });
-      feedback.append(grab, hint); content.append(feedback);
-    } else if (panel === 'notifications' || panel === 'sidebar') {
+    if (panel === 'notifications' || panel === 'sidebar') {
       ui.choices.push(mountShellNavigationSettings(content,panel === 'notifications'
         ? {kind:panel, scope: client && currentWorkspace.kind === 'remote' ? {client, slug: currentWorkspace.workspaceId} : undefined}
         : {kind:panel, sidebar}));

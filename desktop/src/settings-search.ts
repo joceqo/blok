@@ -5,7 +5,7 @@ import type {WorkspaceRef} from './workspace-registry';
 
 export type SettingsPanel =
   | 'account' | 'preferences' | 'notifications' | 'calendar' | 'general' | 'members' | 'sidebar' | 'import'
-  | 'backups' | 'ai' | 'emojis' | 'connections' | 'mcp' | 'teams' | 'developer'
+  | 'backups' | 'ai' | 'emojis' | 'connections' | 'mcp' | 'teams'
   | 'instance-general' | 'instance-access' | 'instance-accounts' | 'instance-workspaces' | 'instance-health';
 
 export interface SettingsTab {
@@ -104,7 +104,6 @@ export function settingsCatalog(workspace: WorkspaceRef, sidebar: SidebarPrefere
       setting(shellText("Créer un jeton"), shellText("Nommer le client qui utilisera ce jeton MCP."), '[data-desktop-mcp-create]', 'codex'),
       setting(shellText("Jetons d’accès"), shellText("Consulter les jetons MCP existants."), '[data-desktop-mcp-list-heading]'),
     ],
-    developer: [setting(shellText("Sélectionner un élément"), shellText("Inspecter un composant avec React Grab."), '[data-desktop-settings-grab]')],
     'instance-general': [setting(shellText("Nom de l’instance"), shellText("Nom affiché à la connexion et dans les e-mails."), '[data-desktop-instance-name]')],
     'instance-access': [
       setting(shellText("Inscription"), shellText("Choisir qui peut créer un compte sur cette instance."), '[data-desktop-instance-signup]'),
