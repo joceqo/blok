@@ -155,3 +155,52 @@ describe('createSyncRooms', () => {
       .toEqual([200, [0]]);
   });
 });
+
+describe('createSyncRooms — saying when a document is slow to open', () => {
+  // A load that never returns says nothing at all: the existing "could not
+  // load" line needs a thrown error, and a suspended open throws nothing. A
+  // production document stayed unopenable for hours behind a retryable 503
+  // while the room's whole log held a single startup line.
+  it('names a document that is still opening, and how long it finally took', async () => {
+    const logged: [string, string][] = [];
+    const endpoint = await startEndpoint();
+    cleanups.push(() => endpoint.stop());
+    const rooms = await collabHost({
+      collabLog: (message, level) => logged.push([level, message]),
+      docEndpoint: endpoint.url,
+      // Every open counts as slow, so the test never waits on the real delay.
+      collabOpenSlowMs: 0,
+    });
+
+    await rooms.apply('page-lente', '', {
+      operationId: 'k1',
+      digest: new Uint8Array(32),
+      update: new Uint8Array(),
+    }).catch(() => {});
+
+    const encours = logged.find(([, message]) => /still opening after \d+ms/.test(message));
+    expect(encours, JSON.stringify(logged)).toBeDefined();
+    expect(encours![1]).toContain('page-lente');
+    expect(encours![0]).toBe('warning');
+  });
+
+  // 460 documents open fast; a line for each would bury the one that matters.
+  it('stays quiet when the open lands under the threshold', async () => {
+    const logged: [string, string][] = [];
+    const endpoint = await startEndpoint();
+    cleanups.push(() => endpoint.stop());
+    const rooms = await collabHost({
+      collabLog: (message, level) => logged.push([level, message]),
+      docEndpoint: endpoint.url,
+      collabOpenSlowMs: 60_000,
+    });
+
+    await rooms.apply('page-rapide', '', {
+      operationId: 'k1',
+      digest: new Uint8Array(32),
+      update: new Uint8Array(),
+    }).catch(() => {});
+
+    expect(logged.filter(([, m]) => /opening|opened in/.test(m))).toEqual([]);
+  });
+});

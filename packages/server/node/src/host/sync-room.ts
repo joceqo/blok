@@ -48,6 +48,8 @@ const UNAUTHORIZED_CLOSE = 4401;
 
 /** Upgrades admitted at once, matching the standalone room host. */
 const MAX_ADMISSIONS = 256;
+/** An open past this is worth a line of its own; most land far below it. */
+const OPEN_SLOW_MS = 5_000;
 
 /**
  * Sockets one member may hold on one document. Eight covers a person with the
@@ -217,6 +219,16 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
   }
 
   async function openRoom(documentId: string): Promise<DocumentRoom> {
+    const started = Date.now();
+    // An open that never returns throws nothing, so the failure line below
+    // never runs and the document goes silent behind a retryable 503. Name it
+    // while it is still going, and keep saying so until it lands.
+    const slowAfter = options.collabOpenSlowMs ?? OPEN_SLOW_MS;
+    const stillOpening = setInterval(() => options.collabLog(
+      `collab: room "${documentId}" still opening after ${Date.now() - started}ms`,
+      'warning',
+    ), slowAfter);
+    stillOpening.unref?.();
     try {
       const directory = journalOf(documentId);
       if (!(await existingDirectory(directory))) {
@@ -239,7 +251,7 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
           'warning',
         ));
       }
-      return openDocumentRoom({
+      const opened = await openDocumentRoom({
         directory,
         documentId,
         allowedOrigins,
@@ -250,6 +262,11 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
         workingSets,
         ...exportTo(documentId),
       });
+      const took = Date.now() - started;
+      if (took >= slowAfter) {
+        options.collabLog(`collab: room "${documentId}" opened in ${took}ms`, 'warning');
+      }
+      return opened;
     } catch (error) {
       // The room alone knows why it could not load, and a join refused on the
       // socket tells the host nothing. Go logs it from the same place.
@@ -258,6 +275,8 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
         'warning',
       );
       throw error;
+    } finally {
+      clearInterval(stillOpening);
     }
   }
 

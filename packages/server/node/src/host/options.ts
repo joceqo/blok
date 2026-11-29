@@ -33,6 +33,12 @@ export interface HostAppOptions {
   collabEnforceRestoreGuards?: boolean;
   /** A restore sends the pages it drops to the trash. */
   collabRestoreTrashesPages?: boolean;
+  /**
+   * How long a document may take to open before the room says so, in ms.
+   * An open that never returns throws nothing, so the failure line never runs
+   * and the document goes silent; this is what names it while it is stuck.
+   */
+  collabOpenSlowMs?: number;
   collabS3Prefix: string;
   docEndpoint: string;
   docEndpointAuth: string;
