@@ -840,7 +840,7 @@ export class DatabaseTool implements BlockTool {
   private cardDrawer: DatabaseCardDrawer | null = null;
   /** ⤢ with no host hook: this database takes over its editor. */
   private fullOpen: DatabasePageTakeover | null = null;
-  private cardDrawerSession: { origin: DrawerAuthority | undefined; readOnly: boolean } | null = null;
+  private cardDrawerSession: { origin: DrawerAuthority | undefined; presenter?: DatabaseTool; readOnly: boolean } | null = null;
   private propertyMenu: DatabasePropertyMenu | null = null;
   /** The linked or dashboard view whose column header the property menu opened from. */
   private propertyMenuContext: NativeWidgetContext | null = null;
@@ -1354,6 +1354,9 @@ export class DatabaseTool implements BlockTool {
   private readonly handleDatabaseGone = (payload: unknown): void => {
     const databaseId = (payload as { databaseId?: unknown } | undefined)?.databaseId;
 
+    const presenter = this.cardDrawerSession?.presenter;
+
+    if (presenter !== undefined && databaseId === presenter.block.id) this.destroyCardDrawer();
     if (this.destroyed || this.source === undefined || databaseId !== this.source.databaseId) return;
     queueMicrotask(() => {
       if (this.destroyed || !this.sourceMissing()) return;
@@ -11410,7 +11413,12 @@ export class DatabaseTool implements BlockTool {
     }
   }
 
-  private ensureCardDrawer(origin?: DrawerAuthority): void {
+  private canWriteDrawer(origin?: DrawerAuthority, presenter?: DatabaseTool): boolean {
+    return !this.readOnly && !this.destroyed && (origin === undefined || origin.writable())
+      && (presenter === undefined || (!presenter.destroyed && !presenter.readOnly));
+  }
+
+  private ensureCardDrawer(origin?: DrawerAuthority, presenter?: DatabaseTool): void {
     if (this.element === null) {
       return;
     }
@@ -11418,20 +11426,16 @@ export class DatabaseTool implements BlockTool {
     const descriptionPropId = this.model.getSchema().find((p) => p.type === 'richText')?.id;
 
     if (this.cardDrawer === null) {
-      const session = {
-        origin,
-        readOnly: this.readOnly || this.destroyed || (origin !== undefined && !origin.writable()),
-      };
+      const session = { origin, presenter, readOnly: !this.canWriteDrawer(origin, presenter) };
       const writable = (): boolean => this.cardDrawerSession === session
-        && !session.readOnly && !this.readOnly && !this.destroyed
-        && (origin === undefined || origin.writable());
+        && !session.readOnly && this.canWriteDrawer(origin, presenter);
 
       const commentProperty = this.commentLever().comment;
 
       this.cardDrawerSession = session;
       this.cardDrawer = new DatabaseCardDrawer({
         // A second source's own wrapper is hidden: its pages open in its holder's.
-        wrapper: (this.isHeldSource() ? this.dashboardOwner(this.block.parentId ?? '')?.element : undefined) ?? this.element,
+        wrapper: presenter?.element ?? (this.isHeldSource() ? this.dashboardOwner(this.block.parentId ?? '')?.element : undefined) ?? this.element,
         readOnly: session.readOnly,
         databaseId: this.block.id,
         backlinks: (rowId) => this.backlinksFor(rowId),
@@ -11587,7 +11591,17 @@ export class DatabaseTool implements BlockTool {
 
             return this.attachRowBody(rowId, host, writable);
           },
-          detach: () => this.mountRows(),
+          detach: (rowId) => {
+            // The linked table lives in a different body slot. Return the actual holder before
+            // the sheet is removed; the normal mount deliberately skips another slot's children.
+            if (presenter && this.rowPool) {
+              const row = this.api.blocks.getById(rowId, { warnIfMissing: false });
+              if (row?.parentId === this.dataId && row.holder.parentElement?.hasAttribute('data-blok-database-drawer-editor')) {
+                moveElementToEnd(this.rowPool, row.holder);
+              }
+            }
+            this.mountRows();
+          },
           start: (rowId) => this.api.blocks.getById(rowId)?.call('enter'),
           move: (rowId, step) => {
             const handled: boolean[] = [];
@@ -12332,15 +12346,20 @@ export class DatabaseTool implements BlockTool {
    * @param explicit - the row menu's "Open in" choice; it beats the view's mode and the open peek's.
    * @param openIn - the opening view's mode when it is not this database's active view (a linked view).
    */
-  private handleRowClick(rowId: string, explicit?: OpenPagesIn, openIn?: OpenPagesIn, origin?: DrawerAuthority): void {
+  private handleRowClick(rowId: string, explicit?: OpenPagesIn, openIn?: OpenPagesIn, origin?: DrawerAuthority, presenter?: DatabaseTool): void {
     if (this.source !== undefined) {
       const linkedView = this.shownView();
       const viewMode = linkedView === undefined ? {} : { mode: resolveOpenPagesIn(linkedView) };
 
-      if (origin !== undefined) {
+      // Keep a nested linked view's task inside the sheet from which it was opened.
+      // Its source (sometimes hidden elsewhere in the document) still owns the row and its edits.
+      const nestedView = this.source.documentId === undefined && this.element?.closest('[data-blok-database-drawer]')
+        ? this : undefined;
+
+      if (origin !== undefined || nestedView !== undefined) {
         const originMode = openIn ?? (linkedView === undefined ? undefined : resolveOpenPagesIn(linkedView));
 
-        this.dashboardOwner(this.source.databaseId)?.handleRowClick(rowId, explicit, originMode, origin);
+        this.dashboardOwner(this.source.databaseId)?.handleRowClick(rowId, explicit, originMode, origin, nestedView);
 
         return;
       }
@@ -12362,13 +12381,18 @@ export class DatabaseTool implements BlockTool {
     if (row === undefined) {
       return;
     }
-    const closedReadOnlyChanged = this.cardDrawer?.isOpen === false &&
-      this.cardDrawerSession?.readOnly !== (this.readOnly || this.destroyed || (origin !== undefined && !origin.writable()));
+    // A link back into the database whose row is already open switches that drawer in place.
+    // Its new body cannot be mounted inside the old body that it is replacing.
+    const host = presenter?.element && this.cardDrawer?.containsPresenter(presenter.element)
+      ? this.cardDrawerSession?.presenter : presenter;
 
-    if (this.cardDrawerSession?.origin !== origin || closedReadOnlyChanged) {
+    const closedReadOnlyChanged = this.cardDrawer?.isOpen === false &&
+      this.cardDrawerSession?.readOnly !== !this.canWriteDrawer(origin, host);
+
+    if (this.cardDrawerSession?.origin !== origin || this.cardDrawerSession?.presenter !== host || closedReadOnlyChanged) {
       this.destroyCardDrawer();
     }
-    this.ensureCardDrawer(origin);
+    this.ensureCardDrawer(origin, host);
     // Already shown: a fresh lookup would drop the open editor unsaved. open() only switches the mode.
     const navigates = explicit === 'full' && this.config.rowPages?.navigate !== undefined;
 

@@ -689,6 +689,7 @@ export class DatabaseCardDrawer {
   private readonly events: Pick<Events, 'on' | 'off'> | undefined;
 
   private drawer: HTMLDivElement | null = null;
+  private exitingDrawer: HTMLDivElement | null = null;
   private currentRowId: string | null = null;
   private templateRepeatOpen: ((anchor: HTMLElement) => void) | null = null;
   private currentRow: DatabaseRow | null = null;
@@ -804,6 +805,11 @@ export class DatabaseCardDrawer {
     return rowDescription(row, this.schema, this.descriptionPropertyId);
   }
 
+  /** Whether the linked view that issued an open lives inside this row's own body. */
+  containsPresenter(element: HTMLElement): boolean {
+    return this.drawer?.contains(element) === true;
+  }
+
   /** How the open page shows: side peek, center peek or full page. */
   get openMode(): OpenPagesIn {
     return this.mode;
@@ -842,11 +848,7 @@ export class DatabaseCardDrawer {
     while (PopoverRegistry.instance.closeTopmost()) { /* Close menus owned by the background editor. */ }
     hideTooltip();
 
-    // Remove any drawer still animating out from a previous close
-    const exiting = this.wrapper.querySelector(':scope > [data-blok-database-drawer]');
-
-    this.releaseLeavingBody();
-    exiting?.remove();
+    this.finishExit();
 
     this.detailsOpen = false;
     this.peekWidth = storedPeekWidth();
@@ -1176,7 +1178,7 @@ export class DatabaseCardDrawer {
     this.coverReposition?.cancel();
     this.removeBackdrop();
     this.releasePeekBackground();
-    this.wrapper.removeAttribute('data-blok-database-full-page');
+    if (this.drawer && this.mode === 'full') this.wrapper.removeAttribute('data-blok-database-full-page');
     this.takeover.leave();
 
     // Only the side peek slides out; center and full page leave at once.
@@ -1189,12 +1191,13 @@ export class DatabaseCardDrawer {
       const drawer = this.drawer;
 
       this.drawer = null;
+      this.exitingDrawer = drawer;
       drawer.removeAttribute('aria-modal');
       drawer.setAttribute('inert', '');
       drawer.removeAttribute('data-open');
       afterSlide(drawer, () => {
-        this.releaseLeavingBody();
-        drawer.remove();
+        if (this.exitingDrawer !== drawer) return;
+        this.finishExit();
 
         // A drawer opened meanwhile owns the inset now.
         if (this.drawer === null) {
@@ -1238,7 +1241,7 @@ export class DatabaseCardDrawer {
     this.coverReposition?.cancel();
     this.removeBackdrop();
     this.releasePeekBackground();
-    this.wrapper.removeAttribute('data-blok-database-full-page');
+    if (this.drawer && this.mode === 'full') this.wrapper.removeAttribute('data-blok-database-full-page');
     this.takeover.release();
     this.cancelCellEditor();
     this.cleanupListeners();
@@ -1251,11 +1254,7 @@ export class DatabaseCardDrawer {
       this.drawer = null;
     }
 
-    // Remove any drawer still animating out
-    const exiting = this.wrapper.querySelector(':scope > [data-blok-database-drawer]');
-
-    this.releaseLeavingBody();
-    exiting?.remove();
+    this.finishExit();
 
     this.currentRowId = null;
     this.currentRow = null;
@@ -4443,6 +4442,12 @@ export class DatabaseCardDrawer {
   }
 
   /** Puts back a body left in a side peek that slid out. */
+  private finishExit(): void {
+    this.releaseLeavingBody();
+    this.exitingDrawer?.remove();
+    this.exitingDrawer = null;
+  }
+
   private releaseLeavingBody(): void {
     const rowId = this.leavingBodyRowId;
 
