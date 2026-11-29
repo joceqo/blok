@@ -64,7 +64,7 @@ import { planAiSetup } from './database-ai-setup';
 import { DATABASE_STARTERS, galleryStarters, loadStarterBuilder, suggestedStarters } from './database-starters';
 import type { StarterBuilder, StarterId, StarterMeta } from './database-starters';
 import { openStarterCustomize } from './database-starter-modal';
-import { openTemplateGallery } from './database-template-gallery';
+import { openTemplateGallery, type TemplateGalleryOptions } from './database-template-gallery';
 import type { StarterPicks } from './database-starter-modal';
 import type { LinkedPickerSource } from './database-linked-picker';
 import { newRowValues, prefillFilters, rowOrderKey, sortRows } from './database-query';
@@ -1464,7 +1464,7 @@ export class DatabaseTool implements BlockTool {
           icon: ICON_GLYPHS[starter.glyph],
           tint: starter.tint,
         })),
-        pick: (id) => this.pickStarter(id),
+        pick: (id) => this.pickStarter({ id }),
         more: () => this.openTemplateGallery(),
       },
       onClose: () => {
@@ -1596,9 +1596,22 @@ export class DatabaseTool implements BlockTool {
     loadStarterBuilder().catch(() => undefined);
     const t = (key: string, vars?: Record<string, string>): string => this.api.i18n.t(key, vars);
 
-    openTemplateGallery({
+    DatabaseTool.showTemplateGallery({
       t,
-      templates: galleryStarters(this.usedStarters()).map((starter) => ({
+      sources: this.pickerSources(),
+      onEmpty: () => undefined,
+      onSource: (id) => this.linkTo(id),
+      onTemplate: (id) => this.pickStarter({ id }, true),
+      directionSource: this.element,
+    }, this.usedStarters());
+  }
+
+  static showTemplateGallery(options: Omit<TemplateGalleryOptions, 'templates' | 'sources' | 'onSource'> & Partial<Pick<TemplateGalleryOptions, 'sources' | 'onSource'>>, used: ReadonlySet<StarterId> = new Set()): { close: () => void } {
+    const { t } = options;
+    return openTemplateGallery({
+      ...options,
+      t,
+      templates: galleryStarters(used).map((starter) => ({
         id: starter.id,
         name: t(starter.nameKey),
         description: t(starter.descriptionKey),
@@ -1609,16 +1622,13 @@ export class DatabaseTool implements BlockTool {
         pills: starter.thumbnail.pills.map(([key, color]) => ({ label: t(key), color, ...(key.startsWith('tools.database.defaultStatus') ? { dot: true } : {}) })),
         ...(starter.thumbnail.pillColumn === undefined ? {} : { pillColumn: starter.thumbnail.pillColumn }),
       })),
-      sources: this.pickerSources(),
-      onEmpty: () => undefined,
-      onSource: (id) => this.linkTo(id),
-      onTemplate: (id) => this.pickStarter(id, true),
-      directionSource: this.element,
+      sources: options.sources ?? [],
+      onSource: options.onSource ?? (() => undefined),
     });
   }
 
   /** A Suggested template picked in the "New database" panel (research/27 §1). Skills has no Customize step. */
-  private pickStarter(id: string, fromGallery = false): void {
+  public pickStarter({ id }: { id: string }, fromGallery = false): void {
     const meta = DATABASE_STARTERS.find((starter) => starter.id === id);
 
     if (meta === undefined) return;
