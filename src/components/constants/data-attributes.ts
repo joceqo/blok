@@ -492,6 +492,15 @@ export const DATA_ATTR = {
    *  `detail.rect` is null once the band grows past the block again.
    *  Public authoring hook. */
   selectionOwner: 'data-blok-selection-owner',
+  /** Marks a subtree the block lasso never starts in. For host chrome that
+   *  shares the editor's vertical band — an assistant panel beside the
+   *  document, a card floating over it — where a drag selects that panel's
+   *  own text. Without it the lasso only knows the band, so the drag
+   *  rubber-banded the document underneath and wiped the text selection.
+   *  Unlike `selectionOwner`, this is not inside a block: nothing here is
+   *  content, so a band that merely reaches it selects nothing.
+   *  Public authoring hook. */
+  lassoFree: 'data-blok-lasso-free',
   /** On a tool's own element while it holds a selection of its own with no
    *  caret (a table cell range). The value is that selection as JSON; undo
    *  and redo hand it back to the tool's `restoreHistorySelection`. */
