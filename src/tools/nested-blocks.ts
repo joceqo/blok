@@ -180,6 +180,10 @@ export const mountChildBlocks = (
   container: HTMLElement,
   children: { holder: HTMLElement }[],
 ): void => {
+  // While mounting in model order, a later holder already in the slot anchors
+  // every missing sibling before it. Scan each later holder only once.
+  let nextMountedIndex = 0;
+
   /**
    * Places a holder at its MODEL position: before the first later child that is
    * already mounted here, or at the end when there is none. A plain appendChild
@@ -196,11 +200,14 @@ export const mountChildBlocks = (
    * @param index - the holder's position in `children`
    */
   const mountAtModelPosition = (holder: HTMLElement, index: number): void => {
-    const anchor = children
-      .slice(index + 1)
-      .find(next => next.holder.parentElement === container)?.holder ?? null;
+    nextMountedIndex = Math.max(nextMountedIndex, index + 1);
+    while (nextMountedIndex < children.length && children[nextMountedIndex].holder.parentElement !== container) {
+      nextMountedIndex++;
+    }
+    const anchor = children[nextMountedIndex]?.holder ?? null;
 
-    const caret = captureCaretWithin(holder);
+    // An inert destination (such as the closed database rows) cannot receive the caret.
+    const caret = container.hasAttribute('inert') ? null : captureCaretWithin(holder);
 
     anchor !== null ? moveElementBefore(holder, anchor) : moveElementToEnd(container, holder);
 

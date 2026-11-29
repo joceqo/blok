@@ -668,7 +668,7 @@ export class DatabaseCardDrawer {
   }
 
   private readonly trapPeekTab = (event: KeyboardEvent): void => {
-    if (event.key !== 'Tab' || this.mode === 'full' || this.drawer === null) return;
+    if (event.key !== 'Tab' || openPeek.drawer !== this || this.mode === 'full' || this.drawer === null) return;
     const items = getTabbables(this.drawer).filter(element => element.closest('[inert]') === null);
     const first = items[0];
     const last = items[items.length - 1];
@@ -831,7 +831,7 @@ export class DatabaseCardDrawer {
 
     while (openPeek.drawer !== null && openPeek.drawer !== this) {
       const current = openPeek.drawer;
-      if (current.hostedPage && current.drawer?.contains(this.wrapper)) {
+      if (current.drawer?.contains(this.wrapper)) {
         this.parentSheet = current;
         break;
       }
@@ -1138,8 +1138,9 @@ export class DatabaseCardDrawer {
   }
 
   private closeNestedSheet(): void {
-    const top = openPeek.drawer;
-    if (top && top !== this && this.drawer?.contains(top.wrapper)) top.close();
+    while (openPeek.drawer && openPeek.drawer !== this && this.drawer?.contains(openPeek.drawer.wrapper)) {
+      openPeek.drawer.close();
+    }
   }
 
   close(): void {

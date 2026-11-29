@@ -51,6 +51,26 @@ describe('RowPageTakeover — a full row page takes over its editor', () => {
     expect(readRowPageHash()).toEqual({ rowId: 'row 1', full: true, tabId: null });
   });
 
+  it('restores the parent full row page after leaving a nested full row page', () => {
+    const { wrapper, editor, holder } = buildPage();
+    const nested = document.createElement('div');
+    nested.setAttribute('data-blok-element', '');
+    wrapper.append(nested);
+    const parent = new RowPageTakeover(wrapper);
+    const child = new RowPageTakeover(nested);
+
+    parent.enter('parent');
+    child.enter('child');
+    history.replaceState(null, '', '#parent?full');
+    child.leave();
+
+    expect(editor.hasAttribute('data-blok-database-row-page')).toBe(true);
+    expect(holder.hasAttribute('data-blok-database-row-page-path')).toBe(true);
+    expect(nested.hasAttribute('data-blok-database-row-page-path')).toBe(false);
+    parent.release();
+    expect(editor.hasAttribute('data-blok-database-row-page')).toBe(false);
+  });
+
   it('undoes every mark on leave and takes its URL entry back', () => {
     const { wrapper, editor, header, holder } = buildPage();
     const takeover = new RowPageTakeover(wrapper);

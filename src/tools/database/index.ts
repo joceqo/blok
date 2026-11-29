@@ -2113,7 +2113,7 @@ export class DatabaseTool implements BlockTool {
     if (this.source === undefined) return false;
     const allowed: unknown[] = [];
 
-    this.api.blocks.getById(this.source.databaseId)?.call('readRowWritePermission', {
+    this.api.blocks.getById(this.source.databaseId, { warnIfMissing: false })?.call('readRowWritePermission', {
       receive: (value: unknown): void => { allowed.push(value); },
     });
 
@@ -2128,7 +2128,7 @@ export class DatabaseTool implements BlockTool {
   private sourceMissing(): boolean {
     if (this.source?.documentId !== undefined) return this.remoteSnapshot === null;
 
-    return this.source !== undefined && this.api.blocks.getById(this.source.databaseId)?.name !== 'database';
+    return this.source !== undefined && this.api.blocks.getById(this.source.databaseId, { warnIfMissing: false })?.name !== 'database';
   }
 
   /** Linked: the model takes the source's live schema. Views stay this block's own. */
@@ -2388,7 +2388,7 @@ export class DatabaseTool implements BlockTool {
   private isHeldSource(): boolean {
     const parentId = this.block.parentId;
 
-    return typeof parentId === 'string' && this.api.blocks.getById(parentId)?.name === 'database';
+    return typeof parentId === 'string' && this.api.blocks.getById(parentId, { warnIfMissing: false })?.name === 'database';
   }
 
   /** A linked view's own lock, kept on its stand-in title property. Never the source's. */
@@ -2497,6 +2497,7 @@ export class DatabaseTool implements BlockTool {
     rowPool.setAttribute('data-blok-database-row-pool', '');
     rowPool.setAttribute(DATA_ATTR.mutationFree, 'true');
     rowPool.hidden = true;
+    rowPool.setAttribute('inert', '');
     this.rowPool = rowPool;
     wrapper.appendChild(rowPool);
 
@@ -9974,7 +9975,7 @@ export class DatabaseTool implements BlockTool {
   }
 
   private insideDatabasePage(parentId: string | null | undefined = this.block.parentId): boolean {
-    const parent = parentId === null || parentId === undefined ? undefined : this.api.blocks.getById(parentId);
+    const parent = parentId === null || parentId === undefined ? undefined : this.api.blocks.getById(parentId, { warnIfMissing: false });
 
     if (parent === undefined || parent === null) return false;
 

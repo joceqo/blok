@@ -132,6 +132,29 @@ describe('row page peek modes', () => {
     expect(drawer()?.getAttribute('role')).toBe('dialog');
   });
 
+  it('keeps the parent row open while opening and closing a row in its nested table', async () => {
+    const blocks = doc();
+    blocks[1].content = ['nested'];
+    await make([...blocks,
+      { ...blocks[0], id: 'nested', parent: 'r1', content: ['inner'] },
+      { ...blocks[1], id: 'inner', parent: 'nested', content: [], data: { properties: { t: 'Inner' }, position: 'a0' } },
+    ]);
+    await openRow('r1');
+    const parent = drawer();
+    const innerOpen = parent?.querySelector<HTMLElement>('[data-row-id="inner"] [data-blok-database-table-open]');
+
+    expect(innerOpen).toBeTruthy();
+    await click(innerOpen!);
+    const child = parent?.querySelector<HTMLElement>('[data-blok-database-drawer][data-open]');
+
+    expect(parent?.hasAttribute('data-open')).toBe(true);
+    expect(child?.querySelector<HTMLTextAreaElement>('[data-blok-database-drawer-title]')?.value).toBe('Inner');
+    expect(child?.closest('[inert]')).toBeNull();
+    await click(child!.querySelector('[data-blok-database-drawer-close]'));
+    expect(parent?.hasAttribute('data-open')).toBe(true);
+    expect(innerOpen?.closest('[inert]')).toBeNull();
+  });
+
   // notion-spec-2 §25.3 (60-peek-open.png, 62-close-hover.png, 63-after-close.png).
   describe('OPEN while the row is in the side peek', () => {
     const button = (rowId: string): HTMLElement | null => q(`[data-row-id="${rowId}"] [data-blok-database-table-open]`);

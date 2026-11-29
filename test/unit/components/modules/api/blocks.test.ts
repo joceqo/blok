@@ -562,6 +562,10 @@ describe('BlocksAPI', () => {
       expect(blocksApi.getById('missing-id')).toBeNull();
       expect(logSpy).toHaveBeenCalledWith('There is no block with id `missing-id`', 'warn');
 
+      logSpy.mockClear();
+      expect(blocksApi.methods.getById('missing-id', { warnIfMissing: false })).toBeNull();
+      expect(logSpy).not.toHaveBeenCalled();
+
       logSpy.mockRestore();
     });
 
