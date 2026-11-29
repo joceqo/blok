@@ -290,8 +290,8 @@
   opacity: 0;
 }
 
-[data-blok-sidebar-more] {
-  margin-inline-end: 0;
+[data-blok-sidebar-row] > [data-blok-sidebar-more] {
+  margin-inline-end: 4px;
 }
 
 [data-blok-sidebar-row]:hover [data-blok-sidebar-add],
@@ -649,7 +649,6 @@ a[data-blok-sidebar-calendar] { text-decoration: none; }
 [data-blok-sidebar-section-label]:focus-visible,
 [data-blok-sidebar-shortcut]:focus-visible,
 [data-blok-sidebar-teamspace] > button:focus-visible { outline: 2px solid var(--blok-focus-ring); outline-offset: -2px; }
-[data-blok-sidebar-row] > [data-blok-sidebar-add] { margin-inline-end: 4px; }
 @media (hover: none) {
   [data-blok-sidebar-more], [data-blok-sidebar-add] { display: inline-flex; opacity: 1; }
 }

@@ -1,9 +1,9 @@
 import {shellText} from './shell-i18n';
 import { createNavigationDialog } from './navigation-modal';
 import type { ShellPage } from '@blok/sidebar';
-import { IconFile, IconTable } from '../../src/components/icons';
+import { IconFile } from '../../src/components/icons';
 import { renderPageIcon } from '../../src/shell/page-icon';
-import { createChoice, wrapSearchField } from './components/dom';
+import { wrapSearchField } from './components/dom';
 import './navigation-dialogs.css';
 
 const node = <K extends keyof HTMLElementTagNameMap>(tag: K, attribute: string, text?: string): HTMLElementTagNameMap[K] => {
@@ -12,11 +12,11 @@ const node = <K extends keyof HTMLElementTagNameMap>(tag: K, attribute: string, 
   if (text !== undefined) element.textContent = text;
   return element;
 };
-function icon(value?: string, database = false): HTMLElement {
+function icon(value?: string): HTMLElement {
   const element = node('span', 'data-navigation-icon');
   element.setAttribute('aria-hidden', 'true');
   if (value) renderPageIcon(element, value);
-  else element.innerHTML = database ? IconTable : IconFile;
+  else element.innerHTML = IconFile;
   return element;
 }
 
@@ -121,35 +121,4 @@ function openPagePicker(options: {
   });
   render(); modal.open(input);
   return modal.close;
-}
-
-export type CreationDestination = { value: string; label: string; parentId: string | null; privatePage?: boolean };
-export function openPageCreation(options: {
-  destinations: CreationDestination[];
-  destination: string;
-  onCreate: (destination: CreationDestination, database: boolean) => void;
-}): void {
-  const modal = createNavigationDialog('Créer une page');
-  modal.surface.setAttribute('data-navigation-create', '');
-  modal.surface.append(node('h2', 'data-navigation-heading', 'Créer une page'));
-  const destination = createChoice({ label: shellText("Ajouter dans"), value: options.destination, options: options.destinations, searchable: true, onChange() {} });
-  const row = node('div', 'data-navigation-destination');
-  row.append(node('span', 'data-navigation-caption', 'Ajouter dans'), destination.element);
-  modal.surface.append(row);
-  for (const [database, title, description] of [
-    [false, 'Page vide', 'Écrire, ajouter des images et des blocs.'],
-    [true, 'Base de données vide', 'Organiser des pages dans une vue table.'],
-  ] as const) {
-    const button = node('button', 'data-navigation-create-option'); button.type = 'button';
-    const labels = node('span', 'data-navigation-result-labels');
-    labels.append(node('strong', 'data-navigation-result-title', title), node('small', 'data-navigation-result-path', description));
-    button.append(icon(undefined, database), labels);
-    button.addEventListener('click', () => {
-      const target = options.destinations.find((item) => item.value === destination.value);
-      if (!target) return;
-      modal.close(); options.onCreate(target, database);
-    });
-    modal.surface.append(button);
-  }
-  modal.open(destination.element, () => destination.destroy());
 }

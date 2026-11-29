@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { parsePageLink } from './page-link';
-import { openPageCreation, openPageSearch } from './navigation-dialogs';
+import { openPageSearch } from './navigation-dialogs';
 
 afterEach(() => {
   document.querySelector<HTMLButtonElement>('[data-navigation-close]')?.click();
@@ -51,15 +51,6 @@ it('does not open a result removed by a permissions refresh', () => {
   expect(onOpen).not.toHaveBeenCalled();
   expect(document.querySelectorAll('[data-navigation-result]')).toHaveLength(0);
   expect(document.querySelector<HTMLElement>('[data-navigation-empty]')!.hidden).toBe(false);
-});
-
-it('keeps the private destination when creating a database and releases the modal', () => {
-  const onCreate = vi.fn();
-  const destination = { value: 'private', label: 'Privé', parentId: null, privatePage: true };
-  openPageCreation({ destinations: [destination], destination: 'private', onCreate });
-  document.querySelectorAll<HTMLButtonElement>('[data-navigation-create-option]')[1].click();
-  expect(onCreate).toHaveBeenCalledWith(destination, true);
-  expect(document.querySelector('[data-navigation-dialog]')).toBeNull();
 });
 
 it('searches content and restricts matches to visible pages inside the selected parent', async () => {
