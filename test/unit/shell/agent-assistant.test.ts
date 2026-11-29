@@ -880,6 +880,27 @@ it('keeps the conversation across a reload, without its drafts or its thumbnails
   expect(again.element.textContent).toContain('Le sommaire flottant.');
 });
 
+it('offers workspace openers full screen, where no page is being read',async()=>{
+  // The page stays open behind the full-screen assistant, so reading the
+  // canvas said "there is a page" and offered to summarise "this page" —
+  // about a page the reader cannot see. Full screen stands on its own.
+  localStorage.setItem('blok.shell.agent.panel-mode','full');
+  const chat=mount({getPageText:()=>'Le texte de la page encore ouverte derrière',openSettings:vi.fn(),
+    modelFor:()=>async()=>({content:[{type:'text',text:'Réponse'}],stop_reason:'end_turn'})});
+  await chat.refreshProviders();
+  const offered=()=>[...chat.element.querySelectorAll('[data-blok-chat-suggestion]')].map(node=>node.getAttribute('data-blok-chat-suggestion'));
+  await vi.waitFor(()=>expect(offered().length).toBeGreaterThan(0));
+  expect(offered()).toEqual(['search','recap','draft']);
+  chat.destroy();
+
+  // Beside the page, the offer is about the page again.
+  localStorage.setItem('blok.shell.agent.panel-mode','side');
+  const beside=mount({getPageText:()=>'Le texte de la page',openSettings:vi.fn(),
+    modelFor:()=>async()=>({content:[{type:'text',text:'Réponse'}],stop_reason:'end_turn'})});
+  await beside.refreshProviders();
+  await vi.waitFor(()=>expect(beside.element.querySelector('[data-blok-chat-suggestion="summary"]')).toBeTruthy());
+});
+
 it('says how many passages the answer actually stood on, once it has',async()=>{
   // The record must keep every passage that was read — that is the audit — but
   // leaving the count at "found" lets five irrelevant titles stand as if they

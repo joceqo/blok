@@ -428,10 +428,12 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
       providerHint: session.providers.length ? undefined : providerHint,
       canEdit: !!options.editPage?.available() && session.providers.some(provider => provider.id.startsWith('openai:')),
       // Read only while the welcome screen is up, which is the only thing it
-      // decides: the full-screen assistant opens on no page to ask about.
+      // decides. The page stays open BEHIND the full-screen assistant, so the
+      // canvas still has text there — offering to summarise "this page" would
+      // point at a page the reader cannot see. Full screen stands on its own.
       hasPage: session.conversations[session.active]?.turns.length
         ? true
-        : !!options.getPageText().trim(),
+        : session.mode !== 'full' && !!options.getPageText().trim(),
       onMode(mode) {
         session.mode = mode;
         session.historyOpen = false;
