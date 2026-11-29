@@ -59,6 +59,9 @@ impl Resources {
 struct Ready {
     origin: String,
     api_origin: String,
+    /// Where the agent service listens. The shell asks it what the
+    /// subscription has left, which is read from this machine's own sign-in.
+    agent_origin: String,
     device_secret: String,
 }
 
@@ -396,6 +399,11 @@ async fn ready_server(app: tauri::AppHandle) -> Result<Ready, String> {
 #[tauri::command]
 pub(crate) async fn ensure_embedded_server(app: tauri::AppHandle) -> Result<String, String> {
     Ok(ready_server(app).await?.origin)
+}
+
+#[tauri::command]
+pub(crate) async fn embedded_agent_origin(app: tauri::AppHandle) -> Result<String, String> {
+    Ok(ready_server(app).await?.agent_origin)
 }
 
 fn trusted_webview(label: &str, url: &tauri::Url) -> bool {

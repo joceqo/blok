@@ -6,6 +6,7 @@ import type { AgentModel, AgentModelContentBlock } from '../../types/api';
 import type { CliCommand, CliStatus } from '../../src/shell/agent-model';
 import { Channel } from '@tauri-apps/api/core';
 import blokMascot from '../../docs/public/logo-no-sign.png';
+import type { AgentUsage } from './agent-usage';
 
 export type Provider = CliCommand;
 
@@ -32,6 +33,23 @@ export function selectedProvider(): Provider {
 
 export function setProvider(provider: Provider): void {
   localStorage.setItem(KEY, provider);
+}
+
+/**
+ * What the local agent service says is left of the subscription. The service
+ * runs where the user is signed in, so this is the only place the answer
+ * exists — the shell cannot read `auth.json` for itself.
+ */
+export async function agentUsage(): Promise<AgentUsage | undefined> {
+  const native = bridge();
+  if (!native) return undefined;
+  try {
+    const origin = await native.invoke('embedded_agent_origin') as string;
+    if (!origin) return undefined;
+    const response = await fetch(new URL('/limits', origin), { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return undefined;
+    return await response.json() as AgentUsage;
+  } catch { return undefined; }
 }
 
 export async function providerStatus(provider: Provider): Promise<ProviderStatus> {

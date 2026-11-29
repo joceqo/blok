@@ -16,6 +16,7 @@
     "core:window:allow-start-dragging",
     "allow-embedded-server-available",
     "allow-ensure-embedded-server",
+    "allow-embedded-agent-origin",
     "allow-embedded-device-session",
     "allow-embedded-workspace-backup",
     "allow-close-editor-window",

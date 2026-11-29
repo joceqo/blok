@@ -1,6 +1,7 @@
 import {shellText} from './shell-i18n';
 import { createAiClient, aiChanged, nativeBridge, type AiClient, type AiConfig, type AiScope } from './ai-client';
-import { providerStatus } from './assistant';
+import { agentUsage, providerStatus } from './assistant';
+import { describeAgentUsage } from './agent-usage';
 import { createChoice, styleTextField } from './components/dom';
 import type { WorkspaceRef } from './workspace-registry';
 import './ai-settings.css';
@@ -134,7 +135,18 @@ export function mountAiSettings(container: HTMLElement, ref: WorkspaceRef, clien
     for(const provider of ['codex','claude'] as const) {
       const state=node('p',shellText("{v0} · Vérification…", {v0: provider === 'codex' ? 'Codex' : 'Claude Code'}));state.setAttribute('data-desktop-settings-provider-status','');local.append(state);
       void providerStatus(provider).then(result=>{if(!dead)state.textContent=shellText("{v0} · {v1}", {v0: provider === 'codex' ? 'Codex' : 'Claude Code', v1: result.connected ? 'Connecté' : result.installed ? 'Non connecté' : 'Non installé'});}).catch(()=>{if(!dead)state.textContent=shellText("État indisponible");});
-    } preferences.append(local);
+    }
+    // What the subscription has left, read from this Mac's own sign-in.
+    const usage = node('p', shellText("Usage de l’abonnement · Vérification…"));
+    usage.setAttribute('data-desktop-settings-agent-usage', '');
+    local.append(usage);
+    void agentUsage().then((limits) => {
+      if (dead) return;
+      usage.textContent = limits === undefined
+        ? shellText("Usage de l’abonnement indisponible.")
+        : describeAgentUsage(limits);
+    }).catch(() => { if (!dead) usage.textContent = shellText("Usage de l’abonnement indisponible."); });
+    preferences.append(local);
   }
   const disclosure=node('p',shellText("Votre demande et le texte de la page, si vous l’activez, sont envoyés au fournisseur sélectionné. Les appels OpenAI utilisent la facturation de la clé indiquée.")); disclosure.setAttribute('data-desktop-settings-explanation',''); preferences.append(disclosure);
   return {destroy(){dead=true;disposeUsage?.();++generation;gate.abort();choices.splice(0).forEach(choice=>choice.destroy());container.querySelectorAll<HTMLInputElement>('input[type=password]').forEach(input=>{input.value='';});}};

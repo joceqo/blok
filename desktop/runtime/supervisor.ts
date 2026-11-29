@@ -175,6 +175,10 @@ try {
   // and it reads the subscription from where the user is signed in.
   start('Agent', binary('node'), [join(resources, 'room', 'agent.mjs'), '--host', loopback,
     '--port', String(ports.agent), '--allow-origin', publicOrigin]);
+  // The agent keeps one CLI alive: its threads are the conversations' memory,
+  // and it reads the subscription from where the user is signed in.
+  start('Agent', binary('node'), [join(resources, 'room', 'agent.mjs'), '--host', loopback,
+    '--port', String(ports.agent), '--allow-origin', publicOrigin]);
   start('Room', binary('node'), [join(resources, 'room', 'room.mjs'), join(data, 'collab'), '--all', publicOrigin, String(ports.room)],
     { BLOK_ROOM_LISTEN_HOST: loopback, BLOK_ROOM_CLOUD_ORIGIN: api, BLOK_ROOM_PROJECTION_ORIGIN: api, INTERNAL_SECRET: secrets.internal,
       ALLOWED_ORIGINS: allowedOrigins, BLOK_FLOCK_HELPER: binary('blok-flock') });
@@ -200,7 +204,7 @@ try {
   await until('Room', healthy(room, '/healthz'));
   stopped.signal.throwIfAborted();
   front.setReady();
-  process.stdout.write(JSON.stringify({ origin: publicOrigin, apiOrigin: api, deviceSecret }) + '\n');
+  process.stdout.write(JSON.stringify({ origin: publicOrigin, apiOrigin: api, agentOrigin: origin(ports.agent), deviceSecret }) + '\n');
   await new Promise<void>(resolve => stopped.signal.addEventListener('abort', () => resolve(), { once: true }));
 } catch (error) {
   if (!stopped.signal.aborted) stop(error instanceof Error ? error : new Error(String(error)));
@@ -215,6 +219,12 @@ try {
     if (service) await shutdown(service);
   }
   await Promise.all(services.filter(s => s.label === 'PostgreSQL' || s.label === 'SeaweedFS').map(shutdown));
+  // Everything else, named or not. The ordered lists above exist for services
+  // that must outlive their dependents; a service missing from them was simply
+  // never stopped, and went on running after the app was gone — which is how
+  // the agent survived, still holding a CLI and asking macOS for permissions
+  // on behalf of an app that had closed.
+  await Promise.all(services.filter(s => s.child.exitCode === null && s.child.signalCode === null).map(shutdown));
   await new Promise<void>(resolve => front.server.close(() => resolve()));
   await log.close();
   process.stdin.destroy();
