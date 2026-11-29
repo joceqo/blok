@@ -128,18 +128,30 @@ function createCalendarSources(store:CalendarStore, onChange:()=>void, container
           section.append(row);
         }
       };
-      const google = group(shellText('Google Agenda'), 'google');
-      fill(google,'google');
-      if (connected) google.append(action(shellText("Déconnecter Google"),()=>void transact(async()=>{await api('/google/connection',{method:'DELETE'});})));
-      else if (configured) google.append(action(shellText("Connecter Google"),()=>void connectGoogleCalendar(remote).catch(report)));
-      else google.append(element('small',shellText("Connexion à configurer sur le serveur.")));
+      // A server carrying no Google credentials has nothing to put under a
+      // "Google Agenda" heading: the panel hosting this one already says where
+      // that connection is set up.
+      if (connected || configured) {
+        const google = group(shellText('Google Agenda'), 'google');
+        fill(google,'google');
+        google.append(connected
+          ? action(shellText("Déconnecter Google"),()=>void transact(async()=>{await api('/google/connection',{method:'DELETE'});}))
+          : action(shellText("Connecter Google"),()=>void connectGoogleCalendar(remote).catch(report)));
+      }
       const feeds = group(shellText('Abonnements'), 'feeds'); fill(feeds,'feed'); feeds.append(action(shellText("+ Ajouter un agenda"),addFeed));
-      const team = group(shellText('Disponibilités de l’équipe'), 'team'); fill(team,'member');
-      if (!sources.some(s=>s.kind==='member')) team.append(element('small',shellText("Aucun agenda partagé.")));
-      if (connected || sharing) team.append(checkbox(shellText('Partager mes créneaux occupés'),sharing,'#54836b',enabled=>void transact(async()=>{
-        await api('/sharing',{method:'PUT',body:JSON.stringify({enabled})});
-      })));
-      container.append(action(shellText("Actualiser"),()=>void transact(async()=>{})));
+      // Alone in the workspace with no account connected, there is no colleague
+      // to read and no free/busy of one's own to offer.
+      const colleagues = sources.some(s=>s.kind==='member'), shareable = connected || sharing;
+      if (colleagues || shareable) {
+        const team = group(shellText('Disponibilités de l’équipe'), 'team'); fill(team,'member');
+        if (!colleagues) team.append(element('small',shellText("Aucun agenda partagé.")));
+        if (shareable) team.append(checkbox(shellText('Partager mes créneaux occupés'),sharing,'#54836b',enabled=>void transact(async()=>{
+          await api('/sharing',{method:'PUT',body:JSON.stringify({enabled})});
+        })));
+      }
+      // The panel reloads on focus and every five minutes, so this button is
+      // noise until a source has actually failed — then it is the way back.
+      if (metaError || message) container.append(action(shellText("Actualiser"),()=>void transact(async()=>{})));
     }
     const note=element('small',[metaError,message].filter(Boolean).join(' ')); note.setAttribute('role','status'); container.append(note);
   }

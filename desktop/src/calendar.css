@@ -209,7 +209,7 @@ button.cal-day-label:focus-visible { outline: 2px solid var(--desktop-focus-ring
 .cal-space-group { margin:0 0 2px; }
 .cal-space-head { display:flex; align-items:center; gap:3px; }
 .cal-space-head label { flex:1; margin:0; }
-.cal-space-head button { padding:3px; border-radius:4px; }
+.cal-space-head button { display:flex; align-items:center; gap:4px; padding:3px; border-radius:4px; }
 .cal-space-head button:hover,.cal-space-add:hover { background:var(--desktop-hover); }
 .cal-space-head button[aria-expanded=true] svg { transform:rotate(90deg); }
 .cal-space-sources { margin:6px 0 12px 9px; padding-left:10px; border-left:1px solid var(--desktop-border); }
