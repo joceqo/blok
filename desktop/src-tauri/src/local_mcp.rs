@@ -175,7 +175,7 @@ async fn forward(
                 .map_err(|_| "Ouvre Blok pour utiliser le MCP local.")?;
             if !response.status().is_success() {
                 return Err(if response.status() == 401 {
-                    "Jeton expiré ou révoqué. Reconnecte Codex dans Blok."
+                    "Jeton expiré ou révoqué. Reconnecte ce client dans Blok."
                 } else {
                     "Requête MCP locale refusée."
                 });
