@@ -542,3 +542,8 @@ DO $$ BEGIN
 END $$;
 CREATE TABLE IF NOT EXISTS workspace_chats(id text PRIMARY KEY,workspace_id text NOT NULL REFERENCES workspaces(id),user_id text NOT NULL REFERENCES users(id),turns jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS workspace_chats_held_by ON workspace_chats(workspace_id,user_id,updated_at DESC);
+-- An extension is a page; what is SERVED is the snapshot taken when an admin
+-- installed it. The page stays editable, so without pinning, anyone who can
+-- edit it could change every member's editor with no install ever happening.
+CREATE TABLE IF NOT EXISTS workspace_extensions(id text PRIMARY KEY,workspace_id text NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,installed_by text NOT NULL REFERENCES users(id),revision text NOT NULL,module text NOT NULL,manifest jsonb NOT NULL,installed_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS workspace_extensions_in ON workspace_extensions(workspace_id,installed_at DESC);

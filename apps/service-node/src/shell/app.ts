@@ -30,6 +30,7 @@ import { createInviteMail } from './invite-mail.ts';
 import { createWorkspaceInvites } from './workspace-invites.ts';
 import { createWorkspaceMembers } from './workspace-members.ts';
 import { createWorkspaceChats } from './workspace-chats.ts';
+import { createWorkspaceExtensions } from './workspace-extensions.ts';
 import { createPageSharing } from './page-sharing.ts';
 import { createAccessRecheck, recheckLiveSessions } from './recheck-access.ts';
 import { type ProjectionHead, readProjectionHeaders, saveProjection } from './projection.ts';
@@ -103,6 +104,7 @@ export function createShellApp(pool: PgPool, secret: string, allowedOrigins: Rea
   app.route('/api/workspaces/:slug/search', createWorkspaceSearch(pool,embed));
   app.route('/api/workspaces/:slug/teamspaces', createShellTeamspaces(pool));
   app.route('/api/workspaces/:slug/chats', createWorkspaceChats(pool));
+  app.route('/api/workspaces/:slug/extensions', createWorkspaceExtensions(pool));
 
   app.get('/healthz', async (c) => {
     await pool.query('SELECT 1');

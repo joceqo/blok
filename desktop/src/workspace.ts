@@ -59,6 +59,8 @@ import { createFloatingToc, type FloatingToc } from './floating-toc';
 import { createCitedBlockNavigator } from './cited-block';
 import type { DateDisplayChange } from '@blok/date-editor';
 import { readThemePack } from './theme-pack';
+import { loadExtensions } from './extensions/registry';
+import { extensionHost } from '../../src/shared/extensions/trust';
 
 const desktopTools = {
   ...defaultTools,
@@ -671,11 +673,19 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       () => localStorage.getItem(selectionKey(ref)),
       () => chatApproval(ref).read() === 'always');
     const themePack = readThemePack();
+    // Gathered at mount, because that is where `tools` lives. An extension
+    // installed now takes effect on the next page open — a click away.
+    const extensions = await loadExtensions(repository.extensions, extensionHost());
+
+    if (ws.generation !== turn) return;
+    for (const failed of extensions.failures) {
+      console.warn(`[extension] ${failed.name} désactivée — ${failed.reason}`);
+    }
     const instance = new Blok({
       holder,
       agent: ws.access.readOnlyWorkspace ? undefined : editAssistant.agent,
       readOnly: readOnly(id),
-      tools: { ...desktopTools,
+      tools: { ...desktopTools, ...extensions.tools,
         ...(canTranscribe() && {toggle: meetingNotesTool((blockId, audio) => {
           if (ws.generation === turn) starters?.startInBlock(blockId, audio);
         })}),
