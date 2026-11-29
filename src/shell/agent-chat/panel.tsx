@@ -1,15 +1,19 @@
+import {feedbackReasons,type ChatVote,type ChatFeedback,type FeedbackReason} from './feedback';
+import type {DatabaseQuery} from '../../../apps/service-node/src/shell/database-reader';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import {
   ArrowDown, ArrowUpRight, Check, ChevronDown, CircleHelp, Copy, Ellipsis, FileText, Lightbulb, Link2, List, Maximize2,
-  MessageCircle, MessageCirclePlus, Minus, PanelRight, PictureInPicture2, RotateCcw, Settings2,
+  ThumbsUp, ThumbsDown, MessageCircle, MessageCirclePlus, Minus, PanelRight, PictureInPicture2, RotateCcw, Settings2,
 } from 'lucide';
 import { MessageScroller } from '@shadcn/react/message-scroller';
 import { Menu } from '@base-ui/react/menu';
 import { Icon } from './icon';
+import { quickActions } from './quick-actions';
 import mascot from '../../../docs/public/logo-no-sign.png';
 
+import type { ChatDraftTools } from './composer';
 import type { ChatAttachment } from './attachments';
 import { AttachmentPreview } from './attachment-preview';
 
@@ -17,9 +21,26 @@ export type PanelMode = 'side' | 'floating' | 'full';
 export interface ChatStep {
   label: string;
   items?: {title: string; id?: string; blockId?: string}[];
+  /** How long the deed took, once it is over. Absent while it is running. */
+  ms?: number;
+  /** What was handed over, shown so the claim can be checked rather than believed. */
+  images?: string[];
 }
 
 export interface Turn {
+  /**
+   * The answer as far as it has been written. Each event carries everything
+   * so far rather than a delta, so a redaction never meets a secret cut in
+   * half by a chunk boundary.
+   */
+  draft?: string;
+  tools?: ChatDraftTools;
+  contextPages?: string[];
+  learnedRead?:{key:string;read:import('./database-tool').ConfirmedRead;question:string};
+  feedbackId?:string;
+  feedback?:ChatFeedback;
+  nextRows?:DatabaseQuery;
+  clarificationFor?:{question:string;answer:string};
   steps?: ChatStep[];
   attachments?: ChatAttachment[];
   question: string;
@@ -38,6 +59,7 @@ export interface Conversation {
   turns: Turn[];
   draft?: string;
   draftAttachments?: ChatAttachment[];
+  draftTools?: ChatDraftTools;
 }
 
 const modes = [
@@ -46,11 +68,6 @@ const modes = [
   {id: 'full', label: 'Plein écran', icon: Maximize2},
 ] as const;
 
-const suggestions = [
-  {id:'summary', text:'Résumer cette page', icon:List},
-  {id:'insight', text:'Trouver les points clés', icon:Lightbulb},
-  {id:'question', text:'Que manque-t-il dans cette page ?', icon:CircleHelp},
-] as const;
 
 interface PanelProps {
   titleId: string;
@@ -61,6 +78,10 @@ interface PanelProps {
   active: number;
   historyOpen: boolean;
   historyLabel(chat: Conversation): string;
+  /** Set only while a further page of older conversations can be fetched. */
+  moreChats?: string;
+  loadingMore?: boolean;
+  onLoadMore?(): void;
   onHistory(open: boolean): void;
   onSelect(index: number): void;
   onNew(): void;
@@ -71,15 +92,18 @@ interface PanelProps {
   composer: HTMLFormElement;
   providerHint?: string;
   canEdit: boolean;
+  /** Whether a page is open behind the assistant: full screen opens on none */
+  hasPage: boolean;
   onEdit(): void;
-  onSend(question: string, pageAction?: boolean, attachments?: ChatAttachment[]): void;
+  onSend(question: string, pageAction?: boolean, attachments?: ChatAttachment[], origin?:Turn): void;
+  onFeedback(turn:Turn,vote:ChatVote,reason?:FeedbackReason):void;
   onSource(id: string, blockId?: string): void;
 }
 
 const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
 
-function HistoryMenu({conversations, active, historyLabel, onSelect, historyOpen, id}: Pick<PanelProps,
-  'conversations' | 'active' | 'historyLabel' | 'onSelect' | 'historyOpen'> & {id: string}) {
+function HistoryMenu({conversations, active, historyLabel, onSelect, historyOpen, moreChats, loadingMore, onLoadMore, id}: Pick<PanelProps,
+  'conversations' | 'active' | 'historyLabel' | 'onSelect' | 'historyOpen' | 'moreChats' | 'loadingMore' | 'onLoadMore'> & {id: string}) {
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   useLayoutEffect(() => {
@@ -111,8 +135,12 @@ function HistoryMenu({conversations, active, historyLabel, onSelect, historyOpen
         title={chat.turns[0]?.question || label} onClick={() => onSelect(index)}>
         <Icon icon={MessageCircle} size={15}/>
         <span>{label}</span>
-      </button>)}</div>
-    {!matches.length && <p role="status">Aucune conversation trouvée.</p>}
+      </button>)}
+      {historyOpen && moreChats && !needle && <button type="button" data-blok-chat-load-more=""
+        disabled={loadingMore} onClick={() => onLoadMore?.()}>
+        <span>{loadingMore ? 'Chargement…' : 'Charger les conversations plus anciennes'}</span>
+      </button>}</div>
+    {!matches.length && !moreChats && <p role="status">Aucune conversation trouvée.</p>}
   </div>;
 }
 
@@ -164,12 +192,65 @@ function PanelHeader(props: PanelProps) {
   </header>;
 }
 
-function Suggestions({onSend}: Pick<PanelProps, 'onSend'>) {
+function Suggestions({onSend, hasPage}: Pick<PanelProps, 'onSend' | 'hasPage'>) {
   return <div data-blok-chat-suggestions="" role="group" aria-label="Suggestions pour l’assistant">
-    {suggestions.map(({id, text, icon}) => <button key={id} type="button" data-blok-chat-suggestion={id}
-      onClick={() => onSend(text, true)}><Icon icon={icon}/><span>{text}</span><Icon icon={ArrowUpRight} size={14}/></button>)}
+    {quickActions(hasPage).map(({id, text, icon}) => <button key={id} type="button" data-blok-chat-suggestion={id}
+      onClick={() => onSend(text, hasPage)}><Icon icon={icon}/><span>{text}</span><Icon icon={ArrowUpRight} size={14}/></button>)}
   </div>;
 }
+
+/**
+ * A receipt thumbnail is 56×40 — enough to recognise a picture, far too small
+ * to read one. Opening it is the whole point of showing it, so the full image
+ * gets the screen until Escape or a click gives it back.
+ */
+function openImage(src: string): void {
+  const previous = document.activeElement;
+  const viewer = document.createElement('div');
+  viewer.setAttribute('data-blok-chat-image-viewer', '');
+  viewer.setAttribute('role', 'dialog');
+  viewer.setAttribute('aria-modal', 'true');
+  viewer.setAttribute('aria-label', 'Image agrandie');
+  viewer.tabIndex = -1;
+  const picture = document.createElement('img');
+  picture.src = src;
+  picture.alt = '';
+  viewer.append(picture);
+  const close = (): void => {
+    viewer.remove();
+    document.removeEventListener('keydown', onKey, true);
+    if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+  };
+  // Capture: the panel's own Escape handling would otherwise close the panel
+  // behind the viewer, leaving the reader somewhere they did not ask to be.
+  function onKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    event.preventDefault();
+    close();
+  }
+  viewer.addEventListener('click', close);
+  document.addEventListener('keydown', onKey, true);
+  document.body.append(viewer);
+  viewer.focus();
+}
+
+/**
+ * A live phase ends in an ellipsis because it is still going. Once it is over
+ * the ellipsis lies, so the row drops it and says how long it took instead.
+ * French labels are noun phrases and do not conjugate, so this trailing mark
+ * is where the tense actually lives.
+ */
+const stepLabel = (step: ChatStep): string =>
+  step.ms === undefined ? step.label : step.label.replace(/[….]+$/, '');
+
+/** Under a tenth of a second there is nothing to report but noise. */
+const stepDuration = (step: ChatStep): React.ReactNode => {
+  if (step.ms === undefined || step.ms < 100) return null;
+  const seconds = step.ms / 1000;
+  return <span data-blok-chat-step-ms="">{
+    (seconds < 10 ? seconds.toFixed(1) : String(Math.round(seconds))).replace('.', ',')} s</span>;
+};
 
 function TurnActivity({turn, onSource}: Pick<PanelProps,'onSource'> & {turn: Turn}) {
   if (!turn.steps) return null;
@@ -178,7 +259,10 @@ function TurnActivity({turn, onSource}: Pick<PanelProps,'onSource'> & {turn: Tur
     data-blok-agent-running={turn.pending ? '' : undefined}>
     <summary><span data-blok-chat-activity-text="" className={turn.pending ? 'shimmer' : undefined}
       aria-live="polite" aria-atomic="true">{summary}</span><Icon icon={ChevronDown} size={13}/></summary>
-    <ol>{turn.steps.map((step, i) => <li key={i}>{step.label}
+    <ol>{turn.steps.map((step, i) => <li key={i}>{stepLabel(step)}{stepDuration(step)}
+      {!!step.images?.length && <div data-blok-chat-step-images="">{step.images.map((src, k) =>
+        <button key={k} type="button" aria-label={`Agrandir l’image ${k + 1}`}
+          onClick={() => openImage(src)}><img src={src} alt="" loading="lazy"/></button>)}</div>}
       {!!step.items?.length && <ul>{step.items.map((item, j) => <li key={j}>
         {item.id ? <button type="button" onClick={() => onSource(item.id!, item.blockId)}>{item.title}</button> : item.title}
       </li>)}</ul>}
@@ -186,22 +270,90 @@ function TurnActivity({turn, onSource}: Pick<PanelProps,'onSource'> & {turn: Tur
   </details>;
 }
 
-function ChatTurn({turn, onSend, onSource}: Pick<PanelProps, 'onSend' | 'onSource'> & {turn: Turn}) {
+function FeedbackCase({turn}: {turn:Turn}) {
+  const [block,setBlock]=useState('');
+  const [absent,setAbsent]=useState(false);
+  const [status,setStatus]=useState('');
+  return <details data-blok-chat-case="">
+    <summary>Préparer un cas de test</summary>
+    <label><input type="checkbox" checked={absent} onChange={e=>{setAbsent(e.target.checked);setStatus('');}}/> Information absente</label>
+    {!absent && <label>Bloc attendu <input value={block} onChange={e=>{setBlock(e.target.value);setStatus('');}}/></label>}
+    <button type="button" disabled={!absent && !block.trim()} onClick={async()=>{
+      try {
+        await navigator.clipboard.writeText(JSON.stringify({question:turn.question,
+          expectedBlockId:absent ? null : block.trim(),reason:turn.feedback?.reason,
+          citedBlockIds:(turn.sources ?? []).flatMap(s=>s.blockId ? [s.blockId] : [])},null,2));
+        setStatus('Cas copié');
+      } catch {setStatus('Copie indisponible');}
+    }}>Copier le cas</button>
+    <span role="status">{status}</span>
+  </details>;
+}
+
+/**
+ * A copy with nothing to show for it reads as a copy that did not happen, so
+ * the button answers where the press landed — a check for two seconds, no
+ * banner elsewhere to go read. The failure is the one thing it cannot say
+ * that way: a check would claim the opposite, so that one gets words.
+ */
+function CopyAnswer({answer}: {answer: string}) {
+  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useLayoutEffect(() => () => clearTimeout(timer.current), []);
+  const hold = (done: (value: boolean) => void): void => {
+    done(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => done(false), 2000);
+  };
+  return <>
+    <button type="button" data-blok-chat-copy="" data-blok-chat-copied={copied ? '' : undefined}
+      aria-label={copied ? 'Copié' : 'Copier la réponse'} onClick={() => {
+        // A second press while the check is up would copy the same text twice.
+        if (copied) return;
+        setFailed(false);
+        void Promise.resolve(navigator.clipboard?.writeText(answer))
+          .then(() => hold(setCopied))
+          .catch(() => hold(setFailed));
+      }}><Icon icon={copied ? Check : Copy} size={14}/></button>
+    {failed && <span data-blok-chat-copy-failed="" role="status">Copie impossible</span>}
+  </>;
+}
+
+function ChatTurn({turn, onSend, onSource,onFeedback}: Pick<PanelProps, 'onSend' | 'onSource' | 'onFeedback'> & {turn: Turn}) {
   return <div data-blok-agent-turn="">
     <article data-blok-chat-message="user" aria-label="Votre message"><div data-blok-chat-message-body="">{turn.question}</div>{!!turn.attachments?.length && <div data-blok-chat-images="">{turn.attachments.map((item,i) => <AttachmentPreview key={i} item={item}/>)}</div>}</article>
     <TurnActivity turn={turn} onSource={onSource}/>
+    {turn.pending && !!turn.draft && <article data-blok-chat-message="assistant" aria-label="Réponse de l’assistant"
+      aria-busy="true"><div data-blok-chat-message-body="">{turn.draft}</div></article>}
     {!turn.pending && !turn.cancelled && <article data-blok-chat-message={turn.error ? 'error' : 'assistant'} role={turn.error ? 'alert' : undefined}
           aria-label={turn.error ? 'Erreur de l’assistant' : 'Réponse de l’assistant'}>
           {!turn.error && turn.label && <div data-blok-chat-message-meta="">{turn.label}</div>}
           <div data-blok-chat-message-body="">{turn.answer}</div>
-          {!!turn.sources?.length && !turn.error && <div data-blok-answer-sources="">{turn.sources.map(source =>
+          {/* Narrowed to what the answer cited, above; a hit the model never
+              stood on is not a reference, and naming one before it has read
+              anything promises a source the answer may never keep. */}
+          {!!turn.sources?.length && !turn.error && <div data-blok-answer-sources="" aria-label="Passages cités">{turn.sources.map(source =>
             <button key={source.number} type="button" onClick={() => onSource(source.id, source.blockId)}>
               <Icon icon={FileText} size={13}/>[{source.number}] {source.title || 'Page sans titre'}
             </button>)}</div>}
           <div data-blok-chat-message-actions="">{turn.error
-            ? <button type="button" onClick={() => onSend(turn.question, false, turn.attachments)}><Icon icon={RotateCcw}/>Réessayer</button>
-            : <button type="button" onClick={() => { void navigator.clipboard?.writeText(turn.answer).catch(() => undefined); }}>
-                <Icon icon={Copy} size={14}/>Copier</button>}</div>
+            ? <button type="button" onClick={() => onSend(turn.question, false, turn.attachments, turn)}><Icon icon={RotateCcw}/>Réessayer</button>
+            : <CopyAnswer answer={turn.answer}/>}
+            {!turn.error && turn.feedbackId && <>{(['up','down'] as const).map(v=><button type="button" key={v}
+              aria-label={v==='up' ? 'Réponse utile' : 'Réponse à corriger'} aria-pressed={turn.feedback?.vote===v}
+              onClick={()=>onFeedback(turn,v)}><Icon icon={v==='up' ? ThumbsUp : ThumbsDown} size={14}/></button>)}</>}
+            {turn.nextRows && <button type="button" onClick={()=>onSend('Suite',false,undefined,turn)}>Lignes suivantes</button>}
+          </div>
+          {turn.feedback?.vote==='down' && <>
+            <div data-blok-chat-message-actions="" role="group" aria-label="Motif du retour">
+              {(Object.keys(feedbackReasons) as FeedbackReason[]).map(reason=><button type="button" key={reason}
+                aria-pressed={turn.feedback?.reason===reason} onClick={()=>onFeedback(turn,'down',reason)}>{feedbackReasons[reason]}</button>)}
+            </div>
+            {turn.feedback.reason && <FeedbackCase turn={turn}/>}
+          </>}
+          {turn.feedback?.correction && <small>Reformulation détectée</small>}
+          {turn.feedback?.confirmation && <small>Confirmation détectée</small>}
         </article>}
   </div>;
 }
@@ -223,7 +375,7 @@ function AssistantPanel(props: PanelProps) {
         <MessageScroller.Viewport aria-label="Conversation" data-blok-agent-transcript="">
           <MessageScroller.Content>{chat.turns.map((turn, i) =>
             <MessageScroller.Item key={i} messageId={chat.id + '-' + i}>
-              <ChatTurn turn={turn} onSend={props.onSend} onSource={props.onSource}/>
+              <ChatTurn turn={turn} onSend={props.onSend} onFeedback={props.onFeedback} onSource={props.onSource}/>
             </MessageScroller.Item>)}</MessageScroller.Content>
         </MessageScroller.Viewport>
         <MessageScroller.Button className="blok-chat-latest" direction="end" aria-label="Dernier message"
@@ -232,7 +384,7 @@ function AssistantPanel(props: PanelProps) {
     </MessageScroller.Provider> : <div data-blok-agent-transcript=""><div data-blok-agent-empty="">
             <span data-blok-agent-empty-mark="" aria-hidden="true"><img src={mascot} alt=""/></span>
             <p>Comment puis-je t’aider ?</p>
-            {!fullWelcome && <Suggestions onSend={props.onSend}/>}
+            {!fullWelcome && <Suggestions onSend={props.onSend} hasPage={props.hasPage}/>}
           </div></div>}
     <div data-blok-agent-composer="">
       <div ref={composerSlot} className="blok-chat-input-slot"/>
@@ -241,7 +393,7 @@ function AssistantPanel(props: PanelProps) {
         <button type="button" data-blok-agent-edit-page="" hidden={!props.canEdit} onClick={props.onEdit}>Modifier la page avec OpenAI</button>
       </div>
     </div>
-    <div data-blok-agent-suggestions="" hidden={!fullWelcome}>{fullWelcome && <Suggestions onSend={props.onSend}/>}</div>
+    <div data-blok-agent-suggestions="" hidden={!fullWelcome}>{fullWelcome && <Suggestions onSend={props.onSend} hasPage={props.hasPage}/>}</div>
   </>;
 }
 

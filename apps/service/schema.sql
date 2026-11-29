@@ -485,3 +485,5 @@ CREATE TABLE IF NOT EXISTS ai_usage_model_daily (
   PRIMARY KEY(workspace_id, day, actor, feature, model, standard)
 );
 INSERT INTO schema_migrations(version) VALUES(29) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS workspace_chats(id text PRIMARY KEY,workspace_id text NOT NULL REFERENCES workspaces(id),user_id text NOT NULL REFERENCES users(id),turns jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS workspace_chats_held_by ON workspace_chats(workspace_id,user_id,updated_at DESC);

@@ -1,3 +1,5 @@
+import {shellText} from './shell-i18n';
+import {pageActivity, type ActivityMetadata, type ActivityVersion} from './page-activity';
 import { pageAccess } from './page-access';
 import { moveDestinations, PageMoveConflict } from './page-move';
 import { mergeWorkspaceIndex } from './workspace-merge';
@@ -21,13 +23,52 @@ export function workspaceRepository(workspace: WorkspaceRef) {
     return await response.json() as T;
   }
   async function searchSources(query: string, signal: AbortSignal, palette = false) {
-    return (await request<{sources: {id: string; title: string; excerpt: string; blockId?: string}[]}>(`${base}/search`, {
+    return (await request<{sources: {id: string; title: string; excerpt: string; blockId?: string; contextPageIds?: string[]; match?: 'fuzzy'}[]}>(`${base}/search`, {
       method: 'POST', body: JSON.stringify(palette ? {query, mode:'palette'} : {query}), signal,
     })).sources;
+  }
+  async function listPeople(signal?: AbortSignal) {
+    if (ref.kind !== 'remote') return [];
+    const result = await request<{members: {id: string; name: string; email: string}[]}>(base + '/members', {signal});
+    return result.members.map(({id, name, email}) => ({id, name: name.trim() || email || 'Profil local'}));
   }
   return {
     ref,
     searchSources,
+    /** The workspace's own store for assistant conversations. See chat-store.ts. */
+    chats: {
+      list: async (cursor?: string, signal?: AbortSignal) => ref.kind === 'remote'
+        ? await request<import('./chat-store').ChatPage>(
+            base + '/chats' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : ''), {signal})
+        : {chats: []},
+      save: (id: string, turns: import('./chat-link').LinkedChat['turns']) =>
+        request(base + '/chats/' + encodeURIComponent(id), {method: 'PUT', body: JSON.stringify({turns})}),
+      forget: (id: string) => request(base + '/chats/' + encodeURIComponent(id), {method: 'DELETE'}),
+    },
+    async readableChatPages(ids: string[], signal: AbortSignal): Promise<string[]> {
+      const readable: string[] = [];
+      try {
+        for (let i = 0; i < ids.length; i += 16) {
+          const result = await request<{readable: string[]}>(base+'/search/access', {
+            method:'POST', signal, body:JSON.stringify({ids:ids.slice(i, i + 16)}),
+          });
+          readable.push(...result.readable);
+        }
+        return readable;
+      } catch (error) {
+        // Older hosts expose the same authoritative page list through /index.
+        if (!(error instanceof RepositoryHttpError) || ![404,405].includes(error.status)) throw error;
+        const index = await request<WorkspaceIndex>(base+'/index', {signal, cache:'no-store'});
+        const visible = new Set(index.pages.map(page => page.id));
+        return ids.filter(id => visible.has(id));
+      }
+    },
+    databaseCatalog: (signal:AbortSignal) => request<{databases:import('../../apps/service-node/src/shell/database-reader').DatabaseInfo[]}>(base+'/search/databases',{method:'POST',signal,body:JSON.stringify({action:'list'})}).then(r=>r.databases).catch(error=>{
+      if(error instanceof RepositoryHttpError && [404,405].includes(error.status)) return [];
+      throw error;
+    }),
+    queryDatabase: (q:import('../../apps/service-node/src/shell/database-reader').DatabaseQuery,signal:AbortSignal) =>
+      request<import('../../apps/service-node/src/shell/database-reader').DatabaseResult>(base+'/search/databases',{method:'POST',signal,body:JSON.stringify({...q,action:'query'})}),
     /** Le droit d'en créer ET combien il en existe : une seule réponse les porte tous deux. */
     async teamspaceDirectory(signal: AbortSignal) {
       if (ref.kind !== 'remote') return {canCreate: false, count: 0};
@@ -35,11 +76,34 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       // Un lecteur ne crée rien, mais il appartient peut-être à une équipe.
       return {canCreate: ref.role !== 'viewer' && directory.canCreate === true, count: directory.teamspaces?.length ?? 0};
     },
-    async listPeople() {
-      if (ref.kind !== 'remote') return [];
-      const result = await request<{members: {id: string; name: string; email: string}[]}>(base + '/members');
-      return result.members.map(({id, name, email}) => ({id, name: name.trim() || email || 'Profil local'}));
+    async pageActivity(id: string, signal: AbortSignal) {
+      if (ref.kind !== 'remote') return {};
+      const page = encodeURIComponent(id);
+      const history = async () => {
+        const {ticket} = await request<{ticket: string}>(base + '/ticket?doc=' + page, {signal});
+        const response = await fetch(ref.server + '/api/blok/sync/' + page + '/history?by=actor', {
+          headers: {Authorization: 'Bearer ' + ticket}, credentials: 'omit', signal, cache: 'no-store',
+        });
+        if (response.status === 501 || response.status === 404) return [];
+        if (!response.ok) throw new RepositoryHttpError(response.status);
+        return (await response.json() as {versions: ActivityVersion[]}).versions;
+      };
+      const [metadata, versions] = await Promise.all([
+        request<ActivityMetadata>(base + '/pages/' + page + '/activity', {signal, cache:'no-store'}).catch(error => {
+          if (error instanceof RepositoryHttpError && error.status === 404) return null;
+          throw error;
+        }),
+        history(),
+      ]);
+      const names = new Map<string, string>();
+      if (metadata?.createdBy || metadata?.editedBy || versions.some(v => v.actors.length)) {
+        const people = await listPeople(signal).catch(() => []);
+        for (const member of people) names.set(member.id, member.name);
+        if (!names.get(ref.accountId)) names.set(ref.accountId, ref.userName || shellText('Vous'));
+      }
+      return pageActivity(metadata, versions, names);
     },
+    listPeople,
     // One cache per open palette, scoped to this local workspace. A new search
     // session sees subsequent disk edits. Remote previews always require a fresh ACL check.
     pageSearch(pages: () => WorkspaceIndex['pages']) {
