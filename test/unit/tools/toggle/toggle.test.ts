@@ -79,6 +79,33 @@ describe('ToggleItem', () => {
   });
 
   describe('render()', () => {
+    it('restores meeting controls for the owning block only while editable', async () => {
+      const { ToggleItem } = await import('../../../../src/tools/toggle');
+      const start = vi.fn();
+      const renderMeetingControls = (id: string): HTMLElement => {
+        const button = document.createElement('button');
+
+        button.onclick = () => start(id);
+        return button;
+      };
+      const data = { text: 'Réunion', meetingNotes: true };
+      const toggle = new ToggleItem(createToggleOptions(data, { meetingNotes: { title: "Notes d’IA", renderControls: renderMeetingControls } }));
+      const element = toggle.render();
+      const button = (): HTMLButtonElement | null => element.querySelector('button[data-blok-mutation-free]');
+
+      expect(start).not.toHaveBeenCalled();
+      expect(toggle.save()).toEqual(data);
+      button()!.click();
+      expect(start).toHaveBeenCalledWith('test-block-id');
+      toggle.setReadOnly(true);
+      expect(button()).toBeNull();
+      toggle.setReadOnly(false);
+      expect(button()).not.toBeNull();
+      toggle.setData({ text: 'Ordinary toggle' });
+      expect(button()).toBeNull();
+      expect(toggle.save()).not.toHaveProperty('meetingNotes');
+    });
+
     it('returns an HTMLElement', async () => {
       const { ToggleItem } = await import('../../../../src/tools/toggle');
       const toggle = new ToggleItem(createToggleOptions());
