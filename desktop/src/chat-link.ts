@@ -2,7 +2,7 @@ import { workspaceKey, type WorkspaceRef } from './workspace-registry';
 
 export interface LinkedChat {
   id: string;
-  turns: {question: string; answer: string; label: string; sources?: {id: string; title: string; number: number; blockId?: string}[]}[];
+  turns: {contextPages?: string[]; question: string; answer: string; label: string; sources?: {id: string; title: string; number: number; blockId?: string}[]}[];
 }
 
 const prefix = 'blok:linked-chat:v1:';

@@ -1,3 +1,8 @@
+import { pageImageReader } from './page-images';
+import { canTranscribe } from './page-transcription';
+import { meetingNotesTool, mountPageStarters } from './page-starters';
+import {describeDatabases,queryDatabase} from '../../apps/service-node/src/shell/database-reader';
+import {databaseReadMemory,saveFeedback} from './chat-feedback';
 import {shellText} from './shell-i18n';
 import {rememberShellLanguage, shellLocale} from './shell-i18n';
 import { libraryPageId, libraryPageUrl, libraryUrl, libraryView, type LibraryView } from './library-route';
@@ -8,7 +13,7 @@ import { clearPageRoute, pageIdForWorkspaceLink, pageUrlForView, pageView, resol
 import { navigationEdits, navigationFavorites, navigationRecents } from './navigation-preferences';
 import { moveDestinations, PageMoveConflict } from './page-move';
 import { openPageHistory } from './page-history';
-import { openMovePicker, openPageSearch, openPageCreation, type CreationDestination } from './navigation-dialogs';
+import { openMovePicker, openPageSearch } from './navigation-dialogs';
 import { PopoverDesktop } from '@blok/popover';
 import { customEmojiStore } from './custom-emojis';
 import { createEmptyWorkspaceState } from './workspace-empty';
@@ -43,8 +48,9 @@ import {
 import { markdownImportAttempt } from './markdown-import-attempt';
 import { COVER_GALLERY, readCoverFile, createAddCoverButton, createPageCover, isPageCover, trackPageHeaderHover, type PageCover } from './cover';
 import { chatLinks, pendingChat } from './chat-link';
+import { chatStore } from './chat-store';
 import { mountAgentAssistant, type AgentAssistantHandle } from '@blok/agent-assistant';
-import { createAiClient, selectionKey } from './ai-client';
+import { createAiClient, chatApproval, selectionKey } from './ai-client';
 import { pageEditorAssistant } from './editor-assistant';
 import { bindAssistantButton, createAssistantButton, createWorkspaceAssistant } from './assistant';
 import { createPageToolbar, type PageBreadcrumbChoice, type PageBreadcrumbItem, type PageToolbar } from './page-toolbar';
@@ -105,6 +111,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const favorites = navigationFavorites(ref);
   const recentPages = navigationRecents(ref);
   const edits = navigationEdits(ref);
+  const localAuthor = () => (ref.id === 'default' && localStorage.getItem('blok:desktop:profile-name')) || shellText('Profil local');
+  const localCreation = () => ref.kind === 'local' ? {localCreation: {at: Date.now(), name: localAuthor()}} : {};
+  const markEdit = (id: string) => edits.mark(id, ref.kind === 'local' ? localAuthor() : undefined);
   const pageUrl = (id: string, view?: PageView): string => workspacePageLink(ref, id, view);
   const emojis = customEmojiStore(ref);
   const pageIcon = (value: string) => /^(https?:|data:image\/|\/files\/)/i.test(value) ? {type: 'image' as const, url: value} : {type: 'emoji' as const, value};
@@ -121,7 +130,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     frame: PageFrame & { setPagesError?(): void };
     coverRowObserver: MutationObserver | null;
     assistant: AgentAssistantHandle;
-    pageCanvas: HTMLElement;
+    readonly pageCanvas: HTMLElement;
     footer: HTMLElement;
     pageToolbar: PageToolbar | null;
     refreshPagePresentation: (() => void) | null;
@@ -146,7 +155,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     frame: null as unknown as PageFrame,
     coverRowObserver: null,
     assistant: null as unknown as AgentAssistantHandle,
-    pageCanvas: null as unknown as HTMLElement,
+    pageCanvas: document.createElement('div'),
     footer: null as unknown as HTMLElement,
     pageToolbar: null,
     refreshPagePresentation: null,
@@ -224,6 +233,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   status.setAttribute('role', 'status');
   status.textContent = shellText("Ouverture des pages…");
 
+  let starters: ReturnType<typeof mountPageStarters> | undefined;
+  let newPageToFocus: string | undefined;
+  let stopWaitingForTitle: (() => void) | undefined;
   let closeTrash: (() => void) | undefined;
   const pageFromUrl = (): string | null => {
     const url = new URL(location.href);
@@ -420,9 +432,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     const next = nextPageIcon(target.icon, iconValue(icon), { adoptOnly });
     if (target.icon !== next) {
       target.icon = next;
-      if (persist && !adoptOnly) edits.mark(target.id);
+      if (persist && !adoptOnly) markEdit(target.id);
       ws.frame.setPages(withSections(ws.index.pages), currentLibrary() ? '' : ws.index.activeId);
       ws.pageToolbar?.setBreadcrumbs(breadcrumbs(ws.currentId));
+      if (page.id === ws.currentId) ws.pageToolbar?.refreshActivity();
       if (persist) saveManifest();
       notifyPage(target.id);
     }
@@ -460,13 +473,14 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     create: async ({ pageId, title, parentId, document: initialDocument }) => {
       if (!ws.index || !canCreateUnder(parentId ?? ws.currentId ?? null)) throw new Error('Espace indisponible ou en lecture seule');
       if (ws.index.pages.some((page) => page.id === pageId)) throw new Error('Cette page existe déjà');
-      const page: DesktopPage = { id: pageId, title: title?.trim() || shellText("Nouvelle page"), parentId: parentId ?? ws.currentId };
+      const page: DesktopPage = { ...localCreation(), id: pageId, title: title?.trim() || shellText("Nouvelle page"), parentId: parentId ?? ws.currentId };
       if (initialDocument && ref.kind === 'local') await repository.writePage(pageId, JSON.stringify(initialDocument));
       ws.index.pages.push(page);
       ws.frame.setPages(withSections(ws.index.pages), currentLibrary() ? '' : ws.index.activeId);
       saveManifest();
       await ws.saveOrder;
       if (initialDocument && ref.kind === 'remote') await repository.seedPage(pageId, initialDocument);
+      if (!title && !initialDocument) newPageToFocus = pageId;
       notifyPage(pageId);
     },
   };
@@ -475,6 +489,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     refreshDateTitles();
     const request = ++ws.selection;
     if (ws.currentId !== id) {
+      await starters?.finalize();
+      if (ws.selection !== request) return;
       editAssistant?.cancel();
       ws.assistant.refreshPageActions();
     }
@@ -509,6 +525,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       ws.pageToolbar?.setBreadcrumbs(breadcrumbs(id));
       return;
     }
+    starters?.destroy(); starters = undefined;
     ws.currentId = id;
     recentPages.visit(id);
     ws.frame.element.toggleAttribute('data-desktop-read-only', readOnly(id));
@@ -548,6 +565,12 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       onLayout(sidebar.getBoundingClientRect().width);
     }, ref.kind === 'remote' ? (anchor) => openPageSharing(ref, id, page.title, anchor, refreshRemoteManifest) : undefined, {
       viewControls,
+      loadActivity: async signal => {
+        if (ref.kind === 'remote') return repository.pageActivity(id, signal);
+        const created = page.localCreation;
+        const at = edits.at(id);
+        return {created, edited: at && at > (created?.at ?? 0) ? {at, name: edits.author(id)} : created};
+      },
       storedOnDevice: ref.kind === 'local',
       pageUrl: pageId => workspacePageLink(ref, pageId, pageView(new URL(location.href))),
       favorite: favorites.has(id),
@@ -566,11 +589,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
           if (ws.editor === editor && ws.currentId === id) await editor.saver.flush();
         },
       }) : undefined,
-      onRename: () => {
-        const title = holder.querySelector<HTMLElement>('[data-blok-title] h1, h1[contenteditable="true"]');
-        title?.focus();
-        if (title) { const range = document.createRange(); range.selectNodeContents(title); const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range); }
-      },
+      onRename: focusTitle,
       onDuplicate: () => { void action({ id, type: 'duplicate' }).catch(showError); },
       onDelete: () => { void action({ id, type: 'delete' }).catch(showError); },
     });
@@ -578,6 +597,14 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     applyFullWidth();
     const holder = document.createElement('div');
     article.append(holder);
+    function focusTitle(): boolean {
+      const title = holder.querySelector<HTMLElement>('[data-blok-page-title][contenteditable="true"]');
+      if (!title || title.closest('[inert], [aria-busy="true"]')) return false;
+      title.focus({ preventScroll: true });
+      if (document.activeElement !== title) return false;
+      window.getSelection()?.selectAllChildren(title);
+      return true;
+    }
     const cover = { node: null as HTMLElement | null, readOnly: false, rendered: undefined as PageCover | undefined, position: undefined as number | undefined, button: null as HTMLButtonElement | null };
     function changeCover(cover: PageCover | undefined): void {
       if (readOnly(id)) return;
@@ -629,6 +656,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     };
     ws.refreshPagePresentation = () => { applyFullWidth(); renderCover(); ws.titleDateMention?.refresh(); };
     ws.pageCanvas.replaceChildren(toolbar.element, article);
+    if (newPageToFocus === id) ws.pageCanvas.scrollTop = 0;
     let boardEditorReady = false;
     board = mountPageWhiteboard({
       assets: {origin: ref.kind === 'remote' ? ref.server : undefined, resolve: repository.assetUrl},
@@ -639,15 +667,21 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     renderCover();
     editAssistant = pageEditorAssistant(ai,
       () => ws.generation === turn && activeEditable(),
-      () => localStorage.getItem(selectionKey(ref)));
+      () => localStorage.getItem(selectionKey(ref)),
+      () => chatApproval(ref).read() === 'always');
     const instance = new Blok({
       holder,
       agent: ws.access.readOnlyWorkspace ? undefined : editAssistant.agent,
       readOnly: readOnly(id),
-      tools: { ...desktopTools, database: {class: Database, config: {...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}), customEmojis: () => emojis.list(), coverGallery: COVER_GALLERY, uploadCover: (file: globalThis.File) => readCoverFile(file).then(repository.uploadImage)}}, page: { class: Page, config: { ...pageConfig } } },
+      tools: { ...desktopTools,
+        ...(canTranscribe() && {toggle: meetingNotesTool((blockId, audio) => {
+          if (ws.generation === turn) starters?.startInBlock(blockId, audio);
+        })}),
+        database: {class: Database, config: {...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}), customEmojis: () => emojis.list(), coverGallery: COVER_GALLERY, uploadCover: (file: globalThis.File) => readCoverFile(file).then(repository.uploadImage)}}, page: { class: Page, config: { ...pageConfig } } },
       theme: readAppearance(),
       i18n: {locale: shellLocale()},
-      onChange: () => { if (ws.generation === turn) edits.mark(id); },
+      onChange: () => { if (ws.generation === turn) { markEdit(id); toolbar.refreshActivity(); } },
+      placeholder: shellText('Appuyez sur / pour insérer des blocs'),
       pageTitle: {
         customEmojis: () => emojis.list(),
         placeholder: shellText("Nouvelle page"),
@@ -665,7 +699,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
               page.titleDateSuffix = undefined;
             }
           }
-          if (page.title !== next && change.source === 'user') edits.mark(id);
+          if (page.title !== next) {
+            if (change.source === 'user') markEdit(id);
+            toolbar.refreshActivity();
+          }
           page.title = next;
           holder.querySelector<HTMLElement>('[data-blok-page-title]')?.toggleAttribute('data-desktop-title-date', !!page.titleDate);
           toolbar.setBreadcrumbs(breadcrumbs(id));
@@ -759,6 +796,33 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       document.title = currentLibrary() ? brandedTitle('Bibliothèque') : page.title;
       if (ref.kind === 'local' && !ws.manifestFailed) status.textContent = '';
       citations.pageMounted(id, instance);
+      starters = mountPageStarters(ws.pageCanvas, holder, instance, () => ws.currentId === id && !readOnly(id), !!editAssistant?.agent,
+        canCreateUnder(null) ? () => ws.footer.dispatchEvent(new CustomEvent('blok:desktop-open-settings', { detail: 'import' })) : undefined, id);
+      if (newPageToFocus === id && title && !readOnly(id)) {
+        newPageToFocus = undefined;
+        const focusAtTop = () => {
+          if (!focusTitle()) return false;
+          ws.pageCanvas.scrollTop = 0;
+          return true;
+        };
+        if (focusAtTop()) return;
+        // The first sync unlocks the title, then the loading animation releases the header.
+        const observer = new MutationObserver(() => {
+          if (ws.generation !== turn || !holder.isConnected || focusAtTop()) stop();
+        });
+        const stop = (): void => {
+          observer.disconnect();
+          document.removeEventListener('focusin', onFocus, true);
+          if (stopWaitingForTitle === stop) stopWaitingForTitle = undefined;
+        };
+        const onFocus = (event: FocusEvent): void => {
+          if (event.target !== title) stop();
+        };
+        stopWaitingForTitle?.();
+        stopWaitingForTitle = stop;
+        observer.observe(holder, { subtree: true, attributes: true, attributeFilter: ['contenteditable', 'aria-busy', 'inert'] });
+        document.addEventListener('focusin', onFocus, true);
+      }
     }).catch((error: unknown) => {
       if (ws.generation === turn) showError(error);
     });
@@ -776,8 +840,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       return 'navigated';
     }
     if (!ws.index) return 'navigated';
-    const copy: DesktopPage = { ...page, id: crypto.randomUUID(), title: shellText("{v0} (copie)", {v0: page.title}), titleDate: undefined, titleDateDisplay: undefined, titleDateSuffix: undefined };
-    edits.mark(copy.id);
+    const copy: DesktopPage = { ...page, ...localCreation(), id: crypto.randomUUID(), title: shellText("{v0} (copie)", {v0: page.title}), titleDate: undefined, titleDateDisplay: undefined, titleDateSuffix: undefined };
+    markEdit(copy.id);
     ws.index.pages.push(copy);
     saveManifest();
     void repository.readPage(page.id).then(async (raw) => {
@@ -843,7 +907,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
 
   const renamePage = (page: DesktopPage, title: string): void => {
     const target = page;
-    edits.mark(page.id);
+    markEdit(page.id);
     target.title = title;
     target.titleDate = undefined;
     target.titleDateDisplay = undefined;
@@ -1002,7 +1066,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     recentIds: recentPages.ids,
     onRecentsChange: recentPages.save,
     onOpen: (id) => navigate(id),
-    onCreate: (parentId) => chooseNewPage(parentId),
+    onCreate: (parentId) => createPage(parentId),
     calendarHref: '__TAURI_INTERNALS__' in window ? undefined : calendarUrl(new URL(location.href)).href,
     onOpenLibrarySection: openLibrary,
     onDownloadDesktop: !('__TAURI_INTERNALS__' in window) && typeof desktopDownloadUrl === 'string' && desktopDownloadUrl.trim()
@@ -1017,10 +1081,16 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       return upcomingCalendarEvents(createCalendarStore(ref), signal);
     },
     onCalendar: () => ws.footer.dispatchEvent(new Event('blok:desktop-open-agenda')),
-    onCreatePrivate: () => chooseNewPage(null, ref.kind === 'remote'),
+    onCreatePrivate: () => createPage(null, ref.kind === 'remote'),
     onSearch: showPageSearch,
     onHome: openHome,
-    onChat: () => ws.assistant.open(),
+    onChat: () => {
+      // The tab shows the conversations in the sidebar; the panel is opened
+      // by picking one, or by starting another.
+      ws.frame.setChatActive(true);
+    },
+    chats: () => ws.assistant.searchableChats(),
+    onOpenChat: id => ws.assistant.openChat(id),
     onNewChat: () => {
       // Reachable from every tab, so it carries the tab with it: opening the
       // panel while the navigation still reads Home leaves the two disagreeing
@@ -1067,13 +1137,43 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   ws.frame.element.append(status);
   const links = chatLinks(ref);
   ws.assistant = mountAgentAssistant({
+    editorSlot: ws.pageCanvas,
     chatLinks: links,
-    onOpenChange: open => ws.frame.setChatActive(open),
+    chatHistory: chatStore(ref, repository.chats),
+    recordFeedback:(id,value)=>saveFeedback(ref,id,value),
+    databases:{
+      memory:databaseReadMemory(ref),
+      currentPage:()=>ws.currentId || '',
+      list:async signal=>{
+        if (ref.kind==='remote') return repository.databaseCatalog(signal);
+        const id=ws.currentId;
+        const doc=await ws.editor?.save();
+        signal.throwIfAborted();
+        return id && id===ws.currentId ? describeDatabases(id,ws.index?.pages.find(p=>p.id===id)?.title || '',doc?.blocks) : [];
+      },
+      query:async (q,signal)=>{
+        if (ref.kind==='remote') return repository.queryDatabase(q,signal);
+        if(q.page!==ws.currentId) throw new Error('La page ouverte a changé.');
+        const doc=await ws.editor?.save();
+        signal.throwIfAborted();
+        const db=describeDatabases(q.page,ws.index?.pages.find(p=>p.id===q.page)?.title || '',doc?.blocks).find(d=>d.id===q.database);
+        if(!db || q.page!==ws.currentId) throw new Error('Base introuvable.');
+        return queryDatabase(db,doc?.blocks,q);
+      },
+      open:(id,block)=>citations.open(id,block),
+    },
+    // Opening the panel is NOT picking a sidebar tab: the mascot button, a
+    // quick action or a page starter all open it from wherever the user was,
+    // and moving the navigation under them loses their place. The tab changes
+    // only when something asks for it — the tab itself, or starting a chat.
     workspaceSearch: ref.kind === 'remote'
-      ? { find: repository.searchSources, open: (id: string, blockId?: string) => citations.open(id, blockId) }
+      ? { find: repository.searchSources, readablePages: repository.readableChatPages, open: (id: string, blockId?: string) => citations.open(id, blockId) }
       : undefined,
+    getPageLinkIds: () => Array.from(ws.pageCanvas.querySelectorAll('[data-desktop-document] [data-blok-page-link-source]'),
+      link => link.getAttribute('data-blok-page-link-source')!).filter(Boolean),
     getPageTitle: () => ws.index?.pages.find(page => page.id === ws.currentId)?.title || '',
     getPageText: () => ws.pageCanvas.querySelector('[data-desktop-document]')?.textContent?.slice(0, 100_000) ?? '',
+    getPageImages: pageImageReader(() => ws.pageCanvas.querySelector('[data-desktop-document]')),
     openSettings: () => ws.footer.dispatchEvent(new Event('blok:desktop-open-ai-settings')),
     editPage: {
       available: () => !!editAssistant?.agent && activeEditable(),
@@ -1090,7 +1190,6 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     event.preventDefault();
     openLinkedChat((event as CustomEvent<string>).detail);
   });
-  ws.pageCanvas = ws.assistant.editorSlot;
   const libraryHost = document.createElement('div');
   libraryHost.setAttribute('data-desktop-library-host', '');
   libraryHost.hidden = true;
@@ -1118,7 +1217,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     else ws.assistant.close();
   });
   ws.frame.canvas.append(assistantButton);
-  if (panel) bindAssistantButton(assistantButton, panel);
+  if (panel) bindAssistantButton(assistantButton, panel, ws.frame.element);
   ws.footer = createDesktopFooter((mode) => ws.editor?.theme.set(mode), ref, ws.frame.headerActions, {
     flushForBackup: flushDocument,
     async onLanguageChange(locale) {
@@ -1220,6 +1319,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   }
 
   function clearDocument(): void {
+    starters?.destroy(); starters = undefined;
     ws.coverRowObserver?.disconnect(); ws.coverRowObserver = null;
     board?.destroy(); board = undefined;
     ws.pageToolbar?.destroy(); ws.pageToolbar = null;
@@ -1237,6 +1337,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   }
 
   async function flushDocument(): Promise<void> {
+    await starters?.finalize();
     editAssistant?.cancel();
     const editor = ws.editor;
     const id = ws.currentId;
@@ -1327,7 +1428,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
             if (document.activeElement instanceof HTMLElement) peekReturnFocus = document.activeElement;
             routeLibraryPage(page);
           },
-          onToggleSidebar: toggleWorkspaceSidebar, onCreate: ws.access.readOnlyWorkspace ? undefined : () => chooseNewPage(),
+          onToggleSidebar: toggleWorkspaceSidebar,
+          onCreate: ws.access.readOnlyWorkspace ? undefined : () => createPage(null, ref.kind === 'remote' && currentLibrary() === 'private'),
           get canCreateTeamspace() { return teamspacePermission.allowed; },
           onCreateTeamspace: createTeamspace,
         });
@@ -1470,6 +1572,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   }
 
   function onRoute(): void {
+    stopWaitingForTitle?.();
+    if (isCalendarRoute() || currentLibrary() || pageFromUrl() !== newPageToFocus) newPageToFocus = undefined;
     closeTrash?.();
     closeTrash = undefined;
     if (!ws.index) return;
@@ -1533,23 +1637,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     if (event.key === ',') { event.preventDefault(); openPreferences(); }
     else if (['p', 'k'].includes(event.key.toLowerCase())) { event.preventDefault(); openWorkspaceSearch(); }
   });
-  function chooseNewPage(parentId: string | null = null, privatePage = false): void {
-    if (!ws.index || !canCreateUnder(parentId)) return;
-    const destinations: CreationDestination[] = [];
-    if (canCreateUnder(null)) {
-      destinations.push({ value: 'workspace', label: ref.name, parentId: null });
-      if (ref.kind === 'remote') destinations.push({ value: 'private', label: shellText("Privé · Vous uniquement"), parentId: null, privatePage: true });
-    }
-    destinations.push(...ws.index.pages.filter((page) => canCreateUnder(page.id)).map((page) => ({ value: page.id, label: page.title, parentId: page.id })));
-    openPageCreation({ destinations, destination: parentId ?? (privatePage ? 'private' : 'workspace'),
-      onCreate: (target, database) => createPage(target.parentId, target.privatePage, database),
-    });
-  }
-
   function createPage(parentId: string | null = null, privatePage = false, database = false): void {
     if (!ws.index || ws.metadataAction || !canCreateUnder(parentId)) return;
-    const page: DesktopPage = { id: crypto.randomUUID(), title: database ? shellText("Nouvelle base de données") : shellText("Nouvelle page"), parentId, ...(privatePage ? { initialVisibility: 'private' as const } : {}) };
-    edits.mark(page.id);
+    const page: DesktopPage = { ...localCreation(), id: crypto.randomUUID(), title: database ? shellText("Nouvelle base de données") : shellText("Nouvelle page"), parentId, ...(privatePage ? { initialVisibility: 'private' as const } : {}) };
+    markEdit(page.id);
     ws.index.pages.push(page);
     saveManifest();
     void ws.saveOrder.then(async () => {
@@ -1560,6 +1651,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         else await repository.writePage(page.id, JSON.stringify(document));
       }
       if (privatePage) await refreshRemoteManifest();
+      newPageToFocus = page.id;
       navigate(page.id);
     }).catch(showError);
   }

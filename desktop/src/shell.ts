@@ -2,6 +2,7 @@ import {shellText} from './shell-i18n';
 import { libraryView } from './library-route';
 import { calendarUrl, editorUrl, isCalendarUrl } from './calendar-route';
 import { pageUrlForView, pageView, workspacePageLink, type PageView } from './page-link';
+import { sidebarIconPaths } from '../../src/shell/sidebar-icon-paths';
 import { renderPageIcon } from '../../src/shell/page-icon';
 import { activeWorkspace, workspaceKey, type WorkspaceRef } from './workspace-registry';
 import { createWorkspace, type Workspace } from './workspace';
@@ -782,14 +783,14 @@ function trailing(): HTMLElement {
 
 function backButton(): HTMLButtonElement {
   const tab = active();
-  const button = iconButton('back', 'Page précédente', chevron('M10 3.5 5 8l5 4.5'));
+  const button = iconButton('back', 'Page précédente', strokedIcon(['M10 3.5 5 8l5 4.5']));
   button.disabled = !tab || tab.index <= 0;
   return button;
 }
 
 function forwardButton(): HTMLButtonElement {
   const tab = active();
-  const button = iconButton('forward', 'Page suivante', chevron('M6 3.5 11 8l-5 4.5'));
+  const button = iconButton('forward', 'Page suivante', strokedIcon(['M6 3.5 11 8l-5 4.5']));
   button.disabled = !tab || tab.index >= tab.entries.length - 1;
   return button;
 }
@@ -818,8 +819,10 @@ function tabView(tab: Tab, selected: boolean, showClose: boolean): HTMLElement {
   node.tabIndex = selected ? 0 : -1;
   node.dataset.desktopAction = 'activate';
   node.dataset.desktopTab = tab.id;
-  node.append(tabIcon(tab.icon), label(tab.title));
-  if (showClose) node.append(closeButton(tab));
+  const calendar = isCalendarUrl(new URL(tab.href));
+  const title = calendar ? shellText("Calendrier") : tab.title;
+  node.append(tabIcon(tab.icon, calendar), label(title));
+  if (showClose) node.append(closeButton(tab.id, title));
   return node;
 }
 
@@ -830,8 +833,13 @@ function label(title: string): HTMLSpanElement {
   return node;
 }
 
-function tabIcon(icon: string): HTMLSpanElement {
+function tabIcon(icon: string, calendar: boolean): HTMLSpanElement {
   const node = document.createElement('span');
+  if (calendar) {
+    node.setAttribute('data-desktop-tab-icon', 'calendar');
+    node.append(strokedIcon(sidebarIconPaths.calendar));
+    return node;
+  }
   if (icon === '') {
     node.setAttribute('data-desktop-tab-icon', 'document');
     node.append(documentGlyph());
@@ -842,13 +850,13 @@ function tabIcon(icon: string): HTMLSpanElement {
   return node;
 }
 
-function closeButton(tab: Tab): HTMLButtonElement {
+function closeButton(tabId: string, title: string): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.setAttribute('data-desktop-close', '');
   button.dataset.desktopAction = 'close';
-  button.dataset.desktopTab = tab.id;
-  button.setAttribute('aria-label', shellText("Fermer {v0}", {v0: tab.title}));
+  button.dataset.desktopTab = tabId;
+  button.setAttribute('aria-label', shellText("Fermer {v0}", {v0: title}));
   button.append(crossIcon());
   return button;
 }
@@ -880,32 +888,22 @@ function stroke(node: SVGElement, d: string): void {
   node.setAttribute('stroke-linejoin', 'round');
 }
 
-function chevron(d: string): SVGSVGElement {
+function strokedIcon(paths: readonly string[]): SVGSVGElement {
   const node = svg();
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  stroke(path, d);
-  node.append(path);
+  for (const d of paths) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    stroke(path, d);
+    node.append(path);
+  }
   return node;
 }
 
 function plusIcon(): SVGSVGElement {
-  const node = svg();
-  ['M8 3.5v9', 'M3.5 8h9'].forEach((d) => {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    stroke(path, d);
-    node.append(path);
-  });
-  return node;
+  return strokedIcon(['M8 3.5v9', 'M3.5 8h9']);
 }
 
 function crossIcon(): SVGSVGElement {
-  const node = svg();
-  ['M4.5 4.5l7 7', 'M11.5 4.5l-7 7'].forEach((d) => {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    stroke(path, d);
-    node.append(path);
-  });
-  return node;
+  return strokedIcon(['M4.5 4.5l7 7', 'M11.5 4.5l-7 7']);
 }
 
 function sidebarIcon(): SVGSVGElement {

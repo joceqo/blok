@@ -25,7 +25,8 @@ describe('workspace OpenAI assistant adapter',()=>{
   const request={system:'System',messages:[{role:'user',content:[{type:'text',text:'Question'},{type:'tool_use',id:'tool',name:'blok_read',input:{secret:'private'}}]},{role:'assistant',content:'Earlier answer'}],tools:[],signal} as unknown as AgentModelRequest;
   const result=await adapter.modelFor('openai:gpt-other',progress)(request);
   expect(ai.respond).toHaveBeenCalledWith({model:'gpt-other',system:'System',messages:[{role:'user',content:expect.stringMatching(/^Question\s*$/)},{role:'assistant',content:'Earlier answer'}]},signal);
-  expect(result.content).toEqual([{type:'text',text:'Answer'}]);expect(progress).toHaveBeenCalledWith(expect.stringContaining('gpt-other'));
+  expect(result.content).toEqual([{type:'text',text:'Answer'}]);// Attendre n'est pas un acte : marqué 'beat', le journal d'activité ne l'inscrit pas.
+  expect(progress).toHaveBeenCalledWith(expect.stringContaining('gpt-other'),'beat');
  });
  it('propagates config and response failures instead of silently choosing another credential',async()=>{
   ai.config.mockRejectedValue(new Error('Session expirée'));const adapter=createWorkspaceAssistant(ref);await expect(adapter.listProviders(new AbortController().signal)).rejects.toThrow('Session expirée');

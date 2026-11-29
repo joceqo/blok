@@ -1,4 +1,5 @@
 import {shellText} from './shell-i18n';
+import { installDiagnosticRelay } from './diagnostic-relay';
 import { diskPageWorkspace } from './disk-page-link';
 import { libraryView } from './library-route';
 import { isCalendarUrl } from './calendar-route';
@@ -50,6 +51,7 @@ function startupErrorNode(host: HTMLElement): HTMLElement {
 }
 
 async function boot(root: HTMLElement): Promise<void> {
+  installDiagnosticRelay();
   initializeDisplayPreferences();
   applyAppearance(root, readAppearance());
   const launchUrl = new URL(location.href);

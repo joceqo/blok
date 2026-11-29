@@ -7,6 +7,11 @@ CREATE TABLE IF NOT EXISTS memberships(workspace_id text REFERENCES workspaces(i
 CREATE TABLE IF NOT EXISTS join_requests(id text PRIMARY KEY,workspace_id text REFERENCES workspaces(id),user_id text REFERENCES users(id),message text NOT NULL DEFAULT '',status text NOT NULL DEFAULT 'pending',created_at timestamptz NOT NULL DEFAULT now(),UNIQUE(workspace_id,user_id));
 CREATE TABLE IF NOT EXISTS invites(id text PRIMARY KEY,workspace_id text REFERENCES workspaces(id),email text NOT NULL,role text NOT NULL CHECK(role IN ('member','viewer')),status text NOT NULL DEFAULT 'pending',expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS pages(id text PRIMARY KEY,workspace_id text NOT NULL REFERENCES workspaces(id),metadata jsonb NOT NULL,trashed boolean NOT NULL DEFAULT false,deleted boolean NOT NULL DEFAULT false,content jsonb,version bigint NOT NULL DEFAULT 0,lineage text,sequence numeric(20,0));
+-- Page activity is server-owned. Leave existing rows undated until a real edit.
+ALTER TABLE pages ADD COLUMN IF NOT EXISTS activity_created_at timestamptz,
+  ADD COLUMN IF NOT EXISTS activity_created_by text REFERENCES users(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS activity_edited_at timestamptz,
+  ADD COLUMN IF NOT EXISTS activity_edited_by text REFERENCES users(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS pages_workspace ON pages(workspace_id);
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 CREATE TABLE IF NOT EXISTS mcp_tokens(id text PRIMARY KEY,user_id text NOT NULL REFERENCES users(id),label text NOT NULL,expires_at timestamptz NOT NULL,created_at timestamptz NOT NULL DEFAULT now(),last_used_at timestamptz);
@@ -485,5 +490,55 @@ CREATE TABLE IF NOT EXISTS ai_usage_model_daily (
   PRIMARY KEY(workspace_id, day, actor, feature, model, standard)
 );
 INSERT INTO schema_migrations(version) VALUES(29) ON CONFLICT DO NOTHING;
+
+-- Search can read a just-edited page immediately. Once projected, its blocks
+-- are searched by the same French lexemes without reopening the document.
+CREATE TABLE IF NOT EXISTS page_lexical_state (
+  page_id text PRIMARY KEY REFERENCES pages(id) ON DELETE CASCADE,
+  recipe integer NOT NULL DEFAULT 0,
+  retry_at timestamptz NOT NULL DEFAULT '-infinity'
+);
+CREATE INDEX IF NOT EXISTS page_lexical_pending ON page_lexical_state(recipe,retry_at,page_id);
+CREATE TABLE IF NOT EXISTS page_lexical_blocks (
+  page_id text NOT NULL REFERENCES page_lexical_state(page_id) ON DELETE CASCADE,
+  block_id text, body text, words tsvector NOT NULL
+);
+-- A link's label is resolved against the reader's current permissions at search time.
+ALTER TABLE page_lexical_blocks ADD COLUMN IF NOT EXISTS linked_page_id text;
+CREATE INDEX IF NOT EXISTS page_lexical_link_targets ON page_lexical_blocks(linked_page_id,page_id)
+  WHERE linked_page_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS page_lexical_by_page ON page_lexical_blocks(page_id);
+CREATE INDEX IF NOT EXISTS page_lexical_words ON page_lexical_blocks USING gin(words);
+
+-- Deleting one letter from a term gives a small candidate index for spelling
+-- corrections. Terms are owned by a page so permissions can be applied first.
+CREATE TABLE IF NOT EXISTS page_lexical_terms (
+  page_id text NOT NULL REFERENCES page_lexical_state(page_id) ON DELETE CASCADE,
+  term text NOT NULL, signatures text[] NOT NULL, PRIMARY KEY(page_id,term)
+);
+CREATE INDEX IF NOT EXISTS page_lexical_signatures ON page_lexical_terms USING gin(signatures);
+
+CREATE OR REPLACE FUNCTION invalidate_page_lexical() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  DELETE FROM page_lexical_state WHERE page_id=NEW.id;
+  IF NOT NEW.deleted AND NOT NEW.trashed THEN
+    INSERT INTO page_lexical_state(page_id) VALUES(NEW.id);
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER queue_lexical_insert AFTER INSERT ON pages
+  FOR EACH ROW EXECUTE FUNCTION invalidate_page_lexical();
+CREATE OR REPLACE TRIGGER queue_lexical_update AFTER UPDATE OF content,metadata,deleted,trashed ON pages
+  FOR EACH ROW WHEN (OLD.content IS DISTINCT FROM NEW.content OR
+    (OLD.metadata->>'title') IS DISTINCT FROM (NEW.metadata->>'title') OR
+    OLD.deleted<>NEW.deleted OR OLD.trashed<>NEW.trashed)
+  EXECUTE FUNCTION invalidate_page_lexical();
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=30) THEN
+    INSERT INTO page_lexical_state(page_id) SELECT id FROM pages WHERE NOT deleted AND NOT trashed
+      ON CONFLICT DO NOTHING;
+    INSERT INTO schema_migrations(version) VALUES(30);
+  END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS workspace_chats(id text PRIMARY KEY,workspace_id text NOT NULL REFERENCES workspaces(id),user_id text NOT NULL REFERENCES users(id),turns jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS workspace_chats_held_by ON workspace_chats(workspace_id,user_id,updated_at DESC);
