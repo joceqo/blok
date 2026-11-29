@@ -5,6 +5,7 @@ import { twJoin } from '../tw';
 
 import type { NotifierOptions, ConfirmNotifierOptions, PromptNotifierOptions, NotifierPosition } from './types';
 import { DEFAULT_NOTIFIER_POSITION } from './types';
+import { SURFACE } from '../../constants/surfaces';
 
 export const CSS = {
   /**
@@ -695,7 +696,7 @@ export const getWrapper = (position: NotifierPosition = DEFAULT_NOTIFIER_POSITIO
   // dies in consumer apps. `data-blok-interface` (not `data-blok-popover`) so
   // the keyboard controller's Escape-inside-popover handling does not grab
   // Escape from the prompt input. Enforced by body-mount-scope-law.test.ts.
-  wrapper.setAttribute('data-blok-interface', 'notifier');
+  wrapper.setAttribute('data-blok-interface', SURFACE.notifier);
 
   // Re-assert corner placement inline so the Top-Layer `inset: auto` reset can't
   // clobber the utility classes above (see getPositionStyles).

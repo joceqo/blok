@@ -1,3 +1,4 @@
+import { SURFACE } from '../components/constants/surfaces';
 /**
  * Playground page for the radius design system
  * (docs/plans/2026-09-30-radius-design-system.md). Each specimen is a tiny
@@ -396,7 +397,7 @@ export const renderRadiusGallery = ({ container }: { container: HTMLElement }): 
   const root = el('div', 'rg');
 
   // Blok's radius tokens are declared on [data-blok-interface] roots only.
-  root.setAttribute('data-blok-interface', 'radius-gallery');
+  root.setAttribute('data-blok-interface', SURFACE.radiusGallery);
   container.append(root);
 
   const probeRoot = el('div');

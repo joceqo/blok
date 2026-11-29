@@ -5,6 +5,7 @@ import { syncPortalDirection } from './portal-direction';
 import { createPositionTracker, type PositionTracker } from './popover/anchored-position';
 import { promoteToTopLayer, removeFromTopLayer } from './top-layer';
 import { twJoin } from './tw';
+import { SURFACE } from '../constants/surfaces';
 
 /**
  * Grace period (ms) between the pointer leaving the anchor/card and the card
@@ -485,7 +486,7 @@ export class LinkHoverCard {
     // (`font-size: initial`; `background: transparent` once [popover]-promoted)
     // would clobber this card's root-level `text-sm` and `bg-popover-bg`.
     // Enforced by body-mount-scope-law.test.ts.
-    wrapper.setAttribute('data-blok-interface', 'link-hover-card');
+    wrapper.setAttribute('data-blok-interface', SURFACE.linkHoverCard);
 
     const globe = document.createElement('span');
 

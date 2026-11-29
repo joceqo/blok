@@ -2,6 +2,7 @@ import { createPreviewCard, PREVIEW_SHEETS } from '../components/ui/toolbox-prev
 import { loadSheet } from '../components/utils/lazy-styles';
 
 import type { ToolboxConfigEntry } from '@/types';
+import { SURFACE } from '../components/constants/surfaces';
 
 interface PreviewGalleryOptions {
   container: HTMLElement;
@@ -49,7 +50,7 @@ export const renderPreviewGallery = ({ container, tools, translate }: PreviewGal
       const label = document.createElement('figcaption');
       const { card, paper, caption } = createPreviewCard();
 
-      root.setAttribute('data-blok-interface', 'block-preview');
+      root.setAttribute('data-blok-interface', SURFACE.blockPreview);
       root.setAttribute('data-state', 'open');
       root.setAttribute('data-preview-gallery-card', '');
       paper.appendChild(preview.render());

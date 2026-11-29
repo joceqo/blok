@@ -23,6 +23,7 @@ import { editableHostOf, replaceRangeText } from './replace-text';
 import { findRanges } from './text-index';
 import type { TextPoint } from './text-point';
 import { pointOf, startsAtOrAfter } from './text-point';
+import { SURFACE } from '../../constants/surfaces';
 
 /** The bar code. Shared by every editor on the page; loaded on the first Cmd+F. */
 const kit: { loaded: typeof Kit | null; pending: Promise<typeof Kit> | null } = { loaded: null, pending: null };
@@ -454,7 +455,7 @@ export class Find extends Module {
     field.type = 'text';
     field.setAttribute('aria-label', this.Blok.I18n.t('find.placeholder'));
     // Find's own surface: other editors and the key routing treat it as the bar.
-    field.setAttribute('data-blok-interface', 'find');
+    field.setAttribute('data-blok-interface', SURFACE.find);
     // Invisible, and pinned in the window so focus never scrolls and IME candidates sit on screen.
     // 16px: iPadOS zooms the page on focus into smaller text.
     Object.assign(field.style, {
@@ -777,7 +778,7 @@ export class Find extends Module {
     this.bar.setReadOnly(this.Blok.ReadOnly.isEnabled);
     // On <body>, like the browser's own find bar: fixed to the window, not the editor.
     // The scope attribute brings Blok's preflight reset and tokens along.
-    this.bar.element.setAttribute('data-blok-interface', 'find');
+    this.bar.element.setAttribute('data-blok-interface', SURFACE.find);
     document.body.appendChild(this.bar.element);
     this.lens = new loaded.FindLens(document.documentElement, wrapper);
     this.preview = new loaded.ReplacePreview(this.Blok.UI.nodes.redactor);

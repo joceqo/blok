@@ -6,6 +6,7 @@ import type { Block } from '../../../block';
 import { Dom as $ } from '../../../dom';
 import { twMerge } from '../../../utils/tw';
 import { DRAG_CONFIG, PREVIEW_STYLES } from '../utils/drag.constants';
+import { SURFACE } from '../../../constants/surfaces';
 
 export class DragPreview {
   private element: HTMLElement | null = null;
@@ -26,7 +27,7 @@ export class DragPreview {
     // roots, so without this bare attribute the preview's own base styles
     // (fixed positioning, opacity) and the cloned content's typography die in
     // consumer apps. Enforced by body-mount-scope-law.test.ts.
-    preview.setAttribute('data-blok-interface', 'drag-preview');
+    preview.setAttribute('data-blok-interface', SURFACE.dragPreview);
     // The clone duplicates block content that already exists in the DOM, which
     // would otherwise enter the accessibility tree twice. Hide the ghost.
     preview.setAttribute('aria-hidden', 'true');
@@ -82,7 +83,7 @@ export class DragPreview {
 
     preview.setAttribute('data-blok-testid', 'drag-preview');
     // Body-mounted: scope attribute required for scoped utilities — see createSingle.
-    preview.setAttribute('data-blok-interface', 'drag-preview');
+    preview.setAttribute('data-blok-interface', SURFACE.dragPreview);
     // The clones duplicate block content that already exists in the DOM, which
     // would otherwise enter the accessibility tree twice. Hide the ghost.
     preview.setAttribute('aria-hidden', 'true');

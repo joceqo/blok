@@ -5,6 +5,7 @@ import { BORDER_WIDTH, CELL_ATTR, CELL_COL_ATTR, ownRows } from './table-core';
 import { setGridBusy } from './table-grid-busy';
 import { colEdgeX, gridX } from './table-direction';
 import type { RowColAction } from './table-row-col-controls';
+import { SURFACE } from '../../components/constants/surfaces';
 
 const DRAG_THRESHOLD = 10;
 const GHOST_ATTR = 'data-blok-table-drag-ghost';
@@ -475,7 +476,7 @@ export class TableRowColDrag {
     // utilities are scoped to `[data-blok-interface]`/`[data-blok-popover]`
     // roots, so without this bare attribute the cloned cells render unstyled
     // in consumer apps. Enforced by body-mount-scope-law.test.ts.
-    ghost.setAttribute('data-blok-interface', 'table-drag-ghost');
+    ghost.setAttribute('data-blok-interface', SURFACE.tableDragGhost);
 
     const style = ghost.style;
 

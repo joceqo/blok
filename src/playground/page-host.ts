@@ -1,6 +1,7 @@
 import type { OutputBlockData, OutputData } from '../../types';
 import type { PageInfo, PageSearchResult } from '../../types/tools/page';
 import seedPages from '../../playground-pages.json';
+import { SURFACE } from '../components/constants/surfaces';
 
 /**
  * The playground's own "host app" for page blocks. Blok only links to pages;
@@ -616,7 +617,7 @@ export const pageLinkSelector = (pageId: string, part = 'page-title'): string =>
  * each rounded header control carries the attribute itself. Never the whole
  * header: the editor's preflight would then restyle it.
  */
-const takeRadiusRoles = (el: HTMLElement): void => el.setAttribute('data-blok-interface', 'page-header');
+const takeRadiusRoles = (el: HTMLElement): void => el.setAttribute('data-blok-interface', SURFACE.pageHeader);
 
 const isPlainClick = (event: MouseEvent): boolean =>
   event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;

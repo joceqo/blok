@@ -12,6 +12,7 @@ import { PopoverDesktop } from '../components/utils/popover';
 import { PopoverEvent } from '../../types/utils/popover/popover-event';
 import { onHover } from '../components/utils/tooltip';
 import { isPromotedToTopLayer, promoteToTopLayer, removeFromTopLayer } from '../components/utils/top-layer';
+import { SURFACE } from '../components/constants/surfaces';
 
 export interface ShellPage {
   updatedAt?: number;
@@ -195,7 +196,7 @@ export function createPageFrame(options: PageFrameOptions): PageFrame {
   const offline = new Set<string>();
 
   const shell = document.createElement('div');
-  shell.setAttribute('data-blok-interface', 'shell');
+  shell.setAttribute('data-blok-interface', SURFACE.shell);
   shell.setAttribute('data-blok-shell', '');
 
   const sidebar = document.createElement('aside');

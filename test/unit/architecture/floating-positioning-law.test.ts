@@ -94,6 +94,7 @@ const ROOT_MOUNT_CLASSIFICATIONS: Record<string, string> = {
   'components/utils/announcer.ts': 'Visually hidden ARIA live region with no element anchor or collision boundary.',
   'components/utils/caret/boundaries.ts': 'Synchronous hidden text-measurement node removed before control returns.',
   'components/modules/paste/html-import.ts': 'Hidden scratch editor holder for html.insert, placed off-screen by inline styles and removed when the paste is saved; no anchor or coordinates.',
+  'shell/agent-chat/panel.tsx': 'The chat\'s full-screen image viewer: a receipt thumbnail is too small to read, so opening one mounts a fixed overlay on the body and closes it on Escape.',
   'components/utils/leave-banner.ts': 'Modal banner pinned to the top centre of the viewport by fixed CSS classes; no live element anchor, JS coordinates or collision calculation.',
   'components/utils/annotation-card.ts': 'Tracked fixed root surface registered in ROOT_SURFACE_CONTRACTS.',
   'components/utils/link-hover-card.ts': 'Tracked fixed root surface registered in ROOT_SURFACE_CONTRACTS.',
@@ -193,6 +194,8 @@ const MANUAL_POSITION_CLASSIFICATIONS: Record<string, string> = {
 
 /** Dynamic property setters remain exact review points, never silent escapes. */
 const DYNAMIC_STYLE_ACCESS_CLASSIFICATIONS: Record<string, string> = {
+  'shell/agent-chat/composer.tsx': 'Copies the button\'s resolved --blok-* tokens onto the portaled menu by name, so a menu that leaves the editor\'s DOM keeps the host\'s theme.',
+  'shell/sidebar.ts': 'Copies five resolved --blok-* tokens onto the Customize-sidebar panel, for the same reason and by the same route.',
   'tools/database/database-comment-mention-menu.ts': 'A hidden copy of the comment textarea takes its text styles by name, to find where the "@" sits; it is removed at once.',
   'tools/file/pptx/renderer/TableRenderer.ts': 'Writes a pptx table cell border side picked by name (borderTop…borderLeft); never a coordinate.',
   'components/modules/collaboration/agent-marker-layer.ts': 'Writes --blok-presence-color on the holder-local agent outline and name flag; presence.css supplies their placement without root mounts or JS coordinates.',
@@ -280,6 +283,8 @@ const POPOVER_DESKTOP_CONSUMERS = [
   'tools/table/table-cell-selection.ts',
   'tools/table/table-row-col-popover.ts',
   'tools/tabs/index.ts',
+  'shell/agent-chat/composer.tsx',
+  'shell/sidebar.ts',
 ].sort();
 
 const TRACKED_VIRTUAL_POSITION_CLASSIFICATIONS: Record<string, string> = {

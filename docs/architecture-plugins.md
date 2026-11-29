@@ -12,8 +12,9 @@ tient en une phrase : *« Core has no private API »*. Ses fonctionnalités
 intégrées — fils, machines, sessions, le shell, le composeur — sont écrites
 contre exactement la surface offerte à n'importe qui.
 
-Ce document n'est pas une transcription de bb. Trois constats sur Blok changent
-le plan.
+Ce document n'est pas une transcription de bb. Blok a déjà la moitié des
+primitives sans les avoir nommées — et plusieurs constats du code ont démenti
+la première version de ce plan.
 
 ---
 
@@ -43,11 +44,32 @@ nom pour l'ensemble.
 
 | Manque | Conséquence |
 |---|---|
-| Enregistrement d'un outil à l'exécution | On ne peut pas ajouter un bloc après la construction de l'éditeur |
 | Emplacements d'interface nommés | Rien ne dit où une extension peut poser quelque chose |
 | Interception d'opération | Aucun moyen d'observer, réécrire ou refuser un acte du cœur |
-| Chargement et déchargement à chaud | Aucun cycle de vie |
+| Cycle de vie d'une extension | Aucun chargement, aucun déchargement |
 | Portail de confiance | Voir les risques — c'est le point bloquant, pas un détail |
+
+### Ce que l'exploration a démenti
+
+**L'enregistrement d'outil à chaud n'est pas le verrou que je croyais — et il
+ne faut pas le faire.** `desktop/src/workspace.ts:541` détruit l'éditeur et
+`:672` le reconstruit, tous deux dans `select(id)` : il est remonté à chaque
+ouverture de page. Et `tools` est déclaré **mount-only par contrat**
+(`BlokMountOptions`, *« Changing one of these through the config requires
+recreating the editor »*), avec `reactive-config-contract-law` qui impose
+l'égalité stricte entre `BlokState` et `REACTIVE_CONTRACT`. Une extension
+contribue donc **au montage**, là où `tools` est censé vivre.
+
+**Il ne faut pas non plus charger par `eval`.** bb l'écrit : *« bb does not use
+`eval`, `Function`, or persisted source strings. »* Puisqu'une extension est une
+page, le serveur sert son code comme un module ESM de même origine — ce qui
+laisse la porte ouverte à une CSP et met la décision de confiance côté serveur.
+
+**Un thème n'est pas entièrement atteignable en données aujourd'hui.** La
+feuille injectée par `tokens.set()` est un bloc plat qui écrase les palettes
+claire et sombre à la fois ; et des îlots échappent aux jetons (le toast, la
+carte bookmark, les ombres sous `--shadow-*`). Le chrome du bureau, lui, est
+rassurant : **10** jetons `--desktop-*` contre 1 523 `--blok-*`.
 
 ---
 
@@ -123,25 +145,30 @@ d'interception : un thème peut être un **document de données**, pas du code.
 Il ne franchit donc pas le portail de confiance. À faire en premier pour cette
 seule raison.
 
-**Étape 2 — l'enregistrement d'outil à l'exécution.** Le vrai changement de
-cœur. `Tools` construit sa collection une fois ; il faut qu'elle accepte un
-ajout et un retrait, que la boîte à outils se repeigne, et que les blocs déjà
-montés d'un outil retiré deviennent des souches plutôt que de disparaître.
+**Étape 2 — le registre d'extensions, consulté au montage.** C'est ici que
+« ajouter une fonctionnalité » devient vrai — sans enregistrement à chaud, qui
+serait se battre contre `BlokMountOptions`. Le serveur sert le code de
+l'extension comme un module ESM de même origine ; le client l'`import()` et
+fusionne ses entrées dans l'objet `tools` au moment du `new Blok(...)`.
+Recharger, c'est rouvrir la page. Les blocs d'un outil désactivé sont déjà
+protégés par le mécanisme `Stub`, qui préserve leurs données au chargement et
+les ré-émet intactes à la sauvegarde.
 
-**Étape 3 — les interceptions.** Déclarer les opérations, puis la chaîne
+**Étape 3 — les emplacements, en généralisant `BlockTune`.** C'est le seul
+mécanisme où un tiers s'enregistre par nom et où le cœur l'invoque pour produire
+de l'UI. Sa limite est d'avoir une seule destination, le popover de réglages.
+On élargit la destination plutôt que d'inventer un système parallèle.
+
+**Étape 4 — les interceptions.** Déclarer les opérations, puis la chaîne
 `(entrée, suivant)`. Une interception qui plante refuse plutôt que de laisser
-passer.
+passer. Posées via le registre consulté au montage, pas au démarrage.
 
-**Étape 4 — migrer un intégré.** Un seul outil du cœur réécrit comme extension
-livrée par défaut, pour prouver la phrase. Le candidat raisonnable est un outil
-autonome sans contrat de conteneur — ni la table, ni la base, ni la bascule, qui
-dépendent de `childTools` et de la loi de décoration.
-
-**Étape 5 — le côté serveur.** Une extension qui veut une route ou une table.
-Elle atterrit dans `apps/service-node`, qui est **en Node seulement** : la loi
-de parité à quatre implémentations ne couvre que `packages/server`. Une route
-écrite une fois sert le bureau et l'hébergé, puisque l'app Tauri fait tourner ce
-même backend contre son PostgreSQL embarqué.
+**Étape 5 — migrer un intégré, puis le backend.** Un seul outil du cœur réécrit
+comme extension livrée par défaut, pour prouver la phrase. Ni la table, ni la
+base, ni la bascule : elles dépendent de `childTools` et de la loi de
+décoration. Une route atterrit dans `apps/service-node`, **en Node seulement** —
+la parité à quatre implémentations ne couvre que `packages/server`. Écrite une
+fois, elle sert le bureau et l'hébergé.
 
 ---
 
@@ -149,8 +176,9 @@ même backend contre son PostgreSQL embarqué.
 
 **Le portail de confiance est le point bloquant.** Il n'y a aujourd'hui
 **aucune CSP** — ni dans Tauri (`"csp": null`), ni sur la page du shell hébergé.
-`new Function` fonctionne, et les tests E2E s'en servent déjà pour injecter des
-outils. Charger du code à l'exécution est donc techniquement acquis.
+Charger du code à l'exécution est donc techniquement acquis. Raison de plus
+pour passer par un module servi plutôt que par `eval` : la décision de servir
+appartient au serveur, et une CSP reste possible plus tard.
 
 C'est précisément ce qui rend la suite dangereuse. Si une extension est une page,
 c'est une page qu'un autre membre peut modifier. **Une extension qui s'exécute
