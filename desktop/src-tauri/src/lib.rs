@@ -1,8 +1,11 @@
+mod speech;
 mod system_notifications;
 mod page_links;
 mod editor_close;
 mod ai;
+mod local_embeddings;
 mod chat_images;
+mod local_mcp;
 mod embedded_server;
 use tauri::menu::{
     HELP_SUBMENU_ID, Menu, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID,
@@ -260,13 +263,16 @@ fn provider_status_blocking(provider: String) -> Result<AgentProviderStatus, Str
 }
 
 #[tauri::command]
-async fn agent_ask(provider: String, question: String, page_text: String, images: Option<Vec<String>>, run_id: String, on_progress: tauri::ipc::Channel<AgentProgress>, runs: tauri::State<'_, AgentRuns>) -> Result<AgentReply, String> {
+async fn agent_ask(provider: String, question: String, page_text: String, images: Option<Vec<String>>, web_search: Option<bool>, run_id: String, on_progress: tauri::ipc::Channel<AgentProgress>, on_draft: Option<tauri::ipc::JavaScriptChannelId>, webview: tauri::Webview, runs: tauri::State<'_, AgentRuns>) -> Result<AgentReply, String> {
+    // `Channel<T>` reaches a command through CommandArg, which an Option sheds;
+    // the id is the declared way to make one optional.
+    let on_draft = on_draft.map(|id| id.channel_on::<_, AgentDraft>(webview));
     if run_id.is_empty() || run_id.len() > 80 { return Err("Invalid AI request id".into()); }
     let registry = Arc::clone(&runs.0);
     let run = Arc::new(AgentRun::default());
     registry.lock().map_err(|error| error.to_string())?.insert(run_id.clone(), Arc::clone(&run));
     tauri::async_runtime::spawn_blocking(move || {
-        let result = ask_blocking(provider, question, page_text, images.unwrap_or_default(), on_progress, &run);
+        let result = ask_blocking(provider, question, page_text, images.unwrap_or_default(), web_search.unwrap_or(false), on_progress, on_draft, &run);
         if result.is_err() {
             if let Ok(mut child) = run.child.lock() {
                 if let Some(child) = child.as_mut() { let _ = child.kill(); }
@@ -292,6 +298,31 @@ fn agent_cancel(run_id: String, runs: tauri::State<'_, AgentRuns>) -> Result<(),
 #[derive(serde::Serialize)]
 struct AgentProgress { phase: &'static str }
 
+/// Everything the model has written so far, never a delta. A caller painting
+/// this replaces what it drew; one redacting it always sees a whole prefix,
+/// so a secret can never be cut in half by a chunk boundary.
+#[derive(serde::Serialize, Clone)]
+struct AgentDraft { text: String }
+
+/// The answer so far, as each CLI reports it. Codex restates the whole message
+/// on every update of its `agent_message` item; Claude Code sends one assistant
+/// event per block, so its text accumulates here instead.
+fn draft_from_event(provider: &str, event: &serde_json::Value, carried: &str) -> Option<String> {
+    if provider == "codex" {
+        if event.pointer("/item/type")?.as_str()? != "agent_message" { return None; }
+        return Some(event.pointer("/item/text")?.as_str()?.to_owned());
+    }
+    if provider == "claude" && event.get("type")?.as_str()? == "assistant" {
+        let written: String = event.pointer("/message/content")?.as_array()?.iter()
+            .filter(|block| block["type"] == "text")
+            .filter_map(|block| block["text"].as_str())
+            .collect::<Vec<_>>().join("");
+        if written.is_empty() { return None; }
+        return Some(format!("{carried}{written}"));
+    }
+    None
+}
+
 fn phase_for_event(provider: &str, event: &serde_json::Value) -> Option<&'static str> {
     let kind = event.get("type")?.as_str()?;
     if provider == "codex" {
@@ -307,7 +338,11 @@ fn phase_for_event(provider: &str, event: &serde_json::Value) -> Option<&'static
         }
     } else if provider == "claude" {
         if kind == "system" { return Some("thinking"); }
-        if kind == "assistant" { return Some("responding"); }
+        if kind == "assistant" {
+            let searching = event.pointer("/message/content").and_then(|value| value.as_array())
+                .is_some_and(|blocks| blocks.iter().any(|block| block["type"] == "tool_use" && block["name"] == "WebSearch"));
+            return Some(if searching { "web_search" } else { "responding" });
+        }
     }
     None
 }
@@ -337,7 +372,7 @@ fn terminal_usage(provider: &str, event: &serde_json::Value) -> Option<serde_jso
         "input_tokens_details":{"cached_tokens":cached}}))
 }
 
-fn ask_blocking(provider: String, question: String, page_text: String, images: Vec<String>, on_progress: tauri::ipc::Channel<AgentProgress>, run: &AgentRun) -> Result<AgentReply, String> {
+fn ask_blocking(provider: String, question: String, page_text: String, images: Vec<String>, web_search: bool, on_progress: tauri::ipc::Channel<AgentProgress>, on_draft: Option<tauri::ipc::Channel<AgentDraft>>, run: &AgentRun) -> Result<AgentReply, String> {
     if question.trim().is_empty() { return Err("Question vide".into()); }
     if question.len() > 120_000 || page_text.len() > 100_000 { return Err("Texte trop long".into()); }
     if run.cancelled.load(Ordering::SeqCst) { return Err("Réponse arrêtée".into()); }
@@ -363,7 +398,8 @@ fn ask_blocking(provider: String, question: String, page_text: String, images: V
             // latency, network and failure: one expired OAuth token (Figma)
             // killed the transport worker and the whole run with it, and all
             // Blok could say was "Réponse vide".
-            command.args(["exec", "-c", "mcp_servers={}", "--json", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "-C"])
+            let search_mode = if web_search { r#"web_search="live""# } else { r#"web_search="disabled""# };
+            command.args(["exec", "-c", search_mode, "-c", "mcp_servers={}", "--json", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "-C"])
                 .arg(temp).arg("--output-last-message").arg(temp.join("answer.txt"));
             for (i, image) in images.iter().enumerate() {
                 let path = temp.join(format!("image-{i}.{}", image.extension));
@@ -372,7 +408,12 @@ fn ask_blocking(provider: String, question: String, page_text: String, images: V
             }
             command.arg("-");
         } else {
-            command.args(["--print", "--tools", "", "--permission-mode", "dontAsk", "--no-session-persistence", "--output-format", "stream-json", "--verbose"]);
+            if web_search {
+                command.args(["--tools", "WebSearch", "--allowedTools", "WebSearch"]);
+            } else {
+                command.args(["--tools", ""]);
+            }
+            command.args(["--print", "--permission-mode", "dontAsk", "--no-session-persistence", "--output-format", "stream-json", "--verbose"]);
             if !images.is_empty() {
                 command.args(["--input-format", "stream-json"]);
                 let mut content = vec![serde_json::json!({"type":"text","text":prompt})];
@@ -406,6 +447,7 @@ fn ask_blocking(provider: String, question: String, page_text: String, images: V
         });
         let mut last_phase = "starting";
         let mut claude_answer = String::new();
+        let mut drafted = String::new();
         let mut usage = None;
         for line in BufReader::new(stdout).lines() {
             let line = line.map_err(|error| error.to_string())?;
@@ -413,6 +455,14 @@ fn ask_blocking(provider: String, question: String, page_text: String, images: V
             if let Some(counts) = terminal_usage(&provider, &event) { usage = Some(counts); }
             if provider == "claude" && event.get("type").and_then(|value| value.as_str()) == Some("result") {
                 if let Some(result) = event.get("result").and_then(|value| value.as_str()) { claude_answer = result.to_owned(); }
+            }
+            if let Some(channel) = on_draft.as_ref() {
+                if let Some(text) = draft_from_event(&provider, &event, &drafted) {
+                    if text != drafted {
+                        drafted = text.clone();
+                        let _ = channel.send(AgentDraft { text });
+                    }
+                }
             }
             if let Some(phase) = phase_for_event(&provider, &event) {
                 if phase != last_phase {
@@ -541,7 +591,140 @@ fn editor_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<Menu<R>> 
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/**
+ * The PATH a GUI app is handed is launchd's, `/usr/bin:/bin:/usr/sbin:/sbin`,
+ * which holds none of the tools a developer installs — no homebrew, no asdf,
+ * no npm prefix. Every CLI Blok shells out to was therefore unreachable when
+ * the app was opened from the Dock, and reachable only when it was opened
+ * from a terminal, which is exactly the way it gets tested and never the way
+ * it gets used.
+ */
+#[cfg(unix)]
+mod login_path {
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    /// A profile that waits on the network, or prompts, must not hold the app
+    /// shut. Past this, what was found in the environment has to do.
+    const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+    const START: &str = "__blok_path_start__";
+    const END: &str = "__blok_path_end__";
+
+    /// Where version managers put their shims when no shell has been asked.
+    /// A list cannot keep up with every tool, so it is a floor, not the plan.
+    fn fallbacks(home: &str) -> Vec<String> {
+        let mut found: Vec<String> = [".local/bin", ".local/share/mise/shims", ".asdf/shims",
+            ".asdf/bin", ".volta/bin", ".bun/bin", ".cargo/bin"]
+            .iter().map(|tail| format!("{home}/{tail}")).collect();
+        found.push("/opt/homebrew/bin".into());
+        found.push("/usr/local/bin".into());
+        found.retain(|entry| PathBuf::from(entry).is_dir());
+        found
+    }
+
+    /// An interactive shell prints its own things — a banner, a message of the
+    /// day, a prompt. Taking its whole output as the PATH built a corrupt one,
+    /// so the value is fenced and only what lies between the marks is read.
+    pub fn between_marks(output: &str) -> Option<&str> {
+        let after = output.find(START).map(|at| at + START.len())?;
+        let before = output[after..].find(END)? + after;
+        Some(output[after..before].trim())
+    }
+
+    /// The shell's entries first: a developer's own tool wins over a system
+    /// stub of the same name, which is what their terminal would do. Order is
+    /// kept, duplicates are dropped, and an empty entry never becomes `.`.
+    pub fn merge(parts: &[&str]) -> String {
+        let mut keep: Vec<&str> = Vec::new();
+        for entry in parts.iter().flat_map(|part| part.split(':')) {
+            if !entry.is_empty() && !keep.contains(&entry) { keep.push(entry); }
+        }
+        keep.join(":")
+    }
+
+    fn probe(shell: &str, flag: &str) -> Option<String> {
+        let script = format!("printf '%s\\n' {START}; printf '%s' \"$PATH\"; printf '\\n%s\\n' {END}");
+        let mut child = std::process::Command::new(shell).args([flag, &script])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn().ok()?;
+        let (send, receive) = std::sync::mpsc::channel();
+        let mut out = child.stdout.take()?;
+        std::thread::spawn(move || {
+            use std::io::Read;
+            let mut text = String::new();
+            let _ = out.read_to_string(&mut text);
+            let _ = send.send(text);
+        });
+        let text = match receive.recv_timeout(PROBE_TIMEOUT) {
+            Ok(text) => text,
+            Err(_) => { let _ = child.kill(); return None; }
+        };
+        let _ = child.wait();
+        between_marks(&text).filter(|found| !found.is_empty()).map(str::to_owned)
+    }
+
+    pub fn adopt() {
+        let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
+        let current = std::env::var("PATH").unwrap_or_default();
+        let home = std::env::var("HOME").unwrap_or_default();
+        // Interactive first: a version manager is set up in the interactive
+        // file (asdf lives in .zshrc, not .zprofile), so a plain login shell
+        // reports a PATH with none of the user's tools in it. `sh` and `dash`
+        // make poor interactive shells, so they are only asked as login ones.
+        let plain = matches!(shell.rsplit('/').next(), Some("sh") | Some("dash"));
+        let flags: &[&str] = if plain { &["-lc"] } else { &["-ilc", "-lc"] };
+        let found = flags.iter().find_map(|flag| probe(&shell, flag)).unwrap_or_default();
+        let extra = fallbacks(&home);
+        let mut parts: Vec<&str> = vec![&found, &current];
+        parts.extend(extra.iter().map(String::as_str));
+        let merged = merge(&parts);
+        if merged.is_empty() || merged == current { return; }
+        // SAFETY: called before any thread is spawned, so no reader can race it.
+        unsafe { std::env::set_var("PATH", merged); }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn reads_only_what_lies_between_the_marks() {
+            let noisy = format!("Welcome to zsh!\n{START}\n/opt/homebrew/bin:/usr/bin\n{END}\n");
+            assert_eq!(between_marks(&noisy), Some("/opt/homebrew/bin:/usr/bin"));
+        }
+
+        #[test]
+        fn refuses_output_that_never_closed() {
+            assert_eq!(between_marks(&format!("{START}\n/usr/bin")), None);
+        }
+
+        #[test]
+        fn refuses_output_with_no_marks_at_all() {
+            assert_eq!(between_marks("/usr/bin:/bin"), None);
+        }
+
+        #[test]
+        fn keeps_the_shells_entries_ahead_of_the_inherited_ones() {
+            assert_eq!(merge(&["/opt/homebrew/bin:/usr/bin", "/usr/bin:/bin"]),
+                "/opt/homebrew/bin:/usr/bin:/bin");
+        }
+
+        #[test]
+        fn never_turns_an_empty_entry_into_the_working_directory() {
+            assert_eq!(merge(&["/usr/bin::/bin", ""]), "/usr/bin:/bin");
+        }
+    }
+}
+
 pub fn run() {
+    #[cfg(unix)]
+    login_path::adopt();
+    if local_mcp::requested() {
+        if let Err(e)=local_mcp::serve() {eprintln!("{e}");std::process::exit(1);}
+        return;
+    }
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
     let builder = builder.append_invoke_initialization_script(include_str!("inspect_shortcut.js"));
@@ -583,7 +766,7 @@ pub fn run() {
                 let _ = window.eval(script);
             }
         })
-        .invoke_handler(tauri::generate_handler![system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, agent_provider_status, agent_ask, agent_cancel])
+        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, agent_provider_status, agent_ask, agent_cancel])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {

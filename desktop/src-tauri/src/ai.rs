@@ -71,6 +71,13 @@ fn credential() -> Result<Credential, String> {
         Err(_) => Err("Le trousseau système est verrouillé ou inaccessible.".into()),
     }
 }
+pub(crate) fn embedding_trial_key() -> Result<String, String> {
+    let key = credential()?.api_key;
+    if key.is_empty() {
+        return Err("Ajoutez une clé OpenAI personnelle dans les réglages de ce Mac.".into());
+    }
+    Ok(key)
+}
 fn model_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 200

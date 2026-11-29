@@ -8,6 +8,7 @@
   "permissions": [
     "core:default",
     "allow-notification-permission",
+    "allow-speech-session",
     "allow-post-system-notification",
     "allow-open-notification-settings",
     "core:window:allow-set-badge-count",
@@ -18,6 +19,7 @@
     "allow-ensure-embedded-server",
     "allow-embedded-agent-origin",
     "allow-embedded-device-session",
+    "allow-connect-local-codex",
     "allow-embedded-workspace-backup",
     "allow-close-editor-window",
     "allow-arm-editor-close",
@@ -30,11 +32,15 @@
     "allow-load-cloud-session",
     "allow-save-cloud-session",
     "allow-agent-cancel",
+    "allow-test-local-embeddings",
+    "allow-compare-embedding-profiles",
+    "allow-local-embedding-models",
     "allow-ai-local-status",
     "allow-ai-local-save",
     "allow-ai-local-delete",
     "allow-ai-local-models",
     "allow-ai-local-respond",
+    "allow-ai-local-editor-respond",
     "allow-ai-local-cancel"
   ]
 }

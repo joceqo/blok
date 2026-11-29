@@ -173,10 +173,18 @@ try {
   storageStartup = startStorage().catch(storageFailure);
   // The agent keeps one CLI alive: its threads are the conversations' memory,
   // and it reads the subscription from where the user is signed in.
+  //
+  // Its own failure handler, NOT the default `stop`: this service is the only
+  // optional one here, and without this a missing CLI took the whole stack
+  // down with it — Postgres received a fast shutdown three milliseconds after
+  // the agent's stack trace, and the workspace would not open at all. What is
+  // lost when it dies is the assistant's memory and its usage card; what must
+  // never be lost is the user's documents.
   start('Agent', binary('node'), [join(resources, 'room', 'agent.mjs'), '--host', loopback,
     '--port', String(ports.agent), '--allow-origin', publicOrigin,
     // The shell's webview announces this, not the published origin.
-    '--allow-origin', 'tauri://localhost']);
+    '--allow-origin', 'tauri://localhost'],
+    {}, (error) => { console.warn(`[agent] indisponible — l’assistant perd sa mémoire de conversation. ${error.message}`); });
   start('Room', binary('node'), [join(resources, 'room', 'room.mjs'), join(data, 'collab'), '--all', publicOrigin, String(ports.room)],
     { BLOK_ROOM_LISTEN_HOST: loopback, BLOK_ROOM_CLOUD_ORIGIN: api, BLOK_ROOM_PROJECTION_ORIGIN: api, INTERNAL_SECRET: secrets.internal,
       ALLOWED_ORIGINS: allowedOrigins, BLOK_FLOCK_HELPER: binary('blok-flock') });

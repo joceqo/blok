@@ -118,6 +118,9 @@ try {
   run('tar',['-xzf',join(cache,gitName),'-C',gitDir]);
   await chmod(join(bin, 'node'), 0o755);
   run(process.env.CC || 'cc', ['-Os', ...(platform() === 'darwin' ? ['-arch', 'arm64', '-mmacosx-version-min=15.0'] : []), join(root, 'desktop/runtime/flock.c'), '-o', join(bin, 'blok-flock')]);
+  if (targetName === 'darwin-arm64') {
+    run(join(root, 'desktop/scripts/prepare-embedding-trial.sh'), ['engine', join(ready, 'embedding-engine')]);
+  }
   await Promise.all([bundleServices(ready), bundleSupervisor(ready)]);
   // Check the assembled executables with no inherited dynamic-library or Node search paths.
   const env = { PATH: '/usr/bin:/bin', HOME: work, LANG: 'C' };
