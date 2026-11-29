@@ -101,6 +101,14 @@
 }
 
 /* Keep the floating card close to the document, with one reading edge from avatar to input. */
+/* Side by side with the page, the two bars share the top of the window and
+   their bottom borders read as one rule across it. The floating header already
+   stood at this height; the side mode was the outlier, twelve pixels lower,
+   and the seam showed. */
+[data-blok-agent-panel][data-blok-agent-mode="side"] [data-blok-agent-header] {
+  min-height: 44px;
+}
+
 [data-blok-agent-panel][data-blok-agent-mode="floating"] [data-blok-agent-header] {
   min-height: 44px;
   padding-inline: 8px;
