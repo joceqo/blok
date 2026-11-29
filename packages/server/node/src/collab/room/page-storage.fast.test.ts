@@ -46,6 +46,26 @@ it('round-trips editor metadata, paragraph text and snapshot envelope fields', (
   }
 });
 
+/**
+ * The refusal reaches a human through one `console.warn` on the export path,
+ * so naming only the rule leaves nothing to act on: a document has hundreds of
+ * fields and `undefined` is invisible once `JSON.stringify` has run. The path
+ * is what turns the log into a fix.
+ */
+it('names the path and the kind of a value the projection cannot represent', () => {
+  const doc = new Doc();
+  try {
+    applyUpdate(doc, seedUpdate({ blocks: [{ id: 'b', type: 'paragraph', data: { text: 'x' } }] }));
+
+    // Shaped like the database view config that locked the editor: a key held
+    // by a nested object, holding nothing.
+    expect(() => exportPage(doc, { views: [{ id: 'v', groupBy: undefined }] }))
+      .toThrow(/\$\.views\[0\]\.groupBy: undefined/);
+  } finally {
+    doc.destroy();
+  }
+});
+
 it('answers rich text as segments, and only where the schema says the field is rich', () => {
   const doc = new Doc();
   try {

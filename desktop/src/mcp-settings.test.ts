@@ -107,3 +107,19 @@ it('retries listing and protects against duplicate submissions while creation is
   finishCreation({id:'first',token:'first-fixture'});
   await vi.waitFor(() => expect(ui.status.textContent).toBe('Jeton créé.'));
 });
+
+it.each([true,false])('registers from the local settings and revokes the appropriate token (success=%s)',async(success)=>{
+  const invoke=vi.fn(async()=>{if (!success) throw new Error('Codex indisponible'); return 'previous';});
+  vi.stubGlobal('__TAURI_INTERNALS__',{invoke});
+  const request=vi.fn(async (_path:string,init?:RequestInit)=>init?.method==='POST'
+    ? {token:'fixture-secret',id:'new'} : {tokens:[]});
+  const content=document.createElement('div');
+  document.body.append(content);
+  const origin='http://127.0.0.1:18150';
+  mountMcpSettings(content,{request,origin} as unknown as CloudClient,{localCodex:true});
+  content.querySelector<HTMLButtonElement>('[data-desktop-connect-codex]')!.click();
+  await vi.waitFor(()=>expect(request).toHaveBeenCalledWith('/api/mcp/tokens/'+(success?'previous':'new'),{method:'DELETE'}));
+  expect(invoke).toHaveBeenCalledWith('connect_local_codex',{origin,token:'fixture-secret'});
+  expect(content.textContent).not.toContain('fixture-secret');
+  expect(content.querySelector('[role="status"]')?.textContent).toContain(success?'Connexion prête':'Connexion impossible');
+});

@@ -1,3 +1,4 @@
+import type {PageActivity} from '../page-activity';
 export interface PageBreadcrumbItem {
   id: string;
   title: string;
@@ -23,11 +24,13 @@ export interface PageToolbar {
   setIcon(icon: string | undefined): void;
   setFavorite(favorite: boolean): void;
   setPeers(names: string[]): void;
+  refreshActivity(): void;
   closeHistory(): void;
   destroy(): void;
 }
 
 export interface PageToolbarOptions {
+  loadActivity?: (signal: AbortSignal) => Promise<PageActivity>;
   viewControls?: HTMLElement;
   /** La page vit sur le disque de cet appareil, pas sur un serveur. */
   storedOnDevice?: boolean;

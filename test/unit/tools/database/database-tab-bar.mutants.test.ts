@@ -650,6 +650,20 @@ describe('DatabaseTabBar — surviving-mutant coverage', () => {
       expect(event.defaultPrevented).toBe(false);
     });
 
+    it('keeps the active tab menu closed after the second click of a double-click', () => {
+      const { el } = mount(threeViews(), 'v1');
+      const tab = tabOf(el, 'v1');
+
+      tab.click();
+      const menu = lastContext();
+
+      tab.click();
+      tab.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+
+      expect(menu.destroyCount).toBe(1);
+      expect(probes.contexts.length).toBe(1);
+    });
+
     it('opens the menu on double-click', () => {
       const { el } = mount(threeViews(), 'v1');
 

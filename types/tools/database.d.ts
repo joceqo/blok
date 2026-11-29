@@ -1681,6 +1681,13 @@ export type DatabaseConstructorOptions = BlockToolConstructorOptions<DatabaseDat
  * child `database-row` blocks.
  */
 export declare class Database implements BlockTool {
+  /** Browse built-in database templates before inserting a block. */
+  static showTemplateGallery(options: {
+    t: (key: string, vars?: Record<string, string>) => string;
+    onEmpty: () => void;
+    onTemplate: (id: string) => void;
+    directionSource?: Element | null;
+  }): { close: () => void };
   /**
    * Tool's Toolbox settings
    */

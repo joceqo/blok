@@ -171,6 +171,20 @@ let storageStartup: Promise<void> | undefined;
 try {
   await Promise.all([checkPrivatePorts(ports, 'editor'), access(join(web, 'index.html'))]);
   storageStartup = startStorage().catch(storageFailure);
+  // The agent keeps one CLI alive: its threads are the conversations' memory,
+  // and it reads the subscription from where the user is signed in.
+  //
+  // Its own failure handler, NOT the default `stop`: this service is the only
+  // optional one here, and without this a missing CLI took the whole stack
+  // down with it — Postgres received a fast shutdown three milliseconds after
+  // the agent's stack trace, and the workspace would not open at all. What is
+  // lost when it dies is the assistant's memory and its usage card; what must
+  // never be lost is the user's documents.
+  start('Agent', binary('node'), [join(resources, 'room', 'agent.mjs'), '--host', loopback,
+    '--port', String(ports.agent), '--allow-origin', publicOrigin,
+    // The shell's webview announces this, not the published origin.
+    '--allow-origin', 'tauri://localhost'],
+    {}, (error) => { console.warn(`[agent] indisponible — l’assistant perd sa mémoire de conversation. ${error.message}`); });
   start('Room', binary('node'), [join(resources, 'room', 'room.mjs'), join(data, 'collab'), '--all', publicOrigin, String(ports.room)],
     { BLOK_ROOM_LISTEN_HOST: loopback, BLOK_ROOM_CLOUD_ORIGIN: api, BLOK_ROOM_PROJECTION_ORIGIN: api, INTERNAL_SECRET: secrets.internal,
       ALLOWED_ORIGINS: allowedOrigins, BLOK_FLOCK_HELPER: binary('blok-flock') });
@@ -196,7 +210,7 @@ try {
   await until('Room', healthy(room, '/healthz'));
   stopped.signal.throwIfAborted();
   front.setReady();
-  process.stdout.write(JSON.stringify({ origin: publicOrigin, apiOrigin: api, deviceSecret }) + '\n');
+  process.stdout.write(JSON.stringify({ origin: publicOrigin, apiOrigin: api, agentOrigin: origin(ports.agent), deviceSecret }) + '\n');
   await new Promise<void>(resolve => stopped.signal.addEventListener('abort', () => resolve(), { once: true }));
 } catch (error) {
   if (!stopped.signal.aborted) stop(error instanceof Error ? error : new Error(String(error)));
@@ -211,6 +225,12 @@ try {
     if (service) await shutdown(service);
   }
   await Promise.all(services.filter(s => s.label === 'PostgreSQL' || s.label === 'SeaweedFS').map(shutdown));
+  // Everything else, named or not. The ordered lists above exist for services
+  // that must outlive their dependents; a service missing from them was simply
+  // never stopped, and went on running after the app was gone — which is how
+  // the agent survived, still holding a CLI and asking macOS for permissions
+  // on behalf of an app that had closed.
+  await Promise.all(services.filter(s => s.child.exitCode === null && s.child.signalCode === null).map(shutdown));
   await new Promise<void>(resolve => front.server.close(() => resolve()));
   await log.close();
   process.stdin.destroy();

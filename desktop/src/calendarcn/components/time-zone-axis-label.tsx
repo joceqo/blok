@@ -108,9 +108,7 @@ function TimeZoneMenuList({
 }
 
 /**
- * The "+" that adds a time zone, as the left-most column, from a searchable
- * list, as Notion Calendar's. The time grid puts it in the "All-day"
- * corner, under the labels: a long label ("GMT+5:30") fills its column
+ * Adds a time zone from the leading edge of the time zone header.
  */
 export function AddTimeZoneButton() {
   const { changeTimeZones } = useCalendar();
@@ -119,7 +117,7 @@ export function AddTimeZoneButton() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<button type="button" aria-label={shellText("Add time zone")} title={shellText("Add time zone")} className={cn(
-                      "absolute top-[7px] left-1.5 z-10 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground",
+                      "absolute top-1/2 -translate-y-1/2 left-1.5 z-10 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground",
                       open && "bg-accent text-foreground",
                     )} />}><Plus className="size-3" /></PopoverTrigger>
       <PopoverContent

@@ -21,51 +21,50 @@ export function CalendarDayHeaders({
   // Empty on the server and during hydration, the calendar's zone afterwards
   const timezone = useTimeZoneLabel(timeZone);
 
-  // Standalone mode: just render the day columns (used inside scroll container)
-  if (standalone) {
-    // Visual only (including the off-screen buffer days): each day column
-    // in the grid is labeled with its full date
-    return (
-      <div
-        aria-hidden
-        className={cn("grid", className)}
-        style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}
-      >
-        {days.map((day) => (
-          <div
-            key={day.date.toISOString()}
+  const columns = (
+    <div
+      aria-hidden={standalone || undefined}
+      className={cn("grid", standalone && className)}
+      style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}
+    >
+      {days.map((day) => (
+        <div
+          key={day.date.toISOString()}
+          className={cn(
+            "flex items-center justify-center py-2 text-sm",
+            day.isToday ? "gap-0.5" : "gap-0",
+            day.date.getDay() === 0 || day.date.getDay() === 6
+              ? "text-muted-foreground"
+              : "text-muted-foreground dark:text-foreground",
+            highlightedDate &&
+              isSameDay(day.date, highlightedDate) &&
+              "column-highlight",
+          )}
+        >
+          <span
             className={cn(
-              "flex items-center justify-center py-2 text-sm",
-              day.isToday ? "gap-0.5 " : "gap-0",
-              highlightedDate &&
-                isSameDay(day.date, highlightedDate) &&
-                "column-highlight",
+              day.isToday
+                ? "text-foreground font-medium"
+                : "font-normal",
             )}
           >
-            <span
-              className={cn(
-                day.isToday
-                  ? "text-foreground font-medium"
-                  : "text-muted-foreground font-normal",
-              )}
-            >
-              {day.dayName}
-            </span>
-            <span
-              className={cn(
-                "flex h-5 w-[1.2rem] items-center justify-center rounded-xs text-sm",
-                day.isToday
-                  ? "bg-primary text-primary-foreground font-medium"
-                  : "text-muted-foreground",
-              )}
-            >
-              {day.dayNumber}
-            </span>
-          </div>
-        ))}
-      </div>
-    );
-  }
+            {day.dayName}
+          </span>
+          <span
+            className={cn(
+              "flex h-5 w-[1.2rem] items-center justify-center rounded-xs text-sm",
+              day.isToday
+                ? "bg-primary text-primary-foreground font-medium"
+                : undefined,
+            )}
+          >
+            {day.dayNumber}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+  if (standalone) return columns;
 
   return (
     <div
@@ -77,44 +76,7 @@ export function CalendarDayHeaders({
         {timezone}
       </div>
 
-      {/* Day columns */}
-      <div
-        className="grid"
-        style={{ gridTemplateColumns: `repeat(${days.length}, 1fr)` }}
-      >
-        {days.map((day) => (
-          <div
-            key={day.date.toISOString()}
-            className={cn(
-              "flex items-center justify-center py-2 text-sm",
-              day.isToday ? "gap-0.5 " : "gap-0",
-              highlightedDate &&
-                isSameDay(day.date, highlightedDate) &&
-                "column-highlight",
-            )}
-          >
-            <span
-              className={cn(
-                day.isToday
-                  ? "text-foreground font-medium"
-                  : "text-muted-foreground font-normal",
-              )}
-            >
-              {day.dayName}
-            </span>
-            <span
-              className={cn(
-                "flex h-5 w-[1.2rem] items-center justify-center rounded-xs text-sm",
-                day.isToday
-                  ? "bg-primary text-primary-foreground font-medium"
-                  : "text-muted-foreground",
-              )}
-            >
-              {day.dayNumber}
-            </span>
-          </div>
-        ))}
-      </div>
+      {columns}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { createElement as createLucideIcon, Link } from 'lucide';
 import { sidebarIconPaths as ICONS } from './sidebar-icon-paths';
 import { renderPageIcon } from './page-icon';
 import { createSidebarPreferences, type SidebarPreferences, type SidebarSection } from './sidebar-preferences';
@@ -106,7 +107,6 @@ function svg(paths: readonly string[], filled = false): SVGSVGElement {
 
 const ADD_HINT = 'Ajouter une sous-page';
 const MORE_HINT = 'Actions de la page';
-const MENU_WIDTH = 248;
 
 const dismissers = new Map<HTMLElement, (event: PointerEvent) => void>();
 
@@ -787,12 +787,12 @@ export function createPageFrame(options: PageFrameOptions): PageFrame {
         closeMenu(menu);
         return;
       }
-      const rect = more.getBoundingClientRect();
-      menu.style.top = `${rect.bottom + 4}px`;
-      menu.style.left = `${Math.max(8, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8))}px`;
+      const rect = row.getBoundingClientRect();
       tree.querySelectorAll<HTMLElement>('[data-blok-sidebar-menu]').forEach((other) => { if (other !== menu) closeMenu(other); });
       openMenu(menu, more);
-      menu.style.top = `${Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - menu.getBoundingClientRect().height - 8))}px`;
+      const { width, height } = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(8, Math.min(rect.right + 4, window.innerWidth - width - 8))}px`;
+      menu.style.top = `${Math.max(8, Math.min(rect.top, window.innerHeight - height - 8))}px`;
       list.querySelector<HTMLButtonElement>('button')?.focus();
     });
 
@@ -808,7 +808,7 @@ export function createPageFrame(options: PageFrameOptions): PageFrame {
         buttons[next]?.focus();
       }
     });
-    row.append(leading, link, more, add, menu);
+    row.append(leading, link, add, more, menu);
     const nested = expanded ? visibleChildren.flatMap((child) => rows(child, depth + 1, forceOpen)) : [];
     return [row, ...nested];
   }
@@ -818,12 +818,12 @@ export function createPageFrame(options: PageFrameOptions): PageFrame {
     const entries: Array<
       | { kind: 'separator' }
       | { kind: 'check'; action: 'favorite' | 'offline'; label: string; icon: readonly string[]; on: boolean; filled?: boolean }
-      | { kind: 'item'; label: string; icon: readonly string[]; danger?: boolean; run: () => void }
+      | { kind: 'item'; label: string; icon: readonly string[] | 'link'; danger?: boolean; run: () => void }
     > = [
       { kind: 'check', action: 'favorite', label: favoriteOn ? 'Retirer des favoris' : 'Ajouter aux favoris', icon: ICONS.star, on: favoriteOn, filled: favoriteOn },
       { kind: 'check', action: 'offline', label: 'Disponible hors connexion', icon: ICONS.cloud, on: offline.has(page.id) },
       { kind: 'separator' },
-      { kind: 'item', label: 'Copier le lien', icon: ICONS.link, run: () => copyLink(page.id, options.pageUrl) },
+      { kind: 'item', label: 'Copier le lien', icon: 'link', run: () => copyLink(page.id, options.pageUrl) },
       { kind: 'item', label: 'Dupliquer', icon: ICONS.copy, run: () => options.onAction?.({ id: page.id, type: 'duplicate' }) },
       { kind: 'item', label: 'Renommer', icon: ICONS.pencil, run: () => beginRename(link, page) },
       { kind: 'item', label: 'Déplacer vers', icon: ICONS.move, run: () => options.onAction?.({ id: page.id, type: 'move' }) },
@@ -901,7 +901,9 @@ export function createPageFrame(options: PageFrameOptions): PageFrame {
 
       command.setAttribute('role', 'menuitem');
       if (entry.danger === true) command.setAttribute('data-danger', '');
-      icon.append(svg(entry.icon));
+      icon.append(entry.icon === 'link'
+        ? createLucideIcon(Link, { width: '16', height: '16', 'aria-hidden': 'true' })
+        : svg(entry.icon));
       command.addEventListener('click', () => {
         closeMenu(menu);
         entry.run();

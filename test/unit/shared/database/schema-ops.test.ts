@@ -185,3 +185,27 @@ describe('freePropertyName', () => {
     expect(freePropertyName(names, wanted)).toBe(expected);
   });
 });
+
+describe('a view carries no empty keys', () => {
+  const schema = createDefaultSchema((name) => name);
+
+  /**
+   * `undefined` is not a JSON value, so a key holding one is a key that cannot
+   * survive a round trip: `JSON.stringify` drops it silently, and the server's
+   * page projection refuses the whole document rather than lose it — which
+   * refused every later edit and locked the editor. A view without a grouping
+   * must therefore carry no `groupBy` key at all, not a key holding nothing.
+   */
+  it('omits groupBy entirely on a view that does not group, rather than holding undefined', () => {
+    const table = createDefaultView('table', schema, (name) => name);
+
+    expect(Object.hasOwn(table, 'groupBy')).toBe(false);
+    expect(Object.values(table).every((value) => value !== undefined)).toBe(true);
+  });
+
+  it('still carries groupBy when the view groups by a property', () => {
+    const grouped = newView({ id: 'v', name: 'Board', type: 'board', position: 'a0', groupBy: schema[0].id }, schema);
+
+    expect(grouped.groupBy).toBe(schema[0].id);
+  });
+});

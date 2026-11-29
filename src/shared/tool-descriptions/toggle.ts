@@ -8,6 +8,7 @@ export const TOGGLE_DATA = {
   required: ['text'],
   additionalProperties: false,
   properties: {
+    meetingNotes: { type: 'boolean', description: 'This container holds meeting notes and transcript paragraphs.' },
     text: richText('Rich text of the summary.'),
     textColor: { type: 'string', description: 'Text color preset name, e.g. "red".' },
     backgroundColor: { type: 'string', description: 'Background color preset name.' },

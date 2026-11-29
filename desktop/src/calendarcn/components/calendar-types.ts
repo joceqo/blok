@@ -485,6 +485,8 @@ export interface CalendarEvent {
 export interface DetailedCalendarEvent extends CalendarEvent {
   /** Kind picked in the header menu. Defaults to "event" */
   kind?: EventKind;
+  /** Observance supplied by a holiday calendar. */
+  isHoliday?: boolean;
   /** Calendar ID this event belongs to */
   calendarId?: string;
   /**

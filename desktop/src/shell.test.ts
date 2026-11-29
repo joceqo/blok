@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { SidebarIcon } from './sidebar/sidebar-icon';
 import { mountDesktop, openMountedPage, setCanLeave } from './shell';
 import { initialWorkspace } from './workspace-registry';
 import { BLOK_MARK_HREF, faviconHref } from './tab-identity';
@@ -599,8 +602,22 @@ describe('explicit page links at startup',()=>{
     sessionStorage.setItem(KEY, JSON.stringify({tabs: [savedTab('first')], activeId: 'first'}));
     const root = mount();
     expect(new URL(location.href).searchParams.get('view')).toBe('calendar');
-    expect(selected(root).textContent).toContain('Calendrier');
+    expect(selected(root).querySelector('[data-desktop-tab-label]')?.textContent).toBe('Calendrier');
+    const sidebarGlyph = document.createElement('div');
+    sidebarGlyph.innerHTML = renderToStaticMarkup(createElement(SidebarIcon, {name:'calendar'}));
+    expect(selected(root).querySelector('[data-desktop-tab-icon=calendar] svg')?.isEqualNode(sidebarGlyph.firstElementChild)).toBe(true);
     expect(readSession().tabs).toHaveLength(2);
+  });
+  it('shows the localized calendar identity on an inactive tab restored with the old title', () => {
+    const href = location.origin + '/calendar';
+    const calendar = {...savedTab('agenda'), href, entries:[href], title:'Blok — Calendrier'};
+    sessionStorage.setItem(KEY, JSON.stringify({tabs:[savedTab('first'),calendar], activeId:'first'}));
+    const root = mount();
+    const tab = root.querySelector('[role=tab][data-desktop-tab="agenda"]');
+    expect(tab?.getAttribute('aria-selected')).toBe('false');
+    expect(tab?.querySelector('[data-desktop-tab-label]')?.textContent).toBe('Calendrier');
+    expect(tab?.querySelector('[data-desktop-tab-icon=calendar] svg')).toBeTruthy();
+    expect(tab?.querySelector('button')?.getAttribute('aria-label')).toBe('Fermer Calendrier');
   });
   it('reuses the calendar tab and returns to the page that opened it', () => {
     history.replaceState(null, '', '/?page=original');

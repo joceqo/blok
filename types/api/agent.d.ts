@@ -103,8 +103,9 @@ export interface Agent {
   /**
    * Open the "Ask AI" prompt bar, as Mod+J does. Does nothing without `agent.assistant` or in read-only mode.
    * @param options.prompt - send this prompt at once, as if typed into the bar
+   * @param options.inPlace - place the bar over the active block while it is empty
    */
-  openAssistant(options?: { prompt?: string }): void;
+  openAssistant(options?: { prompt?: string; inPlace?: boolean }): void;
 }
 
 /**
@@ -133,10 +134,13 @@ export type AgentThinkingLevel = 'off' | 'low' | 'medium' | 'high' | 'xhigh' | '
 export type AgentModelStreamEvent =
   | { type: 'tool_start'; index: number; id: string; name: string }
   | { type: 'tool_input'; index: number; json: string } // all input text so far for this call
-  | { type: 'tool_end'; index: number };
+  | { type: 'tool_end'; index: number }
+  | { type: 'text'; text: string }; // all answer text so far, never a fragment
 
 /** What the assistant sends to the host's model function. */
 export interface AgentModelRequest {
+  /** Inline raster images attached to the final user message. */
+  images?: string[];
   system: string;
   messages: AgentModelMessage[];
   tools: AgentModelTool[];
@@ -158,6 +162,8 @@ export interface AgentModelResponse {
 export type AgentModel = (request: AgentModelRequest) => Promise<AgentModelResponse>;
 
 export interface AgentAssistantConfig {
+  /** Read when the interactive editor starts a prompt. Show each write batch for approval. */
+  reviewEveryWrite?: () => boolean;
   /** Called before capturing editor context. Throw to refuse a run, or abort to end it when the host leaves the page or loses edit access. */
   scopeSignal?: () => AbortSignal;
   /** Calls the LLM. See `AgentModel`. */

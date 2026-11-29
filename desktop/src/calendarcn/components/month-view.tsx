@@ -22,6 +22,7 @@ import { cn } from "../lib/utils";
 import { useDayRangeDraw } from "../hooks/use-day-range-draw";
 import { useMonthEventDrag } from "../hooks/use-month-event-drag";
 import { useMonthEventResize } from "../hooks/use-month-event-resize";
+import { bufferSteps } from "../lib/scroll-flick";
 import { useVerticalScroll } from "../hooks/use-vertical-scroll";
 import { useEventKeyboard } from "../hooks/use-event-keyboard";
 import {
@@ -56,7 +57,6 @@ import type { MonthViewProps } from "./week-view-types";
 import type { MonthWeekRow } from "../lib/event-utils";
 
 /** Base buffer rows on each side (extends dynamically with scroll distance) */
-const BUFFER_ROWS = 2;
 
 interface ContextMenuState {
   x: number;
@@ -231,19 +231,31 @@ export function MonthView({
 
   const scrollNavigatedRef = useRef(false);
 
+  /**
+   * The date navigation is counted from. A rebased gesture crosses several
+   * rows before React has re-rendered any of them, and each of those would
+   * otherwise count from the same stale date and overwrite the last.
+   */
+  const navigatedFrom = useRef(currentDate);
+  useEffect(() => {
+    navigatedFrom.current = currentDate;
+  }, [currentDate]);
+
   const handleScrollNavigate = useCallback(
     (rowsDelta: number) => {
       scrollNavigatedRef.current = true;
-      const newDate = addWeeks(currentDate, rowsDelta);
+      const newDate = addWeeks(navigatedFrom.current, rowsDelta);
+      navigatedFrom.current = newDate;
       goToDate(newDate);
     },
-    [currentDate, goToDate],
+    [goToDate],
   );
 
   const { scrollOffset, slideOffset, isAnimating, triggerSlideAnimation } =
     useVerticalScroll({
       containerRef: scrollContainerRef,
       rowHeight,
+      visibleRows: MONTH_VIEW_ROWS,
       onNavigate: handleScrollNavigate,
       disabled: isDragging || isResizing || isDrawing,
     });
@@ -310,10 +322,11 @@ export function MonthView({
     revealDay,
   });
 
-  // Symmetric buffer: extends in both directions (mirrors week view's dynamicBuffer)
-  const extraScrollRows =
-    rowHeight > 0 ? Math.ceil(Math.abs(scrollOffset) / rowHeight) : 0;
-  const dynamicBuffer = BUFFER_ROWS + extraScrollRows;
+  // Rows drawn above and below the visible ones. A fixed number: no gesture
+  // travels further than a page and a row, so there is nothing left for a
+  // buffer to grow for, and growing it mid-scroll rebuilt every week row on
+  // the way — which is what made three years of months stutter.
+  const dynamicBuffer = bufferSteps(MONTH_VIEW_ROWS);
 
   // Build buffered week rows: dynamicBuffer above + MONTH_VIEW_ROWS + dynamicBuffer below
   const bufferedWeekRows = useMemo(() => {

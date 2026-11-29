@@ -11,7 +11,7 @@ describe('document sync status', () => {
   it('requires both an acknowledged document and an empty metadata queue', () => {
     const event = { status: 'connected' as const, save: save('saved') };
     expect(documentSyncStatus(event, true).state).toBe('pending');
-    expect(documentSyncStatus(event, false).state).toBe('connected');
+    expect(documentSyncStatus(event, false)).toEqual({state: 'connected', message: ''});
     expect(documentSyncStatus({ status: 'connected' }, false).state).toBe('unconfirmed');
     expect(documentSyncStatus({ status: 'connected', save: save('unavailable') }, false).state).toBe('unconfirmed');
   });
@@ -22,6 +22,19 @@ describe('document sync status', () => {
         state: 'error', message: expect.stringContaining('Copiez'),
       });
     }
+  });
+  it('names the cause a refused save carries, so a report does not need the inspector', () => {
+    const quarantine: Save = { state: 'quarantined', reason: 'operation-rejected',
+      pendingOperations: 0, pendingBytes: 0, quarantinedOperations: 2 };
+    const message = documentSyncStatus({ status: 'connected', save: quarantine }, false).message;
+    expect(message).toContain('operation-rejected');
+    expect(message).toContain('quarantined');
+    expect(message).toContain('2');
+    expect(message).toContain('Copiez');
+    // A sweep carries no reason; the state and the count still have to show.
+    const sweep = documentSyncStatus({ status: 'connected', save: save('quarantined') }, false).message;
+    expect(sweep).toContain('quarantined');
+    expect(sweep).not.toContain('undefined');
   });
   it('distinguishes an offline queue, a reconnect and a revoked session', () => {
     expect(documentSyncStatus({ status: 'offline', save: save('pending') }, false).message).toContain('Gardez');

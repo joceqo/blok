@@ -31,6 +31,16 @@ describe('CalendarCN event boundaries', () => {
     expect(timed.end).toBe('2026-03-29T03:30:00+02:00');
   });
 
+  it.each([
+    ['google:fr.french#holiday@group.v.calendar.google.com', true, undefined],
+    ['google:addressbook#contacts@group.v.calendar.google.com', undefined, 'birthday'],
+    ['feed:custom', undefined, undefined],
+  ])('uses the calendar identity for all-day markers on %s', (id, holiday, kind) => {
+    const display = toCalendarCN({...event, source: {id, label: 'Anniversaires', color: '#445588'}});
+    expect(display.isHoliday).toBe(holiday);
+    expect(display.kind).toBe(kind);
+  });
+
   it('keeps the external source and its own color when a workspace color is available', () => {
     const subscribed = {...event, source:{id:'feed', label:'Congés', color:'#549522'}};
     const display = toCalendarCN(subscribed, 'work/feed/event', 'work', '#111111');

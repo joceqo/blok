@@ -59,10 +59,19 @@ impl Resources {
 struct Ready {
     origin: String,
     api_origin: String,
+    /// Where the agent service listens. The shell asks it what the
+    /// subscription has left, which is read from this machine's own sign-in.
+    ///
+    /// Absent when the agent could not start — a missing CLI, say. That service
+    /// is the only optional one, and demanding its address here refused the
+    /// whole configuration, so the workspace would not open for want of a
+    /// feature it does not need.
+    #[serde(default)]
+    agent_origin: String,
     device_secret: String,
 }
 
-fn valid_endpoint(origin: &str) -> bool {
+pub(crate) fn valid_endpoint(origin: &str) -> bool {
     tauri::Url::parse(origin).is_ok_and(|url| {
         url.scheme() == "http"
             && url.host_str() == Some("127.0.0.1")
@@ -398,7 +407,20 @@ pub(crate) async fn ensure_embedded_server(app: tauri::AppHandle) -> Result<Stri
     Ok(ready_server(app).await?.origin)
 }
 
-fn trusted_webview(label: &str, url: &tauri::Url) -> bool {
+#[tauri::command]
+pub(crate) async fn embedded_agent_origin(app: tauri::AppHandle) -> Result<String, String> {
+    Ok(ready_server(app).await?.agent_origin)
+}
+
+#[tauri::command]
+pub(crate) async fn connect_local_codex(webview:tauri::WebviewWindow,app:tauri::AppHandle,origin:String,token:String)->Result<Option<String>,String> {
+    if !trusted_webview(webview.label(), &webview.url().map_err(|e|e.to_string())?) || ready_server(app).await?.origin!=origin {
+        return Err("Connexion réservée au serveur local de Blok.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || super::local_mcp::connect(origin,token)).await.map_err(|e|e.to_string())?
+}
+
+pub(crate) fn trusted_webview(label: &str, url: &tauri::Url) -> bool {
     if label != "main" || !url.username().is_empty() || url.password().is_some() {
         return false;
     }
@@ -540,6 +562,8 @@ mod tests {
         let ready = Ready {
             origin: "http://127.0.0.1:8331".into(),
             api_origin,
+            // The agent is optional: a device session is established without it.
+            agent_origin: String::new(),
             device_secret: "private-test-secret".into(),
         };
         let rt = tokio::runtime::Builder::new_current_thread()

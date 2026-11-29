@@ -1,3 +1,4 @@
+import { Link } from 'lucide-react';
 import {shellText} from '../shell-i18n';
 import { SidebarIcon, type SidebarIconName } from './sidebar-icon';
 
@@ -17,7 +18,7 @@ interface Props {
 }
 interface Command {
   label: string;
-  icon: SidebarIconName;
+  icon: SidebarIconName | 'link';
   action?: SidebarAction['type'];
   run(): void;
   checked?: boolean;
@@ -116,10 +117,11 @@ export const SidebarPageMenu = ({
                   data-blok-sidebar-menu-icon=""
                   aria-hidden="true"
                 >
-                  <SidebarIcon
-                    name={icon}
-                    filled={icon === 'star' && checked}
-                  />
+                  {icon === 'link' ? (
+                    <Link size={16} />
+                  ) : (
+                    <SidebarIcon name={icon} filled={icon === 'star' && checked} />
+                  )}
                 </span>
                 <span data-blok-sidebar-menu-label="">{label}</span>
                 {action === 'offline' && (

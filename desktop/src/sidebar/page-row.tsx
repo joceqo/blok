@@ -132,14 +132,6 @@ export const PageRow = ({ page, depth = 0, shortcut = false }: PageRowProps) => 
             <span data-blok-sidebar-label="">{page.title}</span>
           </Button>
         )}
-        <SidebarPageMenu
-          page={page}
-          options={options}
-          offline={tree.offline.has(page.id)}
-          toggleOffline={() => tree.toggleOffline(page.id)}
-          onFavorite={() => tree.onFavorite(page.id)}
-          onRename={() => setRenaming(true)}
-        />
         <Button
           variant="plain"
           type="button"
@@ -154,6 +146,14 @@ export const PageRow = ({ page, depth = 0, shortcut = false }: PageRowProps) => 
         >
           <SidebarIcon name="plus" />
         </Button>
+        <SidebarPageMenu
+          page={page}
+          options={options}
+          offline={tree.offline.has(page.id)}
+          toggleOffline={() => tree.toggleOffline(page.id)}
+          onFavorite={() => tree.onFavorite(page.id)}
+          onRename={() => setRenaming(true)}
+        />
       </div>
       {open &&
         children.map((child) => (

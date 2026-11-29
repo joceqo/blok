@@ -125,15 +125,14 @@ export function workspaceDirectory(pool: PgPool) {
     const { message = '' } = await readBody(c);
     if (typeof message !== 'string' || Buffer.byteLength(message) > 2000)
       throw new HTTPException(400, { message: 'Invalid message' });
-    let mailed: {workspace: string; notices: Notice[]} | null = null;
-    const status = await inTransaction(pool, async (db) => {
+    const {status,mailed} = await inTransaction(pool, async (db) => {
       const {workspace_id, user_id} = await readWorkspaceSession(db, sessionDigest(c) ?? '', c.req.param('slug'), true);
       const {rows: [prior]} = await db.query(
         `SELECT EXISTS(SELECT FROM memberships WHERE workspace_id=$1 AND user_id=$2) AS member,
           (SELECT status FROM join_requests WHERE workspace_id=$1 AND user_id=$2) AS status`,
         [workspace_id, user_id],
       );
-      if (prior.member) return 'approved';
+      if (prior.member) return {status:'approved',mailed:undefined};
       const {rows: [submission]} = await db.query(
         `INSERT INTO join_requests(id,workspace_id,user_id,message) VALUES($1,$2,$3,$4) ON CONFLICT(workspace_id,user_id)
         DO UPDATE SET message=excluded.message,status='pending',created_at=now(),
@@ -141,6 +140,7 @@ export function workspaceDirectory(pool: PgPool) {
         RETURNING notification_cycle`,
         [randomUUID(), workspace_id, user_id, message],
       );
+      let mailed: {workspace:string;notices:Notice[]} | undefined;
       if (prior.status !== 'pending') {
         const created = await db.query<Notice>(
           `INSERT INTO workspace_notifications(workspace_id,recipient_id,actor_id,type,request_cycle)
@@ -150,7 +150,7 @@ export function workspaceDirectory(pool: PgPool) {
         );
         mailed = {workspace: workspace_id, notices: created.rows};
       }
-      return 'pending';
+      return {status:'pending',mailed};
     });
     // Après le commit seulement : un e-mail ne doit pas annoncer une écriture annulée.
     if (mailed?.notices.length) await deliverNotificationMails(pool, mailed.workspace, mailed.notices);
@@ -175,8 +175,7 @@ export function workspaceDirectory(pool: PgPool) {
     const { slug, id, action } = c.req.param();
     if (!['approve', 'reject'].includes(action) || !['member', 'viewer'].includes(role))
       throw new HTTPException(400, { message: 'Invalid decision' });
-    let mailed: {workspace: string; notices: Notice[]} | null = null;
-    await inTransaction(pool, async (db) => {
+    const mailed = await inTransaction(pool, async (db) => {
       const scope = await readWorkspaceScope(db, sessionDigest(c) ?? '', slug, true);
       if (scope.role !== 'admin') throw new HTTPException(403, { message: 'Administrator required' });
       const {
@@ -197,10 +196,27 @@ export function workspaceDirectory(pool: PgPool) {
          RETURNING recipient_id,type`,
         [scope.workspace_id, request.user_id, scope.user_id, action === 'approve' ? 'join_approved' : 'join_rejected',request.notification_cycle],
       );
-      mailed = {workspace: scope.workspace_id, notices: created.rows};
+      return {workspace: scope.workspace_id, notices: created.rows};
     });
     if (mailed?.notices.length) await deliverNotificationMails(pool, mailed.workspace, mailed.notices);
     return c.json({ ok: true });
+  });
+  router.get('/api/workspaces/:slug/pages/:id/activity', async c => {
+    const {slug, id} = c.req.param();
+    const key = sessionDigest(c);
+    if (!key) throw new HTTPException(401, {message: 'Sign in required'});
+    const activity = await inTransaction(pool, async db => {
+      await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const access = await documentAccess(db, key, id, slug);
+      if (!access.read) throw new HTTPException(404, {message: 'Page not found'});
+      const {rows: [row]} = await db.query(
+        `SELECT activity_created_at AS "createdAt", activity_created_by AS "createdBy",
+                activity_edited_at AS "editedAt", activity_edited_by AS "editedBy"
+         FROM pages WHERE id=$1 AND workspace_id=$2`, [id, access.workspace]);
+      return row;
+    });
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(activity);
   });
   router.post('/api/workspaces/:slug/pages/:id/seed', bodyLimit({ maxSize: 8 << 20 }), async (c) => {
     const { document } = await readBody(c);
@@ -268,12 +284,12 @@ export function workspaceDirectory(pool: PgPool) {
       const { scope, source } = await check(db);
       // Resolve inherited visibility before a copy changes parents.
       const added = await db.query(
-        `INSERT INTO pages(id,workspace_id,metadata,content,visibility)
+        `INSERT INTO pages(id,workspace_id,metadata,content,visibility,activity_created_at,activity_created_by)
         SELECT $1,p.workspace_id,p.metadata || jsonb_build_object('id',$1::text,'title',$2::text,'parentId',$3::text,
           'position',(SELECT count(*) FROM pages WHERE workspace_id=p.workspace_id)),
-          jsonb_set($4::jsonb,'{title}',to_jsonb($2::text)),CASE WHEN p.visibility='inherit' THEN $6 ELSE p.visibility END
+          jsonb_set($4::jsonb,'{title}',to_jsonb($2::text)),CASE WHEN p.visibility='inherit' THEN $6 ELSE p.visibility END,now(),$7
         FROM pages p WHERE p.id=$5 AND NOT p.trashed AND NOT p.deleted`,
-        [b.id, b.title, b.parentId ?? null, content, id, source.visibility],
+        [b.id, b.title, b.parentId ?? null, content, id, source.visibility, scope.user_id],
       );
       if (!added.rowCount) throw new HTTPException(404, { message: 'Source page not found' });
       await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES($1,$2,'full',$2)", [

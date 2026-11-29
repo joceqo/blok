@@ -23,6 +23,7 @@ export const SidebarMenu = ({
   const revision = useContext(SidebarMenuRevision);
   const [openedAt, setOpenedAt] = useState<number | null>(null);
   const [host, setHost] = useState<HTMLElement | null>(null);
+  const [pageRow, setPageRow] = useState<HTMLElement | null>(null);
   const button = (
     <DropdownMenuTrigger
       {...attributes}
@@ -38,7 +39,10 @@ export const SidebarMenu = ({
       modal={false}
       open={openedAt === revision}
       onOpenChange={(open, event) => {
-        if (open) setHost(event.trigger?.closest<HTMLElement>('[data-blok-shell]') ?? null);
+        if (open) {
+          setHost(event.trigger?.closest<HTMLElement>('[data-blok-shell]') ?? null);
+          if (placement === 'page') setPageRow(event.trigger?.closest<HTMLElement>('[data-blok-sidebar-row]') ?? null);
+        }
         setOpenedAt(open ? revision : null);
       }}
     >
@@ -50,8 +54,9 @@ export const SidebarMenu = ({
         data-sidebar-preferences-menu={
           placement === 'preferences' || placement === 'actions' ? '' : undefined
         }
-        side={placement === 'preferences' ? 'top' : 'bottom'}
-        align={placement === 'page' ? 'end' : 'start'}
+        anchor={pageRow ?? undefined}
+        side={placement === 'page' ? 'right' : placement === 'preferences' ? 'top' : 'bottom'}
+        align="start"
         sideOffset={{ navigation: 2, page: 4, preferences: 8, actions: 8 }[placement]}
         collisionPadding={8}
         collisionAvoidance={{ align: 'shift', side: 'flip' }}

@@ -7,6 +7,7 @@ export function pageEditorAssistant(
   client: Pick<AiClient, 'available' | 'config' | 'editorRespond'>,
   canEdit: () => boolean,
   selected: () => string | null,
+  reviewEveryWrite?: () => boolean,
 ) {
   let scope = new AbortController();
   const scopeSignal = (): AbortSignal => {
@@ -28,6 +29,7 @@ export function pageEditorAssistant(
     assistant: {
       name: 'OpenAI',
       scopeSignal,
+      reviewEveryWrite,
       async model(request) {
         const check = (): void => { request.signal.throwIfAborted(); scopeSignal(); };
         check();

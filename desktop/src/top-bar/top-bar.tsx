@@ -1,10 +1,12 @@
 import {useEffect, useRef, useState} from 'react';
+import {Star} from 'lucide-react';
+import {Activity} from './activity';
 import {shellText} from '../shell-i18n';
 import {WORKSPACE_ROLES} from '../access-vocabulary';
 import {DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '../components';
 import {Breadcrumbs} from './breadcrumbs';
 import {DeviceGlyph, Glyph} from './page-mark';
-import {IconDotsHorizontal, IconLink, IconSidebarRight, IconStarFilled} from '../../../src/components/icons';
+import {IconDotsHorizontal, IconLink, IconSidebarRight} from '../../../src/components/icons';
 import type {PageBreadcrumbItem, PageToolbarOptions} from './types';
 
 // Les dessins viennent de la famille Blok Line, pas d'une copie locale.
@@ -54,7 +56,7 @@ const Favorite = ({value, onChange}: {value: boolean; onChange(next: boolean): v
   const label = value ? shellText("Retirer des favoris") : shellText("Ajouter aux favoris");
   return <button type="button" data-desktop-page-favorite="" aria-pressed={value}
     aria-label={label} title={label} onClick={() => onChange(!value)}>
-    <Glyph svg={IconStarFilled}/>
+    <Star size={17} strokeWidth={1.75} fill={value ? 'currentColor' : 'none'} aria-hidden="true" focusable="false"/>
   </button>;
 };
 
@@ -109,6 +111,7 @@ const PageMenu = ({container, fullWidth, onFullWidthChange, onHistoryOpen, ...op
 };
 
 export interface TopBarProps {
+  activityRevision?: number;
   items: PageBreadcrumbItem[];
   container: HTMLElement;
   fullWidth: boolean;
@@ -121,7 +124,7 @@ export interface TopBarProps {
   options: PageToolbarOptions;
 }
 
-export const TopBar = ({items, container, fullWidth, favorite, peers, onFullWidthChange, onToggleSidebar, onShare, onHistoryOpen, options}: TopBarProps) => {
+export const TopBar = ({activityRevision = 0, items, container, fullWidth, favorite, peers, onFullWidthChange, onToggleSidebar, onShare, onHistoryOpen, options}: TopBarProps) => {
   const share = useRef<HTMLButtonElement>(null);
   // Les surfaces sortent au niveau de la coquille : la barre est « sticky »
   // avec son propre z-index, donc un menu posé dedans ne peut pas passer
@@ -151,6 +154,7 @@ export const TopBar = ({items, container, fullWidth, favorite, peers, onFullWidt
       {options.readOnly && <span data-desktop-page-readonly="">{WORKSPACE_ROLES.viewer}</span>}
     </div>
     <div data-desktop-page-actions="">
+      {options.loadActivity && <Activity revision={activityRevision} load={options.loadActivity} container={surface}/>}
       {options.onHistory && <span data-desktop-page-peers="" hidden={!peers.length}
         title={label} aria-label={label}>{shown}</span>}
       {onShare && <button type="button" ref={share} data-desktop-page-share=""

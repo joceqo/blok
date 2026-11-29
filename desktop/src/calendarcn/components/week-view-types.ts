@@ -423,6 +423,8 @@ export interface WeekViewTimeAxisProps {
    * blank
    */
   labels?: string[];
+  /** Localized time at the bottom boundary of the final row. */
+  endLabel?: string;
   /**
    * Fills the column with the primary color, its hours in white: the zone
    * the calendar travelled to, as Notion Calendar marks it
@@ -595,6 +597,7 @@ export interface WeekViewTimeIndicatorProps {
  * Props for the WeekViewAllDayRow component
  */
 export interface WeekViewAllDayRowProps extends EventItemPopoverProps {
+  maxHeight?: number;
   /** Array of days to display */
   days: WeekDay[];
   /**
@@ -638,6 +641,10 @@ export interface WeekViewAllDayRowProps extends EventItemPopoverProps {
   visibleStartIndex?: number;
   /** Number of visible columns (defaults to days.length when omitted) */
   visibleCount?: number;
+  /** Fractional position of the left edge while panning. */
+  viewportStart?: number;
+  /** Keep the time grid stationary until horizontal navigation settles. */
+  isPanning?: boolean;
   /** Width of a single day column in pixels (for floating drag copy sizing) */
   dayColumnWidth?: number;
   /** Date to highlight with a temporary background animation */

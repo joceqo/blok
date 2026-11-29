@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { CalendarDays, Gift, Star } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useIsPast } from "../hooks/use-now";
 import { EventDetailPopover } from "./event-detail-popover";
@@ -22,6 +23,7 @@ import {
 import type {
   CalendarEvent,
   CalendarEventItemProps,
+  DetailedCalendarEvent,
   EventContentProps,
   EventDetailsTriggerProps,
   EventItemPopoverProps,
@@ -398,13 +400,13 @@ export function CalendarEventItem({
             >
               <span
                 className={cn(
-                  "font-medium text-[0.625rem] leading-tight break-words",
+                  "font-medium text-[0.625rem] leading-tight min-w-0 flex items-center",
                   styles.text,
                   "dark:text-event-foreground/80",
                 )}
               >
                 <SeriesChangeDot eventId={event.id} />
-                {event.title}
+                <span className="truncate max-w-[var(--calendar-event-title-max-width)]">{event.title}</span>
               </span>
               {!isCompact && (
                 <span
@@ -505,9 +507,9 @@ export function CalendarEventItem({
                 heightPx < 40 && "flex-row items-center gap-1",
               )}
             >
-              <span className="font-medium text-[0.625rem] leading-tight break-words text-event-foreground dark:text-event-foreground flex items-center gap-0.5">
+              <span className="font-medium text-[0.625rem] leading-tight min-w-0 text-event-foreground dark:text-event-foreground flex items-center gap-0.5">
                 <SeriesChangeDot eventId={event.id} />
-                {event.title}
+                <span className="truncate max-w-[var(--calendar-event-title-max-width)]">{event.title}</span>
               </span>
               {heightPx >= 40 && (
                 <span className="text-[0.625rem] whitespace-nowrap text-event-foreground dark:text-event-foreground">
@@ -598,6 +600,7 @@ export function CalendarEventItem({
       tabIndex={isPreview ? -1 : 0}
       aria-hidden={isPreview || undefined}
       aria-label={getEventLabel(event, hourCycle, locale)}
+      title={event.title || undefined}
       aria-pressed={isSelected ?? false}
       {...(!isPreview && detailsToggle.triggerProps)}
       data-event-id={isPreview ? undefined : event.id}
@@ -669,7 +672,7 @@ export function CalendarEventItem({
           >
             <span
               className={cn(
-                "font-medium text-[0.625rem] leading-tight break-words flex items-center gap-0.5",
+                "font-medium text-[0.625rem] leading-tight min-w-0 flex items-center gap-0.5",
                 isSelected
                   ? "text-event-foreground dark:text-event-foreground"
                   : cn(
@@ -685,7 +688,7 @@ export function CalendarEventItem({
               {/* An untitled event shows its time in the title's place, as
                   in Notion Calendar: the start alone on a short block */}
               {hasTitle
-                ? event.title
+                ? <span className="truncate max-w-[var(--calendar-event-title-max-width)]">{event.title}</span>
                 : isCompact &&
                   formatTime(displayEvent.start, hourCycle, locale)}
             </span>
@@ -746,7 +749,7 @@ export function CalendarEventItem({
 export type AllDayDragVariant = "ghost" | "placeholder" | "dragging";
 
 export interface AllDayEventItemProps extends EventItemPopoverProps {
-  event: CalendarEvent;
+  event: DetailedCalendarEvent;
   /** Overrides whether the event renders as past (defaults to `useIsPast`) */
   isPast?: boolean;
   isSelected?: boolean;
@@ -771,6 +774,7 @@ export interface AllDayEventItemProps extends EventItemPopoverProps {
    * events always show their title \u2014 \u201csticky title\u201d effect.
    */
   titleOffsetPercent?: number;
+  titleEndInsetPercent?: number;
   /** Visual variant during drag operations */
   dragVariant?: AllDayDragVariant;
   /** Whether the event's edges are being dragged (passed to `renderEventContent`) */
@@ -801,6 +805,7 @@ export function AllDayEventItem({
   onEventPopoverExpand,
   onEventPopoverClose,
   titleOffsetPercent = 0,
+  titleEndInsetPercent = 0,
   dragVariant,
   isResizing = false,
 }: AllDayEventItemProps) {
@@ -877,74 +882,55 @@ export function AllDayEventItem({
     isCompact: true,
     timeLabel: startTimeLabel,
   };
-  const slotClassName = cn(ALL_DAY_SLOT_CLASS, spanStart && "pl-1");
-
-  // Ghost: faded version at original position during move
-  if (dragVariant === "ghost") {
-    return (
-      <div
-        aria-hidden
-        className={cn(
-          "relative h-6 px-2 py-0.5 pointer-events-none opacity-30",
-          "overflow-hidden select-none flex items-center gap-1",
-          spanStart && "rounded-l-md",
-          spanEnd && "rounded-r-md",
-          className,
-        )}
-        style={colorStyle}
-      >
-        <div
-          className={cn(
-            "absolute inset-0 bg-background",
-            spanStart && "rounded-l-md",
-            spanEnd && "rounded-r-md",
-          )}
-        />
-        <div
-          className={cn(
-            "absolute inset-0",
-            styles.bg,
-            spanStart && "rounded-l-md",
-            spanEnd && "rounded-r-md",
-          )}
-        />
-        {spanStart && (
-          <div
-            className={cn(
-              "absolute left-0 top-0 bottom-0 w-[4px] dark:bg-event-foreground dark:mix-blend-overlay",
-              spanStart && "rounded-l-md",
-              styles.border,
-            )}
-          />
-        )}
-        <EventContentSlot
-          {...contentProps}
-          className={slotClassName}
-          fallback={
+  const Icon =
+    event.kind === "birthday" ? Gift : event.isHoliday ? Star : CalendarDays;
+  const pillInk = "text-calendar-pill-ink";
+  const pillTint = "bg-calendar-pill-tint";
+  const pillShape = cn(
+    spanStart && "rounded-l-full",
+    spanEnd && "rounded-r-full",
+  );
+  const pillContent = (
+    <EventContentSlot
+      {...contentProps}
+      className={ALL_DAY_SLOT_CLASS}
+      fallback={
+        <>
+          {spanStart && (
             <span
-              className={cn(
-                "relative font-medium text-[0.625rem] leading-tight whitespace-nowrap",
-                spanStart && "pl-1",
-                styles.text,
-                "dark:text-event-foreground/80",
-              )}
+              aria-hidden
+              className="relative grid size-3.5 shrink-0 place-items-center rounded-full bg-event-border text-event-foreground"
             >
-              <SeriesChangeDot eventId={event.id} />
-              {event.title}
+              <Icon className="size-2.5" strokeWidth={2.2} />
             </span>
-          }
-        />
-      </div>
-    );
-  }
+          )}
+          <span
+            className={cn(
+              "relative min-w-0 max-w-[var(--calendar-all-day-title-max-width)] truncate text-[11px] font-semibold",
+              isDeclined && "line-through",
+            )}
+          >
+            <SeriesChangeDot eventId={event.id} />
+            {event.title}
+          </span>
+          {startTimeLabel && (
+            <span className="relative shrink-0 text-xxs">{startTimeLabel}</span>
+          )}
+        </>
+      }
+    />
+  );
 
-  // Placeholder: border-only outline at target position
+  const pillLayout =
+    "relative flex h-full items-center gap-1 overflow-hidden px-1 select-none";
   if (dragVariant === "placeholder") {
     return (
       <div
         aria-hidden
         className={cn(
-          "relative h-6 pointer-events-none border-2 rounded-sm",
+          pillLayout,
+          pillShape,
+          "pointer-events-none border-2",
           styles.borderLine,
           className,
         )}
@@ -952,44 +938,22 @@ export function AllDayEventItem({
       />
     );
   }
-
-  // Dragging copy: floating replica following cursor
-  if (dragVariant === "dragging") {
+  if (dragVariant === "ghost" || dragVariant === "dragging") {
     return (
       <div
         aria-hidden
         className={cn(
-          "h-6 px-2 py-0.5 pointer-events-none cursor-grabbing",
-          "overflow-hidden select-none flex items-center gap-1",
-          "rounded-sm opacity-80 shadow-lg",
+          pillLayout,
+          pillShape,
+          "pointer-events-none bg-background",
+          pillInk,
+          dragVariant === "ghost" ? "opacity-30" : "opacity-80 shadow-lg",
           className,
         )}
         style={colorStyle}
       >
-        <div className="absolute inset-0 rounded-sm bg-background" />
-        <div className={cn("absolute inset-0 rounded-sm", styles.bg)} />
-        <div
-          className={cn(
-            "absolute left-0 top-0 bottom-0 w-[4px] rounded-l-md dark:bg-event-foreground dark:mix-blend-overlay",
-            styles.border,
-          )}
-        />
-        <EventContentSlot
-          {...contentProps}
-          className={slotClassName}
-          fallback={
-            <span
-              className={cn(
-                "relative font-medium text-[0.625rem] leading-tight whitespace-nowrap pl-1",
-                styles.text,
-                "dark:text-event-foreground/80",
-              )}
-            >
-              <SeriesChangeDot eventId={event.id} />
-              {event.title}
-            </span>
-          }
-        />
+        <div className={cn("absolute inset-0", pillTint)} />
+        {pillContent}
       </div>
     );
   }
@@ -1065,6 +1029,7 @@ export function AllDayEventItem({
       role="button"
       tabIndex={0}
       aria-label={getEventLabel(event, hourCycle, locale)}
+      title={event.title || undefined}
       aria-pressed={isSelected ?? false}
       {...detailsToggle.triggerProps}
       data-event-id={event.id}
@@ -1074,102 +1039,34 @@ export function AllDayEventItem({
       onMouseMove={handleAllDayMouseMove}
       onPointerDown={handleAllDayPointerDown}
       className={cn(
-        "relative h-6 px-2 py-0.5 cursor-default",
-        "hover:z-10 focus:outline-none",
+        pillLayout,
+        pillShape,
+        "cursor-default bg-background hover:z-10 focus:outline-none",
         EVENT_FOCUS_RING_CLASS,
-        "overflow-hidden select-none flex items-center gap-1",
-        spanStart && "rounded-l-md",
-        spanEnd && "rounded-r-md",
+        isSelected ? "text-event-foreground" : pillInk,
+        showsDeclined && DECLINED_EVENT_TEXT_CLASS,
         showsDeclined && DECLINED_EVENT_OUTLINE_CLASS,
         showsDeclined && !spanStart && "border-l-0",
         showsDeclined && !spanEnd && "border-r-0",
         isSelected && "z-20",
         className,
       )}
-      style={
-        titleOffsetPercent > 0
-          ? { ...colorStyle, paddingLeft: `${titleOffsetPercent}%` }
-          : colorStyle
-      }
+      style={{
+        ...colorStyle,
+        paddingLeft: titleOffsetPercent ? `calc(${titleOffsetPercent}% + 4px)` : undefined,
+        paddingRight: titleEndInsetPercent ? `calc(${titleEndInsetPercent}% + 4px)` : undefined,
+      }}
     >
-      {/* Solid background layer to prevent transparency bleed-through */}
-      <div
-        className={cn(
-          "absolute inset-0 bg-background",
-          spanStart && "rounded-l-md",
-          spanEnd && "rounded-r-md",
-        )}
-      />
-
-      {/* Colored background layer - uses border color when selected, none when declined */}
       {!showsDeclined && (
         <div
           className={cn(
             "absolute inset-0",
-            isSelected ? styles.border : styles.bg,
-            spanStart && "rounded-l-md",
-            spanEnd && "rounded-r-md",
+            isSelected ? styles.border : pillTint,
             eventIsPast && !isSelected && "opacity-60",
           )}
         />
       )}
-
-      {/* Left border - hidden when selected (merges with bg) or declined */}
-      {spanStart && !isSelected && !isDeclined && (
-        <div
-          className={cn(
-            "absolute left-0 top-0 bottom-0 w-[4px] dark:bg-event-foreground dark:mix-blend-overlay",
-            spanStart && "rounded-l-md",
-            styles.border,
-            eventIsPast && "opacity-60",
-          )}
-        />
-      )}
-      <EventContentSlot
-        {...contentProps}
-        className={slotClassName}
-        fallback={
-          <>
-            <span
-              className={cn(
-                "relative font-medium text-[0.625rem] leading-tight whitespace-nowrap",
-                spanStart && "pl-1",
-                isSelected
-                  ? "text-event-foreground dark:text-event-foreground"
-                  : cn(
-                      styles.text,
-                      "dark:text-event-foreground/80",
-                      eventIsPast && "opacity-60",
-                    ),
-                isDeclined && "line-through",
-                showsDeclined && DECLINED_EVENT_TEXT_CLASS,
-              )}
-            >
-              <SeriesChangeDot eventId={event.id} />
-              {event.title}
-            </span>
-            {hasStartTime && (
-              <span
-                className={cn(
-                  "relative text-[0.625rem] leading-tight whitespace-nowrap shrink-0",
-                  isSelected
-                    ? "text-event-foreground dark:text-event-foreground"
-                    : cn(
-                        styles.text,
-                        "dark:text-event-foreground dark:mix-blend-overlay",
-                        eventIsPast && "opacity-60",
-                      ),
-                  isDeclined && "line-through",
-                  showsDeclined &&
-                    cn(DECLINED_EVENT_TEXT_CLASS, "dark:mix-blend-normal"),
-                )}
-              >
-                {startTimeLabel}
-              </span>
-            )}
-          </>
-        }
-      />
+      {pillContent}
     </div>
   );
 

@@ -107,7 +107,7 @@ export class PlusButtonHandler {
 
   /**
    * Reference to the plus button element, used to recognize the toolbox this
-   * button anchors when enforcing the same-trigger no-op in handleClick()
+   * button anchors during activation
    */
   private plusButtonElement: HTMLElement | null = null;
 
@@ -211,17 +211,14 @@ export class PlusButtonHandler {
    * @param insertAbove - if true, insert above the current block instead of below
    */
   public handleClick(insertAbove = false): void {
-    /**
-     * Same-trigger law: activating the plus button while the toolbox it
-     * anchors is still open must do nothing — the toolbox stays open with no
-     * side effects (no close, no selection clearing). Escape or an outside
-     * press closes it.
-     */
+    // Close our own toolbox before touching the editor selection.
     if (
       this.getToolboxOpened() &&
       this.plusButtonElement !== null &&
       PopoverRegistry.instance.isOpenTrigger(this.plusButtonElement)
     ) {
+      this.closeToolbox();
+
       return;
     }
 

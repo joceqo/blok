@@ -10,7 +10,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { startOfDay, startOfMonth } from 'date-fns';
+import { addDays, startOfDay, startOfMonth } from 'date-fns';
 import { ArrowLeft, PanelLeftOpen, Plus, Upload, X } from 'lucide-react';
 import { CalendarGrid } from './calendar-grid-cn';
 import { CalendarEventInspector } from './calendar-event-inspector';
@@ -20,7 +20,6 @@ import { connectGoogleCalendar } from './calendar-sources';
 import { CalendarList } from './calendarcn/components/calendar-list';
 import { SidebarOverlay } from './calendarcn/components/sidebar-overlay';
 import { SidebarProvider } from './calendarcn/components/ui/sidebar';
-import { Avatar, AvatarFallback } from './calendarcn/components/ui/avatar';
 import { Button } from './calendarcn/components/ui/button';
 import {
   DropdownMenu,
@@ -74,7 +73,7 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
   const [view, setView] = useState<ViewType>(() =>
     window.matchMedia?.('(max-width:650px)').matches ? 'day' : 'week',
   );
-  const [range, setRange] = useState<{ from: string; to: string }>();
+  const [range, setRange] = useState<{ from: string; to: string; view: ViewType }>();
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [selection, select] = useState<Selection>();
   const [preview, setPreview] = useState<CalendarEvent>();
@@ -98,8 +97,15 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
   const rangeChanged = useCallback((from: Date, to: Date) => {
     const a = from.toISOString(),
       b = to.toISOString();
-    setRange((prev) => (prev?.from === a && prev.to === b ? prev : { from: a, to: b }));
-  }, []);
+    setRange((prev) => {
+      // A few days on either side are already available as they slide into view.
+      if (view === 'week') {
+        if (prev?.view === view && prev.from <= a && prev.to >= b) return prev;
+        return { from: addDays(from, -3).toISOString(), to: addDays(to, 3).toISOString(), view };
+      }
+      return prev?.view === view && prev.from === a && prev.to === b ? prev : { from: a, to: b, view };
+    });
+  }, [view]);
   useLayoutEffect(() => {
     // The theme and portals follow the workspace, including isolated Storybook documents.
     const theme = container.closest('[data-blok-theme]') ?? document.body;
@@ -138,7 +144,9 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
   useEffect(() => {
     if (!range || !sources.current) return;
     let live = true;
-    setLoading(true);
+    // Keep overlapping events mounted until their replacement arrives. Only
+    // show progress for a read long enough to be visible during navigation.
+    const progressTimer = window.setTimeout(() => { if (live) setLoading(true); }, 200);
     const visible = options.workspaces
       ?.entries()
       .filter((entry) => entry.connected && entry.visible)
@@ -161,22 +169,18 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
         },
       )
       .finally(() => {
+        window.clearTimeout(progressTimer);
         if (live) setLoading(false);
       });
     return () => {
       live = false;
+      window.clearTimeout(progressTimer);
     };
   }, [range, revision, options]);
-  useEffect(() => {
-    setItems([]);
-  }, [range]);
+
 
   const spaces = options.workspaces?.entries() ?? [];
   const connected = spaces.filter((entry) => entry.connected);
-  const activeEntry = connected.find((entry) => entry.id === options.workspaces?.activeId);
-  const account = activeEntry?.store.remote?.client.currentSession?.user;
-  const profile =
-    account?.name || (activeEntry?.ref.kind === 'remote' ? activeEntry.ref.userName : undefined);
   const writable = connected.filter((entry) => entry.canEdit);
   const canCreate = options.workspaces ? writable.length > 0 : options.canEdit;
   const selectedOwner = selection?.owner;
@@ -271,11 +275,6 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
         >
           <Plus />
         </Button>
-      )}
-      {profile && (
-        <Avatar size="sm" role="img" aria-label={profile} title={profile}>
-          <AvatarFallback>{Array.from(profile.trim())[0]?.toLocaleUpperCase()}</AvatarFallback>
-        </Avatar>
       )}
     </>
   );

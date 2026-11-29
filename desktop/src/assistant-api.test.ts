@@ -25,10 +25,22 @@ describe('workspace OpenAI assistant adapter',()=>{
   const request={system:'System',messages:[{role:'user',content:[{type:'text',text:'Question'},{type:'tool_use',id:'tool',name:'blok_read',input:{secret:'private'}}]},{role:'assistant',content:'Earlier answer'}],tools:[],signal} as unknown as AgentModelRequest;
   const result=await adapter.modelFor('openai:gpt-other',progress)(request);
   expect(ai.respond).toHaveBeenCalledWith({model:'gpt-other',system:'System',messages:[{role:'user',content:expect.stringMatching(/^Question\s*$/)},{role:'assistant',content:'Earlier answer'}]},signal);
-  expect(result.content).toEqual([{type:'text',text:'Answer'}]);expect(progress).toHaveBeenCalledWith(expect.stringContaining('gpt-other'));
+  expect(result.content).toEqual([{type:'text',text:'Answer'}]);// Attendre n'est pas un acte : marqué 'beat', le journal d'activité ne l'inscrit pas.
+  expect(progress).toHaveBeenCalledWith(expect.stringContaining('gpt-other'),'beat');
  });
  it('propagates config and response failures instead of silently choosing another credential',async()=>{
   ai.config.mockRejectedValue(new Error('Session expirée'));const adapter=createWorkspaceAssistant(ref);await expect(adapter.listProviders(new AbortController().signal)).rejects.toThrow('Session expirée');
   ai.respond.mockRejectedValue(new Error('Clé refusée'));await expect(adapter.modelFor('openai:gpt-other',()=>undefined)({system:'',messages:[],tools:[],signal:new AbortController().signal})).rejects.toThrow('Clé refusée');
  });
+});
+
+it('attaches inline images to the final user message for OpenAI', async () => {
+  const signal = new AbortController().signal;
+  const url = 'data:image/png;base64,YWJj';
+  await createWorkspaceAssistant(ref).modelFor('openai:gpt-test', vi.fn())({
+    system:'', messages:[{role:'user',content:'Question'}], images:[url], tools:[], signal,
+  });
+  expect(ai.respond).toHaveBeenCalledWith({model:'gpt-test',system:'',messages:[{
+    role:'user',content:[{type:'input_text',text:'Question'},{type:'input_image',image_url:url}],
+  }]}, signal);
 });

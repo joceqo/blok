@@ -481,6 +481,7 @@ export class AgentCore extends Module {
     this.turnLog = { agentName: identity.name, changed: new Set<string>() };
 
     const turn = createAgentTurn(session, {
+      confirmWrite: internal.confirmWrite,
       onExecuted: (result) => {
         const { created, updated, moved, removed } = result.changed;
 

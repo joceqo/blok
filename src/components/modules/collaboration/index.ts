@@ -545,6 +545,7 @@ export class Collaboration extends Module {
       }),
       quarantineLineage: (lineage, reason, snapshot, filter) =>
         store.quarantineLineage(lineage, reason, snapshot, filter).then((moved) => {
+          logLabeled(`collaboration quarantined ${moved} operation(s) of ${lineage}: ${reason}`, 'warn');
           // Read off THIS quarantine's own reason. THREE are not refusals: a
           // room reset, a row of a lineage this session no longer serves, and
           // a row an older build wrote in another format — the drain sweeps

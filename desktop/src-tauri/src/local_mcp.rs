@@ -1,0 +1,351 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::io::{self, BufRead, Write};
+use std::path::Path;
+use std::time::Duration;
+
+const NAME: &str = "blok-local";
+const ARG: &str = "--local-mcp-stdio";
+
+#[derive(Serialize, Deserialize)]
+struct Connection {
+    origin: String,
+    token: String,
+}
+
+fn entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new("dev.notiooon.blok.mcp", NAME)
+        .map_err(|_| "Trousseau MCP indisponible.".into())
+}
+
+fn owned(server: &Value, exe: &Path) -> bool {
+    server
+        .pointer("/transport/command")
+        .and_then(Value::as_str)
+        .is_some_and(|s| Path::new(s) == exe)
+        && server.pointer("/transport/args") == Some(&json!([ARG]))
+}
+
+// Called only by a bundled Blok window and for the running embedded server's origin.
+pub(crate) fn connect(origin: String, token: String) -> Result<Option<String>, String> {
+    if token.len() != 43
+        || !token
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Err("Jeton MCP invalide.".into());
+    }
+    let codex = super::agent_binary("codex")?;
+    let exe = std::env::current_exe().map_err(|_| "Application introuvable.")?;
+    configure(origin, token, &exe, &entry()?, || {
+        super::agent_command(&codex)
+    })
+}
+
+fn configure(
+    origin: String,
+    token: String,
+    exe: &Path,
+    vault: &keyring::Entry,
+    command: impl Fn() -> std::process::Command,
+) -> Result<Option<String>, String> {
+    let list = command()
+        .args(["mcp", "list", "--json"])
+        .output()
+        .map_err(|_| "Codex indisponible.")?;
+    if !list.status.success() {
+        return Err("Impossible de lire les connexions Codex.".into());
+    }
+    let servers: Vec<Value> =
+        serde_json::from_slice(&list.stdout).map_err(|_| "Configuration Codex illisible.")?;
+    let existing = servers.iter().find(|s| s["name"] == NAME);
+    if existing.is_some_and(|server| !owned(server, exe)) {
+        return Err("Le nom blok-local est déjà utilisé dans Codex.".into());
+    }
+
+    let old = match vault.get_password() {
+        Ok(s) => serde_json::from_str::<Connection>(&s).ok(),
+        Err(keyring::Error::NoEntry) => None,
+        Err(_) => return Err("Impossible de lire le trousseau MCP.".into()),
+    };
+    if existing.is_none() {
+        let add = command()
+            .args(["mcp", "add", NAME, "--"])
+            .arg(exe)
+            .arg(ARG)
+            .output()
+            .map_err(|_| "Impossible de configurer Codex.")?;
+        if !add.status.success() {
+            return Err("Codex a refusé la connexion.".into());
+        }
+    }
+    let old_id = old
+        .filter(|c| c.origin == origin)
+        .map(|c| super::sha256_hex(c.token.as_bytes()));
+    let value = serde_json::to_string(&Connection { origin, token })
+        .map_err(|_| "Configuration invalide.")?;
+    if vault.set_password(&value).is_err() {
+        if existing.is_none() {
+            let _ = command().args(["mcp", "remove", NAME]).output();
+        }
+        return Err("Impossible d’enregistrer le jeton dans le trousseau.".into());
+    }
+    Ok(old_id)
+}
+
+pub fn requested() -> bool {
+    std::env::args_os().nth(1).is_some_and(|a| a == ARG)
+}
+
+pub fn serve() -> Result<(), String> {
+    let raw = entry()?
+        .get_password()
+        .map_err(|_| "Reconnecte Codex dans les réglages MCP de Blok.")?;
+    let connection: Connection =
+        serde_json::from_str(&raw).map_err(|_| "Configuration MCP illisible.")?;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?
+        .block_on(forward(connection, io::stdin().lock(), io::stdout().lock()))
+}
+
+async fn forward(
+    connection: Connection,
+    input: impl BufRead,
+    mut output: impl Write,
+) -> Result<(), String> {
+    if !super::embedded_server::valid_endpoint(&connection.origin) {
+        return Err("Adresse MCP locale invalide.".into());
+    }
+    let url = connection.origin + "/mcp";
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(120))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let mut protocol = None::<String>;
+    let mut session = None::<String>;
+    for line in input.lines() {
+        let line = line.map_err(|e| e.to_string())?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let message: Value = serde_json::from_str(&line).map_err(|_| "Message MCP invalide.")?;
+        let mut request = client
+            .post(&url)
+            .bearer_auth(&connection.token)
+            .header("Accept", "application/json, text/event-stream")
+            .json(&message);
+        if let Some(v) = &protocol {
+            request = request.header("MCP-Protocol-Version", v);
+        }
+        if let Some(v) = &session {
+            request = request.header("Mcp-Session-Id", v);
+        }
+        let result = async {
+            let response = request
+                .send()
+                .await
+                .map_err(|_| "Ouvre Blok pour utiliser le MCP local.")?;
+            if !response.status().is_success() {
+                return Err(if response.status() == 401 {
+                    "Jeton expiré ou révoqué. Reconnecte Codex dans Blok."
+                } else {
+                    "Requête MCP locale refusée."
+                });
+            }
+            if let Some(id) = response
+                .headers()
+                .get("Mcp-Session-Id")
+                .and_then(|h| h.to_str().ok())
+            {
+                session = Some(id.into());
+            }
+            if message.get("id").is_none() {
+                return Ok(Vec::new());
+            }
+            let sse = response
+                .headers()
+                .get("content-type")
+                .and_then(|h| h.to_str().ok())
+                .is_some_and(|v| v.starts_with("text/event-stream"));
+            let body = response
+                .text()
+                .await
+                .map_err(|_| "Réponse MCP illisible.")?;
+            if sse {
+                let mut messages = Vec::new();
+                for event in body.replace("\r\n", "\n").split("\n\n") {
+                    let data = event
+                        .lines()
+                        .filter_map(|s| s.strip_prefix("data:"))
+                        .map(str::trim_start)
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    if !data.is_empty() {
+                        messages.push(
+                            serde_json::from_str(&data).map_err(|_| "Événement MCP invalide.")?,
+                        );
+                    }
+                }
+                if messages.is_empty() {
+                    return Err("Réponse MCP vide.");
+                }
+                Ok(messages)
+            } else {
+                Ok(vec![
+                    serde_json::from_str::<Value>(&body).map_err(|_| "Réponse MCP invalide.")?,
+                ])
+            }
+        }
+        .await;
+        let replies = match result {
+            Ok(v) => v,
+            Err(e) if message.get("id").is_some() => vec![
+                json!({"jsonrpc":"2.0","id":message["id"],"error":{"code":-32000,"message":e}}),
+            ],
+            Err(_) => Vec::new(),
+        };
+        for reply in replies {
+            if message["method"] == "initialize" {
+                protocol = reply
+                    .pointer("/result/protocolVersion")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+            }
+            writeln!(output, "{reply}").map_err(|e| e.to_string())?;
+        }
+        output.flush().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufReader, Read};
+
+    // Run explicitly with the Codex CLI installed. All configuration is confined to a disposable profile.
+    #[test]
+    #[ignore = "requires the Codex CLI"]
+    fn registers_and_rotates_in_an_isolated_codex_profile() {
+        let profile = tempfile::tempdir().unwrap();
+        let codex = super::super::agent_binary("codex").unwrap();
+        let cli = || {
+            let mut command = super::super::agent_command(&codex);
+            command.env("CODEX_HOME", profile.path());
+            command
+        };
+        let vault =
+            keyring::Entry::new_with_credential(Box::new(keyring::mock::MockCredential::default()));
+        let exe = std::env::current_exe().unwrap();
+        let origin = "http://127.0.0.1:52191";
+        let first = "A".repeat(43);
+        assert_eq!(
+            configure(origin.into(), first.clone(), &exe, &vault, cli).unwrap(),
+            None
+        );
+        assert_eq!(
+            configure(origin.into(), "B".repeat(43), &exe, &vault, cli).unwrap(),
+            Some(super::super::sha256_hex(first.as_bytes()))
+        );
+        let config = std::fs::read_to_string(profile.path().join("config.toml")).unwrap();
+        assert!(
+            config.contains(ARG) && !config.contains(&first) && !config.contains(&"B".repeat(43))
+        );
+        assert!(
+            configure(
+                origin.into(),
+                "C".repeat(43),
+                Path::new("/elsewhere"),
+                &vault,
+                cli
+            )
+            .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn exchanges_stdio_for_authenticated_http_and_preserves_negotiation() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            for (i, stream) in listener.incoming().take(3).enumerate() {
+                let mut socket = stream.unwrap();
+                let mut input = BufReader::new(socket.try_clone().unwrap());
+                let mut headers = String::new();
+                loop {
+                    let mut line = String::new();
+                    assert_ne!(input.read_line(&mut line).unwrap(), 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    headers.push_str(&line.to_ascii_lowercase());
+                }
+                assert!(
+                    headers.starts_with("post /mcp ")
+                        && headers.contains("authorization: bearer test")
+                );
+                if i > 0 {
+                    assert!(
+                        headers.contains("mcp-session-id: fixture")
+                            && headers.contains("mcp-protocol-version: 2025-03-26")
+                    );
+                }
+                let n = headers
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length: "))
+                    .unwrap()
+                    .trim()
+                    .parse::<usize>()
+                    .unwrap();
+                let mut body = vec![0; n];
+                input.read_exact(&mut body).unwrap();
+                let request: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(
+                    request["method"],
+                    ["initialize", "notifications/initialized", "tools/list"][i]
+                );
+                let (status, kind, body) = match i {
+                    0 => (
+                        "200 OK",
+                        "application/json",
+                        r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}"#,
+                    ),
+                    1 => ("202 Accepted", "application/json", ""),
+                    _ => (
+                        "200 OK",
+                        "text/event-stream",
+                        "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[]}}\r\n\r\n",
+                    ),
+                };
+                write!(socket,"HTTP/1.1 {status}\r\nMcp-Session-Id: fixture\r\nContent-Type: {kind}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
+            }
+        });
+        let requests = r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+"#;
+        let mut output = Vec::new();
+        forward(
+            Connection {
+                origin,
+                token: "test".into(),
+            },
+            requests.as_bytes(),
+            &mut output,
+        )
+        .await
+        .unwrap();
+        server.join().unwrap();
+        let text = String::from_utf8(output).unwrap();
+        let replies: Vec<Value> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(replies.len(), 2);
+        assert_eq!(replies[1]["result"]["tools"], json!([]));
+    }
+}

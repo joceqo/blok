@@ -1,0 +1,142 @@
+.blok-page-starters {
+  position: sticky;
+  bottom: clamp(22px, 6vh, 50px);
+  z-index: 3;
+  width: 100%;
+  margin: -1px auto 0;
+  padding-inline: var(--starter-inset, 24px) clamp(22px, 5vw, 64px);
+  box-sizing: border-box;
+  pointer-events: none;
+  font: 13px/1.4 var(--blok-font-family, system-ui);
+  color: var(--desktop-ink);
+}
+.blok-page-starters [hidden], .blok-page-starters[hidden],
+[data-blok-agent-editor]:has(.blok-board-stage:not([hidden])) .blok-page-starters { display: none; }
+.blok-page-starter-buttons, .blok-speech-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.blok-page-starters button, .blok-meeting-controls > button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+  border: 1px solid var(--desktop-border); border-radius: 20px;
+  background: var(--desktop-strip); color: inherit; font: inherit; cursor: pointer; pointer-events: auto;
+}
+.blok-page-starters button:hover { background: var(--desktop-hover); }
+.blok-page-starters button:focus-visible { outline: 2px solid var(--desktop-focus-ring); }
+.blok-page-transcription {
+  box-sizing: border-box; max-width: 100%; margin-block: 10px 16px; pointer-events: auto;
+  color: var(--desktop-ink); font: 13px/1.5 var(--blok-font-family, system-ui);
+}
+.blok-page-transcription[hidden], .blok-page-transcription [hidden],
+.blok-page-transcription[data-view=transcript]:not([hidden]) ~ [data-blok-redactor] { display: none; }
+.blok-speech-date { display: grid; grid-template-columns: auto 1fr; gap: 2px 5px; align-items: center; margin-block: 8px 20px; color: var(--desktop-muted); }
+.blok-speech-date time { grid-column: span 2; color: var(--desktop-ink); }
+.blok-speech-controls { row-gap: 8px; padding-bottom: 8px; }
+.blok-speech-views { display: inline-flex; gap: 4px; margin-inline-end: auto; }
+.blok-speech-controls :is(button, summary) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: 0; border-radius: 999px; background: transparent; color: var(--desktop-muted); font: inherit; cursor: pointer;
+}
+.blok-speech-views button { padding: 5px 10px; }
+.blok-speech-controls > button, .blok-speech-settings summary { width: 30px; height: 30px; padding: 0; }
+.blok-speech-controls > button { background: var(--desktop-hover); color: var(--desktop-ink); }
+.blok-speech-controls > button svg { width: 13px; height: 13px; }
+.blok-speech-controls .blok-speech-stop {
+  color: var(--desktop-recording-indicator, #e9645a);
+  background: color-mix(in srgb, currentColor 17%, transparent);
+}
+.blok-speech-controls :is(button, summary):hover, .blok-speech-controls button[aria-pressed=true] {
+  background: var(--desktop-hover); color: var(--desktop-ink);
+}
+.blok-speech-controls :focus-visible { outline: 2px solid var(--desktop-focus-ring); }
+.blok-speech-controls :disabled { opacity: .55; cursor: default; }
+.blok-speech-settings { position: relative; }
+.blok-speech-settings summary::-webkit-details-marker { display: none; }
+.blok-speech-settings > div {
+  position: absolute; z-index: 4; inset-inline-end: 0; margin-top: 4px; display: grid; gap: 8px;
+  width: max-content; max-width: min(18rem, 75vw); padding: 12px; border: 1px solid var(--desktop-border);
+  border-radius: 10px; background: var(--desktop-strip); color: var(--desktop-muted);
+}
+.blok-speech-settings label { display: grid; gap: 4px; }
+.blok-speech-settings select { padding: 4px; font: inherit; color: var(--desktop-ink); background: var(--desktop-canvas); }
+.blok-page-transcription [role=status] { --shimmer-color: var(--desktop-ink); color: var(--desktop-muted); font-size: 12px; }
+.blok-speech-stream { max-height: 48vh; overflow-y: auto; overflow-wrap: anywhere; }
+.blok-speech-stream ol { list-style: none; margin: 0; padding: 0; }
+.blok-speech-stream li, .blok-speech-stream p { margin: 8px 0; padding-inline-start: 9px; border-inline-start: 2px solid var(--desktop-border); }
+.blok-speech-stream time { display: block; font-size: 11px; color: var(--desktop-muted); }
+.blok-speech-stream p { color: var(--desktop-muted); }
+.blok-speech-stream p:empty { display: none; }
+.blok-speech-meter { display: inline-flex; align-items: center; height: 16px; gap: 2px; padding-inline: 3px; }
+.blok-speech-meter i { width: 3px; height: 3px; background: var(--desktop-muted); border-radius: 2px; transition: height 120ms linear; }
+@media (prefers-reduced-motion: reduce) { .blok-speech-meter i { transition: none; } }
+
+/* On an empty page the writer takes the first paragraph's place. The page
+   already provides its starter actions, so the prompt opens as one line. */
+body:has(.blok-page-starters:not([hidden])):has([data-blok-ai-replaced]) :is(.blok-page-starter-buttons, [data-blok-assistant-actions]) {
+  display: none;
+}
+body:has(.blok-page-starters:not([hidden])) [data-blok-assistant]:not([data-blok-assistant-working]) [data-blok-assistant-row] [data-blok-assistant-icon] {
+  background: url('../../docs/public/logo-no-sign.png') center / contain no-repeat;
+}
+body:has(.blok-page-starters:not([hidden])) [data-blok-assistant]:not([data-blok-assistant-working]) [data-blok-assistant-row] [data-blok-assistant-icon] svg {
+  visibility: hidden;
+}
+[data-blok-agent-editor]:has(.blok-page-starters:not([hidden])) [data-blok-redactor]:has([data-blok-ai-replaced]) {
+  padding-block-start: 18px;
+}
+body:has(.blok-page-starters:not([hidden])) [data-blok-assistant] [data-blok-assistant-field] textarea[data-blok-field]:focus {
+  box-shadow: none;
+}
+body:has(.blok-page-starters:not([hidden])) [data-blok-assistant]:has(textarea:focus-visible) {
+  border-color: var(--blok-text-secondary);
+}
+
+/* The title keeps its position when the first character or paragraph is typed. */
+[data-desktop-document]:not([data-has-cover]):not(:has([data-blok-page-icon-row][data-has-icon], .blok-board-stage:not([hidden]))) {
+  padding-block-start: clamp(48px, 10vh, 84px);
+}
+[data-desktop-document] [data-blok-page-title]:empty::before {
+  color: var(--desktop-empty-title, color-mix(in srgb, var(--desktop-ink) 19%, var(--desktop-canvas)));
+}
+.blok-page-starters-label {
+  margin-block-end: 10px;
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+.blok-page-starter-buttons { gap: 8px; }
+.blok-page-starter-buttons button {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 0;
+  background: var(--desktop-hover);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 20px;
+}
+.blok-page-starter-buttons button:hover,
+.blok-page-starter-buttons button[aria-expanded=true] {
+  background: color-mix(in srgb, var(--desktop-hover) 90%, var(--desktop-ink));
+}
+.blok-page-starter-buttons .blok-page-starters-more { width: 32px; padding: 0; justify-content: center; }
+.blok-page-record-dot {
+  width: 8px; height: 8px; margin-inline: 3px; border-radius: 50%;
+  background: var(--desktop-recording-indicator, #e9645a);
+}
+body:has([data-blok-ai-replaced]) .blok-page-starters-label { display: none; }
+@media (prefers-contrast: more) {
+  [data-desktop-document] { --desktop-empty-title: var(--desktop-muted); }
+}
+
+.blok-speech-files:not([hidden]) { display: grid; gap: 12px; margin-block: 12px; max-width: 100%; }
+.blok-speech-files section { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--desktop-border); border-radius: 10px; }
+.blok-speech-files audio { width: 100%; }
+.blok-speech-file-heading { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--desktop-ink); font-size: 13px; }
+.blok-speech-file-heading button:first-of-type { margin-inline-start: auto; }
+.blok-speech-files button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 8px;
+  border: 0; border-radius: 6px; background: var(--desktop-hover); color: var(--desktop-ink); cursor: pointer;
+}
+.blok-speech-files [role=status]:empty { display: none; }
+
+
+.blok-meeting-controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px 24px; }
+[data-blok-toggle-open="false"] > .blok-meeting-controls,
+[data-blok-recording] .blok-meeting-controls > button { display: none; }
+.blok-meeting-controls > .blok-page-transcription { width: 100%; }

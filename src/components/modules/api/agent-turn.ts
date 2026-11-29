@@ -16,6 +16,7 @@ type TurnSession = Omit<AgentSession, 'execute'> & {
 };
 
 export interface AgentTurnHooks {
+  confirmWrite?(batch: AgentBatch, signal: AbortSignal): Promise<boolean>;
   onExecuted(result: Extract<AgentResult, { ok: true }>): void;
   onClosed(reason: 'end' | 'stop'): void;
   isEditorDestroyed(): boolean;
@@ -58,7 +59,11 @@ export function createAgentTurn(session: TurnSession, hooks: AgentTurnHooks): Ag
   const approve: AgentApprover | undefined = ask === undefined ? undefined : (request) => (state.closed || controller.signal.aborted
     ? Promise.resolve(false)
     : ask(request, controller.signal));
-  const runOptions: AgentExecuteOptions = { signal: controller.signal, ...(approve !== undefined && { approve }) };
+  const confirmWrite = hooks.confirmWrite;
+  const runOptions: AgentExecuteOptions = {
+    signal: controller.signal, ...(approve && {approve}),
+    ...(confirmWrite && {confirmWrite: batch => confirmWrite(batch, controller.signal)}),
+  };
 
   const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
     const run = state.tail.then(job);

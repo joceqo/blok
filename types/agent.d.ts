@@ -404,6 +404,8 @@ export type AgentApprovalRequest =
 export type AgentApprover = (request: AgentApprovalRequest) => Promise<boolean>;
 
 export interface AgentExecuteOptions {
+  /** Interactive editor review of a validated write batch, before any host effect. */
+  confirmWrite?: (batch: AgentBatch) => Promise<boolean>;
   signal?: AbortSignal;
   approve?: AgentApprover;
 }

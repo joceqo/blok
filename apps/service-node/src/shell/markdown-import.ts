@@ -50,9 +50,9 @@ export function markdownImportRoutes(pool: PgPool) {
       if (Buffer.byteLength(document.title) > 4096) throw new HTTPException(400, {message:'Page title too long'});
       const metadata = {id, title: document.title, parentId: null, ...(document.icon?.type === 'emoji' ? {icon: document.icon.value} : {})};
       const added = await db.query(
-        `INSERT INTO pages(id,workspace_id,metadata,content,visibility)
-         VALUES($1,$2,$3::jsonb || jsonb_build_object('position',(SELECT count(*) FROM pages WHERE workspace_id=$2)),$4,'private')
-         ON CONFLICT(id) DO NOTHING`, [id,scope.workspace_id,JSON.stringify(metadata),JSON.stringify(document)]);
+        `INSERT INTO pages(id,workspace_id,metadata,content,visibility,activity_created_at,activity_created_by)
+         VALUES($1,$2,$3::jsonb || jsonb_build_object('position',(SELECT count(*) FROM pages WHERE workspace_id=$2)),$4,'private',now(),$5)
+         ON CONFLICT(id) DO NOTHING`, [id,scope.workspace_id,JSON.stringify(metadata),JSON.stringify(document),scope.user_id]);
       if (!added.rowCount) throw new HTTPException(409, {message:'Page no longer available'});
       await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES($1,$2,'full',$2)", [id, scope.user_id]);
       await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1', [scope.workspace_id]);

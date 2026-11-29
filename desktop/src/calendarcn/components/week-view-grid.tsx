@@ -164,21 +164,27 @@ export function WeekViewGrid({
           gridTemplateRows: `repeat(${hours.length}, ${hourHeight}px)`,
         }}
       >
-        {hours.map((hourSlot) =>
-          days.map((day) => {
+        {hours.map((hourSlot) => {
+          // Each bottom border marks the start of the following hour.
+          const lineHour = hourSlot.hour + 1;
+          const daytime = lineHour >= 8 && lineHour <= 18;
+          return days.map((day) => {
             const isWeekend =
               day.date.getDay() === 0 || day.date.getDay() === 6;
             return (
               <div
                 key={`${day.date.toISOString()}-${hourSlot.hour}`}
                 className={cn(
-                  "border-border border-b border-l",
+                  "border-b border-l border-l-calendar-day-line",
+                  daytime
+                    ? "border-b-calendar-hour-line"
+                    : "border-b-calendar-off-hour-line",
                   isWeekend && "bg-calendar-weekend",
                 )}
               />
             );
-          }),
-        )}
+          });
+        })}
       </div>
 
       {/* Column highlight layer — brief background fade for "+N more" navigation */}

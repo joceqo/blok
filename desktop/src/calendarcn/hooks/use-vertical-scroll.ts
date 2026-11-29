@@ -1,6 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  advanceFlick,
+  bufferSteps,
+  flickLimit,
+  createWheelReader,
+  WHEEL_QUIET_MS,
+  isDetentWheel,
+  releaseFlick,
+  restingFlick,
+  type FlickState,
+} from "../lib/scroll-flick";
+import { isInsideCalendarPopover } from "../components/calendar-popover-context";
 import { usePrefersReducedMotion } from "./use-media-query";
 
 interface UseVerticalScrollOptions {
@@ -8,6 +20,8 @@ interface UseVerticalScrollOptions {
   containerRef: React.RefObject<HTMLDivElement | null>;
   /** Height of a single row in pixels */
   rowHeight: number;
+  /** Rows on screen: the furthest one gesture travels */
+  visibleRows: number;
   /** Called when scroll settles — receives the number of rows scrolled */
   onNavigate: (rowsDelta: number) => void;
   /** Disable scroll handling (e.g., during drag) */
@@ -27,15 +41,13 @@ interface UseVerticalScrollReturn {
   triggerSlideAnimation: (rowsDelta: number) => void;
 }
 
-/** Debounce time after last wheel event before snapping */
-const SCROLL_END_DEBOUNCE_MS = 150;
-
 /** Duration of snap/slide CSS transition */
 const SNAP_ANIMATION_MS = 200;
 
 export function useVerticalScroll({
   containerRef,
   rowHeight,
+  visibleRows,
   onNavigate,
   disabled,
 }: UseVerticalScrollOptions): UseVerticalScrollReturn {
@@ -46,59 +58,77 @@ export function useVerticalScroll({
   // Snaps and slides jump straight to their end instead of animating
   const prefersReducedMotion = usePrefersReducedMotion();
 
-  const scrollEndTimer = useRef<ReturnType<typeof setTimeout>>(null);
-  const accumulatedDelta = useRef(0);
+  const restTimer = useRef<ReturnType<typeof setTimeout>>(null);
+  const snapTimer = useRef<ReturnType<typeof setTimeout>>(null);
+  /** What the snap in flight still has to do, so a new gesture can let it finish */
+  const pendingSnap = useRef<(() => void) | null>(null);
+  const flick = useRef<FlickState>(restingFlick);
   const onNavigateRef = useRef(onNavigate);
   useEffect(() => {
     onNavigateRef.current = onNavigate;
   }, [onNavigate]);
 
+  /** Runs the snap in flight at once. A gesture that interrupts one never loses it. */
+  const flushSnap = useCallback(() => {
+    if (snapTimer.current) clearTimeout(snapTimer.current);
+    snapTimer.current = null;
+    const finish = pendingSnap.current;
+    pendingSnap.current = null;
+    finish?.();
+  }, []);
+
+  /**
+   * Ends the slide. It does NOT end the gesture: a trackpad is still sending
+   * momentum, and only silence ends a gesture.
+   */
+  const rest = useCallback(() => {
+    setScrollOffset(0);
+    setIsAnimating(false);
+    setIsScrolling(false);
+  }, []);
+
+  /** Slides to the row the gesture landed on, then moves the calendar there */
   const snapAndNavigate = useCallback(
-    (offset: number) => {
+    (rowsDelta: number) => {
       if (rowHeight <= 0) return;
+      flushSnap();
 
-      const rowsDelta = Math.round(offset / rowHeight);
-
-      if (prefersReducedMotion) {
-        if (rowsDelta !== 0) onNavigateRef.current(-rowsDelta);
-        setScrollOffset(0);
-        setIsScrolling(false);
-        accumulatedDelta.current = 0;
-        return;
-      }
-
-      // If scroll distance < half a row, snap back
       if (rowsDelta === 0) {
+        // Short of half a row: back to where the gesture started
+        if (prefersReducedMotion) {
+          rest();
+          return;
+        }
         setIsAnimating(true);
         setScrollOffset(0);
-        setTimeout(() => {
-          setIsAnimating(false);
-          setIsScrolling(false);
-        }, SNAP_ANIMATION_MS);
+        pendingSnap.current = rest;
+        snapTimer.current = setTimeout(flushSnap, SNAP_ANIMATION_MS);
         return;
       }
 
-      // Snap to exact row boundary then navigate
-      const targetOffset = rowsDelta * rowHeight;
-      setIsAnimating(true);
-      setScrollOffset(targetOffset);
+      if (prefersReducedMotion || Math.abs(rowsDelta) > bufferSteps(visibleRows)) {
+        onNavigateRef.current(rowsDelta);
+        rest();
+        return;
+      }
 
-      setTimeout(() => {
-        onNavigateRef.current(-rowsDelta);
-        setScrollOffset(0);
-        setIsAnimating(false);
-        setIsScrolling(false);
-        accumulatedDelta.current = 0;
-      }, SNAP_ANIMATION_MS);
+      // The grid shifts against the direction of travel
+      setIsAnimating(true);
+      setScrollOffset(-rowsDelta * rowHeight);
+      pendingSnap.current = () => {
+        onNavigateRef.current(rowsDelta);
+        rest();
+      };
+      snapTimer.current = setTimeout(flushSnap, SNAP_ANIMATION_MS);
     },
-    [rowHeight, prefersReducedMotion],
+    [rowHeight, visibleRows, prefersReducedMotion, flushSnap, rest],
   );
 
   // Programmatic slide animation for button/keyboard navigation
   const triggerSlideAnimation = useCallback(
     (rowsDelta: number) => {
       if (rowHeight <= 0 || isAnimating || isScrolling) return;
-      if (prefersReducedMotion) return;
+      if (prefersReducedMotion || Math.abs(rowsDelta) > bufferSteps(visibleRows)) return;
 
       const startOffset = rowsDelta * rowHeight;
       setSlideOffset(startOffset);
@@ -113,47 +143,72 @@ export function useVerticalScroll({
         });
       });
     },
-    [rowHeight, isAnimating, isScrolling, prefersReducedMotion],
+    [rowHeight, visibleRows, isAnimating, isScrolling, prefersReducedMotion],
   );
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
+    /** The gesture is over once the wheel has been quiet, momentum included */
+    const waitForQuiet = () => {
+      if (restTimer.current) clearTimeout(restTimer.current);
+      restTimer.current = setTimeout(() => {
+        restTimer.current = null;
+        const gesture = flick.current;
+        flick.current = restingFlick;
+        snapAndNavigate(releaseFlick(gesture, rowHeight));
+      }, WHEEL_QUIET_MS);
+    };
+
+    const readWheel = createWheelReader("y");
     const handleWheel = (e: WheelEvent) => {
-      if (disabled) return;
-
-      // Only handle vertical-dominant scrolls
-      if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-
+      if (disabled || e.defaultPrevented || isInsideCalendarPopover(e.target) || rowHeight <= 0) return;
+      const delta = readWheel(e, flickLimit(rowHeight, visibleRows));
+      if (delta === null) return;
       e.preventDefault();
-
-      setIsScrolling(true);
-
-      // Negate deltaY: scroll down (positive deltaY) = move calendar up = navigate forward
-      accumulatedDelta.current += -e.deltaY;
-      setScrollOffset(accumulatedDelta.current);
-
-      // Reset debounce timer
-      if (scrollEndTimer.current) {
-        clearTimeout(scrollEndTimer.current);
+      if (!delta) {
+        if (restTimer.current) waitForQuiet();
+        return;
       }
 
-      scrollEndTimer.current = setTimeout(() => {
-        snapAndNavigate(accumulatedDelta.current);
-        accumulatedDelta.current = 0;
-      }, SCROLL_END_DEBOUNCE_MS);
+      // One notch of a mouse wheel: a row of its own, travelled now
+      if (isDetentWheel(e)) {
+        if (restTimer.current) clearTimeout(restTimer.current);
+        restTimer.current = null;
+        flick.current = restingFlick;
+        snapAndNavigate(Math.sign(delta) * (e.deltaMode === 2 ? visibleRows : 1));
+        return;
+      }
+
+      // A gesture that starts over a snap lets that one land first
+      if (pendingSnap.current) flushSnap();
+      setIsScrolling(true);
+
+      // Whole rows crossed are travelled at once, so the shift stays under one
+      const step = advanceFlick(flick.current, -delta, rowHeight);
+      flick.current = step.state;
+      if (step.travelNow !== 0) onNavigateRef.current(step.travelNow);
+      setScrollOffset(step.state.offset);
+      waitForQuiet();
     };
 
     container.addEventListener("wheel", handleWheel, { passive: false });
 
     return () => {
       container.removeEventListener("wheel", handleWheel);
-      if (scrollEndTimer.current) {
-        clearTimeout(scrollEndTimer.current);
-      }
+      if (restTimer.current) clearTimeout(restTimer.current);
+      if (snapTimer.current) clearTimeout(snapTimer.current);
+      pendingSnap.current = null;
     };
-  }, [containerRef, snapAndNavigate, disabled]);
+  }, [
+    containerRef,
+    rowHeight,
+    visibleRows,
+    disabled,
+    snapAndNavigate,
+    flushSnap,
+  ]);
 
   return {
     scrollOffset,

@@ -62,13 +62,22 @@ export function navigationEdits(ref: WorkspaceRef) {
     }
     return times.get(id) ?? 0;
   }
-  function mark(id: string) {
+  function author(id: string): string | undefined {
+    try {
+      const stamp = JSON.parse(localStorage.getItem(prefix + id + ':actor') ?? 'null');
+      return stamp?.at === at(id) && typeof stamp.name === 'string' ? stamp.name : undefined;
+    } catch { return undefined; }
+  }
+  function mark(id: string, name?: string) {
     const now = Date.now();
     if (id === last.id && now - last.at < 1000) return;
     last.id = id;
     last.at = now;
     times.set(id, now);
-    try { localStorage.setItem(prefix + id, String(now)); } catch { /* Session uniquement. */ }
+    try {
+      localStorage.setItem(prefix + id, String(now));
+      if (name) localStorage.setItem(prefix + id + ':actor', JSON.stringify({at: now, name}));
+    } catch { /* Session uniquement. */ }
   }
-  return { at, mark };
+  return { at, mark, author };
 }

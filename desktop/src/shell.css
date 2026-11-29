@@ -5,6 +5,8 @@
   --desktop-muted: #a2a2a2;
   --desktop-hover: #2a2a2a;
   --desktop-border: #292929;
+  /* Une jauge qui a dépassé son budget : lisible comme alerte, pas criarde. */
+  --desktop-danger: #d4584f;
   /* Anneau de focus : visible au clavier, pas un trait bleu vif par-dessus la rangée. */
   --desktop-focus-ring: var(--desktop-muted);
   color: var(--desktop-ink);
@@ -25,6 +27,7 @@ html, body, #app, [data-desktop-shell] { height: 100%; margin: 0; }
   --desktop-muted: #717171;
   --desktop-hover: #ebebea;
   --desktop-border: #e8e8e6;
+  --desktop-danger: #c2392f;
   --desktop-focus-ring: var(--desktop-muted);
 }
 body[data-blok-theme="light"] [data-desktop-settings-overlay] {
@@ -34,6 +37,7 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
   --desktop-muted: #717171;
   --desktop-hover: #ebebea;
   --desktop-border: #e8e8e6;
+  --desktop-danger: #c2392f;
   --desktop-focus-ring: var(--desktop-muted);
 }
 [data-desktop-tabstrip] {
@@ -359,6 +363,11 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
   border-radius: 4px; background: #343434; color: #d4d4d4; font-weight: 600;
 }
 [data-desktop-menu-avatar] { width: 36px; height: 36px; font-size: 20px; }
+/* The plate belongs to the initial. An emoji IS the mark: it takes the slot bare. */
+[data-desktop-avatar] { --team-icon-emoji: 18px; }
+[data-desktop-menu-avatar] { --team-icon-emoji: 32px; }
+[data-desktop-avatar]:has(.team-icon-emoji),
+[data-desktop-menu-avatar]:has(.team-icon-emoji) { background: none; }
 [data-desktop-shell][data-blok-theme="light"] [data-desktop-avatar],
 [data-desktop-shell][data-blok-theme="light"] [data-desktop-menu-avatar] { background: #e9e9e7; color: #555; }
 [data-desktop-footer-menu] {
@@ -487,9 +496,8 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
   scrollbar-width: none;
 }
 [data-desktop-workspace] [data-blok-agent-editor]::-webkit-scrollbar { display: none; }
-[data-desktop-workspace] [data-blok-agent-panel][data-blok-agent-mode="floating"] {
-  height: min(720px, calc(100vh - 144px));
-  max-height: calc(100dvh - 144px);
+[data-blok-agent-body]:has(> [data-blok-agent-mode="full"]:not([hidden])) > :is([data-desktop-library-host], [data-desktop-calendar-app]) {
+  display: none;
 }
 /* Les rangees prennent leur surface de survol au focus clavier, sans trait
    pose par-dessus. Les autres boutons de la modale gardent un anneau : eux
@@ -761,3 +769,51 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
 [data-shortcut-group] dl > div { padding: 7px 0; border-top: 1px solid var(--desktop-border); font-size: 14px; }
 [data-shortcut-group] dd { display: flex; gap: 4px; }
 [data-shortcut-group] kbd { font: inherit; font-size: 12px; padding: 2px 6px; border-radius: 4px; background: var(--desktop-hover); }
+
+[data-desktop-page-toolbar] { container-type: inline-size; }
+[data-desktop-page-actions] > [data-page-activity-trigger] { color: var(--desktop-muted); }
+[data-page-activity-trigger] svg { display: none; }
+@container (max-width: 760px) {
+  [data-page-activity-trigger] span { display: none; }
+  [data-page-activity-trigger] svg { display: inline; }
+}
+.page-activity-positioner { z-index: 60; }
+.page-activity-panel {
+  width: max-content; max-width: min(350px, calc(100vw - 16px)); padding: 6px;
+  background: var(--desktop-strip); color: var(--desktop-ink);
+  border: 1px solid var(--desktop-border); border-radius: 10px;
+  box-shadow: 0 6px 18px #0002; font-size: 13px;
+}
+.page-activity-panel h2 { margin: 0; padding: 5px 7px 8px; font-size: 12px; color: var(--desktop-muted); }
+.page-activity-panel ul { margin: 0; padding: 4px 0 0; border-top: 1px solid var(--desktop-border); list-style: none; }
+.page-activity-panel li { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; align-items: center; gap: 8px; padding: 4px 6px; color: var(--desktop-muted); }
+.page-activity-panel li > span:first-child { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--desktop-hover); color: var(--desktop-ink); }
+.page-activity-panel li > span:nth-child(2) { overflow-wrap: anywhere; }
+.page-activity-panel strong { color: var(--desktop-ink); font-weight: 600; }
+.page-activity-panel time { font-size: 12px; }
+.page-activity-panel p { margin: 4px 7px; color: var(--desktop-muted); }
+
+/* The agent's quota, drawn. A bar answers "can I still work today" faster than a number. */
+[data-agent-usage-card] { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--desktop-border); border-radius: 8px; }
+[data-agent-usage-head] { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+[data-agent-usage-account] { color: var(--desktop-muted); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+[data-agent-usage-plan] { margin-inline-start: auto; padding: 2px 8px; border-radius: 999px; background: var(--desktop-hover); color: var(--desktop-muted); font-size: 11px; white-space: nowrap; }
+[data-agent-usage-row] { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+[data-agent-usage-share] { color: var(--desktop-muted); font-variant-numeric: tabular-nums; }
+[data-agent-usage-track] { height: 6px; border-radius: 3px; background: var(--desktop-hover); overflow: hidden; }
+[data-agent-usage-fill] { height: 100%; border-radius: 3px; background: var(--desktop-ink); }
+[data-agent-usage-card][data-agent-usage-spent] [data-agent-usage-fill] { background: var(--desktop-danger, #d4584f); }
+[data-agent-usage-foot] { margin: 0; color: var(--desktop-muted); font-size: 12px; }
+
+[data-desktop-settings-agent-usage] { display: flex; flex-direction: column; gap: 8px; }
+[data-agent-usage-skeleton] { display: flex; flex-direction: column; gap: 8px; }
+[data-agent-usage-ghost] { display: block; height: 12px; border-radius: 4px; background: var(--desktop-hover); }
+[data-agent-usage-ghost="name"] { width: 72px; }
+[data-agent-usage-ghost="account"] { width: 160px; }
+[data-agent-usage-skeleton] [data-agent-usage-ghost],
+[data-agent-usage-skeleton] [data-agent-usage-track] { animation: blok-agent-usage-pulse 1.4s ease-in-out infinite; }
+@keyframes blok-agent-usage-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-agent-usage-skeleton] [data-agent-usage-ghost],
+  [data-agent-usage-skeleton] [data-agent-usage-track] { animation: none; }
+}

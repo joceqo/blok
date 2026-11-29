@@ -68,6 +68,7 @@ export interface BatchInput {
   signal?: AbortSignal;
   /** The host's way to ask a person. Never from model input. */
   approve?: AgentApprover;
+  confirmWrite?: (batch: AgentBatch) => Promise<boolean>;
   log: CommandLogEntry[];
   batchNo: number;
   now?: () => number;
@@ -625,6 +626,15 @@ export const runBatch = async (input: BatchInput): Promise<AgentResult> => {
     warnings.push(...corrected);
     state.batch = checked.batch;
     const batch = checkSource(input, checked);
+
+    if (checked.writes && input.confirmWrite) {
+      const revision = input.applier.revision();
+      const allowed = await input.confirmWrite(batch);
+      checkCancel(input.signal);
+      if (!allowed) throw failure('REJECTED', 'The person declined this change. Do not retry it.');
+      if (revision !== input.applier.revision()) throw failure('STALE', 'The document changed while awaiting approval. Read it again.');
+      checkSource(input, checked);
+    }
 
     const first = batch.commands[0];
 

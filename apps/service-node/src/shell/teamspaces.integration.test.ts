@@ -8,7 +8,7 @@ const databaseUrl = process.env.SHELL_TEST_DATABASE_URL;
 describe.skipIf(!databaseUrl)('teamspace directory on the canonical shell schema', () => {
   const schema = 'test_teams_' + randomUUID().replaceAll('-', '');
   const admin = new pg.Pool({ connectionString: databaseUrl });
-  const db = new pg.Pool({ connectionString: databaseUrl, options: '-csearch_path=' + schema });
+  const db = new pg.Pool({ connectionString: databaseUrl, options: '-csearch_path=' + schema + ' -c jit=off' });
   const app = createShellApp(db, 't'.repeat(32), new Set());
 
   function call(path = '', method = 'GET', body?: object, user = 'member', workspace = 'demo') {
@@ -135,6 +135,49 @@ describe.skipIf(!databaseUrl)('teamspace directory on the canonical shell schema
     await db.query("DELETE FROM page_shares WHERE page_id='g2'; UPDATE pages SET trashed=true WHERE id='g1'");
     expect((await preview('g1')).status).toBe(404);
     expect(await list()).toEqual([]);
+  });
+
+  it('searches rich text saved as segments, the shape every editor block really has', async () => {
+    // Blok saves rich text as segments, never as a bare string: types/rich-text.d.ts.
+    // A page whose text is a segment array must be as findable as one holding a plain string.
+    await db.query(`INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES
+      ('s1','w','{"title":"Segments"}','{"blocks":[{"data":{"text":[{"text":"Le héron cendré niche près de l’étang"}]}}]}','workspace'),
+      ('s2','w','{"title":"Marques"}','{"blocks":[{"data":{"text":[{"text":"Le héron "},{"text":"blanc","marks":["bold"]},{"text":" pêche au matin"}]}}]}','workspace')`);
+    const find = async (query: string) => {
+      const response = await app.request('/api/workspaces/demo/search', {
+        method:'POST', headers:{Authorization:'Bearer reader'}, body:JSON.stringify({ query, mode:'palette' }) });
+      expect(response.status).toBe(200);
+      return ((await response.json()).sources as {id:string}[]).map(source => source.id).sort();
+    };
+
+    expect(await find('héron')).toEqual(['s1','s2']);
+    // A word split across marks still belongs to the page that holds it.
+    expect(await find('blanc')).toEqual(['s2']);
+    expect(await find('étang')).toEqual(['s1']);
+  });
+
+  it('cites the block a match came from, and still finds a page that has none', async () => {
+    await db.query(`INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES
+      ('c1','w','{"title":"Chantier"}','{"blocks":[
+        {"id":"b-intro","data":{"text":[{"text":"Introduction sans rapport"}]}},
+        {"id":"b-cible","data":{"text":[{"text":"La marmotte dort tout l’hiver"}]}}]}','workspace'),
+      ('c2','w','{"title":"Page sans blocs"}','{"blocks":[]}','workspace'),
+      ('c3','w','{"title":"Bloc anonyme"}','{"blocks":[{"data":{"text":[{"text":"Une marmotte anonyme"}]}}]}','workspace')`);
+    const find = async (query: string) => {
+      const response = await app.request('/api/workspaces/demo/search', {
+        method:'POST', headers:{Authorization:'Bearer reader'}, body:JSON.stringify({ query, mode:'palette' }) });
+      expect(response.status).toBe(200);
+      return (await response.json()).sources as { id: string; blockId?: string }[];
+    };
+
+    // The citation points at the block holding the words, not at the first block of the page.
+    expect(await find('marmotte hiver')).toContainEqual(expect.objectContaining({ id:'c1', blockId:'b-cible' }));
+    // A page whose title alone matches stays findable even with no block to cite.
+    expect((await find('Page sans blocs')).map(source => source.id)).toContain('c2');
+    // A block saved without an id still makes its page findable; there is simply nothing to cite.
+    const anonymous = (await find('anonyme')).find(source => source.id === 'c3');
+    expect(anonymous).toBeDefined();
+    expect(anonymous?.blockId).toBeUndefined();
   });
 
   it('persists metadata and enforces team ownership and the workspace creation policy', async () => {

@@ -77,16 +77,29 @@ try {
   const index = await (await writer.request.get(base + '/index')).json();
   const existing = new Set(index.pages.map(page => page.id));
   const oldTitle = await first.locator('[data-blok-page-title]').first().elementHandles();
-  await sidebar.getByRole('button', { name: 'Nouvelle page', exact: true }).first().click();
-  await first.getByRole('button', { name: /Page vide/ }).click();
-  await first.waitForURL(url => Boolean(url.searchParams.get('page')) && !existing.has(url.searchParams.get('page')), { timeout });
-  if (oldTitle.length) await oldTitle[0].waitForElementState('hidden', { timeout });
+  // Hold the new document's ticket so editor readiness and write access arrive separately.
+  const unlock = Promise.withResolvers();
+  await first.route('**/ticket?doc=*', async route => {
+    if (!existing.has(new URL(route.request().url()).searchParams.get('doc'))) await unlock.promise;
+    await route.continue();
+  });
+  try {
+    await sidebar.locator('[data-blok-sidebar-private-add-row]').first().click();
+    await first.waitForURL(url => Boolean(url.searchParams.get('page')) && !existing.has(url.searchParams.get('page')), { timeout });
+    if (oldTitle.length) await oldTitle[0].waitForElementState('hidden', { timeout });
+    await expect(first.locator('[data-blok-page-title]').first()).toHaveAttribute('contenteditable', 'false', { timeout });
+  } finally {
+    unlock.resolve();
+  }
   const id = new URL(first.url()).searchParams.get('page');
   await saved(first);
+  await first.unroute('**/ticket?doc=*');
   console.log(`Created smoke page: ${first.url()}`);
   const heading = first.locator('[data-blok-page-title]').first();
   await expect(heading).toHaveAttribute('contenteditable', 'true', { timeout });
-  await heading.fill(title);
+  await expect(heading).toBeFocused({ timeout });
+  await first.keyboard.insertText(title);
+  await expect(heading).toHaveText(title);
   const firstBlock = first.locator(editable).first();
   await firstBlock.fill('Brouillon A');
   await firstBlock.press('End');

@@ -26,6 +26,7 @@ export function createPageToolbar(
     fullWidth,
     favorite: options.favorite === true,
     peers: [] as string[],
+    activityRevision: 0,
   };
   // Les deux surfaces que la barre ouvre ailleurs : l'historique et le
   // partage. On garde de quoi les refermer en partant.
@@ -34,7 +35,7 @@ export function createPageToolbar(
   const draw = (sync = false): void => {
     const tree = <TopBar
       items={state.items} container={element} fullWidth={state.fullWidth}
-      favorite={state.favorite} peers={state.peers} options={options}
+      activityRevision={state.activityRevision} favorite={state.favorite} peers={state.peers} options={options}
       onFullWidthChange={value => { state.fullWidth = value; onFullWidthChange(value); draw(); }}
       onToggleSidebar={onToggleSidebar}
       onShare={onShare && (anchor => { open.sharing = onShare(anchor); })}
@@ -51,8 +52,13 @@ export function createPageToolbar(
     draw(true);
   };
 
+  let activityTimer: ReturnType<typeof setTimeout> | undefined;
   return {
     element,
+    refreshActivity() {
+      clearTimeout(activityTimer);
+      activityTimer = setTimeout(() => { state.activityRevision++; draw(); }, 3500);
+    },
     setBreadcrumbs(value) { state.items = value.map(item => ({...item})); draw(true); },
     setTitle(value) { updateCurrent({title: value}); },
     setIcon(value) { updateCurrent({icon: value}); },
@@ -60,6 +66,7 @@ export function createPageToolbar(
     setPeers(names) { state.peers = [...names]; draw(true); },
     closeHistory() { open.history?.(); open.history = undefined; },
     destroy() {
+      clearTimeout(activityTimer);
       open.sharing?.();
       open.history?.();
       // Démonter pendant le rendu d'un parent est refusé par React ; la barre

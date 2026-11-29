@@ -44,6 +44,8 @@ export const saveToggleItem = (
 
   const saved: ToggleItemData = { text };
 
+  if (data.meetingNotes) saved.meetingNotes = true;
+
   if (data.textColor) {
     saved.textColor = data.textColor;
   }
