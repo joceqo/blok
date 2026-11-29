@@ -342,8 +342,8 @@ INSERT INTO schema_migrations(version) VALUES(19) ON CONFLICT DO NOTHING;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=20) THEN
-    ALTER TABLE workspace_notifications ADD COLUMN page_id text REFERENCES pages(id) ON DELETE CASCADE;
-    ALTER TABLE workspace_notifications ADD COLUMN comment_id text;
+    ALTER TABLE workspace_notifications ADD COLUMN IF NOT EXISTS page_id text REFERENCES pages(id) ON DELETE CASCADE;
+    ALTER TABLE workspace_notifications ADD COLUMN IF NOT EXISTS comment_id text;
     ALTER TABLE workspace_notifications ALTER COLUMN actor_id DROP NOT NULL;
     ALTER TABLE workspace_notifications DROP CONSTRAINT workspace_notifications_type_check;
     ALTER TABLE workspace_notifications ADD CONSTRAINT workspace_notifications_type_check CHECK (
@@ -360,8 +360,8 @@ END $$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=21) THEN
-    ALTER TABLE workspace_calendar_events ADD COLUMN organizer_id text REFERENCES users(id) ON DELETE SET NULL;
-    ALTER TABLE workspace_calendar_events ADD COLUMN detached_private boolean NOT NULL DEFAULT false;
+    ALTER TABLE workspace_calendar_events ADD COLUMN IF NOT EXISTS organizer_id text REFERENCES users(id) ON DELETE SET NULL;
+    ALTER TABLE workspace_calendar_events ADD COLUMN IF NOT EXISTS detached_private boolean NOT NULL DEFAULT false;
     CREATE TABLE calendar_participants (
       workspace_id text NOT NULL,
       event_id uuid NOT NULL,
@@ -370,7 +370,7 @@ BEGIN
       FOREIGN KEY (workspace_id,event_id) REFERENCES workspace_calendar_events(workspace_id,id) ON DELETE CASCADE,
       FOREIGN KEY (workspace_id,user_id) REFERENCES memberships(workspace_id,user_id) ON DELETE CASCADE
     );
-    ALTER TABLE workspace_notifications ADD COLUMN event_id uuid;
+    ALTER TABLE workspace_notifications ADD COLUMN IF NOT EXISTS event_id uuid;
     ALTER TABLE workspace_notifications ADD FOREIGN KEY (workspace_id,event_id,recipient_id)
       REFERENCES calendar_participants(workspace_id,event_id,user_id) ON DELETE CASCADE;
     ALTER TABLE workspace_notifications DROP CONSTRAINT workspace_notifications_type_check;
@@ -420,8 +420,8 @@ END $$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=23) THEN
-    ALTER TABLE email_notification_preferences ADD COLUMN calendar_invites boolean NOT NULL DEFAULT false;
-    ALTER TABLE email_notification_preferences ADD COLUMN calendar_responses boolean NOT NULL DEFAULT false;
+    ALTER TABLE email_notification_preferences ADD COLUMN IF NOT EXISTS calendar_invites boolean NOT NULL DEFAULT false;
+    ALTER TABLE email_notification_preferences ADD COLUMN IF NOT EXISTS calendar_responses boolean NOT NULL DEFAULT false;
     INSERT INTO schema_migrations(version) VALUES(23);
   END IF;
 END $$;
@@ -430,7 +430,7 @@ END $$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=24) THEN
-    ALTER TABLE calendar_participants ADD COLUMN response text NOT NULL DEFAULT 'needs-action'
+    ALTER TABLE calendar_participants ADD COLUMN IF NOT EXISTS response text NOT NULL DEFAULT 'needs-action'
       CHECK (response IN ('needs-action','accepted','declined','tentative'));
     ALTER TABLE workspace_notifications DROP CONSTRAINT workspace_notifications_type_check;
     ALTER TABLE workspace_notifications ADD CONSTRAINT workspace_notifications_type_check CHECK (
@@ -448,7 +448,7 @@ END $$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=25) THEN
-    ALTER TABLE workspaces ADD COLUMN allow_notification_mail boolean NOT NULL DEFAULT true;
+    ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS allow_notification_mail boolean NOT NULL DEFAULT true;
     INSERT INTO schema_migrations(version) VALUES(25);
   END IF;
 END $$;
@@ -459,7 +459,7 @@ END $$;
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=26) THEN
-    ALTER TABLE workspaces ADD COLUMN icon text NOT NULL DEFAULT '';
+    ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS icon text NOT NULL DEFAULT '';
     INSERT INTO schema_migrations(version) VALUES(26);
   END IF;
 END $$;
