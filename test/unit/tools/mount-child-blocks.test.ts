@@ -64,9 +64,11 @@ describe('mountChildBlocks', () => {
   it('parks connected rows in an inert destination without reading the selection', async () => {
     const { mountChildBlocks } = await import('../../../src/tools/nested-blocks');
     const pool = createContainer();
-    pool.setAttribute('inert', '');
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute('inert', '');
+    wrapper.append(pool);
     const holder = createHolder('row');
-    document.body.append(pool, holder);
+    document.body.append(wrapper, holder);
     const getSelection = vi.spyOn(window, 'getSelection');
     try {
       mountChildBlocks(pool, [{ holder }]);
@@ -74,7 +76,7 @@ describe('mountChildBlocks', () => {
       expect(getSelection).not.toHaveBeenCalled();
     } finally {
       getSelection.mockRestore();
-      pool.remove();
+      wrapper.remove();
     }
   });
 

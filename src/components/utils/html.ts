@@ -67,7 +67,7 @@ const statefulMove = (parent: StatefulMoveParent, node: Node, reference: Node | 
 
   // Neither move keeps a caret inside the node: insertBefore detaches it, and
   // Chrome's moveBefore moves the caret too (a move redo lost U113's caret).
-  const keep = parent.hasAttribute('inert') ? null : selectionInside(node);
+  const keep = parent.closest('[inert]') !== null ? null : selectionInside(node);
 
   moveNode(parent, node, reference);
 

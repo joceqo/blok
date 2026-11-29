@@ -34,10 +34,17 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       method: 'POST', body: JSON.stringify(palette ? {query, mode:'palette'} : {query}), signal,
     })).sources;
   }
-  async function listPeople(signal?: AbortSignal) {
+  async function fetchPeople(signal?: AbortSignal) {
     if (ref.kind !== 'remote') return [];
     const result = await request<{members: {id: string; name: string; email: string}[]}>(base + '/members', {signal});
     return result.members.map(({id, name, email}) => ({id, name: name.trim() || email || 'Profil local'}));
+  }
+  let pendingPeople: ReturnType<typeof fetchPeople> | undefined;
+  function listPeople(signal?: AbortSignal) {
+    // Databases mounted together share the read. A caller that can cancel owns its request.
+    if (signal) return fetchPeople(signal);
+    pendingPeople ??= fetchPeople().finally(() => { pendingPeople = undefined; });
+    return pendingPeople;
   }
   return {
     ref,

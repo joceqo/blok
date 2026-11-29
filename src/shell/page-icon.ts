@@ -2,6 +2,8 @@
 export function isImageIcon(icon: string): boolean {
   if (/^data:image\/(?:png|jpeg|gif|webp|avif);base64,[a-z0-9+/=\s]+$/i.test(icon)) return true;
   if (/^\/files\/[^\s]+$/.test(icon)) return true;
+  // Emoji and icon names are common in table rows. An absolute URL needs a scheme separator.
+  if (!icon.includes(':')) return false;
   try {
     const url = new URL(icon);
     return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;

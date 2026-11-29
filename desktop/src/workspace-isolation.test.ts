@@ -5,6 +5,19 @@ import { workspaceRepository } from './workspace-repository';
 const remote: RemoteWorkspace = { kind: 'remote', id: 'r', name: 'Shared', server: 'https://example.org', accountId: 'a', workspaceId: 'team' };
 afterEach(() => { localStorage.clear(); Reflect.deleteProperty(window, '__TAURI_INTERNALS__'); vi.unstubAllGlobals(); });
 describe('workspace isolation', () => {
+  it('shares concurrent member reads and retries after a failure', async () => {
+    const fetch = vi.fn().mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(Response.json({members: [{id: 'a', name: 'Alice', email: ''}]}));
+    vi.stubGlobal('fetch', fetch);
+    const repository = workspaceRepository(remote);
+    const first = repository.listPeople();
+    const concurrent = repository.listPeople();
+    expect(concurrent).toBe(first);
+    await expect(first).rejects.toThrow('offline');
+    await expect(repository.listPeople()).resolves.toEqual([{id: 'a', name: 'Alice'}]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('preserves the existing default data without migration and isolates new locals', async () => {
     localStorage.setItem('blok:workspace:index', JSON.stringify({pages:[{id:'old',title:'Existing',parentId:null}],activeId:'old'}));
     expect((await loadIndex(initialWorkspace)).activeId).toBe('old');

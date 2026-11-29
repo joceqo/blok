@@ -340,7 +340,9 @@ export class DatabaseTabBar {
   private refold(): void {
     const bar = this.element;
 
-    if (bar === null) return;
+    // A single-view bar is hidden, as are bars inside closed row bodies.
+    // ResizeObserver runs again when a bar is shown and can be measured.
+    if (bar === null || !bar.isConnected || bar.style.display === 'none' || bar.closest('[hidden]')) return;
     const parent = bar.parentElement;
     const viewBar = parent?.hasAttribute('data-blok-database-view-bar') === true ? parent : null;
     const toolbar = viewBar?.querySelector<HTMLElement>(':scope > [data-blok-database-view-toolbar]') ?? null;
@@ -358,7 +360,6 @@ export class DatabaseTabBar {
     bar.removeAttribute('data-blok-database-tab-folded');
     viewBar?.removeAttribute('data-blok-database-fold-icons');
     viewBar?.removeAttribute('data-blok-database-fold-new');
-    if (!bar.isConnected) return;
 
     // The padding that centres the bar on a wide page is not room for tabs.
     const style = getComputedStyle(bar);

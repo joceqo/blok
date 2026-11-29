@@ -207,7 +207,7 @@ export const mountChildBlocks = (
     const anchor = children[nextMountedIndex]?.holder ?? null;
 
     // An inert destination (such as the closed database rows) cannot receive the caret.
-    const caret = container.hasAttribute('inert') ? null : captureCaretWithin(holder);
+    const caret = container.closest('[inert]') !== null ? null : captureCaretWithin(holder);
 
     anchor !== null ? moveElementBefore(holder, anchor) : moveElementToEnd(container, holder);
 
