@@ -92,3 +92,13 @@ it('scopes Command-K to the calendar and opens the workspace event selected from
   await act(async () => { event!.click(); });
   expect(props.onOpen).toHaveBeenCalledExactlyOnceWith(source, true);
 });
+
+it('opens a rolling seven-day week on the requested day and advances the arrows from there', () => {
+  vi.stubGlobal('matchMedia', (media: string) => ({media, matches:false, addEventListener() {}, removeEventListener() {}}));
+  const wednesday = new Date(2026, 10, 11);
+  const {api, props} = renderGrid({date: wednesday, view: 'week'});
+  expect(api().currentDate).toEqual(wednesday);
+  expect(api().visibleDays.map(day => day.getDate())).toEqual([11, 12, 13, 14, 15, 16, 17]);
+  act(() => api().goToNext());
+  expect(props.onNavigate).toHaveBeenCalledWith(new Date(2026, 10, 18), 'week');
+});

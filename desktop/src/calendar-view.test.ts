@@ -11,6 +11,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({
     media:query, matches:false, addEventListener() {}, removeEventListener() {},
   }));
+  Object.defineProperty(HTMLElement.prototype, 'getAnimations', {configurable:true, value:() => []});
   Object.defineProperty(HTMLElement.prototype, 'scrollTo', {configurable:true, value:vi.fn()});
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {configurable:true, value:vi.fn()});
 });
@@ -19,6 +20,7 @@ afterEach(() => {
   localStorage.removeItem('blok:desktop:time-format');
   document.documentElement.removeAttribute('data-desktop-time-format');
   document.body.replaceChildren();
+  Reflect.deleteProperty(HTMLElement.prototype, 'getAnimations');
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
   Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
   vi.unstubAllGlobals();
@@ -63,7 +65,7 @@ async function choose(label:string, option:string) {
   item.click();
 }
 
-it('opens the week on Monday and shows a multi-day banner alongside overlapping timed events', async () => {
+it('opens the week on the current Wednesday and shows a multi-day banner alongside overlapping timed events', async () => {
   const overnight = fixture(new Date(2026,10,24,23).toISOString(), new Date(2026,10,25,11).toISOString());
   const overlap = fixture(new Date(2026,10,25,10).toISOString(), new Date(2026,10,25,11).toISOString());
   const sameDay = fixture(new Date(2026,10,25,10,30).toISOString(),new Date(2026,10,25,11,30).toISOString());
@@ -72,9 +74,25 @@ it('opens the week on Monday and shows a multi-day banner alongside overlapping 
   const positions = document.querySelectorAll<HTMLElement>(`[data-event-id="${overnight.id}"]`);
   expect(positions).toHaveLength(1);
   expect((await chip(sameDay.id)).style.left).not.toEqual(conflict.style.left);
-  expect(new Date(store.list.mock.calls[0][0]).getDay()).toBe(1);
+  // The first visible day is Wednesday. Include the neighbouring days for swipes.
+  expect(store.list.mock.calls[0]).toEqual([new Date(2026,10,22).toISOString(), new Date(2026,11,5).toISOString()]);
   (await labeled('Période suivante')).click();
-  await vi.waitFor(()=>expect(new Date(store.list.mock.calls.at(-1)![0]).getDate()).toBe(30));
+  await vi.waitFor(()=>expect(new Date(store.list.mock.calls.at(-1)![0])).toEqual(new Date(2026,10,29)));
+});
+
+it('keeps the same all-day element while another period loads, then reconciles deletions', async () => {
+  const event = fixture('2026-11-25', '2026-12-12', {allDay:true});
+  let finish: ((events: CalendarEvent[]) => void) | undefined;
+  let hold = false;
+  setup(async () => hold ? new Promise<CalendarEvent[]>(resolve => { finish = resolve; }) : [event]);
+  const original = await chip(event.id);
+  hold = true;
+  (await labeled('Période suivante')).click();
+  await vi.waitFor(() => expect(finish).toBeDefined());
+  expect(original.isConnected).toBe(true);
+  expect(document.querySelector(`[data-event-id="${event.id}"]`)).toBe(original);
+  finish!([]);
+  await vi.waitFor(() => expect(original.isConnected).toBe(false));
 });
 
 it('previews a draft without writing, saves its linked page and persists an exclusive all-day end', async () => {
@@ -138,9 +156,9 @@ it.each([false,true])('keeps events read-only with source or workspace restricti
 it('drops a late result from a previous week', async () => {
   let resolve!: (events: CalendarEvent[]) => void;
   const pending = new Promise<CalendarEvent[]>(done=>{resolve=done;});
-  const old = fixture('2026-11-30','2026-12-01',{allDay:true,title:'Ancienne réponse'});
+  const old = fixture('2026-12-02','2026-12-03',{allDay:true,title:'Ancienne réponse'});
   const current = {...old,id:'new',title:'Semaine suivante'};
-  const {store} = setup(async from => new Date(from).getDate()===23 ? pending : [current]);
+  const {store} = setup(async from => new Date(from).getDate()===25 ? pending : [current]);
   await vi.waitFor(()=>expect(store.list).toHaveBeenCalled());
   (await labeled('Période suivante')).click();
   await chip(current.id);

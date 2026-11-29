@@ -4,7 +4,7 @@ import {
   flickSteps,
   bufferSteps,
   flickLimit,
-  horizontalWheelDelta,
+  createWheelReader,
   isDetentWheel,
   onScreenSlice,
   releaseFlick,
@@ -16,22 +16,34 @@ const COLUMN = 150;
 const VISIBLE_DAYS = 7;
 const PAGE = COLUMN * VISIBLE_DAYS;
 
-describe('horizontalWheelDelta', () => {
-  it('follows a trackpad swipe sideways and lets a vertical one through', () => {
-    expect(horizontalWheelDelta({ deltaX: 40, deltaY: 3, deltaMode: 0, shiftKey: false }, PAGE)).toBe(40);
-    expect(horizontalWheelDelta({ deltaX: 2, deltaY: 60, deltaMode: 0, shiftKey: false }, PAGE)).toBeNull();
-  });
+const sample = (deltaX: number, deltaY: number, timeStamp: number, deltaMode = 0, shiftKey = false) =>
+  ({deltaX, deltaY, timeStamp, deltaMode, shiftKey});
 
-  it('reads a plain wheel held with Shift, the only sideways gesture a mouse has', () => {
-    expect(horizontalWheelDelta({ deltaX: 0, deltaY: 100, deltaMode: 0, shiftKey: true }, PAGE)).toBe(100);
-    // Without Shift the same wheel scrolls the hours, as it always did
-    expect(horizontalWheelDelta({ deltaX: 0, deltaY: 100, deltaMode: 0, shiftKey: false }, PAGE)).toBeNull();
+describe('calendar wheel gestures', () => {
+  it('keeps the chosen axis during diagonal momentum and releases it after a pause', () => {
+    const horizontal = createWheelReader('x');
+    expect(horizontal(sample(1, 0, 0), PAGE)).toBeNull();
+    expect(horizontal(sample(30, 4, 10), PAGE)).toBe(31);
+    expect(horizontal(sample(2, 7, 50), PAGE)).toBe(2);
+    expect(horizontal(sample(0, 6, 80), PAGE)).toBe(0);
+    expect(horizontal(sample(5, 70, 300), PAGE)).toBeNull();
+    expect(horizontal(sample(8, 1, 310), PAGE)).toBeNull();
   });
-
-  it('converts the lines and pages Firefox reports into pixels', () => {
-    // Three lines sideways: a single notch of a Windows wheel
-    expect(horizontalWheelDelta({ deltaX: 3, deltaY: 0, deltaMode: 1, shiftKey: false }, PAGE)).toBe(48);
-    expect(horizontalWheelDelta({ deltaX: 1, deltaY: 0, deltaMode: 2, shiftKey: false }, PAGE)).toBe(PAGE);
+  it('supports line and page deltas, Shift-wheel and fractional precision input', () => {
+    expect(createWheelReader('x')(sample(0, 100, 0, 0, true), PAGE)).toBe(100);
+    expect(createWheelReader('y')(sample(0, 3, 0, 1), PAGE)).toBe(48);
+    expect(createWheelReader('x')(sample(-1, 0, 0, 2), PAGE)).toBe(-PAGE);
+    const vertical = createWheelReader('y');
+    expect(vertical(sample(0, 1.75, 1), PAGE)).toBeNull();
+    expect(vertical(sample(0.5, 2.25, 8), PAGE)).toBe(4);
+    expect(vertical(sample(3, 0.25, 16), PAGE)).toBe(0.25);
+  });
+  it('leaves pinch zoom and shifted month wheel events to the browser', () => {
+    for (const axis of ['x','y'] as const) {
+      expect(createWheelReader(axis)({...sample(10, 20, 0), ctrlKey:true}, PAGE)).toBeNull();
+    }
+    expect(createWheelReader('y')(sample(0, 100, 0, 0, true), PAGE)).toBeNull();
+    expect(isDetentWheel(sample(8, 1, 0, 0, true))).toBe(false);
   });
 });
 
@@ -96,6 +108,8 @@ describe('releaseFlick', () => {
     expect(releaseFlick({ offset: -120 }, COLUMN)).toBe(1);
     expect(releaseFlick({ offset: -70 }, COLUMN)).toBe(0);
     expect(releaseFlick({ offset: 120 }, COLUMN)).toBe(-1);
+    expect(releaseFlick({ offset: -COLUMN / 2 }, COLUMN)).toBe(1);
+    expect(releaseFlick({ offset: COLUMN / 2 }, COLUMN)).toBe(-1);
   });
 });
 

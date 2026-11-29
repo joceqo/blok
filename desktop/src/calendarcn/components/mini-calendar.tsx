@@ -44,8 +44,7 @@ interface MiniCalendarProps {
    */
   currentDate?: Date;
   /**
-   * Days the calendar view shows. They're highlighted, and the month of the
-   * last one is shown.
+   * Days on screen. The first one anchors the displayed month.
    */
   visibleDays?: Date[];
   /** Called with the day picked, or with today from "Revenir à aujourd’hui" */
@@ -57,20 +56,12 @@ interface MiniCalendarProps {
   className?: string;
 }
 
-/**
- * Month the mini calendar should display for the current navigation state.
- * Week and day views anchor to the LAST visible day, matching the header
- * (a week crossing into a new month shows the new month, like Notion
- * Calendar). Month view passes no visible days and anchors to `currentDate`.
- */
+/** Keep the leading day visible, including when a range crosses into another month. */
 function getAnchorMonth(
   currentDate: Date | undefined,
   visibleDays: Date[] | undefined,
 ): Date | undefined {
-  if (visibleDays && visibleDays.length > 0) {
-    return visibleDays[visibleDays.length - 1];
-  }
-  return currentDate;
+  return visibleDays?.[0] ?? currentDate;
 }
 
 /**
@@ -123,6 +114,7 @@ export function MiniCalendar({
     if (!visibleDays || visibleDays.length === 0) return undefined;
 
     return {
+      rangeStart: (date: Date) => isSameDay(visibleDays[0], date),
       inView: (date: Date) => visibleDays.some((d) => isSameDay(d, date)),
     };
   }, [visibleDays]);
@@ -324,6 +316,7 @@ function MiniCalendarDayButton({
       data-outside={modifiers.outside}
       data-today={modifiers.today}
       data-in-view={isInView}
+      data-range-start={Boolean(modifiers.rangeStart)}
       className={cn(
         // Hit area: the whole cell plus half of the week row's mb-0.5 gap above
         // and below, so the pointer never crosses a dead zone between days
@@ -331,6 +324,7 @@ function MiniCalendarDayButton({
         "text-foreground hover:text-accent-foreground data-[outside=true]:text-muted-foreground data-[selected-single=true]:text-primary-foreground data-[today=true]:hover:!text-primary-foreground",
         // Visible box: a size-7 ::before centered in the hit area, behind the label
         "before:absolute before:inset-0 before:-z-10 before:m-auto before:size-7 before:rounded-sm hover:before:bg-calendar-day-hover data-[in-view=true]:hover:before:bg-calendar-day-hover-current-week data-[selected-single=true]:before:bg-primary data-[today=true]:hover:before:!bg-primary",
+        "data-[range-start=true]:before:border data-[range-start=true]:before:border-muted-foreground",
         // Keyboard focus ring on the visible box, not the hit area: a 2px
         // inset border-ring, like EVENT_FOCUS_RING_CLASS
         "focus-visible:before:border-2 focus-visible:before:border-ring",

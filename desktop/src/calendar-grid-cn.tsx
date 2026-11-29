@@ -1,6 +1,6 @@
 import {shellText, shellLocale} from './shell-i18n';
 import {useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode} from 'react';
-import {startOfDay, startOfWeek} from 'date-fns';
+import {startOfDay} from 'date-fns';
 import {initialCalendarLocale, loadCalendarLocale} from './calendar-locale';
 import {CalendarCommands} from './calendar-commands-cn';
 import {CalendarHeader} from './calendarcn/components/calendar-header';
@@ -91,7 +91,7 @@ export function CalendarGrid(props: CalendarGridProps) {
     return () => { current = false; };
   }, [language]);
   const day = date.getTime();
-  const periodStart = useMemo(() => view === 'week' && numberOfDays === 7 ? startOfWeek(day, {weekStartsOn: 1}) : startOfDay(day), [view, day, numberOfDays]);
+  const periodStart = useMemo(() => startOfDay(day), [day]);
   const originals = useMemo(() => new Map(events.map(event => [keyOf(event), event])), [events, keyOf]);
   const drawnId = useRef<string | null>(null);
   const display = useMemo(() => {

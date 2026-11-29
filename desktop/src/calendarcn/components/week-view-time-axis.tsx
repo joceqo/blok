@@ -13,6 +13,7 @@ export function WeekViewTimeAxis({
   hours,
   hourHeight,
   labels,
+  endLabel,
   highlighted = false,
   className,
 }: WeekViewTimeAxisProps) {
@@ -36,12 +37,21 @@ export function WeekViewTimeAxis({
         return (
           <div
             key={hourSlot.hour}
-            className="text-muted-foreground relative pr-2 text-right text-xxs"
+            className="text-muted-foreground relative pr-2 text-right text-xs"
           >
-            {/* Show label at top of each cell, skip the first row (it would sit on the grid's top edge) */}
-            {index > 0 && label && (
-              <span className="absolute top-0 right-2 -translate-y-[55%] leading-none whitespace-nowrap">
+            {label && (
+              <span
+                className={cn(
+                  "absolute top-0 right-2 leading-none whitespace-nowrap",
+                  index > 0 && "-translate-y-1/2",
+                )}
+              >
                 {label}
+              </span>
+            )}
+            {index === hours.length - 1 && endLabel && (
+              <span className="absolute right-2 bottom-0 leading-none whitespace-nowrap">
+                {endLabel}
               </span>
             )}
           </div>

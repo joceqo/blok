@@ -1417,27 +1417,18 @@ export function stepsByDay(view: ViewType, numberOfDays: number): boolean {
   return view === "week" && getWeekViewStepDays(numberOfDays) < DAYS_PER_WEEK;
 }
 
-/**
- * Returns the first day of the period that contains `date`: the day itself
- * in day view, the agenda and a week view shorter than a week, the start of
- * its week otherwise, and January 1 in year view. With weekends hidden, day
- * view and a week view shorter than a week start on the next weekday
- * instead of a Saturday or Sunday.
- */
+/** A time grid starts on the chosen day, or the next visible weekday. */
 export function getPeriodStart(
   date: Date,
   view: ViewType,
-  weekStartsOn: WeekStartsOn,
-  numberOfDays: number,
+  _weekStartsOn: WeekStartsOn,
+  _numberOfDays: number,
   showWeekends = true,
 ): Date {
   if (view === "year") return startOfYear(date);
   if (view === "month") return startOfMonth(date);
   if (view === "agenda") return startOfDay(date);
-  if (stepsByDay(view, numberOfDays)) {
-    return getFirstShownDay(startOfDay(date), showWeekends);
-  }
-  return startOfWeek(date, { weekStartsOn });
+  return getFirstShownDay(startOfDay(date), showWeekends);
 }
 
 /**

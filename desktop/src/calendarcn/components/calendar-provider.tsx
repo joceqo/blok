@@ -2542,11 +2542,11 @@ function CalendarStateProvider({
   const goToDate = React.useCallback(
     (date: Date) =>
       setCurrentDate(
-        stepsByDay(view, numberOfDays)
+        view === "day" || view === "week"
           ? getFirstShownDay(date, showWeekends)
           : date,
       ),
-    [view, numberOfDays, showWeekends, setCurrentDate],
+    [view, showWeekends, setCurrentDate],
   );
 
   // Series math runs on the stored instants; the arrows get the
@@ -2693,7 +2693,7 @@ function CalendarStateProvider({
       }
       setNumberOfDays(count);
       if (view !== "week") return;
-      // Going back to a full week starts on the week's first day again
+      // Keep the same leading day as the number of columns changes.
       setCurrentDate((prev) => {
         const next = getPeriodStart(
           prev,
@@ -2809,11 +2809,8 @@ function CalendarStateProvider({
     (day: WeekStartsOn) => {
       if (day === weekStartsOn) return;
       setWeekStartsOnState(day);
-      // A full week or a month grid starts on the new day: keep the week
-      // around the middle of the first one on screen (from Sunday May 31,
-      // Monday weeks show June 1-7, not May 25-31). Day steps start on any
-      // day anyway.
-      if (view !== "week" && view !== "month") return;
+      // Week views keep their visible date when the mini-calendar changes its first weekday.
+      if (view !== "month") return;
       setCurrentDate((prev) => {
         const middle = addDays(prev, WEEK_MIDDLE_OFFSET);
         const next = getPeriodStart(
@@ -2861,7 +2858,7 @@ function CalendarStateProvider({
   const toggleWeekends = React.useCallback(() => {
     setViewSettings((prev) => ({ ...prev, showWeekends: !prev.showWeekends }));
     // Hiding them: a day view on a Saturday or Sunday moves to Monday
-    if (!showWeekends || !stepsByDay(view, numberOfDays)) return;
+    if (!showWeekends || (view !== "day" && view !== "week")) return;
     setCurrentDate((prev) => {
       const next = getFirstShownDay(prev, false);
       return next.getTime() === prev.getTime() ? prev : next;

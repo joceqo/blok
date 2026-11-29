@@ -116,9 +116,19 @@
   --color-calendar-avatar: var(--calendar-avatar);
   --color-calendar-avatar-foreground: var(--calendar-avatar-foreground);
   --color-calendar-highlight: var(--calendar-highlight);
+  /* Day/week grid. Weekend fills the Saturday and Sunday columns. Hour-line
+     marks 08:00 through 18:00; off-hour-line marks the other hours. Day-line
+     separates dates vertically. All-day-divider is the draggable edge between
+     the all-day strip and the hours. Light and dark values are defined below. */
   --color-calendar-weekend: var(--calendar-weekend);
   --color-calendar-hour-line: var(--calendar-hour-line);
+  --color-calendar-off-hour-line: var(--calendar-off-hour-line);
   --color-calendar-day-line: var(--calendar-day-line);
+  --color-calendar-all-day-divider: var(--calendar-all-day-divider);
+  /* All-day pills inherit their calendar or event color. Ink draws the title,
+     tint fills the unselected pill. Resolve these on the event itself. */
+  --color-calendar-pill-ink: var(--event);
+  --color-calendar-pill-tint: var(--event-bg);
   --color-calendar-current-week: var(--calendar-current-week);
   --color-calendar-day-hover: var(--calendar-day-hover);
   --color-calendar-day-hover-current-week: var(
@@ -153,6 +163,11 @@
  */
 :root {
   --radius: 0.625rem;
+  /* Maximum label width before an ellipsis, even for multi-day events.
+     Narrow columns can truncate earlier. Shared by both themes. */
+  --calendar-event-title-max-width: 22ch;
+  /* Keep all-day labels compact even when the duration covers several days. */
+  --calendar-all-day-title-max-width: 12ch;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -245,11 +260,11 @@
   --calendar-avatar: #b1b1b1;
   --calendar-avatar-foreground: #ffffff;
   --calendar-highlight: #602c2b;
-  --calendar-weekend: #fcfcfc;
-  /* The day separators carry the grid, as they do on macOS: the day a thing
-     is on is what the eye looks for first, the hour it is at second. The
-     hour lines keep `--border` and read under them. */
-  --calendar-day-line: #d4d4d4;
+  --calendar-weekend: #f9f9f9;
+  --calendar-hour-line: rgb(0 0 0 / 11%);
+  --calendar-off-hour-line: rgb(0 0 0 / 3.5%);
+  --calendar-day-line: rgb(0 0 0 / 14%);
+  --calendar-all-day-divider: #d9d9d9;
   --calendar-current-week: #edece9;
   --calendar-day-hover: #eeece8;
   --calendar-day-hover-current-week: #e2e1dc;
@@ -360,8 +375,11 @@ html.dark,
   --calendar-avatar: #b1b1b1;
   --calendar-avatar-foreground: #ffffff;
   --calendar-highlight: #602c2b;
-  --calendar-weekend: #181818;
-  --calendar-day-line: #3a3a3a;
+  --calendar-weekend: #202020;
+  --calendar-hour-line: rgb(255 255 255 / 14%);
+  --calendar-off-hour-line: rgb(255 255 255 / 5%);
+  --calendar-day-line: rgb(255 255 255 / 19%);
+  --calendar-all-day-divider: var(--calendar-day-line);
   --calendar-current-week: #2e2e2e;
   --calendar-day-hover: #2e2e2e;
   --calendar-day-hover-current-week: #3d3d3d;

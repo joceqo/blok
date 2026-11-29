@@ -8,9 +8,12 @@ export function toCalendarCN(
 ): DetailedCalendarEvent {
   const start = parseISO(event.start);
   const end = parseISO(event.end);
+  const googleSource = event.allDay && event.source?.id.startsWith('google:') ? event.source.id : '';
   return {
     id: key, title: event.title, start, end: event.allDay ? addDays(end, -1) : end,
     isAllDay: event.allDay, calendarId,
+    ...(googleSource.endsWith('#contacts@group.v.calendar.google.com') && {kind: 'birthday' as const}),
+    ...(googleSource.endsWith('#holiday@group.v.calendar.google.com') && {isHoliday: true}),
     color: event.source?.color ?? color,
   };
 }

@@ -55,28 +55,34 @@ export interface FlickStep {
 /** No gesture under way */
 export const restingFlick: FlickState = { offset: 0 };
 
-/**
- * The sideways pixels a wheel event asks for, or `null` when it is a vertical
- * scroll the hours should keep.
- *
- * A mouse has no sideways wheel, so Shift with a plain wheel is the only
- * gesture it can make, and Firefox reports its steps in lines or pages rather
- * than pixels.
- */
-export function horizontalWheelDelta(
-  event: WheelLike,
-  pageWidth: number,
-): number | null {
-  const unit = wheelUnit(event.deltaMode, pageWidth);
-  if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
-    return event.deltaX * unit;
-  }
-  // A wheel held with Shift, the sideways gesture of a mouse. Only when the
-  // device sends no deltaX of its own, which macOS and Chrome already do.
-  if (event.shiftKey && event.deltaX === 0 && event.deltaY !== 0) {
-    return event.deltaY * unit;
-  }
-  return null;
+export const WHEEL_QUIET_MS = 150;
+
+/** Keep the same axis through diagonal motion and its momentum tail. */
+export function createWheelReader(axis: "x" | "y") {
+  let last = -Infinity;
+  let locked: "x" | "y" | undefined;
+  let startX = 0, startY = 0;
+  return (event: WheelLike & { timeStamp: number; ctrlKey?: boolean; metaKey?: boolean }, pageSize: number): number | null => {
+    if (event.ctrlKey || event.metaKey) return null;
+    const unit = wheelUnit(event.deltaMode, pageSize);
+    const shifted = event.shiftKey && event.deltaX === 0;
+    const x = (shifted ? event.deltaY : event.deltaX) * unit;
+    const y = (shifted ? 0 : event.deltaY) * unit;
+    if (x === 0 && y === 0) return null;
+    if (event.timeStamp - last >= WHEEL_QUIET_MS || isDetentWheel(event)) {
+      locked = undefined;
+      startX = startY = 0;
+    }
+    last = event.timeStamp;
+    if (!locked) {
+      startX += x;
+      startY += y;
+      if (Math.max(Math.abs(startX), Math.abs(startY)) < 3) return null;
+      locked = Math.abs(startX) > Math.abs(startY) ? "x" : "y";
+      if (locked === axis) return axis === "x" ? startX : startY;
+    }
+    return locked === axis ? (axis === "x" ? x : y) : null;
+  };
 }
 
 /**
@@ -87,7 +93,8 @@ export function horizontalWheelDelta(
  * instead. Firefox reports a wheel in lines or pages rather than pixels.
  */
 export function isDetentWheel(event: WheelLike): boolean {
-  return event.shiftKey || event.deltaMode !== 0;
+  return event.deltaMode !== 0 || (event.shiftKey && event.deltaX === 0 &&
+    (Math.abs(event.deltaY) === 100 || Math.abs(event.deltaY) === 120));
 }
 
 /** A page of steps: what a wheel reporting in pages (`deltaMode` 2) asks for */
@@ -97,7 +104,9 @@ export function flickLimit(stepSize: number, pageSteps: number): number {
 
 /** The steps a grid shift stands for. The grid shifts against the direction of travel. */
 export function flickSteps(offset: number, stepSize: number): number {
-  return stepSize > 0 ? -Math.round(offset / stepSize) : 0;
+  if (stepSize <= 0) return 0;
+  const steps = Math.round(Math.abs(offset) / stepSize);
+  return steps ? -Math.sign(offset) * steps : 0;
 }
 
 /** Steps the grid draws on each side of the visible ones, a fixed number */

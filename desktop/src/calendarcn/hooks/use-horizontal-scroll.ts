@@ -4,12 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   advanceFlick,
   flickLimit,
-  horizontalWheelDelta,
+  createWheelReader,
+  WHEEL_QUIET_MS,
   isDetentWheel,
   releaseFlick,
   restingFlick,
   type FlickState,
 } from "../lib/scroll-flick";
+import { isInsideCalendarPopover } from "../components/calendar-popover-context";
 import { usePrefersReducedMotion } from "./use-media-query";
 
 interface UseHorizontalScrollOptions {
@@ -17,12 +19,6 @@ interface UseHorizontalScrollOptions {
   dayColumnWidth: number;
   /** Day columns on screen */
   visibleDays: number;
-  /**
-   * Columns the view moves in one step. A week view that re-anchors on the
-   * first day of the week moves by whole weeks: stepping a single day there
-   * is pulled straight back to the same Monday, or past it.
-   */
-  navStep?: number;
   onNavigate: (daysDelta: number) => void;
   disabled?: boolean;
 }
@@ -35,15 +31,12 @@ interface UseHorizontalScrollReturn {
   triggerSlideAnimation: (daysDelta: number) => void;
 }
 
-/** A gesture has ended once the wheel has been quiet for this long */
-const SCROLL_END_DEBOUNCE_MS = 150;
 const SNAP_ANIMATION_MS = 200;
 
 export function useHorizontalScroll({
   containerRef,
   dayColumnWidth,
   visibleDays,
-  navStep = 1,
   onNavigate,
   disabled,
 }: UseHorizontalScrollOptions): UseHorizontalScrollReturn {
@@ -127,7 +120,7 @@ export function useHorizontalScroll({
   const triggerSlideAnimation = useCallback(
     (daysDelta: number) => {
       if (dayColumnWidth <= 0 || isAnimating || isScrolling) return;
-      if (prefersReducedMotion) return;
+      if (prefersReducedMotion || Math.abs(daysDelta) > 1) return;
 
       // Start from the opposite direction to create slide effect
       const startOffset = daysDelta * dayColumnWidth;
@@ -152,7 +145,6 @@ export function useHorizontalScroll({
     if (!container) return;
 
     /** Columns one navigation step covers */
-    const stride = Math.max(1, navStep);
 
     /** The gesture is over once the wheel has been quiet, momentum included */
     const waitForQuiet = () => {
@@ -161,21 +153,20 @@ export function useHorizontalScroll({
         restTimer.current = null;
         const gesture = flick.current;
         flick.current = restingFlick;
-        snapAndNavigate(releaseFlick(gesture, dayColumnWidth * stride) * stride);
-      }, SCROLL_END_DEBOUNCE_MS);
+        snapAndNavigate(releaseFlick(gesture, dayColumnWidth));
+      }, WHEEL_QUIET_MS);
     };
 
+    const readWheel = createWheelReader("x");
     const handleWheel = (e: WheelEvent) => {
-      if (disabled || dayColumnWidth <= 0) return;
-
-      const delta = horizontalWheelDelta(
-        e,
-        flickLimit(dayColumnWidth, visibleDays),
-      );
-      // A vertical scroll belongs to the hours
+      if (disabled || e.defaultPrevented || isInsideCalendarPopover(e.target) || dayColumnWidth <= 0) return;
+      const delta = readWheel(e, flickLimit(dayColumnWidth, visibleDays));
       if (delta === null) return;
-
       e.preventDefault();
+      if (!delta) {
+        if (restTimer.current) waitForQuiet();
+        return;
+      }
 
       // One notch of a mouse wheel: a day of its own, travelled now. Notches
       // come far apart, so a gesture made of them would end between any two.
@@ -183,7 +174,7 @@ export function useHorizontalScroll({
         if (restTimer.current) clearTimeout(restTimer.current);
         restTimer.current = null;
         flick.current = restingFlick;
-        snapAndNavigate(Math.sign(delta) * stride);
+        snapAndNavigate(Math.sign(delta));
         return;
       }
 
@@ -195,9 +186,9 @@ export function useHorizontalScroll({
       // crosses are travelled at once, so the shift it holds stays under one
       // and the gesture goes as far as it is pushed without ever drawing
       // further than the buffer.
-      const step = advanceFlick(flick.current, -delta, dayColumnWidth * stride);
+      const step = advanceFlick(flick.current, -delta, dayColumnWidth);
       flick.current = step.state;
-      if (step.travelNow !== 0) onNavigateRef.current(step.travelNow * stride);
+      if (step.travelNow !== 0) onNavigateRef.current(step.travelNow);
       setScrollOffset(step.state.offset);
       waitForQuiet();
     };
@@ -214,7 +205,6 @@ export function useHorizontalScroll({
     containerRef,
     dayColumnWidth,
     visibleDays,
-    navStep,
     disabled,
     snapAndNavigate,
     flushSnap,

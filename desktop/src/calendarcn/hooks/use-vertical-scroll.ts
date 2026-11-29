@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   advanceFlick,
+  bufferSteps,
   flickLimit,
-  horizontalWheelDelta,
+  createWheelReader,
+  WHEEL_QUIET_MS,
   isDetentWheel,
   releaseFlick,
   restingFlick,
   type FlickState,
 } from "../lib/scroll-flick";
+import { isInsideCalendarPopover } from "../components/calendar-popover-context";
 import { usePrefersReducedMotion } from "./use-media-query";
 
 interface UseVerticalScrollOptions {
@@ -37,9 +40,6 @@ interface UseVerticalScrollReturn {
   /** Trigger a slide animation for programmatic navigation */
   triggerSlideAnimation: (rowsDelta: number) => void;
 }
-
-/** Debounce time after last wheel event before snapping */
-const SCROLL_END_DEBOUNCE_MS = 150;
 
 /** Duration of snap/slide CSS transition */
 const SNAP_ANIMATION_MS = 200;
@@ -106,7 +106,7 @@ export function useVerticalScroll({
         return;
       }
 
-      if (prefersReducedMotion) {
+      if (prefersReducedMotion || Math.abs(rowsDelta) > bufferSteps(visibleRows)) {
         onNavigateRef.current(rowsDelta);
         rest();
         return;
@@ -121,14 +121,14 @@ export function useVerticalScroll({
       };
       snapTimer.current = setTimeout(flushSnap, SNAP_ANIMATION_MS);
     },
-    [rowHeight, prefersReducedMotion, flushSnap, rest],
+    [rowHeight, visibleRows, prefersReducedMotion, flushSnap, rest],
   );
 
   // Programmatic slide animation for button/keyboard navigation
   const triggerSlideAnimation = useCallback(
     (rowsDelta: number) => {
       if (rowHeight <= 0 || isAnimating || isScrolling) return;
-      if (prefersReducedMotion) return;
+      if (prefersReducedMotion || Math.abs(rowsDelta) > bufferSteps(visibleRows)) return;
 
       const startOffset = rowsDelta * rowHeight;
       setSlideOffset(startOffset);
@@ -143,7 +143,7 @@ export function useVerticalScroll({
         });
       });
     },
-    [rowHeight, isAnimating, isScrolling, prefersReducedMotion],
+    [rowHeight, visibleRows, isAnimating, isScrolling, prefersReducedMotion],
   );
 
   useEffect(() => {
@@ -158,37 +158,26 @@ export function useVerticalScroll({
         const gesture = flick.current;
         flick.current = restingFlick;
         snapAndNavigate(releaseFlick(gesture, rowHeight));
-      }, SCROLL_END_DEBOUNCE_MS);
+      }, WHEEL_QUIET_MS);
     };
 
+    const readWheel = createWheelReader("y");
     const handleWheel = (e: WheelEvent) => {
-      if (disabled || rowHeight <= 0) return;
-
-      // This grid pages downwards, so it reads the wheel the other way round:
-      // its own axis is the vertical one, and a sideways scroll is not for it.
-      // Spelled out field by field: a WheelEvent's deltas live on its
-      // prototype, so spreading one copies none of them.
-      const wheel = {
-        deltaX: e.deltaY,
-        deltaY: e.deltaX,
-        deltaMode: e.deltaMode,
-        // Shift turns a wheel sideways, which is the week grid's axis, not this one
-        shiftKey: false,
-      };
-      const delta = horizontalWheelDelta(
-        wheel,
-        flickLimit(rowHeight, visibleRows),
-      );
+      if (disabled || e.defaultPrevented || isInsideCalendarPopover(e.target) || rowHeight <= 0) return;
+      const delta = readWheel(e, flickLimit(rowHeight, visibleRows));
       if (delta === null) return;
-
       e.preventDefault();
+      if (!delta) {
+        if (restTimer.current) waitForQuiet();
+        return;
+      }
 
       // One notch of a mouse wheel: a row of its own, travelled now
-      if (isDetentWheel(wheel)) {
+      if (isDetentWheel(e)) {
         if (restTimer.current) clearTimeout(restTimer.current);
         restTimer.current = null;
         flick.current = restingFlick;
-        snapAndNavigate(Math.sign(delta));
+        snapAndNavigate(Math.sign(delta) * (e.deltaMode === 2 ? visibleRows : 1));
         return;
       }
 
