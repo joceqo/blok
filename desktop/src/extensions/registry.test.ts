@@ -74,7 +74,7 @@ describe('what an extension may contribute beyond a tool', () => {
       ok: { default: () => ({ slots: { 'shell.headerActions': [{ id: 'sync', render: () => document.createElement('button') }] } }) },
     }), { native: true });
 
-    expect(loaded.slots['shell.headerActions']?.map(e => e.id)).toEqual(['sync']);
+    expect(loaded.slots['shell.headerActions']?.map(e => e.id)).toContain('sync');
     expect(loaded.failures).toHaveLength(1);
   });
 
@@ -93,7 +93,8 @@ describe('what an extension may contribute beyond a tool', () => {
       odd: { default: () => ({ slots: { 'shell.nowhere': [{ id: 'x', render: () => document.createElement('b') }] } }) },
     }), { native: true });
 
-    expect(Object.keys(loaded.slots)).toEqual([]);
+    // Only what Blok ships is left: the extension published nothing at all.
+    expect(loaded.slots['shell.headerActions']?.map(e => e.id)).toEqual(['theme-preview']);
     expect(loaded.failures).toHaveLength(1);
   });
 });
@@ -153,5 +154,32 @@ describe('an extension that intercepts', () => {
 
     expect(loaded.tools).toEqual({});
     expect(loaded.failures).toHaveLength(1);
+  });
+});
+
+describe('extensions that ship with Blok', () => {
+  it('go through the same door as an installed one, and are there without a server', async () => {
+    const loaded = await loadExtensions({
+      list: () => Promise.reject(new Error('offline')),
+      load: vi.fn(),
+    }, { native: true });
+
+    // A bundled extension is not a privileged path: it fills the same slots,
+    // through the same registry, and the server being unreachable does not
+    // take it away.
+    expect(loaded.slots['shell.headerActions']?.map(e => e.id)).toContain('theme-preview');
+  });
+
+  it('is replaced, not doubled, when an installed one claims its id', async () => {
+    const loaded = await loadExtensions(endpoint([entry('mine')], {
+      mine: { default: () => ({ slots: { 'shell.headerActions': [
+        { id: 'theme-preview', render: () => { const b = document.createElement('button'); b.textContent = 'À moi'; return b; } },
+      ] } }) },
+    }), { native: true });
+
+    const entries = loaded.slots['shell.headerActions']?.filter(e => e.id === 'theme-preview') ?? [];
+
+    expect(entries).toHaveLength(1);
+    expect(entries[0].render().textContent).toBe('À moi');
   });
 });

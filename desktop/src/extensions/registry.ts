@@ -1,10 +1,11 @@
 import type { ToolConstructable, ToolSettings } from '../../../types';
 import type { HostService } from '../../../types/tools/tool-description';
 import type { OperationName } from '../../../src/components/constants/operations';
-import type { SlotName } from '../../../src/components/constants/slots';
+import { SLOT, type SlotName } from '../../../src/components/constants/slots';
 import { createHooks, type Hook, type HookRegistry } from '../../../src/shared/extensions/hooks';
 import { createServices, type ServiceRegistry } from '../../../src/shared/extensions/services';
-import { createSlots, type SlotEntry } from '../../../src/shared/extensions/slots';
+import { createSlots, type SlotEntry, type SlotRegistry } from '../../../src/shared/extensions/slots';
+import { BUNDLED } from './bundled';
 import { mayRun, type ExtensionHost } from '../../../src/shared/extensions/trust';
 
 /**
@@ -54,6 +55,20 @@ export interface LoadedExtensions {
 
 const empty = (): LoadedExtensions => ({ tools: {}, slots: {}, services: createServices(), hooks: createHooks(), refused: [], failures: [] });
 
+/** Collects one contribution into the registries, after it has been read whole. */
+function collect(loaded: LoadedExtensions, slots: SlotRegistry, contribution: ExtensionContribution, by: string): void {
+  Object.assign(loaded.tools, contribution.tools);
+  for (const [slot, items] of Object.entries(contribution.slots ?? {})) {
+    for (const item of items ?? []) slots.add(slot as SlotName, item);
+  }
+  for (const [service, implementation] of Object.entries(contribution.services ?? {})) {
+    loaded.services.provide(service as HostService, implementation, by);
+  }
+  for (const [operation, hook] of Object.entries(contribution.hooks ?? {})) {
+    loaded.hooks.on(operation as OperationName, hook as Hook);
+  }
+}
+
 /**
  * Loads every installed extension, and never lets one of them close the door.
  *
@@ -67,11 +82,29 @@ const empty = (): LoadedExtensions => ({ tools: {}, slots: {}, services: createS
  */
 export async function loadExtensions(endpoint: ExtensionEndpoint, host: ExtensionHost): Promise<LoadedExtensions> {
   const loaded = empty();
+  // Accumulated through the slot registry rather than raw arrays, so a slot
+  // keeps one winner per id: an installed extension claiming a bundled one's
+  // id REPLACES it instead of sitting beside it.
+  const slots = createSlots();
+
+  // Bundled first, so an installed extension can take a place from one. They
+  // go through the same door — a bundled extension is not a privileged path —
+  // and an unreachable server does not take them away.
+  for (const bundled of BUNDLED) {
+    try {
+      collect(loaded, slots, { ...bundled.contribute() }, bundled.id);
+    } catch (error) {
+      loaded.failures.push({
+        id: bundled.id,
+        name: bundled.name,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+
   const installed = await endpoint.list().catch(() => null);
 
-  if (!installed) return loaded;
-
-  for (const entry of installed) {
+  for (const entry of installed ?? []) {
     if (!mayRun('code', host)) { loaded.refused.push(entry); continue; }
     try {
       const module = await endpoint.load(entry.id);
@@ -80,33 +113,14 @@ export async function loadExtensions(endpoint: ExtensionEndpoint, host: Extensio
       // describing itself fails the whole extension rather than leaving half
       // of one installed — which the reader cannot tell apart from a whole
       // one. bb's rule: a mount that throws publishes none of its surfaces.
-      // It also means a surface added later takes part without being named.
       const contribution: ExtensionContribution = { ...module.default() };
-      const tools = { ...contribution.tools };
-      // Staged through a throwaway registry so an unknown slot name throws
-      // here, before anything of this extension reaches the editor.
+      // Staged through throwaway registries so an unknown slot or operation
+      // throws here, before anything of this extension reaches the editor.
       const staged = createSlots();
       const stagedHooks = createHooks();
 
-      for (const [slot, items] of Object.entries(contribution.slots ?? {})) {
-        for (const item of items ?? []) staged.add(slot as SlotName, item);
-      }
-      for (const [operation, hook] of Object.entries(contribution.hooks ?? {})) {
-        stagedHooks.on(operation as OperationName, hook as Hook);
-      }
-
-      Object.assign(loaded.tools, tools);
-      for (const [slot, items] of Object.entries(contribution.slots ?? {})) {
-        const name = slot as SlotName;
-
-        loaded.slots[name] = [...(loaded.slots[name] ?? []), ...(items ?? [])];
-      }
-      for (const [service, implementation] of Object.entries(contribution.services ?? {})) {
-        loaded.services.provide(service as HostService, implementation, entry.id);
-      }
-      for (const [operation, hook] of Object.entries(contribution.hooks ?? {})) {
-        loaded.hooks.on(operation as OperationName, hook as Hook);
-      }
+      collect({ ...empty(), services: loaded.services, hooks: stagedHooks }, staged, contribution, entry.id);
+      collect(loaded, slots, contribution, entry.id);
     } catch (error) {
       loaded.failures.push({
         id: entry.id,
@@ -114,6 +128,12 @@ export async function loadExtensions(endpoint: ExtensionEndpoint, host: Extensio
         reason: error instanceof Error ? error.message : String(error),
       });
     }
+  }
+
+  for (const name of Object.values(SLOT)) {
+    const entries = slots.entries(name);
+
+    if (entries.length) loaded.slots[name] = entries;
   }
 
   return loaded;

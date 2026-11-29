@@ -21,6 +21,7 @@ On startup the shell applies the canonical `apps/service/schema.sql` inside a tr
 | `GET /api/workspaces/:slug/members` and `PATCH/DELETE /api/workspaces/:slug/members/:userId` | List workspace members, change a role, or remove a member and their grants. |
 | `/api/workspaces/:slug/teamspaces` | List and manage teams, their members and linked pages. |
 | `GET /api/workspaces/:slug/chats` and `PUT/DELETE .../chats/:id` | Read, keep or forget the signed-in member's assistant conversations. A conversation belongs to its holder inside the space, so a workmate reads none of them. |
+| `GET /api/workspaces/:slug/extensions`, `PUT/DELETE .../extensions/:id` and `GET .../extensions/:id/module.js` | List, install, remove and serve a workspace's extensions. What is served is the snapshot taken when an admin installed it, pinned to that revision — the page it lives in stays editable, and editing it changes nothing until someone installs again. The code goes out as a module so the client imports it rather than evaluating a string. |
 | `GET/PUT /internal/documents/:id` | Load or persist a collaboration projection using the service credential and document revision. |
 | `GET /healthz` | Check PostgreSQL connectivity. |
 
