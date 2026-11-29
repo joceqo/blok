@@ -48,6 +48,8 @@ const SURFACE_SOURCE = join(SRC_DIR, 'components', 'constants', 'surfaces.ts');
 const SURFACE_DTS = join(TYPES_DIR, 'surfaces.d.ts');
 const SLOT_SOURCE = join(SRC_DIR, 'components', 'constants', 'slots.ts');
 const SLOT_DTS = join(TYPES_DIR, 'slots.d.ts');
+const OPERATION_SOURCE = join(SRC_DIR, 'components', 'constants', 'operations.ts');
+const OPERATION_DTS = join(TYPES_DIR, 'operations.d.ts');
 
 /** Recursively collect every `.d.ts` file under `types/`. */
 function collectDeclarationFiles(dir: string): string[] {
@@ -276,6 +278,43 @@ describe('types/slots.d.ts stays in sync with src SLOT', () => {
 
     // Removing a slot is a breaking change under the published-types law, so a
     // name must not be held for good until that is a deliberate decision.
+    expect(keys.filter((key) => !key.startsWith('experimental_'))).toEqual([]);
+  });
+});
+
+describe('types/operations.d.ts stays in sync with src OPERATION', () => {
+  const pairsOf = (source: string): Record<string, string> => {
+    const pairs: Record<string, string> = {};
+
+    for (const [, key, value] of source.matchAll(/^\s*(?:readonly\s+)?([A-Za-z]\w*)\s*:\s*'([^']+)'\s*[,;]/gm)) {
+      pairs[key] = value;
+    }
+
+    return pairs;
+  };
+
+  it('declares exactly the operations the runtime OPERATION ships', () => {
+    const sourcePairs = pairsOf(readFileSync(OPERATION_SOURCE, 'utf-8'));
+    const declaredPairs = pairsOf(readFileSync(OPERATION_DTS, 'utf-8'));
+
+    const missing = Object.keys(sourcePairs).filter((key) => !(key in declaredPairs)).sort();
+    const stale = Object.keys(declaredPairs).filter((key) => !(key in sourcePairs)).sort();
+    const mismatched = Object.keys(sourcePairs)
+      .filter((key) => key in declaredPairs && declaredPairs[key] !== sourcePairs[key])
+      .sort();
+
+    expect(
+      { missing, stale, mismatched },
+      'types/operations.d.ts drifted from src/components/constants/operations.ts. ' +
+        'Run `node scripts/generate-operations-dts.mjs` to regenerate it.',
+    ).toEqual({ missing: [], stale: [], mismatched: [] });
+  });
+
+  it('keeps every operation name born experimental_', () => {
+    const keys = Object.keys(pairsOf(readFileSync(OPERATION_SOURCE, 'utf-8')));
+
+    // Naming an operation hands over a decision the core used to make alone.
+    // A wrong seam costs every consumer, so none is held for good yet.
     expect(keys.filter((key) => !key.startsWith('experimental_'))).toEqual([]);
   });
 });

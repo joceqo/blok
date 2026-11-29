@@ -1,6 +1,8 @@
 import type { ToolConstructable, ToolSettings } from '../../../types';
 import type { HostService } from '../../../types/tools/tool-description';
+import type { OperationName } from '../../../src/components/constants/operations';
 import type { SlotName } from '../../../src/components/constants/slots';
+import { createHooks, type Hook, type HookRegistry } from '../../../src/shared/extensions/hooks';
 import { createServices, type ServiceRegistry } from '../../../src/shared/extensions/services';
 import { createSlots, type SlotEntry } from '../../../src/shared/extensions/slots';
 import { mayRun, type ExtensionHost } from '../../../src/shared/extensions/trust';
@@ -29,6 +31,8 @@ export interface ExtensionContribution {
   slots?: Partial<Record<SlotName, SlotEntry[]>>;
   /** Host jobs to take over. Exactly one holder each; the last one wins. */
   services?: Partial<Record<HostService, unknown>>;
+  /** Acts of the core to watch, rewrite, refuse or answer in place of. */
+  hooks?: Partial<Record<OperationName, Hook>>;
 }
 
 export interface ExtensionEndpoint {
@@ -41,13 +45,14 @@ export interface LoadedExtensions {
   tools: Record<string, ToolConstructable | ToolSettings>;
   slots: Partial<Record<SlotName, SlotEntry[]>>;
   services: ServiceRegistry;
+  hooks: HookRegistry;
   /** Installed, but refused by the trust gate — not an error, a decision. */
   refused: ExtensionEntry[];
   /** Installed and allowed, but it threw. Reported, never fatal. */
   failures: { id: string; name: string; reason: string }[];
 }
 
-const empty = (): LoadedExtensions => ({ tools: {}, slots: {}, services: createServices(), refused: [], failures: [] });
+const empty = (): LoadedExtensions => ({ tools: {}, slots: {}, services: createServices(), hooks: createHooks(), refused: [], failures: [] });
 
 /**
  * Loads every installed extension, and never lets one of them close the door.
@@ -81,9 +86,13 @@ export async function loadExtensions(endpoint: ExtensionEndpoint, host: Extensio
       // Staged through a throwaway registry so an unknown slot name throws
       // here, before anything of this extension reaches the editor.
       const staged = createSlots();
+      const stagedHooks = createHooks();
 
       for (const [slot, items] of Object.entries(contribution.slots ?? {})) {
         for (const item of items ?? []) staged.add(slot as SlotName, item);
+      }
+      for (const [operation, hook] of Object.entries(contribution.hooks ?? {})) {
+        stagedHooks.on(operation as OperationName, hook as Hook);
       }
 
       Object.assign(loaded.tools, tools);
@@ -94,6 +103,9 @@ export async function loadExtensions(endpoint: ExtensionEndpoint, host: Extensio
       }
       for (const [service, implementation] of Object.entries(contribution.services ?? {})) {
         loaded.services.provide(service as HostService, implementation, entry.id);
+      }
+      for (const [operation, hook] of Object.entries(contribution.hooks ?? {})) {
+        loaded.hooks.on(operation as OperationName, hook as Hook);
       }
     } catch (error) {
       loaded.failures.push({

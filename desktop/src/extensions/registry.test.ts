@@ -129,3 +129,29 @@ describe('painting a slot into the shell', () => {
     expect(host.querySelectorAll('button')).toHaveLength(1);
   });
 });
+
+describe('an extension that intercepts', () => {
+  it('has its hook run, and a refusal stops the operation', async () => {
+    const { OPERATION } = await import('../../../src/components/constants/operations');
+    const { HookDenied } = await import('../../../src/shared/extensions/hooks');
+    const loaded = await loadExtensions(endpoint([entry('guard', 'Garde')], {
+      guard: { default: () => ({ hooks: { 'block.insert': async () => { throw new HookDenied('non'); } } }) },
+    }), { native: true });
+
+    await expect(
+      loaded.hooks.run(OPERATION.experimental_blockInsert, {}, () => 'inséré'),
+    ).rejects.toThrow('non');
+  });
+
+  it('fails the whole extension when it hooks an operation nobody declared', async () => {
+    const loaded = await loadExtensions(endpoint([entry('odd')], {
+      odd: { default: () => ({
+        tools: { demo: {} },
+        hooks: { 'block.nowhere': async (_input: unknown, next: () => unknown) => next() },
+      }) },
+    }), { native: true });
+
+    expect(loaded.tools).toEqual({});
+    expect(loaded.failures).toHaveLength(1);
+  });
+});
