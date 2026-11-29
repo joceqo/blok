@@ -61,7 +61,11 @@ export const newView = (
 ): DatabaseViewConfig => {
   const base: DatabaseViewConfig = {
     ...seed,
-    groupBy: seed.groupBy,
+    // Spread, never `groupBy: seed.groupBy`: an ungrouped view would then carry
+    // the key holding `undefined`, which is not a JSON value. The page
+    // projection refuses a document it cannot represent, so that one empty key
+    // made every later edit on a database unsavable.
+    ...(seed.groupBy === undefined ? {} : { groupBy: seed.groupBy }),
     sorts: seed.sorts ?? [],
     filters: seed.filters ?? [],
     visibleProperties: seed.visibleProperties ?? [],

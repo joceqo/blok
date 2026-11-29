@@ -125,7 +125,8 @@ function send(peer: Peer, frame: SyncWireFrame) {
   peer.ws.send(encode(frame));
 }
 
-function classifyUpdate(doc: Doc, update: Uint8Array, project?: PageStorage['validate']) {
+function classifyUpdate(doc: Doc, update: Uint8Array, project?: PageStorage['validate'],
+    onUnprojectable?: (error: unknown) => void) {
   const probe = new Doc();
   try {
     applyUpdate(probe, encodeStateAsUpdate(doc));
@@ -133,7 +134,17 @@ function classifyUpdate(doc: Doc, update: Uint8Array, project?: PageStorage['val
     probe.on('update', () => { changed = true; });
     applyUpdate(probe, update);
     if (probe.store.pendingStructs !== null || probe.store.pendingDs !== null) return { kind:'invalid' } as const;
-    return {kind:changed ? 'changed' : 'unchanged', data:project?.(probe)} as const;
+    // The projection is a DERIVED view, so its refusal is not a verdict on the
+    // update. Yjs read this one and applied it; refusing it here would be the
+    // one backend out of four that rejects a readable update — Go, C# and Rust
+    // admit on `apply` alone — and it locks the editor over a document a peer
+    // could save. Without `data` the commit publishes no record, and the export
+    // path owns the failure: it already logs it once and keeps the write-back
+    // owed (`unprojectable`).
+    let data: Record<string, unknown> | undefined;
+    try { data = project?.(probe); }
+    catch (error) { onUnprojectable?.(error); }
+    return {kind:changed ? 'changed' : 'unchanged', data} as const;
   } catch { return {kind:'invalid'} as const; }
   finally { probe.destroy(); }
 }
@@ -269,6 +280,16 @@ export async function openDocumentRoom(options: RoomOptions) {
     /** A document the projection cannot represent, said once rather than per edit. */
     let unprojectable = false;
 
+    /**
+     * A projection that refused, said once per spell rather than per edit —
+     * the same latch the export path uses, so the two never double up.
+     */
+    function reportUnprojectable(error: unknown) {
+      if (unprojectable) return;
+      unprojectable = true;
+      console.warn(`Could not project document "${documentId}" for its record: ${reasonOf(error)}`);
+    }
+
     function oweExport() {
       exportDirty = true;
       if (dirtySince === 0) dirtySince = Date.now();
@@ -397,7 +418,7 @@ export async function openDocumentRoom(options: RoomOptions) {
       const spent = recorded(operationId,digest);
       if (spent) return spent;
       if (expected && (expected.lineage !== tag.lineage || expected.sequence !== head)) return {kind:'precondition'};
-      const candidate = classifyUpdate(doc,update,storage?.validate);
+      const candidate = classifyUpdate(doc,update,storage?.validate,reportUnprojectable);
       if (candidate.kind === 'invalid') return {kind:'invalid'};
       // An edit that changes nothing records nothing, so its key stays spendable.
       if (candidate.kind === 'unchanged' && head > 0n) return {kind:'settled',sequence:head};
@@ -495,7 +516,7 @@ export async function openDocumentRoom(options: RoomOptions) {
           // nobody as null, never as the empty string a missing id reads as.
           actorId:(who.actorId ?? who.id) || null,
           project:storage?.validate,operations,commit:async (id,digest,update) => {
-            const candidate = classifyUpdate(doc,update,storage?.validate);
+            const candidate = classifyUpdate(doc,update,storage?.validate,reportUnprojectable);
             if (candidate.kind === 'invalid') throw new Error('Invalid restore');
             return commit(who,id,digest,update,2,candidate.data);
           }});
@@ -575,7 +596,7 @@ export async function openDocumentRoom(options: RoomOptions) {
           // v1 write on CanWrite alone, never on whether the sender has synced.
           if (!identity.write || frame.update.length>MAX_APPEND_BYTES) break;
           const update=frame.update;
-          const candidate=classifyUpdate(doc,update,storage?.validate);
+          const candidate=classifyUpdate(doc,update,storage?.validate,reportUnprojectable);
           if (candidate.kind==='changed') await commit(identity,randomBytes(16).toString('hex'),
             createHash('sha256').update(update).digest(),update,1,candidate.data,peer);
           break;

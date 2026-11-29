@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyUpdate, Doc, encodeStateAsUpdate } from 'yjs';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { applyUpdate, Doc, encodeStateAsUpdate, encodeStateVector } from 'yjs';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { initializePage, newBaseline, pageDirectory } from './page-seed.ts';
 import { restorePage, seedUpdate } from './page-document.ts';
 import { MAX_APPEND_BYTES } from '../journal/append.ts';
@@ -216,5 +216,43 @@ it('hands its record-notes setting down to the history routes', async () => {
     expect(rows.filter((row) => Object.hasOwn(row, 'actors'))).toEqual([]);
   } finally {
     await quiet.room.close();
+  }
+});
+
+/**
+ * A document the page projection cannot represent is still a document. Yjs read
+ * and applied the update, so the edit is durable — the projection is a derived
+ * view, and its refusal already has a home on the export path (`unprojectable`),
+ * which logs it once and keeps going. The door that admits writes must not also
+ * refuse it: Go, C# and Rust reject `invalid-update` for an unreadable or
+ * unappliable update ONLY, and Node being the one backend that refuses a
+ * readable one locks the editor over a database a peer could save.
+ */
+it('commits a readable update whose page projection refuses it, rather than calling it invalid', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: null, version: '1', lineage: null, sequence: null }))));
+  const projecting = await openDocumentRoom({
+    directory: pageDirectory(root, 'page-1'),
+    documentId: 'page-1',
+    allowedOrigins: new Set([origin]),
+    authorize: async () => editor,
+    projection: { origin: 'http://localhost:8080', secret: 's'.repeat(40) },
+  });
+
+  try {
+    const before = encodeStateVector(replica);
+    // A page field outside title/icon/cover: `exportPage` throws on exactly this.
+    replica.getMap('page').set('unprojectable-field', 'x');
+    const update = encodeStateAsUpdate(replica, before);
+
+    const outcome = await projecting.apply(
+      { operationId: 'a'.repeat(32), digest: digestOf('stray-field'), update },
+      editor,
+      'editor'
+    );
+
+    expect(outcome).toMatchObject({ ok: true });
+  } finally {
+    await projecting.close();
+    vi.unstubAllGlobals();
   }
 });

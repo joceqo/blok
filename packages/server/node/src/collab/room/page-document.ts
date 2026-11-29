@@ -26,7 +26,7 @@ const richText = new ProjectionSerializer({ htmlToSegments: htmlToSegmentsNode }
 function store() {
   return new DocumentStore(new ProjectionSerializer({ htmlToSegments: htmlToSegmentsNode }));
 }
-function requireJson(value: unknown): void {
+function requireJson(value: unknown, path = '$'): void {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
   if (
     typeof value === 'number' &&
@@ -35,14 +35,17 @@ function requireJson(value: unknown): void {
   )
     return;
   if (Array.isArray(value)) {
-    value.forEach(requireJson);
+    value.forEach((item, index) => requireJson(item, `${path}[${index}]`));
     return;
   }
   if (value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
-    Object.values(value).forEach(requireJson);
+    Object.entries(value).forEach(([key, item]) => requireJson(item, `${path}.${key}`));
     return;
   }
-  throw new Error('Unrepresentable page value');
+  const kind = value === undefined ? 'undefined'
+    : typeof value === 'number' ? `number(${String(value)})`
+    : `${typeof value}/${Object.prototype.toString.call(value)}/${(value as object)?.constructor?.name ?? '?'}`;
+  throw new Error(`Unrepresentable page value at ${path}: ${kind}`);
 }
 function output(s: DocumentStore, extra: Record<string, unknown>): Record<string, unknown> {
   const data = { ...extra, blocks: s.toJSON(), ...readPageFields(s.page) };
