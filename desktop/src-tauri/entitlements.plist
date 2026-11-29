@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!--
+    Notarisation requires the hardened runtime, which forbids writable-executable
+    memory. The bundled Node runs V8, which compiles JavaScript as it goes: with
+    no JIT entitlement the embedded server dies at launch and the app has no
+    backend. Nothing else is asked for — the app signs every binary it ships, so
+    it needs no library-validation escape, and it passes no DYLD_* variable to
+    the processes it starts.
+  -->
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+</dict>
+</plist>
