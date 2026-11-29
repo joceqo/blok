@@ -3,7 +3,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { decode } from '../../../../../../src/components/modules/collaboration/sync-wire.ts';
 import { startAllRooms, startWorkspaceRooms } from './preview.ts';
@@ -72,6 +72,27 @@ it.skipIf(!['darwin','linux'].includes(process.platform)).each([false,true])('au
       const state = await fetch(host.url.replace('ws:', 'http:')+'cold/state',{headers:{Authorization:'Bearer valid'}});
       expect(state.status).toBe(200);
       expect(await state.json()).toEqual({blocks:[]});
+      // Keep the journal intact and change the shell revision behind its anchor.
+      // The next cold open must surface attach's original exception on both transports.
+      const snapshot = snapshots.get('cold')!;
+      snapshots.set('cold', {...snapshot, version:'9'});
+      const logged = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const stateUrl = host.url.replace('ws:', 'http:') + 'cold/state';
+        expect((await fetch(stateUrl)).status).toBe(401);
+        const failed = await fetch(stateUrl, {headers:{Authorization:'Bearer valid'}});
+        const detail = {
+          documentId:'cold', transport:'http', stage:'open', error:'ProjectionDiverged',
+          message:'Canonical projection changed since the journal was last confirmed',
+        };
+        expect(failed.status).toBe(503);
+        expect(await failed.json()).toEqual(detail);
+        await expect(open('cold')).rejects.toThrow('503');
+        const messages = logged.mock.calls.map(([line]) => JSON.parse(line.slice('collab: room request failed '.length)));
+        expect(messages).toEqual([detail, {...detail,transport:'websocket'}]);
+      } finally {
+        logged.mockRestore();
+      }
     }
     expect(snapshots.get('a')?.version).toBe('1');
     expect(snapshots.get('b')?.version).toBe('1');

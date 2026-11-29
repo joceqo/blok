@@ -179,6 +179,17 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
   }
   let admissions = 0;
 
+  function roomFailure(documentId: string, transport: 'http' | 'websocket', stage: string, error: unknown): string {
+    // The URL and protocol offers can both carry a ticket. Log only the document id.
+    const detail = JSON.stringify({
+      documentId, transport, stage,
+      error: error instanceof Error ? error.constructor.name : 'Error',
+      message: error instanceof Error ? error.message : String(error),
+    });
+    console.warn('collab: room request failed ' + detail);
+    return detail;
+  }
+
   const recheckKey = options.recheckSecret && createHash('sha256').update('Bearer '+options.recheckSecret).digest();
   const http = createServer(async (req, res) => {
     if (req.method === 'GET' && req.url === '/healthz') {
@@ -235,31 +246,45 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
       const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1] ??
         (typeof req.headers['x-blok-ticket']==='string' ? req.headers['x-blok-ticket'] : undefined) ?? url.searchParams.get('ticket');
       if (!token) { res.writeHead(401).end(); return; }
-      if (stopping || admissions >= 256) { res.writeHead(503).end(); return; }
+      if (stopping || admissions >= 256) {
+        const body = roomFailure(id, 'http', 'admission', stopping ? 'Host stopping' : 'Admission limit reached');
+        res.writeHead(503, {'Content-Type':'application/json'}).end(body);
+        return;
+      }
       admissions++;
       let resident:RoomResident|undefined;
+      let stage = 'authorize';
       try {
         const identity = await options.authorize(token,id);
         if (!inScope(identity) || (req.method !== 'GET' && !identity.write)) { res.writeHead(403).end(); return; }
         if (url.pathname==='/api/blok/sync/'+id+'/reset') {
           if (req.method!=='POST') { res.writeHead(405).end(); return; }
+          stage = 'reset';
           res.writeHead(await reset(id,token,identity)).end(); return;
         }
         const confirmed = String(req.headers['x-blok-restore-confirm'] ?? '').split(',').map(k=>k.trim());
         if (req.method === 'POST') {
+          stage = 'confirmations';
           const body = await confirmations(req);
           if (!body) { res.writeHead(413).end(); return; }
           confirmed.push(...body);
         }
+        stage = 'reserve';
         resident = await rooms.reserve(id);
+        stage = 'open';
         const room = await resident.room;
+        stage = 'history';
         const result = await room.history({url,asJSON:req.headers.accept?.includes('application/json'),method:req.method ?? '',key:req.headers['blok-idempotency-key'] as string|undefined,
           match:req.headers['if-match'],confirmed}, identity, token);
         res.setHeader('Access-Control-Expose-Headers','Blok-History-Lineage, Blok-History-Sequence, Blok-Doc-Lineage, Blok-Doc-Sequence, ETag, X-Blok-Restore-Refusal');
-        res.writeHead(result.status,{'Content-Type':'application/json',...('headers' in result && result.headers)});
-        res.end('body' in result ? JSON.stringify(result.body) : undefined);
-      } catch (error) { res.writeHead(error instanceof DocumentPurged ? 403 : 503).end(); }
-      finally { if (resident) rooms.release(id,resident); admissions--; }
+        const body = 'body' in result ? JSON.stringify(result.body) : undefined;
+        res.writeHead(result.status,{'Content-Type':'application/json',...('headers' in result && result.headers)}).end(body);
+      } catch (error) {
+        const body = roomFailure(id, 'http', stage, error);
+        if (error instanceof DocumentPurged) res.writeHead(403).end();
+        else if (stage === 'authorize') res.writeHead(503).end();
+        else res.writeHead(503, {'Content-Type':'application/json'}).end(body);
+      } finally { if (resident) rooms.release(id,resident); admissions--; }
       return;
     }
     res.writeHead(404).end();
@@ -267,7 +292,10 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
 
   http.on('upgrade', async (req, socket, handshake) => {
     socket.on('error', () => socket.destroy());
-    const refuse = (status: string) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+    const refuse = (status: string, body = '') => {
+      const headers = body ? 'Content-Type: application/json\r\nCache-Control: no-store\r\n' : '';
+      socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n${headers}Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+    };
     const url = req.url ?? '';
     const id = singlePage
       ? (url === '/api/blok/sync/'+encodeURIComponent(singlePage) ? singlePage : undefined)
@@ -277,8 +305,12 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
     const offers = req.headers['sec-websocket-protocol']?.split(',').map(p => p.trim()) ?? [];
     const tickets = offers.filter(p => p !== 'blok-sync.v2' && p !== 'blok-sync.v1');
     if ((!offers.includes('blok-sync.v2') && !offers.includes('blok-sync.v1')) || tickets.length !== 1 || !tickets[0]) { refuse('401 Unauthorized'); return; }
-    if (stopping || admissions >= 256) { refuse('503 Service Unavailable'); return; }
+    if (stopping || admissions >= 256) {
+      refuse('503 Service Unavailable', roomFailure(id, 'websocket', 'admission', stopping ? 'Host stopping' : 'Admission limit reached'));
+      return;
+    }
     admissions++;
+    let stage = 'authorize';
     let reserved: RoomResident | undefined;
     function release() {
       if (!reserved) return;
@@ -288,18 +320,24 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
     }
     try {
       const ticket = tickets[0];
-      const identity = await options.authorize(ticket,id).catch(() => null);
+      const identity = await options.authorize(ticket,id);
       if (!inScope(identity)) { refuse('403 Forbidden'); return; }
       if (socket.destroyed) return;
+      stage = 'reserve';
       const entry = await rooms.reserve(id);
       reserved = entry;
+      stage = 'open';
       const room = await entry.room;
-      if (stopping || !room.available() || socket.destroyed) { refuse('503 Service Unavailable'); return; }
+      if (socket.destroyed) return;
+      stage = 'upgrade';
+      if (stopping || !room.available()) throw new Error(stopping ? 'Host stopping' : 'Room unavailable');
       socket.once('close', release);
       sockets.handleUpgrade(req,socket,handshake,ws => room.connect(ws,ticket,identity));
     } catch(error) {
       release();
-      refuse(error instanceof DocumentPurged ? '403 Forbidden' : '503 Service Unavailable');
+      const body = roomFailure(id, 'websocket', stage, error);
+      if (stage === 'authorize' || error instanceof DocumentPurged) refuse('403 Forbidden');
+      else refuse('503 Service Unavailable', body);
     } finally {
       if (socket.destroyed || socket.writableEnded) release();
       admissions--;
