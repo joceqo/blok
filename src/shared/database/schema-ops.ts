@@ -56,16 +56,13 @@ export const createDefaultSchema = (mintId: (name: string) => string): PropertyD
  * The tree id derives from the view id, so seeded clients write the same one.
  */
 export const newView = (
-  seed: Pick<DatabaseViewConfig, 'id' | 'name' | 'type' | 'position'> & ViewCreateConfig,
+  { groupBy, subGroupBy, ...seed }: Pick<DatabaseViewConfig, 'id' | 'name' | 'type' | 'position'> & ViewCreateConfig,
   schema: PropertyDefinition[]
 ): DatabaseViewConfig => {
   const base: DatabaseViewConfig = {
     ...seed,
-    // Spread, never `groupBy: seed.groupBy`: an ungrouped view would then carry
-    // the key holding `undefined`, which is not a JSON value. The page
-    // projection refuses a document it cannot represent, so that one empty key
-    // made every later edit on a database unsavable.
-    ...(seed.groupBy === undefined ? {} : { groupBy: seed.groupBy }),
+    ...(groupBy === undefined ? {} : { groupBy }),
+    ...(subGroupBy === undefined ? {} : { subGroupBy }),
     sorts: seed.sorts ?? [],
     filters: seed.filters ?? [],
     visibleProperties: seed.visibleProperties ?? [],

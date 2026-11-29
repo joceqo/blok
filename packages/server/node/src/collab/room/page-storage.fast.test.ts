@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Doc, applyUpdate, encodeStateAsUpdate } from 'yjs';
+import { Doc, Map as YMap, applyUpdate, encodeStateAsUpdate } from 'yjs';
 import { afterEach, beforeEach, it, expect, vi } from 'vitest';
 import { inspectJournal } from '../journal/inspect.ts';
 import { envelope, exportPage, matchesProjection, restorePage, seedUpdate } from './page-document.ts';
@@ -72,6 +72,37 @@ it('reattaches a journal with tracked host values and keeps them outside the pag
   }
 });
 
+it('projects legacy undefined block data like Go while leaving the journal intact', async () => {
+  const grouped = { id: 'board', groupBy: 'status' };
+  const ungrouped = { id: 'table', nested: { label: null }, order: [null, 'second'] };
+  const page = { blocks: [{ id: 'db', type: 'database', data: { views: [grouped, ungrouped] } }] };
+  const doc = new Doc();
+  try {
+    applyUpdate(doc, seedUpdate(page));
+    const block = doc.getMap<YMap<unknown>>('blocks').get('db')!;
+    const data = block.get('data') as YMap<unknown>;
+    // Older writers could store an explicit undefined in a Y.Map or in an atomic object.
+    const views = data.get('views') as YMap<unknown>;
+    const rows = views.get('__rows') as YMap<YMap<unknown>>;
+    const table = rows.get('table')!;
+    table.set('groupBy', undefined);
+    table.set('nested', { label: null, missing: undefined });
+    table.set('order', [undefined, 'second']);
+    const baseline = newBaseline(encodeStateAsUpdate(doc));
+    const lineage = baseline.lineage.toString('hex');
+    await initializePage(root, 'page', baseline, '{}', async () => {});
+    await rm(join(pageDirectory(root, 'page'), 'node-projection.json'));
+    const storage = await remote(JSON.stringify({ version: '130', lineage, sequence: '0', data: page }));
+    await storage.attach(doc, lineage, 0n);
+    expect(storage.validate(doc)).toStrictEqual(page);
+    expect(table.has('groupBy')).toBe(true);
+    table.set('groupBy', Infinity);
+    expect(() => storage.validate(doc)).toThrow(/groupBy: number\(Infinity\)/);
+  } finally {
+    doc.destroy();
+  }
+});
+
 /**
  * The refusal reaches a human through one `console.warn` on the export path,
  * so naming only the rule leaves nothing to act on: a document has hundreds of
@@ -83,8 +114,7 @@ it('names the path and the kind of a value the projection cannot represent', () 
   try {
     applyUpdate(doc, seedUpdate({ blocks: [{ id: 'b', type: 'paragraph', data: { text: 'x' } }] }));
 
-    // Shaped like the database view config that locked the editor: a key held
-    // by a nested object, holding nothing.
+    // The JSON envelope is supplied by the host and must already be representable.
     expect(() => exportPage(doc, { views: [{ id: 'v', groupBy: undefined }] }))
       .toThrow(/\$\.views\[0\]\.groupBy: undefined/);
   } finally {

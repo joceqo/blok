@@ -26,7 +26,8 @@ const richText = new ProjectionSerializer({ htmlToSegments: htmlToSegmentsNode }
 function store() {
   return new DocumentStore(new ProjectionSerializer({ htmlToSegments: htmlToSegmentsNode }));
 }
-function requireJson(value: unknown, path = '$'): void {
+function requireJson(value: unknown, path = '$', allowUndefined = false): void {
+  if (allowUndefined && value === undefined) return;
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
   if (
     typeof value === 'number' &&
@@ -35,11 +36,11 @@ function requireJson(value: unknown, path = '$'): void {
   )
     return;
   if (Array.isArray(value)) {
-    value.forEach((item, index) => requireJson(item, `${path}[${index}]`));
+    value.forEach((item, index) => requireJson(item, `${path}[${index}]`, allowUndefined));
     return;
   }
   if (value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
-    Object.entries(value).forEach(([key, item]) => requireJson(item, `${path}.${key}`));
+    Object.entries(value).forEach(([key, item]) => requireJson(item, `${path}.${key}`, allowUndefined));
     return;
   }
   const kind = value === undefined ? 'undefined'
@@ -48,9 +49,17 @@ function requireJson(value: unknown, path = '$'): void {
   throw new Error(`Unrepresentable page value at ${path}: ${kind}`);
 }
 function output(s: DocumentStore, extra: Record<string, unknown>): Record<string, unknown> {
-  const data = { ...extra, blocks: s.toJSON(), ...readPageFields(s.page) };
-  requireJson(data);
-  return JSON.parse(JSON.stringify(data));
+  const pageFields = readPageFields(s.page);
+  requireJson({ ...extra, ...pageFields });
+  const blocks = s.toJSON();
+  for (const [index, { data, ...fields }] of blocks.entries()) {
+    const path = `$.blocks[${index}]`;
+    requireJson(fields, path);
+    // Go projects undefined block-data members by omitting the key, and array slots as null.
+    // JSON.stringify below applies both rules without changing the Yjs document.
+    requireJson(data, path + '.data', true);
+  }
+  return JSON.parse(JSON.stringify({ ...extra, blocks, ...pageFields }));
 }
 const blockKeys = new Set([
   'id',

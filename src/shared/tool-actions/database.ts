@@ -145,7 +145,7 @@ export const positionAround = <T extends { id: string; position: string }>(ctx: 
     : positionBetween(sorted[index - 1]?.position ?? null, item.position);
 };
 
-// newView keeps `groupBy: undefined` as the editor model does; saved JSON drops it, so a write must too.
+// Use the same JSON representation as a saved editor view.
 const savedView = (view: DatabaseViewConfig): DatabaseViewConfig => jsonCopy(view);
 
 const exactlyOnePlacement = (ctx: ToolActionContext, ref: Placement): void => {
