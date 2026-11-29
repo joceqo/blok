@@ -31,16 +31,18 @@ async function saveIndex(pool: PgPool, key: string, slug: string, body: unknown)
       FROM jsonb_to_recordset($2::jsonb) s(id text,position int)
       WHERE p.workspace_id=$1 AND p.id=s.id AND NOT p.deleted
         AND p.metadata->'position' IS DISTINCT FROM to_jsonb(s.position)`, [workspace.id, JSON.stringify(fixed)]);
-    await client.query(`UPDATE pages p SET metadata=s.metadata, trashed=s.trashed
+    await client.query(`UPDATE pages p SET metadata=s.metadata, trashed=s.trashed,
+      activity_edited_at=CASE WHEN p.metadata-'position' IS DISTINCT FROM s.metadata-'position' THEN now() ELSE p.activity_edited_at END,
+      activity_edited_by=CASE WHEN p.metadata-'position' IS DISTINCT FROM s.metadata-'position' THEN $3 ELSE p.activity_edited_by END
       FROM jsonb_to_recordset($2::jsonb) s(id text,metadata jsonb,trashed boolean)
       WHERE p.workspace_id=$1 AND p.id=s.id AND NOT p.deleted
-        AND (p.metadata,p.trashed) IS DISTINCT FROM (s.metadata,s.trashed)`, [workspace.id, JSON.stringify(updates)]);
+        AND (p.metadata,p.trashed) IS DISTINCT FROM (s.metadata,s.trashed)`, [workspace.id, JSON.stringify(updates), session.user_id]);
     // Reserve a global ID exactly once. A tombstone or a page in another
     // workspace cannot be resurrected and claimed through the index.
-    const inserted = await client.query(`INSERT INTO pages(id,workspace_id,metadata,trashed,visibility)
-      SELECT s.id,$1,s.metadata,s.trashed,s.visibility
+    const inserted = await client.query(`INSERT INTO pages(id,workspace_id,metadata,trashed,visibility,activity_created_at,activity_created_by)
+      SELECT s.id,$1,s.metadata,s.trashed,s.visibility,now(),$3
       FROM jsonb_to_recordset($2::jsonb) s(id text,metadata jsonb,trashed boolean,visibility text)
-      ON CONFLICT(id) DO NOTHING`, [workspace.id, JSON.stringify(creations)]);
+      ON CONFLICT(id) DO NOTHING`, [workspace.id, JSON.stringify(creations), session.user_id]);
     if (inserted.rowCount !== creations.length) throw new IndexError(409, 'Page ID already in use');
     await client.query(`INSERT INTO page_shares(page_id,user_id,level,granted_by)
       SELECT id,$1,'full',$1 FROM unnest($2::text[]) AS pages(id)`,

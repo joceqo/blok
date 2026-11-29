@@ -11,7 +11,11 @@ interface SyncNotice {
 export function documentSyncStatus(event: DocumentStatus | undefined, metadataPending: boolean): SyncNotice {
   const save = event?.save;
   if (save?.state === 'blocked' || save?.state === 'quarantined') {
-    return { state: 'error', message: shellText("Certaines modifications n’ont pas été enregistrées. Copiez-les avant de quitter cette page.") };
+    // The cause, spelled out. A user reporting this cannot open the inspector,
+    // and the quarantine that produced it lives in memory: once the page is
+    // gone, so is every trace of why it refused.
+    const cause = [save.state, save.reason, `${save.quarantinedOperations}`].filter(Boolean).join(' · ');
+    return { state: 'error', message: `${shellText("Certaines modifications n’ont pas été enregistrées. Copiez-les avant de quitter cette page.")} (${cause})` };
   }
   if (event?.status === 'error') {
     if (event.error === 'unauthorized' || event.error === 'forbidden') {
@@ -30,5 +34,5 @@ export function documentSyncStatus(event: DocumentStatus | undefined, metadataPe
   if (save?.state !== 'saved') {
     return { state: 'unconfirmed', message: shellText("Connexion établie · Enregistrement non confirmé.") };
   }
-  return { state: 'connected', message: shellText("Page synchronisée") };
+  return { state: 'connected', message: '' };
 }

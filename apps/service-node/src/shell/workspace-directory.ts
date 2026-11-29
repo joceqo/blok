@@ -201,6 +201,23 @@ export function workspaceDirectory(pool: PgPool) {
     if (mailed?.notices.length) await deliverNotificationMails(pool, mailed.workspace, mailed.notices);
     return c.json({ ok: true });
   });
+  router.get('/api/workspaces/:slug/pages/:id/activity', async c => {
+    const {slug, id} = c.req.param();
+    const key = sessionDigest(c);
+    if (!key) throw new HTTPException(401, {message: 'Sign in required'});
+    const activity = await inTransaction(pool, async db => {
+      await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const access = await documentAccess(db, key, id, slug);
+      if (!access.read) throw new HTTPException(404, {message: 'Page not found'});
+      const {rows: [row]} = await db.query(
+        `SELECT activity_created_at AS "createdAt", activity_created_by AS "createdBy",
+                activity_edited_at AS "editedAt", activity_edited_by AS "editedBy"
+         FROM pages WHERE id=$1 AND workspace_id=$2`, [id, access.workspace]);
+      return row;
+    });
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(activity);
+  });
   router.post('/api/workspaces/:slug/pages/:id/seed', bodyLimit({ maxSize: 8 << 20 }), async (c) => {
     const { document } = await readBody(c);
     if (!Array.isArray(document?.blocks))
@@ -267,12 +284,12 @@ export function workspaceDirectory(pool: PgPool) {
       const { scope, source } = await check(db);
       // Resolve inherited visibility before a copy changes parents.
       const added = await db.query(
-        `INSERT INTO pages(id,workspace_id,metadata,content,visibility)
+        `INSERT INTO pages(id,workspace_id,metadata,content,visibility,activity_created_at,activity_created_by)
         SELECT $1,p.workspace_id,p.metadata || jsonb_build_object('id',$1::text,'title',$2::text,'parentId',$3::text,
           'position',(SELECT count(*) FROM pages WHERE workspace_id=p.workspace_id)),
-          jsonb_set($4::jsonb,'{title}',to_jsonb($2::text)),CASE WHEN p.visibility='inherit' THEN $6 ELSE p.visibility END
+          jsonb_set($4::jsonb,'{title}',to_jsonb($2::text)),CASE WHEN p.visibility='inherit' THEN $6 ELSE p.visibility END,now(),$7
         FROM pages p WHERE p.id=$5 AND NOT p.trashed AND NOT p.deleted`,
-        [b.id, b.title, b.parentId ?? null, content, id, source.visibility],
+        [b.id, b.title, b.parentId ?? null, content, id, source.visibility, scope.user_id],
       );
       if (!added.rowCount) throw new HTTPException(404, { message: 'Source page not found' });
       await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES($1,$2,'full',$2)", [
