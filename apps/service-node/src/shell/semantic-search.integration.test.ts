@@ -1,8 +1,11 @@
+import { sealAiKey } from './ai-crypto.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { createShellApp } from './app.ts';
+import { indexLexicalPage } from './lexical-index.ts';
 import { createHostedAi } from './hosted-ai.ts';
 import { ensureVectorIndex } from './vector-index.ts';
 import { createEmbeddings, indexNextPage, PROJECTION, semanticHits } from './embeddings.ts';
@@ -225,4 +228,183 @@ it.skipIf(!url)('keeps French paraphrases and abstains on unrelated questions us
   } finally {
     client.release();
   }
+});
+
+it.skipIf(!url)('serves a saved replacement from the same block before either index rebuilds', async () => {
+  const workspace = 'instruction-freshness';
+  const page = 'procedure-badge';
+  const block = 'restitution';
+  const original = 'Déposer le badge au guichet chaque mardi.';
+  const replacement = 'Déposer le badge au guichet chaque jeudi.';
+  const paraphrase = 'Quand restituer ma carte professionnelle ?';
+
+  // A reproducible semantic match for the paraphrase. PostgreSQL, pgvector, the
+  // journal save, the two indexers and the search route all run normally.
+  const fixtureEmbed: ReturnType<typeof createEmbeddings> = async (_key, inputs) => inputs.map(input => {
+    const vector = Array<number>(1536).fill(0);
+    vector[input === paraphrase || input.includes('Déposer le badge') ? 0 : 1] = 1;
+    return vector;
+  });
+  const secret = 'integration-only-secret-for-journal-saves';
+  const shell = createShellApp(db, secret, new Set(), undefined, undefined, fixtureEmbed);
+  const search = async (query: string) => {
+    const response = await shell.request('/api/workspaces/' + workspace + '/search', {
+      method: 'POST', headers: {authorization: 'Bearer reader', 'content-type': 'application/json'},
+      body: JSON.stringify({query}),
+    });
+    expect(response.status).toBe(200);
+    return (await response.json()).sources;
+  };
+  const hit = (excerpt: string) => [{id: page, blockId: block, title: '', excerpt}];
+  await db.query('INSERT INTO workspaces(id,slug,name) VALUES($1,$1,$1)', [workspace]);
+  await db.query("INSERT INTO memberships VALUES($1,'reader','viewer')", [workspace]);
+  await db.query("INSERT INTO ai_credentials(scope,owner_id,encrypted_key,embeddings_enabled) VALUES('workspace',$1,$2,true)", [workspace,Buffer.from('fixture')]);
+  await db.query("INSERT INTO pages(id,workspace_id,metadata,visibility,content) VALUES($1,$2,'{}','workspace',$3)", [page,workspace,doc(block,original)]);
+  const build = async () => {
+    while (await indexLexicalPage(db)) {}
+    while (await indexNextPage(db, fixtureEmbed, new AbortController().signal)) {}
+  };
+  await build();
+  expect(await search(paraphrase)).toEqual(hit(original));
+  expect(await search('mardi')).toEqual(hit(original));
+
+  const saved = await shell.request('/internal/documents/' + page, {
+    method: 'PUT',
+    headers: {authorization:'Bearer '+secret,'content-type':'application/json','Blok-Doc-Version':'0',
+      'Blok-Doc-If-Match':'exact','Blok-Doc-Lineage':'test-journal','Blok-Doc-Sequence':'1',
+      'Blok-Doc-Expected-Lineage':'','Blok-Doc-Expected-Sequence':''},
+    body: JSON.stringify(doc(block,replacement)),
+  });
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual({version:'1'});
+
+  // No worker runs between the acknowledged save and these requests. The stale
+  // vector is still physically present, so a missing freshness filter is observable.
+  expect((await db.query('SELECT text FROM page_chunks WHERE page_id=$1',[page])).rows).toEqual([{text:original}]);
+  expect(await search('badge')).toEqual(hit(replacement));
+  expect(await search('jeudi')).toEqual(hit(replacement));
+  expect(await search('mardi')).toEqual([]);
+  expect(await search(paraphrase)).toEqual([]);
+
+  await build();
+  expect(await search(paraphrase)).toEqual(hit(replacement));
+});
+
+it.skipIf(!url)('applies grants and revocations to linked and inherited titles throughout indexing', async () => {
+  const space = 'changing-access';
+  const root = 'access-parent', target = 'access-target', guide = 'access-guide';
+  const privateParent = 'Titre du parent', linkedTitle = 'Calendrier interne';
+  const peer = 'access-peer';
+  const indexed: string[] = [];
+  const embedFixture: ReturnType<typeof createEmbeddings> = async (_key, inputs, _signal, stage) => {
+    if (stage === 'index') indexed.push(...inputs);
+    return inputs.map(() => [1,...Array(1535).fill(0)]);
+  };
+  const api = new Hono().route('/api/:slug/search', createWorkspaceSearch(db, embedFixture));
+  async function hits(actor: string) {
+    const response = await api.request('/api/'+space+'/search', {method:'POST',
+      headers:{authorization:'Bearer '+actor,'content-type':'application/json'},
+      body:JSON.stringify({query:'zoologie'})});
+    expect(response.status).toBe(200);
+    return (await response.json()).sources as {id:string;excerpt:string}[];
+  }
+  async function rebuild() {
+    while (await indexNextPage(db, embedFixture, new AbortController().signal)) {}
+  }
+  const guideDoc = (note: string) => ({blocks:[
+    {id:'guide-note',type:'paragraph',data:{text:note}},
+    {id:'guide-link',type:'page-link',data:{pageId:target}},
+  ]});
+  async function visibility(id:string, value:string) {
+    await db.query('UPDATE pages SET visibility=$2 WHERE id=$1',[id,value]);
+  }
+
+  await db.query('INSERT INTO workspaces(id,slug,name) VALUES($1,$1,$1)',[space]);
+  await db.query('INSERT INTO users(id,email) VALUES($1,$2)',[peer,'peer@fixture.test']);
+  await db.query("INSERT INTO sessions(id,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')",
+    [createHash('sha256').update(peer).digest('hex'),peer]);
+  await db.query("INSERT INTO memberships VALUES($1,'reader','viewer'),($1,$2,'viewer')",[space,peer]);
+  await db.query("INSERT INTO ai_credentials(scope,owner_id,encrypted_key,embeddings_enabled) VALUES('workspace',$1,$2,true)",
+    [space,Buffer.from('fixture')]);
+  await db.query(`INSERT INTO pages(id,workspace_id,metadata,visibility,content) VALUES
+    ($1,$4,$5,'private',null),($2,$4,$6,'inherit',$7),($3,$4,$8,'workspace',$9)`,
+    [root,target,guide,space,{title:privateParent},{title:linkedTitle,parentId:root},
+     doc('policy','Réunion à midi.'),{title:'Guide'},guideDoc('Consulter la procédure.')]);
+  await rebuild();
+  expect((await hits(peer)).map(hit=>hit.id)).toEqual([guide]);
+  expect((await hits(peer))[0]?.excerpt).not.toContain(linkedTitle);
+
+  // A personal grant changes the target's own search results immediately.
+  await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES($1,'reader','view','admin')",[target]);
+  expect((await hits('reader')).map(hit=>hit.id)).toContain(target);
+  expect((await hits(peer)).map(hit=>hit.id)).not.toContain(target);
+  expect((await hits('reader')).find(hit=>hit.id===guide)?.excerpt).not.toContain(linkedTitle);
+  await db.query("DELETE FROM page_shares WHERE page_id=$1 AND user_id='reader'",[target]);
+  expect((await hits('reader')).map(hit=>hit.id)).not.toContain(target);
+
+  // Open the parent to the space, then close it while a guide rebuild is in flight.
+  await visibility(root,'workspace');
+  await rebuild();
+  expect((await hits(peer)).find(hit=>hit.id===guide)?.excerpt).toContain(linkedTitle);
+  await db.query('UPDATE pages SET content=$2 WHERE id=$1',[guide,guideDoc('Nouvelle procédure.')]);
+  let release!:()=>void;
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  const paused=vi.fn(async (...args: Parameters<typeof embedFixture>) => {
+    await gate;
+    return embedFixture(...args);
+  });
+  const worker=indexNextPage(db,paused,new AbortController().signal);
+  try {
+    await vi.waitFor(()=>expect(paused).toHaveBeenCalled());
+    await visibility(root,'private');
+    const during=await hits(peer);
+    expect(during.map(hit=>hit.id)).not.toContain(target);
+    expect(during.some(hit=>hit.excerpt.includes(linkedTitle))).toBe(false);
+  } finally {
+    release();
+    await worker;
+  }
+  expect((await hits(peer)).some(hit=>hit.excerpt.includes(linkedTitle))).toBe(false);
+  await rebuild();
+  expect((await hits(peer)).find(hit=>hit.id===guide)?.excerpt).toBe('Nouvelle procédure.');
+
+  // An explicitly workspace-visible child may sit below a private ancestor.
+  indexed.length=0;
+  await visibility(target,'workspace');
+  await db.query('UPDATE pages SET content=$2 WHERE id=$1',[target,doc('policy','Réunion vendredi.')]);
+  await rebuild();
+  expect(indexed.some(input=>input.includes('Réunion vendredi.'))).toBe(true);
+  expect(indexed.some(input=>input.includes(privateParent))).toBe(false);
+  expect((await hits(peer)).find(hit=>hit.id===guide)?.excerpt).toContain(linkedTitle);
+  await visibility(target,'private');
+  expect((await hits(peer)).some(hit=>hit.excerpt.includes(linkedTitle))).toBe(false);
+  await rebuild();
+  expect((await hits(peer)).find(hit=>hit.id===guide)?.excerpt).toBe('Nouvelle procédure.');
+});
+
+it.skipIf(!url)('checks current inherited access for all pages used by a pending answer', async () => {
+  const ids = ['eg-parent', 'eg-child', 'eg-missing'];
+  const readable = async () => {
+    const reply = await post('search/access', {ids});
+    expect(reply.status).toBe(200);
+    return (await reply.json()).readable.sort();
+  };
+  await db.query(`INSERT INTO pages(id,workspace_id,metadata,visibility) VALUES
+    ('eg-parent','w','{}','workspace'),('eg-child','w','{"parentId":"eg-parent"}','inherit')`);
+  expect(await readable()).toEqual(['eg-child','eg-parent']);
+  await db.query("UPDATE pages SET visibility='private' WHERE id='eg-parent'");
+  expect(await readable()).toEqual([]);
+  await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES('eg-child','reader','view','admin')");
+  expect(await readable()).toEqual(['eg-child']);
+  await db.query("UPDATE pages SET trashed=true WHERE id='eg-child'");
+  expect(await readable()).toEqual([]);
+  expect((await post('search/access', {ids}, 'expired')).status).toBe(401);
+});
+
+
+it.each(['index','query'] as const)('masks credential text before the %s embedding request', async stage => {
+  const input = 'Voir Léa [1] — ' + 'ghp_' + 'bA12'.repeat(9);
+  const encrypted_key = sealAiKey(master, 'workspace:w', 'workspace-test-key');
+  await createEmbeddings(master, upstream)({workspace_id:'w', encrypted_key}, [input], new AbortController().signal, stage);
+  expect(requested.at(-1)).toBe('Voir Léa [1] — [clé masquée]');
 });

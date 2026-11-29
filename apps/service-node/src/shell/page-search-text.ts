@@ -109,7 +109,7 @@ export const pageSearchText = `coalesce((
   SELECT string_agg(regexp_replace(extracted.value, '<[^>]+>', ' ', 'g'), E'\n' ORDER BY ord)
   FROM ${blocksOf}
   CROSS JOIN LATERAL (SELECT ${blockText} AS value) extracted
-  WHERE extracted.value <> ''
+  WHERE b->>'type' IS DISTINCT FROM 'page-link' AND extracted.value <> ''
 ), '')`;
 
 /**
@@ -124,5 +124,14 @@ export const pageBlockText = `(
     CASE WHEN jsonb_typeof(b->'data'->'title')='string' THEN b->'data'->>'title' END AS label
   FROM ${blocksOf}
   CROSS JOIN LATERAL (SELECT ${blockText} AS value) extracted
-  WHERE extracted.value <> ''
+  WHERE b->>'type' IS DISTINCT FROM 'page-link' AND extracted.value <> ''
+)`;
+
+
+// Keep dynamic page links distinct from ordinary text written by the author.
+export const pageLinkTargets = `(
+  SELECT b->>'id' AS block_id,b->'data'->>'pageId' AS target
+  FROM jsonb_array_elements(${arrayAt("p.content->'blocks'")}) b
+  WHERE b->>'type'='page-link' AND jsonb_typeof(b->'data'->'pageId')='string'
+    AND b->'data'->>'pageId'<>''
 )`;

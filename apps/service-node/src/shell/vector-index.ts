@@ -58,6 +58,12 @@ export async function ensureVectorIndex(pool: Pick<PgPool, 'query'>, projection:
       due_at timestamptz DEFAULT now(), lease uuid, attempts integer NOT NULL DEFAULT 0
     );
     ALTER TABLE page_embedding_jobs ADD COLUMN IF NOT EXISTS model text;
+    ALTER TABLE page_embedding_jobs ADD COLUMN IF NOT EXISTS title_sources text[] NOT NULL DEFAULT '{}';
+    -- Find links in the saved document even while its first embedding is in flight.
+    CREATE INDEX IF NOT EXISTS embedding_page_links ON pages USING gin
+      (jsonb_path_query_array(content,'$.blocks[*].data.pageId'))
+      WHERE NOT deleted AND NOT trashed AND content @? '$.blocks[*].data.pageId';
+    CREATE INDEX IF NOT EXISTS embedding_page_parents ON pages(workspace_id,(metadata->>'parentId'));
     CREATE INDEX IF NOT EXISTS page_embedding_due ON page_embedding_jobs(due_at) WHERE due_at IS NOT NULL;
     CREATE OR REPLACE FUNCTION queue_page_embedding() RETURNS trigger LANGUAGE plpgsql AS $$
     BEGIN
@@ -68,24 +74,6 @@ export async function ensureVectorIndex(pool: Pick<PgPool, 'query'>, projection:
       END IF;
       INSERT INTO page_embedding_jobs(page_id) VALUES(NEW.id) ON CONFLICT(page_id)
         DO UPDATE SET due_at=now(), lease=NULL, attempts=0;
-      -- Every passage below this page carries this page's name in the trail it was embedded with.
-      -- Rename or move it and that trail is wrong everywhere underneath, while none of those rows
-      -- changed. Re-queue the whole subtree: renaming is rare, and a stale name is worse than a
-      -- few embeddings. The depth bound is the one pageStandings walks, and it also ends a cycle.
-      IF TG_OP='UPDATE' AND (OLD.metadata->>'title' IS DISTINCT FROM NEW.metadata->>'title'
-        OR OLD.metadata->>'parentId' IS DISTINCT FROM NEW.metadata->>'parentId') THEN
-        INSERT INTO page_embedding_jobs(page_id)
-        SELECT id FROM (
-          WITH RECURSIVE below(id,depth) AS (
-            SELECT p.id,0 FROM pages p
-              WHERE p.metadata->>'parentId'=NEW.id AND NOT p.deleted AND NOT p.trashed
-            UNION ALL
-            SELECT p.id,below.depth+1 FROM pages p JOIN below ON p.metadata->>'parentId'=below.id
-              WHERE NOT p.deleted AND NOT p.trashed AND below.depth<64
-          ) SELECT DISTINCT id FROM below
-        ) subtree
-        ON CONFLICT(page_id) DO UPDATE SET due_at=now(), lease=NULL, attempts=0;
-      END IF;
       RETURN NULL;
     END $$;
     CREATE OR REPLACE TRIGGER queue_embedding_insert AFTER INSERT ON pages
@@ -96,6 +84,36 @@ export async function ensureVectorIndex(pool: Pick<PgPool, 'query'>, projection:
         OR OLD.metadata->>'parentId' IS DISTINCT FROM NEW.metadata->>'parentId'
         OR OLD.trashed IS DISTINCT FROM NEW.trashed OR OLD.deleted IS DISTINCT FROM NEW.deleted)
       EXECUTE FUNCTION queue_page_embedding();
+    CREATE OR REPLACE FUNCTION invalidate_embedding_titles() RETURNS trigger LANGUAGE plpgsql AS $$
+    DECLARE root text; space text;
+    BEGIN
+      IF TG_OP='DELETE' THEN root := OLD.id; space := OLD.workspace_id;
+      ELSE root := NEW.id; space := NEW.workspace_id;
+      END IF;
+      -- Descendants inherit visibility or carry the breadcrumb. External referers can
+      -- point at the changed page OR a descendant. Invalidate both in the edit transaction.
+      WITH RECURSIVE affected(id) AS (
+        SELECT root UNION
+        SELECT p.id FROM pages p JOIN affected a ON p.metadata->>'parentId'=a.id
+          WHERE p.workspace_id=space
+      ), dependents AS (
+        SELECT id FROM affected UNION
+        SELECT p.id FROM pages p WHERE p.workspace_id=space AND NOT p.deleted AND NOT p.trashed
+          AND p.content @? '$.blocks[*].data.pageId'
+          AND jsonb_path_query_array(p.content,'$.blocks[*].data.pageId') ?| ARRAY(SELECT id FROM affected)
+      )
+      UPDATE page_embedding_jobs SET due_at=now(),lease=NULL,attempts=0
+        WHERE page_id IN (SELECT id FROM dependents);
+      RETURN NULL;
+    END $$;
+    CREATE OR REPLACE TRIGGER embedding_titles_added_removed AFTER INSERT OR DELETE ON pages
+      FOR EACH ROW EXECUTE FUNCTION invalidate_embedding_titles();
+    CREATE OR REPLACE TRIGGER embedding_titles_changed AFTER UPDATE OF metadata,visibility,trashed,deleted ON pages
+      FOR EACH ROW WHEN (OLD.metadata->>'title' IS DISTINCT FROM NEW.metadata->>'title'
+        OR OLD.metadata->>'parentId' IS DISTINCT FROM NEW.metadata->>'parentId'
+        OR OLD.visibility IS DISTINCT FROM NEW.visibility
+        OR OLD.trashed IS DISTINCT FROM NEW.trashed OR OLD.deleted IS DISTINCT FROM NEW.deleted)
+      EXECUTE FUNCTION invalidate_embedding_titles();
     INSERT INTO page_embedding_jobs(page_id) SELECT id FROM pages WHERE NOT deleted AND NOT trashed
       ON CONFLICT DO NOTHING
   `);

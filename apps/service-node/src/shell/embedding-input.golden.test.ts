@@ -55,7 +55,7 @@ afterAll(async () => {
 
 it.skipIf(!url)('embeds a page the way a reader would read it', async () => {
   await db.query(
-    "INSERT INTO pages(id,workspace_id,metadata) VALUES('rh','w',$1)",
+    "INSERT INTO pages(id,workspace_id,metadata,visibility) VALUES('rh','w',$1,'workspace')",
     [JSON.stringify({ title: 'Ressources humaines' })],
   );
   await db.query("INSERT INTO pages(id,workspace_id,metadata,content) VALUES('depart','w',$1,$2)", [
@@ -140,7 +140,7 @@ it.skipIf(!url)('names the page a link points to, and never names a private one'
     JSON.stringify({
       blocks: [
         { id: 'l1', type: 'page-link', data: { pageId: 'shared' } },
-        { id: 'l2', type: 'page-link', data: { pageId: 'secret' } },
+        { id: 'l2', type: 'page-link', data: { pageId: 'secret', title:'Libellé secret périmé' } },
         // Visibility is inherited: this one stands under a workspace page, so it is readable too.
         { id: 'l3', type: 'page-link', data: { pageId: 'heir' } },
         { id: 'l4', type: 'page-link', data: { pageId: 'disparue' } },
@@ -233,4 +233,29 @@ it.skipIf(!url)('pays only for the passages whose text actually changed', async 
   while (await indexNextPage(db, embed, new AbortController().signal));
 
   expect(sent).toEqual(['Une longue page — Après\nAprès\nSeconde version.']);
+});
+
+it.skipIf(!url)('migrates a v2 page without reusing a title that has become private', async () => {
+  const previous = 'text-embedding-3-small:1536:v2';
+  const page = 'migration-guide';
+  const embed = createEmbeddings(master, upstream);
+  await db.query(`INSERT INTO pages(id,workspace_id,visibility,metadata,content) VALUES
+    ('migration-policy','w','workspace',$1,null),($2,'w','workspace',$3,$4)`, [
+    {title:'Ancien barème'}, page, {title:'Guide migration'},
+    {blocks:[{id:'local-note',type:'paragraph',data:{text:'Vérifier la procédure.'}},
+      {id:'reference',type:'page-link',data:{pageId:'migration-policy'}}]},
+  ]);
+  while (await indexNextPage(db, embed, new AbortController().signal)) {}
+  // Recreate the persisted representation left by a v2 installation.
+  await db.query('UPDATE page_chunks SET model=$1 WHERE page_id IN ($2,$3)',[previous,page,'migration-policy']);
+  await db.query("UPDATE pages SET visibility='private' WHERE id='migration-policy'");
+  await db.query(`UPDATE page_embedding_jobs SET model=$1,due_at=NULL,title_sources='{}'
+    WHERE page_id IN ($2,$3)`,[previous,page,'migration-policy']);
+  await ensureVectorIndex(db,PROJECTION);
+  sent.length=0;
+  while (await indexNextPage(db, embed, new AbortController().signal)) {}
+  // Only the guide's input changed. The policy's own input is identical and its digest is reusable.
+  expect(sent).toEqual(['Guide migration\nVérifier la procédure.']);
+  expect((await db.query('SELECT model,text FROM page_chunks WHERE page_id=$1',[page])).rows)
+    .toEqual([{model:PROJECTION,text:'Vérifier la procédure.'}]);
 });

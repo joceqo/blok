@@ -5,14 +5,54 @@ import { bodyLimit } from 'hono/body-limit';
 import type { PgPool } from '../db/pool.ts';
 import { requestIdOf } from '../middleware/observe.ts';
 import { sessionDigest } from './session.ts';
-import { pageBlockText } from './page-search-text.ts';
-import { loadIndexPages, pageStandings } from './workspace-index.ts';
+import { searchTerms } from './fuzzy-search.ts';
+import { lexicalWords, lexicalRecipe } from './lexical-index.ts';
+import { pageBlockText, pageLinkTargets } from './page-search-text.ts';
+import { loadIndexPages, pageStandings, type IndexPage } from './workspace-index.ts';
 import { readWorkspaceScope, WorkspaceError } from './workspace-scope.ts';
 
 import { embedQuestion, mergeHits, semanticHits, type SearchHit, type createEmbeddings } from './embeddings.ts';
 
 export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof createEmbeddings>) {
   const router = new Hono();
+  // The reply can arrive seconds after retrieval. Only load the requested pages
+  // and their ancestors, using the same inherited grants as workspace search.
+  router.post('/access', bodyLimit({maxSize: 16384}), async c => {
+    const token = sessionDigest(c);
+    if (!token) return c.json({error:'Sign in required'}, 401);
+    const body = await c.req.json().catch(() => null);
+    const ids: unknown = body?.ids;
+    if (!Array.isArray(ids) || !ids.length || ids.length > 64 ||
+        !ids.every(id => typeof id === 'string' && id.length > 0 && id.length <= 512)) {
+      return c.json({error:'Pages invalides'}, 400);
+    }
+    const db = await pool.connect();
+    try {
+      await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const scope = await readWorkspaceScope(db, token, c.req.param('slug')!, false);
+      const {rows} = await db.query<IndexPage>(`WITH RECURSIVE tree(id,parent) AS (
+        SELECT id,metadata->>'parentId' FROM pages
+        WHERE workspace_id=$1 AND id=ANY($2::text[]) AND NOT deleted
+        UNION
+        SELECT p.id,p.metadata->>'parentId' FROM pages p JOIN tree t ON p.id=t.parent
+        WHERE p.workspace_id=$1 AND NOT p.deleted
+      )
+      SELECT t.id,jsonb_build_object('parentId',t.parent) AS metadata,p.trashed,p.visibility,
+             s.level AS share,false AS shared
+      FROM tree t JOIN pages p ON p.id=t.id
+      LEFT JOIN page_shares s ON s.page_id=t.id AND s.user_id=$3`, [scope.workspace_id, ids, scope.user_id]);
+      const access = pageStandings(rows, scope.role);
+      const requested = new Set(ids);
+      const readable = rows.filter(row => requested.has(row.id) && !row.trashed && access[row.id]).map(row => row.id);
+      await db.query('COMMIT');
+      c.header('Cache-Control','private, no-store');
+      return c.json({readable});
+    } catch (error) {
+      await db.query('ROLLBACK');
+      if (error instanceof WorkspaceError) return c.json({error:error.message}, error.status);
+      throw error;
+    } finally { db.release(); }
+  });
   router.post('/databases', bodyLimit({maxSize:16384}), async c => {
     const token=sessionDigest(c);
     if (!token) return c.json({error:'Sign in required'},401);
@@ -38,6 +78,7 @@ export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof cr
     const body = await c.req.json().catch(() => null);
     const question = typeof body?.query === 'string' ? body.query.trim() : '';
     if (!question || question.length > 1200) return c.json({ error: 'La recherche accepte entre 1 et 1 200 caractères.' }, 400);
+    const started = performance.now();
     const palette = body?.mode === 'palette';
     // Started, not awaited: turning the question into a vector is a round trip to the provider,
     // and the lexical pass needs none of it. Run side by side, a question costs the slower of the
@@ -61,26 +102,62 @@ export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof cr
       const ids = rows.filter(row => !row.trashed && standing[row.id]).map(row => row.id);
       // One row per block, so the best-ranked block of a page becomes the citation. The LEFT JOIN
       // keeps a page whose title alone matches, and a block with no id simply cites nothing.
-      const result = await client.query<SearchHit>(`
-        WITH terms AS (
-          SELECT to_tsquery('french', string_agg(quote_literal(term) || CASE WHEN $4 THEN ':*' ELSE '' END,' | ')) AS q
-          FROM unnest(tsvector_to_array(to_tsvector('french',translate($3,'’‘ʼ','   ')))) AS term
-        ), documents AS (
-          SELECT p.id, coalesce(p.metadata->>'title','') AS title, parts.block_id, parts.body
-          FROM pages p LEFT JOIN LATERAL ${pageBlockText} parts ON true
+      const scoped = performance.now();
+      const groups = await searchTerms(client,ids,question);
+      const hasVariants = groups.some(group=>group.variants.length>0);
+      const coverage = groups.length>1 || hasVariants
+        ? `CROSS JOIN LATERAL (SELECT count(*) FILTER(WHERE m.words @@ g.expanded) AS covered,
+              count(*) FILTER(WHERE m.words @@ g.literal) AS exact FROM word_groups g OFFSET 0) score`
+        : 'CROSS JOIN (SELECT 1 AS covered,1 AS exact) score';
+      const result = await client.query<SearchHit & {approximate:boolean}>(`
+        WITH word_groups AS MATERIALIZED (
+          SELECT literal, to_tsquery('simple', concat_ws(' | ',literal::text,
+            (SELECT string_agg(quote_literal(spelling),' | ') FROM unnest(variants) spelling))) AS expanded
+          FROM jsonb_to_recordset($3::jsonb) AS g(term text,variants text[])
+          CROSS JOIN LATERAL (SELECT to_tsquery('simple', quote_literal(term) ||
+            CASE WHEN $4 THEN ':*' ELSE '' END) AS literal) exact_query
+        ), terms AS (
+          SELECT string_agg(expanded::text,' | ')::tsquery AS q FROM word_groups
+        ), readable AS MATERIALIZED (
+          SELECT p.id,coalesce(p.metadata->>'title','') AS title,coalesce(s.recipe=$6,false) AS ready
+          FROM pages p LEFT JOIN page_lexical_state s ON s.page_id=p.id
           WHERE p.workspace_id=$1 AND p.id=ANY($2::text[]) AND NOT p.trashed AND NOT p.deleted
-        ), indexed AS (
-          SELECT *,setweight(to_tsvector('french',translate(title,'’‘ʼ','   ')),'A') || to_tsvector('french',translate(coalesce(body,''),'’‘ʼ','   ')) AS words FROM documents
+        ), links AS (
+          SELECT r.id,r.title,b.block_id,b.linked_page_id AS target
+          FROM page_lexical_blocks b JOIN readable r ON r.id=b.page_id
+          WHERE r.ready AND b.linked_page_id IS NOT NULL
+          UNION ALL
+          SELECT r.id,r.title,l.block_id,l.target FROM readable r JOIN pages p ON p.id=r.id
+          CROSS JOIN LATERAL ${pageLinkTargets} l WHERE NOT r.ready
+        ), matches AS (
+          SELECT r.id,r.title,b.block_id,b.body,b.words,q,NULL::text AS dependency FROM readable r
+            JOIN page_lexical_blocks b ON b.page_id=r.id CROSS JOIN terms
+            WHERE r.ready AND b.words @@ q
+          UNION ALL
+          SELECT r.id,r.title,parts.block_id,parts.body,w.words,q,NULL::text AS dependency FROM readable r
+            JOIN pages p ON p.id=r.id LEFT JOIN LATERAL ${pageBlockText} parts ON true CROSS JOIN terms
+            CROSS JOIN LATERAL (SELECT ${lexicalWords('r.title','parts.body')} AS words OFFSET 0) w
+            WHERE NOT r.ready AND w.words @@ q
+          UNION ALL
+          SELECT l.id,l.title,l.block_id,'Lien vers ' || t.title,w.words,q,t.id AS dependency
+          FROM links l JOIN readable t ON t.id=l.target CROSS JOIN terms
+          CROSS JOIN LATERAL (SELECT ${lexicalWords('l.title','t.title')} AS words OFFSET 0) w
+          WHERE t.title<>'' AND w.words @@ q
         ), hits AS (
-          SELECT DISTINCT ON (id) id,title,block_id,body,q,ts_rank(words,q) AS rank
-            FROM indexed,terms WHERE words @@ q
-            ORDER BY id,ts_rank(words,q) DESC,block_id NULLS LAST
+          SELECT DISTINCT ON (id) id,title,block_id,body,q,dependency,covered,exact,ts_rank(words,q) AS rank
+            FROM matches m ${coverage}
+            ORDER BY id,covered DESC,exact DESC,rank DESC,block_id NULLS LAST
         )
-        SELECT id,title,block_id AS "blockId",
+        SELECT id,title,block_id AS "blockId",covered>exact AS approximate,
+          CASE WHEN dependency IS NOT NULL THEN ARRAY[dependency] ELSE ARRAY[]::text[] END AS "contextPageIds",
           left(ts_headline('french',coalesce(body,title),q,'MaxWords=45,MinWords=12,StartSel="",StopSel=""'),800) AS excerpt
-          FROM hits ORDER BY rank DESC,id LIMIT $5`, [workspace_id, ids, question, palette, palette ? 40 : 5]);
-      let sources = result.rows;
+          FROM hits ORDER BY covered DESC,exact DESC,rank DESC,id LIMIT $5`,
+        [workspace_id, ids, JSON.stringify(groups), palette, palette ? 40 : 5, lexicalRecipe]);
+      let sources:SearchHit[] = result.rows.map(({approximate,...hit})=>
+        approximate ? {...hit,match:'fuzzy'} : hit);
+      const wordsDone = performance.now();
       const queryVector = await asking;
+      const vectorReady = performance.now();
       if (queryVector?.workspace === workspace_id) {
         await client.query('SAVEPOINT semantic');
         try {
@@ -93,8 +170,16 @@ export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof cr
         }
       }
       await client.query('COMMIT');
+      const ended = performance.now();
+      c.header('Server-Timing', [
+        ['access', scoped-started], ['lexical', wordsDone-scoped],
+        ['embedding_wait', vectorReady-wordsDone], ['fusion_commit', ended-vectorReady], ['retrieval', ended-started],
+      ].map(([stage,ms])=>stage+';dur='+Number(ms).toFixed(1)).join(', '));
+      c.header('Cache-Control','private, no-store');
       // A page cited without a block leaves the key out rather than sending null.
-      return c.json({ sources: sources.map(({ blockId, ...source }) => (blockId === null ? source : { ...source, blockId })) });
+      return c.json({ sources: sources.map(({blockId, contextPageIds, ...source}) => ({
+        ...source, ...(blockId == null ? {} : {blockId}), ...(contextPageIds?.length ? {contextPageIds} : {}),
+      })) });
     } catch (error) {
       await client.query('ROLLBACK');
       if (error instanceof WorkspaceError) return c.json({ error: error.message }, error.status);

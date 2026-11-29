@@ -1,3 +1,4 @@
+import { redactAiSecrets } from './ai-egress.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { PgPool } from '../db/pool.ts';
@@ -16,8 +17,12 @@ const MODEL = 'text-embedding-3-small';
  * because a page built the old way answers questions the new way would answer differently.
  * v2 reads a row's columns by name, carries each chunk's trail and section, and names a cited page.
  */
-export const PROJECTION = MODEL + ':1536:v2';
+
+// v3 records which other pages supplied titles and only embeds workspace-visible ancestor names.
+// v4 ignores cached display fields in a page-link block. Only the resolved target supplies a title.
+export const PROJECTION = MODEL + ':1536:v4';
 const PROFILE = PROJECTION;
+const compatibleProfiles = [PROFILE, MODEL + ':1536:v3', MODEL + ':1536:v2'];
 const BATCH_SIZE = 32;
 // Calibrated for this model on French workspace questions. Rank alone always returns a neighbour.
 const MIN_COSINE_SIMILARITY = 0.4;
@@ -39,7 +44,7 @@ export function createEmbeddings(master: Buffer, fetcher: typeof fetch = fetch, 
         fetcher,
         secret,
         'embeddings',
-        { model: MODEL, dimensions: 1536, input: inputs, encoding_format: 'float' },
+        { model: MODEL, dimensions: 1536, input: inputs.map(redactAiSecrets), encoding_format: 'float' },
         signal,
       );
       if (!Array.isArray(result.data) || result.data.length !== inputs.length)
@@ -107,7 +112,8 @@ export async function indexNextPage(pool: PgPool, embed: Embed, signal: AbortSig
   if (!job) return false;
   try {
     // One snapshot for the page and the trail of pages above it.
-    const { rows, above } = await inTransaction(pool, async (db) => {
+    const { rows, above, titleSources } = await inTransaction(pool, async (db) => {
+      await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');
       const blocks = await db.query<
         BlockText & { title: string; label: string | null; parentId: string | null; ord: string }
       >(
@@ -120,14 +126,14 @@ export async function indexNextPage(pool: PgPool, embed: Embed, signal: AbortSig
     );
     // The trail of pages above this one. A passage says far more when it knows it sits under
     // "Ressources humaines" than when it only knows its own page.
-    const trail = await db.query<{ title: string }>(
+    const trail = await db.query<{ id: string; title: string }>(
       `WITH RECURSIVE trail(id,parent,title,depth) AS (
-        SELECT p.id,p.metadata->>'parentId',coalesce(p.metadata->>'title',''),0 FROM pages p WHERE p.id=$1
+        SELECT p.id,p.metadata->>'parentId',coalesce(p.metadata->>'title',''),0 FROM pages p WHERE p.id=$1 AND p.workspace_id=$2
         UNION ALL
         SELECT p.id,p.metadata->>'parentId',coalesce(p.metadata->>'title',''),trail.depth+1
-          FROM pages p JOIN trail ON p.id=trail.parent AND trail.depth<8 WHERE NOT p.deleted
-      ) SELECT title FROM trail ORDER BY depth DESC`,
-      [job.page_id],
+          FROM pages p JOIN trail ON p.id=trail.parent AND trail.depth<8 WHERE NOT p.deleted AND NOT p.trashed AND p.workspace_id=$2
+      ) SELECT id,title FROM trail ORDER BY depth DESC`,
+      [job.page_id,job.workspace_id],
       );
 
       // A page link holds an id and nothing else, so a page citing "Procédure de départ" kept no
@@ -143,7 +149,13 @@ export async function indexNextPage(pool: PgPool, embed: Embed, signal: AbortSig
          WHERE p.id=$1 AND coalesce(b->'data'->>'pageId','')<>''`,
         [job.page_id],
       );
-      const named = links.rows.length
+      // A child can be workspace-visible even if its parent is private. Apply the
+      // same workspace-wide title rule to both breadcrumbs and page links.
+      const candidates = [...new Set([
+        ...links.rows.map(link => link.target),
+        ...trail.rows.filter(row => row.id !== job.page_id).map(row => row.id),
+      ])];
+      const named = candidates.length
         ? await db.query<{ id: string; title: string }>(
             // Visibility is inherited, so walk up to the nearest page that states one.
             `WITH RECURSIVE up(root,parent,visibility,depth) AS (
@@ -151,12 +163,12 @@ export async function indexNextPage(pool: PgPool, embed: Embed, signal: AbortSig
                 WHERE p.id=ANY($1::text[]) AND p.workspace_id=$2 AND NOT p.trashed AND NOT p.deleted
               UNION ALL
               SELECT u.root,p.metadata->>'parentId',p.visibility,u.depth+1 FROM up u
-                JOIN pages p ON p.id=u.parent AND p.workspace_id=$2 AND NOT p.deleted
-                WHERE u.visibility='inherit' AND u.depth<64
+                JOIN pages p ON p.id=u.parent AND p.workspace_id=$2 AND NOT p.deleted AND NOT p.trashed
+                WHERE u.visibility='inherit' AND u.depth<63
             ) SELECT DISTINCT ON (up.root) up.root AS id, coalesce(t.metadata->>'title','') AS title
               FROM up JOIN pages t ON t.id=up.root
               WHERE up.visibility='workspace' ORDER BY up.root, up.depth`,
-            [[...new Set(links.rows.map((link) => link.target))], job.workspace_id],
+            [candidates, job.workspace_id],
           )
         : { rows: [] };
       const titles = new Map(named.rows.map((row) => [row.id, row.title.trim()]));
@@ -166,7 +178,11 @@ export async function indexNextPage(pool: PgPool, embed: Embed, signal: AbortSig
         return title === '' ? [] : [{ ...link, body: title, type: 'page-link', title: '', label: null, parentId: null }];
       });
 
-      return { rows: [...blocks.rows, ...cited].sort((a, b) => Number(a.ord) - Number(b.ord)), above: trail.rows };
+      return {
+        rows: [...blocks.rows, ...cited].sort((a, b) => Number(a.ord) - Number(b.ord)),
+        above: trail.rows.filter(row => row.id === job.page_id || titles.has(row.id)),
+        titleSources: [...titles.keys()].filter(id => id !== job.page_id),
+      };
     });
     // A row names the database that holds it, as AFFiNE's `additional.databaseName` does.
     const named = new Map(
@@ -181,17 +197,18 @@ export async function indexNextPage(pool: PgPool, embed: Embed, signal: AbortSig
     // The context is embedded with the chunk and stored apart from it: the vector knows where the
     // passage comes from, the reader is still shown the words that were written.
     const inputs = chunks.map((chunk) =>
-      chunk.context && chunk.context !== chunk.text ? chunk.context + '\n' + chunk.text : chunk.text,
+      redactAiSecrets(chunk.context && chunk.context !== chunk.text ? chunk.context + '\n' + chunk.text : chunk.text),
     );
     // The fingerprint of what was sent, so a page is re-read without being re-paid for. Editing
     // one paragraph of a long page changes one passage; everything else is word for word what the
     // model already answered. Renaming an ancestor does change them all — the trail is in the
     // text — and that is the honest price of the trail being there.
     const prints = inputs.map((input) => createHash('sha256').update(input).digest('base64'));
+    // These recipes used the same encoder. Only reuse a vector when the exact input digest matches.
     const { rows: kept } = await pool.query<{ digest: string; vec: string }>(
       `SELECT DISTINCT ON (digest) digest, embedding::text AS vec FROM page_chunks
-       WHERE page_id=$1 AND model=$2 AND embedding IS NOT NULL AND digest=ANY($3::text[])`,
-      [job.page_id, PROFILE, prints],
+       WHERE page_id=$1 AND model=ANY($2::text[]) AND embedding IS NOT NULL AND digest=ANY($3::text[])`,
+      [job.page_id, compatibleProfiles, prints],
     );
     const known = new Map(kept.map((row) => [row.digest, row.vec]));
     const vectors: (number[] | string)[] = Array.from(prints, (print) => known.get(print) ?? '');
@@ -220,12 +237,12 @@ export async function indexNextPage(pool: PgPool, embed: Embed, signal: AbortSig
       );
       if (!page.rowCount) return;
       const done = await db.query(
-        `UPDATE page_embedding_jobs SET due_at=NULL,lease=NULL,attempts=0,model=$5
+        `UPDATE page_embedding_jobs SET due_at=NULL,lease=NULL,attempts=0,model=$5,title_sources=$6
         WHERE page_id=$1 AND lease=$2 AND EXISTS(SELECT FROM ai_credentials k WHERE k.owner_id=$3 AND ${enabledKey} AND k.encrypted_key=$4)`,
-        [job.page_id, lease, job.workspace_id, job.encrypted_key, PROFILE],
+        [job.page_id, lease, job.workspace_id, job.encrypted_key, PROFILE, titleSources],
       );
       if (!done.rowCount) return;
-      await db.query('DELETE FROM page_chunks WHERE page_id=$1 AND model=$2', [job.page_id, PROFILE]);
+      await db.query('DELETE FROM page_chunks WHERE page_id=$1 AND model=ANY($2::text[])', [job.page_id, compatibleProfiles]);
       for (let start = 0; start < chunks.length; start += BATCH_SIZE) {
         const records = chunks.slice(start, start + BATCH_SIZE).map((chunk) => ({
           id: randomUUID(),
@@ -316,6 +333,7 @@ export async function embedQuestion(
 }
 
 export interface SearchHit {
+  contextPageIds?: string[];
   id: string;
   title: string;
   excerpt: string;
@@ -328,19 +346,21 @@ export async function semanticHits(
   vector: string,
   limit: number,
 ) {
-  // Exact cosine search ranks only the readable corpus in the caller's ACL snapshot.
+  // Also check the caller's current access to the pages that supplied titles.
+  // The source page can stay readable after one of those other pages changes.
   return (
     await db.query<SearchHit>(
       `WITH hits AS (
     SELECT DISTINCT ON (p.id) p.id,coalesce(p.metadata->>'title','') AS title,left(c.text,800) AS excerpt,
-      c.block_ids[1] AS "blockId", c.embedding <=> $3::vector AS distance
+      j.title_sources AS "contextPageIds",c.block_ids[1] AS "blockId", c.embedding <=> $3::vector AS distance
       FROM pages p JOIN page_chunks c ON c.page_id=p.id AND c.workspace_id=p.workspace_id
       JOIN page_embedding_jobs j ON j.page_id=p.id AND j.due_at IS NULL
       JOIN ai_credentials k ON k.owner_id=p.workspace_id AND ${enabledKey}
       WHERE p.workspace_id=$1 AND p.id=ANY($2::text[]) AND NOT p.deleted AND NOT p.trashed
+        AND (cardinality(j.title_sources)=0 OR j.title_sources <@ $2::text[])
         AND c.model=$4 AND c.embedding IS NOT NULL AND c.page_version=p.version
       ORDER BY p.id,distance,c.chunk_index
-    ) SELECT id,title,excerpt,"blockId" FROM hits WHERE distance <= $6 ORDER BY distance,id LIMIT $5`,
+    ) SELECT id,title,excerpt,"blockId","contextPageIds" FROM hits WHERE distance <= $6 ORDER BY distance,id LIMIT $5`,
       [workspace, ids, vector, PROFILE, limit, 1 - MIN_COSINE_SIMILARITY],
     )
   ).rows;
