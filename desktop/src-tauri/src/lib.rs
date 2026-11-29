@@ -148,22 +148,72 @@ fn save_cloud_session(server: String, token: Option<String>, account: Option<Str
     }
 }
 
+/**
+ * A directory of third-party shims that REPLACE the CLI rather than find it.
+ * cmux's wrapper swallows the prompt we write to stdin: the model is reached
+ * with zero input tokens and answers nothing, which surfaced as "Réponse vide"
+ * with no way to tell it apart from a model that had nothing to say.
+ */
+/**
+ * What a CLI's own complaint means, in words the user can act on. Every
+ * failure used to arrive as "Réponse vide": an expired OAuth token, a rate
+ * limit and a crash were indistinguishable, so nobody could tell whether
+ * retrying had any point.
+ */
+fn explain_agent_failure(complaint: &str) -> Option<&'static str> {
+    let text = complaint.to_ascii_lowercase();
+    // Order matters: a rate-limited reply often mentions a token too.
+    if text.contains("rate limit") || text.contains("429") || text.contains("too many requests") {
+        return Some("rate");
+    }
+    if text.contains("authrequired") || text.contains("www-authenticate")
+        || text.contains("www_authenticate") || text.contains("unauthorized")
+        || text.contains("401") || text.contains("oauth")
+    {
+        return Some("auth");
+    }
+    None
+}
+
+fn wraps_the_cli(dir: &std::path::Path) -> bool {
+    dir.components().any(|part| part.as_os_str().to_string_lossy().contains("cmux-cli-shims"))
+}
+
 fn agent_binary(provider: &str) -> Result<PathBuf, String> {
     if provider != "codex" && provider != "claude" {
         return Err("Unknown AI provider".into());
     }
-    let mut directories: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    // Named explicitly, nothing is guessed. PATH order is a property of the
+    // machine, not a decision: a shim that replaces the CLI, an old build, a
+    // version manager — the user needs a way to say which binary is the one.
+    let override_key = format!("BLOK_AGENT_{}_COMMAND", provider.to_ascii_uppercase());
+    if let Some(chosen) = std::env::var_os(&override_key) {
+        let path = PathBuf::from(chosen);
+        if !path.is_file() {
+            return Err(format!("{override_key} ne désigne pas un exécutable : {}", path.display()));
+        }
+        return Ok(path);
+    }
+    let mut directories: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .filter(|dir| !wraps_the_cli(dir)).collect();
     if let Some(home) = std::env::var_os("HOME") {
         directories.push(PathBuf::from(home).join(".asdf/shims"));
     }
     directories.extend([PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")]);
     directories.into_iter().map(|dir| dir.join(provider)).find(|path| path.is_file())
-        .ok_or_else(|| format!("{provider} is not installed"))
+        .ok_or_else(|| format!(
+            "Blok n’a pas trouvé le CLI {provider} sur cette machine. Installe-le, mets-le dans le PATH, \
+             ou nomme-le avec {}.",
+            format!("BLOK_AGENT_{}_COMMAND", provider.to_ascii_uppercase())
+        ))
 }
 
 fn agent_command(binary: &PathBuf) -> Command {
     let mut command = Command::new(binary);
-    let mut paths: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).collect();
+    // Same filter on what the child inherits: the wrapper would otherwise be
+    // picked up again by anything the CLI shells out to.
+    let mut paths: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .filter(|dir| !wraps_the_cli(dir)).collect();
     paths.extend([PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin"), PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
     if let Some(home) = std::env::var_os("HOME") {
         paths.push(PathBuf::from(home).join(".asdf/shims"));
@@ -308,7 +358,12 @@ fn ask_blocking(provider: String, question: String, page_text: String, images: V
         let mut command = agent_command(&binary);
         let mut prompt = prompt;
         if provider == "codex" {
-            command.args(["exec", "--json", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "-C"])
+            // EVERY server, not just ours. The writing assistant is handed the
+            // page text it needs, so a user's MCP table brings nothing but
+            // latency, network and failure: one expired OAuth token (Figma)
+            // killed the transport worker and the whole run with it, and all
+            // Blok could say was "Réponse vide".
+            command.args(["exec", "-c", "mcp_servers={}", "--json", "--sandbox", "read-only", "--ephemeral", "--skip-git-repo-check", "-C"])
                 .arg(temp).arg("--output-last-message").arg(temp.join("answer.txt"));
             for (i, image) in images.iter().enumerate() {
                 let path = temp.join(format!("image-{i}.{}", image.extension));
@@ -368,13 +423,29 @@ fn ask_blocking(provider: String, question: String, page_text: String, images: V
         }
         let exit = run.child.lock().map_err(|error| error.to_string())?
             .as_mut().ok_or("AI process unavailable")?.wait().map_err(|error| error.to_string())?;
-        let _ = stderr_reader.join();
+        // What the CLI said about its own failure. Thrown away, every refusal
+        // looked the same — "Réponse vide" over a process that never got to
+        // run, with the reason sitting unread in the pipe.
+        let complaint = stderr_reader.join().unwrap_or_default();
+        let detail = {
+            let trimmed = complaint.trim();
+            let headline = match explain_agent_failure(trimmed) {
+                Some("auth") => " — une authentification a expiré (vérifie les connexions de l’agent)",
+                Some("rate") => " — quota atteint, réessaie dans un moment",
+                _ => "",
+            };
+            if trimmed.is_empty() { String::new() } else {
+                let tail: String = trimmed.lines().rev().take(4).collect::<Vec<_>>()
+                    .into_iter().rev().collect::<Vec<_>>().join(" · ");
+                format!("{headline} ({})", tail.chars().take(400).collect::<String>())
+            }
+        };
         if run.cancelled.load(Ordering::SeqCst) { return Err("Réponse arrêtée".into()); }
-        if !exit.success() { return Err("L’agent IA n’a pas pu répondre. Vérifie sa connexion dans les réglages.".into()); }
+        if !exit.success() { return Err(format!("L’agent IA n’a pas pu répondre. Vérifie sa connexion dans les réglages.{detail}")); }
         let answer = if provider == "codex" {
             std::fs::read_to_string(temp.join("answer.txt")).map_err(|error| error.to_string())?
         } else { claude_answer };
-        if answer.trim().is_empty() { return Err("Réponse vide".into()); }
+        if answer.trim().is_empty() { return Err(format!("Réponse vide{detail}")); }
         Ok(AgentReply { text: answer, usage })
     })();
     response
@@ -522,4 +593,28 @@ pub fn run() {
                 app.state::<embedded_server::EmbeddedServer>().shutdown();
             }
         });
+}
+
+#[cfg(test)]
+mod agent_failure_tests {
+    use super::explain_agent_failure;
+
+    #[test]
+    fn names_an_expired_token_instead_of_an_empty_answer() {
+        // The line that actually came back from Codex, through a user's MCP table.
+        let figma = r#"ERROR rmcp::transport::worker: worker quit with fatal: Transport channel closed, when AuthRequired(AuthRequiredError { www_authenticate_header: "Bearer resource_metadata=\"https://mcp.figma.com/.well-known/oauth-protected-resource\",scope=\"mcp:connect\"" })"#;
+
+        assert_eq!(explain_agent_failure(figma), Some("auth"));
+    }
+
+    #[test]
+    fn tells_a_rate_limit_apart_from_a_refusal() {
+        assert_eq!(explain_agent_failure("Error: 429 Too Many Requests, rate limit exceeded"), Some("rate"));
+    }
+
+    #[test]
+    fn stays_silent_when_the_complaint_says_nothing_it_knows() {
+        assert_eq!(explain_agent_failure("some unrelated warning"), None);
+        assert_eq!(explain_agent_failure(""), None);
+    }
 }
