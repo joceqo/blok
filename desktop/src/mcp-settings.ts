@@ -1,3 +1,4 @@
+import { nativeBridge } from './ai-client';
 import {shellText, shellLocale} from './shell-i18n';
 import type { CloudClient } from './cloud/client';
 import { styleTextField } from './components/dom';
@@ -10,7 +11,7 @@ interface IssuedToken { id: string; token: string }
 const tokensPath = '/api/mcp/tokens';
 const formatDate = (date: string): string => new Date(date).toLocaleDateString(shellLocale());
 
-export function mountMcpSettings(content: HTMLElement, client: CloudClient, options: {embedded?: boolean} = {}): void {
+export function mountMcpSettings(content: HTMLElement, client: CloudClient, options: {embedded?: boolean; localCodex?:boolean} = {}): void {
   const panel = el('section', { attribute: 'data-desktop-mcp-panel' });
   const heading = el(options.embedded ? 'h2' : 'h1', {
     attribute: options.embedded ? 'data-desktop-settings-section' : 'data-desktop-settings-title', text: shellText("Accès MCP"),
@@ -43,6 +44,7 @@ export function mountMcpSettings(content: HTMLElement, client: CloudClient, opti
   const list = el('div', { attribute: 'data-desktop-mcp-list' });
   let revision = 0;
   let busy = false;
+  let connect: HTMLButtonElement | undefined;
 
   function copyButton(label: string, value: HTMLElement, success: string): HTMLButtonElement {
     return button({
@@ -91,6 +93,7 @@ export function mountMcpSettings(content: HTMLElement, client: CloudClient, opti
   function setBusy(value: boolean): void {
     busy = value;
     create.disabled = value;
+    if(connect) connect.disabled=value;
     name.readOnly = value;
     for (const control of list.querySelectorAll('button')) control.disabled = value;
   }
@@ -178,6 +181,25 @@ export function mountMcpSettings(content: HTMLElement, client: CloudClient, opti
   });
   list.textContent = shellText("Chargement des jetons…");
   panel.append(heading, help, endpoint, form, status, secret, listHeading, list);
+  if(options.localCodex && nativeBridge()) {
+    connect=button({label:'Connecter Codex sur ce Mac',attribute:'data-desktop-connect-codex',onClick:async()=>{
+      if(busy) return;
+      setBusy(true);
+      let issued:IssuedToken|undefined;
+      let registered=false;
+      try {
+        issued=await client.request<IssuedToken>(tokensPath,{method:'POST',body:JSON.stringify({label:'Codex · Blok local'})});
+        const old=await nativeBridge()!.invoke('connect_local_codex',{origin:client.origin,token:issued.token});
+        registered=true;
+        if(typeof old==='string' && old!==issued.id) await client.request(tokensPath+'/'+encodeURIComponent(old),{method:'DELETE'}).catch(()=>undefined);
+        status.textContent='Connexion prête. Ouvre un nouveau chat Codex pendant que Blok est ouvert.';
+      } catch(error) {
+        if(issued && !registered) await client.request(tokensPath+'/'+encodeURIComponent(issued.id),{method:'DELETE'}).catch(()=>undefined);
+        status.textContent='Connexion impossible. '+(error instanceof Error ? error.message : String(error));
+      } finally {setBusy(false);if(panel.isConnected) await refresh();}
+    }});
+    endpoint.after(connect);
+  }
   content.append(panel);
   void refresh();
 }

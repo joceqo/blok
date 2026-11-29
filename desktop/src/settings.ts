@@ -777,7 +777,7 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
       content.append(el('h1', 'data-desktop-settings-title', shellText("Sauvegardes")));
       ui.choices.push(mountWorkspaceBackup(content, currentWorkspace, options.flushForBackup));
     } else if (panel === 'mcp' && client) {
-      mountMcpSettings(content, client);
+      mountMcpSettings(content, client, {localCodex:currentWorkspace.kind==='remote' && currentWorkspace.device===true && native});
     } else if (panel === 'connections') {
       content.append(el('h1', 'data-desktop-settings-title', shellText("Connexions")), el('p', 'data-desktop-settings-intro', shellText("Gérez vos comptes et connectez vos outils à Blok.")));
       const accounts = el('section', 'data-desktop-connections-accounts');

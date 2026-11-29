@@ -82,8 +82,8 @@ export function mcpBackend(pool: PgPool) {
       const position = await db.query('SELECT count(*)::int AS n FROM pages WHERE workspace_id=$1 AND NOT deleted AND NOT trashed',[ws.id]);
       const id = randomUUID();
       const metadata = {id,title:args.title,parentId,position:position.rows[0].n};
-      await db.query(`INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES($1,$2,$3,'{"blocks":[]}', $4)`,
-        [id,ws.id,metadata,parentId ? 'inherit' : 'workspace']);
+      await db.query(`INSERT INTO pages(id,workspace_id,metadata,content,visibility,activity_created_at,activity_created_by) VALUES($1,$2,$3,'{"blocks":[]}', $4,now(),$5)`,
+        [id,ws.id,metadata,parentId ? 'inherit' : 'workspace',account.user_id]);
       await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES($1,$2,'full',$2)",[id,account.user_id]);
       const {rows:[revision]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
       await db.query('COMMIT');
