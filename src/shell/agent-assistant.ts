@@ -172,12 +172,14 @@ const answerOf = (response: AgentModelResponse): string => response.content
   .join('\n')
   .trim();
 
+/** What the model says instead of an answer. Never shown: INSUFFICIENT replaces it. */
+const SENTINEL = 'INSUFFICIENT_EVIDENCE';
 const NO_PASSAGE = 'Je n’ai trouvé aucun passage pertinent dans les pages de cet espace auxquelles vous avez accès.';
 const INSUFFICIENT = 'Les passages consultés ne donnent pas assez d’informations pour répondre à cette question.';
 const SEARCH_INSTRUCTIONS = [
   'Answer only from the current page and numbered excerpts in the supplied data.',
   'For each claim from an excerpt, cite its number in square brackets, like [2].',
-  'A shared topic alone is insufficient. If the evidence does not answer the question, return only INSUFFICIENT_EVIDENCE.',
+  `A shared topic alone is insufficient. If the evidence does not answer the question, return only ${SENTINEL}.`,
 ].join(' ');
 
 const runningLabel = (label: string): string => `${label} répond…`;
@@ -224,9 +226,13 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
     const kept = session.conversations.map(snapshot).filter(chat => chat.turns.length);
     try { options.chatHistory.write(kept); } catch { /* a full store loses history, not the turn */ }
   };
+  // A stored turn keeps `question`; the `sent` text built around it when it
+  // was asked is not worth storing. Filling it back in is what lets a reloaded
+  // conversation be replayed: a turn without it reaches the provider adapter
+  // as `content: undefined`, and every adapter maps over that text.
   const adopt = (saved: readonly LinkedChat[]): Conversation[] =>
     saved.filter(chat => chat.turns?.length)
-      .map(chat => ({ id: chat.id, turns: chat.turns.map(turn => ({...turn, pending: false})) as Turn[] }));
+      .map(chat => ({ id: chat.id, turns: chat.turns.map(turn => ({...turn, sent: turn.question, command: '', pending: false})) }));
   const pageOf = (answer: LinkedChat[] | ChatHistoryPage): ChatHistoryPage =>
     Array.isArray(answer) ? { chats: answer } : answer;
   /** Set when the store answers later; adopted once the panel is on screen. */
@@ -529,8 +535,15 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
     const greeting = !skill && (confirmed || /^(bonjour|bonsoir|salut|coucou|merci|hello|hi|thanks)[!.?\s]*$/i.test(text));
     const targetsPage = /\b(cette page|ce document|la page (courante|actuelle|ouverte)|this (page|document)|current page)\b/i.test(text);
     const mentionsWorkspace = /\b(espace|workspace|autres? pages?|other pages?)\b/i.test(text);
+    // A verb aimed at the model rather than at the pages — "réponds…",
+    // "traduis ça". Searching anyway spent a round trip and filed passages
+    // that shared a word with the order and nothing else. Verbs that ask the
+    // workspace for something ("trouve", "liste", "montre") are NOT here, and
+    // naming the workspace overrides the rule outright.
+    const ordersTheModel = !skill && !mentionsWorkspace &&
+      /^\s*(répond(s|ez)?|repond(s|ez)?|traduis|traduisez|reformule|corrige|réécris|reecris|convertis|calcule)\b/i.test(text);
     const page = (greeting || ((attachments?.length || web) && !targetsPage && !skill)) ? '' : options.getPageText().trim();
-    const search = web || attachments?.length || greeting || pageAction || (targetsPage && !mentionsWorkspace) ? undefined : options.workspaceSearch;
+    const search = web || attachments?.length || greeting || pageAction || ordersTheModel || (targetsPage && !mentionsWorkspace) ? undefined : options.workspaceSearch;
     const instruction = skill ? [skill.prompt, text === skill.label ? '' : text].filter(Boolean).join('\n\n') : text;
     const sent = page ? `${instruction}\n\nPage:\n${page}` : instruction;
     const label = session.providers.find((item) => item.id === command)?.label ?? (isCliCommand(command) ? providerLabel(command) : command);
@@ -553,6 +566,8 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
     }))});
 
     const turn: Turn = { feedbackId:crypto.randomUUID(), question: text, tools, steps, attachments, sent, command, label, answer: '', pending: true, status: search ? 'Recherche dans l’espace…' : runningLabel(label) };
+    /** The search's own row in the record, renamed once the answer names its sources. */
+    let consulted: ChatStep | undefined;
     const checkPages = options.workspaceSearch?.readablePages;
     const contextPages = new Set<string>(page && scopePage ? [scopePage] : []);
     const openLinks = page ? options.getPageLinkIds?.() ?? [] : [];
@@ -665,10 +680,11 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
           source.contextPageIds?.forEach(id => contextPages.add(id));
         }
         turn.sources = sources.map(({id, title, blockId}, index) => ({id, title:redactAiSecrets(title), blockId, number: index + 1}));
-        note({
+        consulted = {
           label:sources.length ? (sources.length === 1 ? '1 passage trouvé' : sources.length + ' passages trouvés') + (sources.some(s=>s.match==='fuzzy') ? ' · orthographe approchée' : '') : 'Aucun passage trouvé',
           items:sources.map(({id, title, blockId}) => ({id, title:redactAiSecrets(title) || 'Page sans titre', blockId})),
-        });
+        };
+        note(consulted);
         if (!sources.length && !page) {
           turn.label = '';
           return NO_PASSAGE;
@@ -704,7 +720,12 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
         // to a complete prefix and never to a severed fragment.
         onStream: (event) => {
           if (event.type !== 'text' || session.token !== token || !turn.pending) return;
-          turn.draft = redactAiSecrets(event.text);
+          const written = redactAiSecrets(event.text);
+          // While the answer so far is still a prefix of the sentinel it may
+          // yet BE the sentinel, whose machine word a sentence replaces once
+          // the turn settles. Painting it would shout it at the reader first.
+          if (SENTINEL.startsWith(written.trim())) return;
+          turn.draft = written;
           paintPanel();
         },
       });
@@ -713,9 +734,17 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
       const references = [...answer.matchAll(/\[(\d+(?:\s*,\s*\d+)*)\]/g)]
         .flatMap(match => match[1].split(',').map(Number));
       const candidates = turn.sources;
-      const insufficient = answer === 'INSUFFICIENT_EVIDENCE' || (!page && !references.length)
+      const insufficient = answer === SENTINEL || (!page && !references.length)
         || references.some(number => number < 1 || number > candidates.length);
       turn.sources = insufficient ? [] : candidates.filter(source => references.includes(source.number));
+      // What was read stays listed — that is the trace. What the answer stood
+      // on is named, so five titles sharing a word cannot pass for five
+      // sources. Only known once the answer is in, never before.
+      if (consulted && candidates.length) {
+        const read = candidates.length + (candidates.length === 1 ? ' passage consulté' : ' passages consultés');
+        const cited = turn.sources.length;
+        consulted.label = read + ', ' + (cited ? cited + (cited === 1 ? ' cité' : ' cités') : 'aucun cité');
+      }
       return insufficient ? INSUFFICIENT : answer;
     }).then(async answer => {
       controller.signal.throwIfAborted();

@@ -431,7 +431,8 @@ it('keeps retrieved passages visible in activity independently of the final cita
   activity.querySelector('summary')!.click();
   expect(activity.open).toBe(true);
   expect(activity.textContent).toContain('Calendrier');
-  expect(activity.textContent).toContain('2 passages trouvés');
+  // The record keeps both, and says which one the answer stood on.
+  expect(activity.textContent).toContain('2 passages consultés, 1 cité');
   expect(activity.textContent).not.toContain('Confidentiel');
   const budget = [...activity.querySelectorAll('button')].find(b=>b.textContent === 'Budget')!;
   budget.click();
@@ -877,6 +878,94 @@ it('keeps the conversation across a reload, without its drafts or its thumbnails
     chatHistory:{read:()=>saved,write:()=>{}},modelFor:()=>async()=>({content:[],stop_reason:'end_turn'})});
   expect(again.element.textContent).toContain('De quoi parle cette page ?');
   expect(again.element.textContent).toContain('Le sommaire flottant.');
+});
+
+it('says how many passages the answer actually stood on, once it has',async()=>{
+  // The record must keep every passage that was read — that is the audit — but
+  // leaving the count at "found" lets five irrelevant titles stand as if they
+  // had all served. What served is known only when the answer is in.
+  let finish!:(answer:Awaited<ReturnType<AgentModel>>)=>void;
+  const chat=mount({getPageText:()=>'',openSettings:vi.fn(),
+    modelFor:()=>()=>new Promise(resolve=>{finish=resolve;}),
+    workspaceSearch:{find:async()=>[
+      {id:'a',title:'Page A',excerpt:'…'},{id:'b',title:'Page B',excerpt:'…'},{id:'c',title:'Page C',excerpt:'…'},
+    ],open:vi.fn()}});
+  await chat.refreshProviders();
+  ask(chat,'Que dit la page B ?');
+  const activity=()=>chat.element.querySelector('[data-blok-chat-activity]')!;
+  await vi.waitFor(()=>expect(finish).toBeTypeOf('function'));
+  await vi.waitFor(()=>expect(activity().textContent).toContain('3 passages trouvés'));
+  finish({content:[{type:'text',text:'La page B dit ceci [2].'}],stop_reason:'end_turn'});
+  await vi.waitFor(()=>expect(chat.element.textContent).toContain('La page B dit ceci'));
+  expect(activity().textContent).toContain('3 passages consultés, 1 cité');
+  // The three stay listed: what was read is the trace, and it does not vanish.
+  expect(activity().textContent).toContain('Page A');
+  expect(activity().textContent).toContain('Page C');
+});
+
+it('does not search the workspace for an instruction addressed to the model',async()=>{
+  // "réponds exactement : ok" asks nothing of the pages. Searching anyway cost
+  // a round trip and filed five titles that shared a word and nothing else.
+  const find=vi.fn(async()=>[{id:'a',title:'Sondage',excerpt:'…'}]);
+  const chat=mount({getPageText:()=>'Spec',openSettings:vi.fn(),
+    modelFor:()=>async()=>({content:[{type:'text',text:'ok'}],stop_reason:'end_turn'}),
+    workspaceSearch:{find,open:vi.fn()}});
+  await chat.refreshProviders();
+  ask(chat,'réponds exactement : ok');
+  await vi.waitFor(()=>expect(chat.element.textContent).toContain('ok'));
+  expect(find).not.toHaveBeenCalled();
+});
+
+it('still searches when the instruction names the workspace, or asks the pages something',async()=>{
+  const find=vi.fn(async()=>[{id:'a',title:'Une page',excerpt:'…'}]);
+  const chat=mount({getPageText:()=>'',openSettings:vi.fn(),
+    modelFor:()=>async()=>({content:[{type:'text',text:'Réponse [1].'}],stop_reason:'end_turn'}),
+    workspaceSearch:{find,open:vi.fn()}});
+  await chat.refreshProviders();
+  // A verb that looks like an instruction, but it points at the workspace.
+  ask(chat,'réponds avec ce que dit l’espace sur les sauvegardes');
+  await vi.waitFor(()=>expect(find).toHaveBeenCalledOnce());
+  // And a plain question is never mistaken for an instruction.
+  ask(chat,'Que contient une sauvegarde ?');
+  await vi.waitFor(()=>expect(find).toHaveBeenCalledTimes(2));
+});
+
+it('never flashes the no-evidence sentinel while the answer is being written',async()=>{
+  // The model is told to answer "INSUFFICIENT_EVIDENCE" when the passages do
+  // not carry the answer, and that machine word is swapped for a sentence once
+  // the turn settles. Painting the stream verbatim showed it letter by letter
+  // first — the reader watched a shouted token turn into prose.
+  let finish!:(answer:Awaited<ReturnType<AgentModel>>)=>void;
+  let stream!:(event:{type:'text';text:string})=>void;
+  const chat=mount({getPageText:()=>'Spec',openSettings:vi.fn(),
+    workspaceSearch:{find:async()=>[{id:'p1',title:'Une page',excerpt:'Un passage',number:1}],open:vi.fn()},
+    modelFor:()=>request=>{stream=event=>request.onStream?.(event);return new Promise(resolve=>{finish=resolve;});}});
+  await chat.refreshProviders();
+  ask(chat,'Que dit la spec ?');
+  await vi.waitFor(()=>expect(stream).toBeTypeOf('function'));
+  for (const text of ['INSUFF','INSUFFICIENT_EVID','INSUFFICIENT_EVIDENCE']) {
+    stream({type:'text',text});
+    expect(chat.element.textContent).not.toContain('INSUFF');
+  }
+  finish({content:[{type:'text',text:'INSUFFICIENT_EVIDENCE'}],stop_reason:'end_turn'});
+  await vi.waitFor(()=>expect(chat.element.textContent).toContain('ne donnent pas assez'));
+  expect(chat.element.textContent).not.toContain('INSUFFICIENT_EVIDENCE');
+});
+
+it('replays a reloaded conversation with what was asked, not a hole',async()=>{
+  // A stored turn keeps `question`, never the `sent` text built when it was
+  // asked. Adopting one without filling `sent` back in replayed the history
+  // with `content: undefined`, and every provider adapter maps over that text.
+  const saved=[{id:crypto.randomUUID(),turns:[{question:'Où en est le sprint ?',answer:'À mi-course.',label:'Codex'}]}];
+  const model: AgentModel = vi.fn(async()=>({content:[{type:'text',text:'Réponse.'}],stop_reason:'end_turn'}));
+  const chat=mount({getPageText:()=>'',openSettings:vi.fn(),
+    chatHistory:{read:()=>saved,write:()=>{}},modelFor:()=>model});
+  await chat.refreshProviders();
+  ask(chat,'Et maintenant ?');
+  await vi.waitFor(()=>expect(model).toHaveBeenCalledOnce());
+  const messages=vi.mocked(model).mock.calls[0][0].messages;
+  expect(messages.map(message=>message.content)).not.toContain(undefined);
+  expect(messages[0]).toEqual({role:'user',content:'Où en est le sprint ?'});
 });
 
 it('adopts a history the server hands over late, unless the reader already spoke',async()=>{
