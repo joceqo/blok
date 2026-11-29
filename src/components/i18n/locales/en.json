@@ -200,6 +200,7 @@
   "assistant.restoreDeny": "Don't restore",
   "assistant.shareQuestion": "{agent} wants to change sharing for \"{title}\": {changes}",
   "assistant.shareQuestionUntitled": "{agent} wants to change sharing for a view: {changes}",
+  "assistant.confirmWrites": "Apply these changes? {changes}",
   "assistant.shareApprove": "Allow",
   "assistant.shareDeny": "Keep as is",
   "assistant.shareCalendarSync": "Calendar sync",

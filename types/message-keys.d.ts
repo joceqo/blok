@@ -98,6 +98,7 @@ export type BlokMessageKey =
   | 'assistant.restoreQuestion'
   | 'assistant.restoreQuestionUntitled'
   | 'assistant.send'
+  | 'assistant.confirmWrites'
   | 'assistant.shareApprove'
   | 'assistant.shareCalendarSync'
   | 'assistant.shareDeny'
