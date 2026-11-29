@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 
 export const loopback = '127.0.0.1';
-const portNames = ['public', 'api', 'media', 'room', 'postgres', 'master', 'masterGrpc', 'volume',
+const portNames = ['public', 'api', 'media', 'room', 'agent', 'postgres', 'master', 'masterGrpc', 'volume',
   'volumeGrpc', 'filer', 'filerGrpc', 's3', 's3Grpc'] as const;
 type Ports = Record<typeof portNames[number], number>;
 const secretNames = ['postgres', 'ticket', 'internal', 'accessKey', 'secretKey'] as const;
@@ -60,10 +60,22 @@ export async function openInstance(directory: string): Promise<Instance> {
   const path = join(directory, 'instance.json');
   try {
     const state: Instance = JSON.parse(await readFile(path, 'utf8'));
-    if (state.version !== 1 || !portNames.every(name => Number.isInteger(state.ports?.[name]) &&
-      state.ports[name] > 0 && state.ports[name] <= 65535) || new Set(Object.values(state.ports)).size !== portNames.length ||
+    const sound = (name: typeof portNames[number]): boolean => Number.isInteger(state.ports?.[name]) &&
+      state.ports[name] > 0 && state.ports[name] <= 65535;
+    // A port this build added is MISSING, not invalid. An instance written by
+    // an older build is the normal case on every update, and refusing it would
+    // leave the user with an app that no longer starts.
+    const absent = portNames.filter((name) => !(name in (state.ports ?? {})));
+    const held = portNames.filter((name) => !absent.includes(name));
+    if (state.version !== 1 || !held.every(sound) || new Set(held.map((name) => state.ports[name])).size !== held.length ||
       !secretNames.every(name => typeof state.secrets?.[name] === 'string' && /^[a-f0-9]{48}$/.test(state.secrets[name]))) {
       throw new Error('Invalid or unsupported desktop instance configuration');
+    }
+    if (absent.length > 0) {
+      const added = await choosePorts(absent, held.map((name) => state.ports[name]));
+      const completed: Instance = { ...state, ports: { ...state.ports, ...added } };
+      await writeFile(path, JSON.stringify(completed) + '\n', { mode: 0o600, flush: true });
+      return completed;
     }
     return state;
   } catch (error) {

@@ -59,6 +59,17 @@ export async function bundleServices(destination) {
     bundle('apps/service-node/src/shell/main.ts', 'app/dist/shell/main.mjs'),
     bundle('apps/service-node/mcp/runtime.ts', 'app/dist/shell/mcp-runtime.mjs', { define: { VERSION: JSON.stringify(mcp.version) } }),
     bundle('packages/server/node/src/main.ts', 'room/media.mjs', { define: { BLOK_CONFORMANCE: 'false' } }),
+    // The agent service: one long-lived CLI whose threads hold the conversations.
+    bundle('packages/server/node/bin/blok-agent-service.mjs', 'room/agent.mjs', {
+      plugins: [{
+        name: 'agent-entry',
+        setup(plugin) {
+          plugin.onResolve({ filter: /^\.\.\/dist\/agent-service\.mjs$/ }, () => ({
+            path: join(root, 'packages/server/node/src/agent/main.ts'),
+          }));
+        },
+      }],
+    }),
     bundle('packages/server/node/bin/blok-journal-room.mjs', 'room/room.mjs', {
       plugins: [{
         name: 'journal-entry',
