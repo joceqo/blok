@@ -1221,7 +1221,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   ws.footer = createDesktopFooter((mode) => ws.editor?.theme.set(mode), ref, ws.frame.headerActions, {
     flushForBackup: flushDocument,
     exportWorkspace: ref.kind === 'local' || ref.role === 'admin' ? async (options, signal) => {
-      await flushDocument();
+      // Remote JSON exports read the saved projection, even when the active room is unavailable.
+      if (ref.kind === 'local' || options.format !== 'json') await flushDocument();
       const {exportWorkspace} = await import('./workspace-export');
       return exportWorkspace(workspaceRepository(ref), options, signal);
     } : undefined,

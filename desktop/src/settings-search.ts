@@ -47,7 +47,7 @@ export function settingsCatalog(workspace: WorkspaceRef, sidebar: SidebarPrefere
     ],
     backups: [setting(shellText("Destination"), shellText("Sauvegarder cet espace"), '[data-backup-destination]', 'git github gitlab s3 nas dossier restauration backup')],
     general: [
-      ...(canExport ? [setting(shellText("Exporter"), shellText("Contenu de l’espace de travail"), '[data-setting="workspace-export"]', 'zip markdown csv html')] : []),
+      ...(canExport ? [setting(shellText("Exporter"), shellText("Contenu de l’espace de travail"), '[data-setting="workspace-export"]', 'zip markdown csv html json')] : []),
       setting(shellText("Nom de l’espace"), online ? shellText("Renommer cet espace de travail.") : shellText("Consulter le nom de cet espace de travail."), '[data-setting="workspace-name"]', 'renommer titre'),
       setting(shellText("Hébergement"), shellText("Voir où cet espace est stocké."), '[data-setting="hosting"]', 'stockage'),
       setting(shellText("Version de Blok"), shellText("Consulter les versions de Blok et de l’application."), '[data-desktop-settings-version]', 'à propos'),

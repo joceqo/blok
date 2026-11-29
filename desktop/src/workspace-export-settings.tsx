@@ -165,29 +165,36 @@ export const WorkspaceExportSettings = ({
                 choices={[
                   ['md', shellText('Markdown et CSV')],
                   ['html', shellText('HTML et CSV')],
+                  ['json', 'JSON'],
                 ]}
                 onChange={(v) => change('format', v)}
               />
-              <ExportChoice
-                label={shellText('Vues de base de données')}
-                value={options.views}
-                container={dialog.current}
-                choices={[
-                  ['current', shellText('Vue actuelle')],
-                  ['all', shellText('Toutes les vues')],
-                ]}
-                onChange={(v) => change('views', v)}
-              />
-              <ExportChoice
-                label={shellText('Contenu de la page')}
-                value={options.attachments ? 'all' : 'text'}
-                container={dialog.current}
-                choices={[
-                  ['all', shellText('Tout')],
-                  ['text', shellText('Sans pièces jointes')],
-                ]}
-                onChange={(v) => change('attachments', v === 'all')}
-              />
+              {options.format === 'json' ? (
+                <p>{shellText('Le JSON contient les données enregistrées de chaque page et toutes les vues. Les images et fichiers conservent leurs liens.')}</p>
+              ) : (
+                <>
+                  <ExportChoice
+                    label={shellText('Vues de base de données')}
+                    value={options.views}
+                    container={dialog.current}
+                    choices={[
+                      ['current', shellText('Vue actuelle')],
+                      ['all', shellText('Toutes les vues')],
+                    ]}
+                    onChange={(v) => change('views', v)}
+                  />
+                  <ExportChoice
+                    label={shellText('Contenu de la page')}
+                    value={options.attachments ? 'all' : 'text'}
+                    container={dialog.current}
+                    choices={[
+                      ['all', shellText('Tout')],
+                      ['text', shellText('Sans pièces jointes')],
+                    ]}
+                    onChange={(v) => change('attachments', v === 'all')}
+                  />
+                </>
+              )}
               <SwitchRow
                 help=""
                 label={shellText('Inclure les pages privées')}

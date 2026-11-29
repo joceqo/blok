@@ -18,7 +18,7 @@ import type { WorkspaceIndex } from './storage';
 import { shellText } from './shell-i18n';
 
 export interface ExportOptions {
-  format: 'md' | 'html';
+  format: 'md' | 'html' | 'json';
   views: 'current' | 'all';
   attachments: boolean;
   privatePages: boolean;
@@ -27,7 +27,7 @@ export interface ExportOptions {
 export type ExportWorkspace = (options: ExportOptions, signal: AbortSignal) => Promise<Blob>;
 type Repository = Pick<
   ReturnType<typeof workspaceRepository>,
-  'loadExportIndex' | 'readExportPage' | 'assetUrl' | 'ref'
+  'loadExportIndex' | 'readExportPageJson' | 'assetUrl' | 'ref'
 >;
 type Entry = { name: string; input: string | Blob };
 
@@ -124,6 +124,10 @@ export async function exportWorkspace(
   const pages = new Map(index.pages.map((page) => [page.id, page]));
   const assets = new Map<string, string>();
 
+  async function readDocument(id: string): Promise<LooseOutputData | null> {
+    return JSON.parse(await repo.readExportPageJson(id, options.privatePages, signal));
+  }
+
   async function asset(url: string, label: string, from: string, entries: Entry[]) {
     const embedded = url.startsWith('data:');
     let source = url;
@@ -198,8 +202,7 @@ export async function exportWorkspace(
         const linked = data.source as DatabaseSourceRef | undefined;
         if (linked?.documentId && !paths.has(linked.documentId)) continue;
         const origin = linked?.documentId
-          ? ((await repo.readExportPage(linked.documentId, options.privatePages, signal))?.blocks ??
-            [])
+          ? ((await readDocument(linked.documentId))?.blocks ?? [])
           : source;
         const definition = linked
           ? origin.find((b) => b.id === linked.databaseId && b.type === 'database')
@@ -379,12 +382,25 @@ export async function exportWorkspace(
   // the ZIP response as a Blob. Keep the page error while the browser streams the ZIP.
   let pageError: Error | undefined;
   async function* files(): AsyncGenerator<Entry> {
+    if (options.format === 'json') {
+      const manifest = Array.from(paths, ([id, path]) => {
+        const { title, parentId } = pages.get(id)!;
+        return { id, title, parentId: parentId && paths.has(parentId) ? parentId : null, path };
+      });
+      yield { name: 'index.json', input: JSON.stringify({ pages: manifest }, null, 2) };
+    }
     for (const [id, path] of paths) {
       signal.throwIfAborted();
       const page = pages.get(id)!;
       try {
-        const document = await repo.readExportPage(id, options.privatePages, signal);
-        yield* renderPage(path, page.title, document, page.cover);
+        if (options.format === 'json') {
+          const raw = await repo.readExportPageJson(id, options.privatePages, signal);
+          // Validate the response, then archive its original text to preserve numeric precision.
+          JSON.parse(raw);
+          yield { name: path, input: raw };
+        } else {
+          yield* renderPage(path, page.title, await readDocument(id), page.cover);
+        }
       } catch (cause) {
         pageError = new Error(shellText('Export de « {title} » ({id}) impossible. {reason}', {
           title: page.title, id, reason: cause instanceof Error ? cause.message : String(cause),

@@ -126,6 +126,7 @@
   "Exporter": "Export",
   "Exporter l’espace de travail": "Export workspace",
   "Format": "Format",
+  "Le JSON contient les données enregistrées de chaque page et toutes les vues. Les images et fichiers conservent leurs liens.": "JSON includes each saved page and all database views. Images and files keep their original links.",
   "Markdown et CSV": "Markdown and CSV",
   "HTML et CSV": "HTML and CSV",
   "Vues de base de données": "Database views",

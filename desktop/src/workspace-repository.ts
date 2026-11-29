@@ -16,13 +16,17 @@ export function workspaceRepository(workspace: WorkspaceRef) {
   let acknowledged: WorkspaceIndex | null = null;
   const pageWrites = new Map<string, Promise<void>>();
   const base = ref.kind === 'remote' ? `${ref.server}/api/workspaces/${encodeURIComponent(ref.workspaceId)}` : '';
-  async function request<T>(url: string, init?: RequestInit, importErrors = false): Promise<T> {
+  async function requestResponse(url: string, init?: RequestInit, importErrors = false): Promise<Response> {
     const token = ref.kind === 'remote' && '__TAURI_INTERNALS__' in window ? await nativeSessionAdapter(ref.server).getToken() : null;
     const response = await fetch(url, { ...init, credentials: 'include', headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init?.headers } });
     if (!response.ok) {
       const detail = importErrors && response.status === 422 ? await response.json().catch(() => null) : null;
       throw new RepositoryHttpError(response.status,typeof detail?.error === 'string' ? detail.error : undefined);
     }
+    return response;
+  }
+  async function request<T>(url: string, init?: RequestInit, importErrors = false): Promise<T> {
+    const response = await requestResponse(url, init, importErrors);
     return await response.json() as T;
   }
   async function searchSources(query: string, signal: AbortSignal, palette = false) {
@@ -229,11 +233,10 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       if (!index) throw new Error('Impossible de lire les pages de cet espace.');
       return index;
     },
-    async readExportPage(id: string, privatePages: boolean, signal: AbortSignal) {
-      type Document = import('../../types/data-formats/output-data').LooseOutputData;
-      if (ref.kind === 'remote') return request<Document | null>(`${base}/export/pages/${encodeURIComponent(id)}?private=${privatePages ? '1' : '0'}`, {signal});
-      const raw = await peekFile(id, ref);
-      return raw ? JSON.parse(raw) as Document : null;
+    async readExportPageJson(id: string, privatePages: boolean, signal: AbortSignal): Promise<string> {
+      if (ref.kind === 'local') return (await peekFile(id, ref)) || 'null';
+      const url = `${base}/export/pages/${encodeURIComponent(id)}?private=${privatePages ? '1' : '0'}`;
+      return (await requestResponse(url, { signal })).text();
     },
     readPage(id: string) {
       if (ref.kind !== 'local') throw new Error('Remote documents require collaboration');

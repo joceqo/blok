@@ -32,7 +32,7 @@ describe('workspace ZIP export', () => {
     const repo = {
       ref: { kind: 'remote' as const, id: 'remote', name: 'Test', server: 'https://blok.example', workspaceId: 'w', accountId: 'a' },
       loadExportIndex: async () => ({ activeId: 'p', pages: [{ id: 'p', title: 'Budget', parentId: null }] }),
-      readExportPage: async () => ({ blocks: [
+      readExportPageJson: async () => JSON.stringify({ blocks: [
         { id: 'text', type: 'paragraph', data: { text: 'Saved budget' } },
         { id: 'image', type: 'image', data: { url: '/files/example.png' } },
       ] }),
@@ -47,6 +47,41 @@ describe('workspace ZIP export', () => {
     await expect(full).rejects.toThrow(/Budget.*\(p\).*\/files\/example.png.*503/);
     await expect(full).rejects.toThrow('a'.repeat(32));
     await expect(full).rejects.not.toThrow(/grant=/);
+  });
+
+  it('archives the exact saved JSON and only indexes included pages without fetching media', async () => {
+    vi.stubGlobal('Uint8Array', new TextEncoder().encode('').constructor);
+    const repo = workspaceRepository({
+      kind: 'remote', id: 'remote', name: 'Test', accountId: 'a', workspaceId: 'w', server: 'https://blok.example',
+    });
+    const index = {
+      pages: [
+        { id: 'secret', title: 'Secret', parentId: null },
+        { id: 'p', title: 'Sprints', parentId: 'secret' },
+        { id: 'empty', title: 'Empty', parentId: 'p' },
+      ],
+      access: { secret: { visibility: 'private' }, p: { visibility: 'workspace' }, empty: { visibility: 'workspace' } },
+    };
+    const raw = '{ "blocks": [{"type":"image","data":{"url":"/files/example.png"}}], "value":9007199254740993 }';
+    const fetchExport = vi.fn(async (url: string) => {
+      if (url.endsWith('/export/index')) return Response.json(index);
+      if (url.endsWith('/export/pages/p?private=0')) return new Response(raw);
+      if (url.endsWith('/export/pages/empty?private=0')) return new Response('null');
+      throw new Error('Unexpected request ' + url);
+    });
+    vi.stubGlobal('fetch', fetchExport);
+    const blob = await exportWorkspace(repo, { ...settings, format: 'json' }, new AbortController().signal);
+    const zip = readZip(await blob.arrayBuffer());
+    const texts = new Map<string, string>();
+    for (const entry of zip.entries) texts.set(entry.name, new TextDecoder().decode(await zip.read(entry)));
+    expect([...texts.keys()]).toEqual(['index.json', '2-Sprints.json', '2-Sprints/3-Empty.json']);
+    expect(JSON.parse(texts.get('index.json')!)).toEqual({ pages: [
+      { id: 'p', title: 'Sprints', parentId: null, path: '2-Sprints.json' },
+      { id: 'empty', title: 'Empty', parentId: 'p', path: '2-Sprints/3-Empty.json' },
+    ] });
+    expect(texts.get('2-Sprints.json')).toBe(raw);
+    expect(texts.get('2-Sprints/3-Empty.json')).toBe('null');
+    expect(fetchExport).toHaveBeenCalledTimes(3);
   });
 
   it('preserves imported CSV values and only includes rows and row bodies in the selected views', async () => {
