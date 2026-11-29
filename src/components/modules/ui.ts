@@ -3,6 +3,7 @@
  * Module UI
  * @type {UI}
  */
+import type { ThemeTokenValue } from '../../../types/api/tokens';
 import type { EditorWidth } from '../../../types/api/width';
 import styles from '../../styles/main.css?inline';
 import { Module } from '../__module';
@@ -147,8 +148,19 @@ export class UI extends Module<UINodes> {
   /** Theme tokens currently applied, post-validation. Mirrors the live style tag. */
   private appliedThemeTokens: Record<string, string> = {};
 
-  /** Rendered `--name: value;` lines for {@link appliedThemeTokens}. */
+  /** Rendered `--name: value;` lines that apply in every mode. */
   private themeTokenVarLines: string[] = [];
+
+  /**
+   * Rendered lines that apply only in dark.
+   *
+   * A theme used to be one flat block, which overrode the light AND the dark
+   * palette at once — so a host could not hand over a theme and let the
+   * cascade pick the half that applies. It had to listen for the resolved
+   * theme and re-call set() on every flip, re-implementing switching logic
+   * Blok already owns.
+   */
+  private themeTokenDarkVarLines: string[] = [];
 
   /**
    * Whether setThemeTokens() was called. Such a call can precede prepare(), and
@@ -1092,7 +1104,7 @@ export class UI extends Module<UINodes> {
    * global stylesheet itself.
    * @param tokens - complete set of `--blok-*` overrides to apply
    */
-  public setThemeTokens(tokens: Record<string, string>): void {
+  public setThemeTokens(tokens: Record<string, ThemeTokenValue>): void {
     this.themeTokensSetAtRuntime = true;
     this.storeThemeTokens(tokens);
     this.renderThemeTokenStyleTag();
@@ -1103,13 +1115,30 @@ export class UI extends Module<UINodes> {
    * called before the nodes exist.
    * @param tokens - candidate `--blok-*` overrides
    */
-  private storeThemeTokens(tokens: Record<string, string>): void {
+  private storeThemeTokens(tokens: Record<string, ThemeTokenValue>): void {
     const applied: Record<string, string> = {};
     const varLines: string[] = [];
+    const darkVarLines: string[] = [];
+
+    /**
+     * A value may not fetch anything. The name check alone let `url(...)` and
+     * `image-set(...)` through, so a "data-only" theme could still reach the
+     * network — and carry a reader's address to whoever wrote it.
+     */
+    const usable = (name: string, value: unknown): value is string => {
+      if (typeof value !== 'string' || /[;{}]|\/\*|\*\//.test(value)) return false;
+      if (/\b(?:url|image-set|image|element|-webkit-image-set)\s*\(/i.test(value)) {
+        log(`style.tokens entry "${name}" skipped — a value must not fetch anything`, 'warn');
+
+        return false;
+      }
+
+      return true;
+    };
 
     for (const [name, value] of Object.entries(tokens)) {
-      if (!/^--blok-[\w-]+$/.test(name) || /[;{}]|\/\*|\*\//.test(value)) {
-        log(`style.tokens entry "${name}" skipped — keys must match --blok-* and values must not contain ; { } /* */`, 'warn');
+      if (!/^--blok-[\w-]+$/.test(name)) {
+        log(`style.tokens entry "${name}" skipped — keys must match --blok-*`, 'warn');
         continue;
       }
 
@@ -1125,12 +1154,28 @@ export class UI extends Module<UINodes> {
         continue;
       }
 
-      applied[name] = value;
-      varLines.push(`  ${name}: ${value};`);
+      if (typeof value === 'string') {
+        if (!usable(name, value)) {
+          log(`style.tokens entry "${name}" skipped — values must not contain ; { } /* */`, 'warn');
+          continue;
+        }
+        applied[name] = value;
+        varLines.push(`  ${name}: ${value};`);
+        continue;
+      }
+
+      // A half-refused token keeps the half that is usable: a bad dark value
+      // must not cost the reader the good light one.
+      if (usable(name, value?.light)) {
+        applied[name] = value.light;
+        varLines.push(`  ${name}: ${value.light};`);
+      }
+      if (usable(name, value?.dark)) darkVarLines.push(`  ${name}: ${value.dark};`);
     }
 
     this.appliedThemeTokens = applied;
     this.themeTokenVarLines = varLines;
+    this.themeTokenDarkVarLines = darkVarLines;
   }
 
   /**
@@ -1144,18 +1189,42 @@ export class UI extends Module<UINodes> {
   private renderThemeTokenStyleTag(): void {
     this.removeThemeTokenStyleTag();
 
-    if (this.themeTokenVarLines.length === 0 || this.nodes?.wrapper === undefined) {
+    const hasTokens = this.themeTokenVarLines.length > 0 || this.themeTokenDarkVarLines.length > 0;
+
+    if (!hasTokens || this.nodes?.wrapper === undefined) {
       return;
     }
 
     const holderId = this.nodes.holder.id !== '' ? this.nodes.holder.id : this.nodes.wrapper.dataset['blokInterface'];
     const styleTagId = `blok-theme-tokens-${holderId}-${themeTokenStyleTagCounter.value++}`;
 
-    const css = [
-      `[data-blok-interface], [data-blok-popover], [data-blok-top-layer] {`,
-      this.themeTokenVarLines.join('\n'),
-      `}`,
-    ].join('\n');
+    const SCOPES = '[data-blok-interface], [data-blok-popover], [data-blok-top-layer]';
+    const blocks: string[] = [];
+
+    if (this.themeTokenVarLines.length > 0) {
+      blocks.push(`${SCOPES} {\n${this.themeTokenVarLines.join('\n')}\n}`);
+    }
+
+    /**
+     * The dark half is declared twice, because the viewer has three states and
+     * not two: an explicit choice stamps `data-blok-theme`, while the default
+     * "system" setting stamps nothing — there, only the preference query tells
+     * the modes apart. Mirrors how colors.css carries its own dark palette.
+     *
+     * Both sit one step deeper than the mode-independent block above, so they
+     * win it without `!important`.
+     */
+    if (this.themeTokenDarkVarLines.length > 0) {
+      const dark = this.themeTokenDarkVarLines.join('\n');
+      const scopedTo = (ancestor: string): string => SCOPES.split(', ')
+        .map(scope => `${ancestor} ${scope}`)
+        .join(',\n');
+
+      blocks.push(`@media (prefers-color-scheme: dark) {\n${scopedTo(':root:not([data-blok-theme="light"])')} {\n${dark}\n}\n}`);
+      blocks.push(`${scopedTo('[data-blok-theme="dark"]')} {\n${dark}\n}`);
+    }
+
+    const css = blocks.join('\n');
 
     const tag = $.make('style', null, {
       id: styleTagId,

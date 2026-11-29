@@ -33,6 +33,7 @@ import { mountMcpSettings } from './mcp-settings';
 import {loadReactGrab, reactGrabAvailable} from './react-grab';
 import { mountInstanceSettings, type InstancePanel } from './instance/instance-settings';
 import { welcomePageId, welcomeRightsPageId } from './welcome-seed';
+import { applyThemePack, readThemePack } from './theme-pack';
 
 export type Appearance = 'dark' | 'light' | 'auto';
 
@@ -112,6 +113,10 @@ export function applyAppearance(root: HTMLElement, mode: Appearance): void {
   document.body.setAttribute('data-blok-theme', value);
   if (mode === 'auto') document.documentElement.removeAttribute('data-blok-theme');
   else document.documentElement.setAttribute('data-blok-theme', mode);
+  // The one place the resolved mode arrives — from boot, from the settings
+  // panel, and from the system preference changing. A theme painted anywhere
+  // else would be left behind by one of those three.
+  applyThemePack(document.documentElement, readThemePack(), value);
 }
 
 export function watchSystemAppearance(root: HTMLElement): void {

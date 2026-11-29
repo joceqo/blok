@@ -58,6 +58,7 @@ import { bindTitleDateMention, titleDateLabel, type TitleDateMentionBinding } fr
 import { createFloatingToc, type FloatingToc } from './floating-toc';
 import { createCitedBlockNavigator } from './cited-block';
 import type { DateDisplayChange } from '@blok/date-editor';
+import { readThemePack } from './theme-pack';
 
 const desktopTools = {
   ...defaultTools,
@@ -669,6 +670,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       () => ws.generation === turn && activeEditable(),
       () => localStorage.getItem(selectionKey(ref)),
       () => chatApproval(ref).read() === 'always');
+    const themePack = readThemePack();
     const instance = new Blok({
       holder,
       agent: ws.access.readOnlyWorkspace ? undefined : editAssistant.agent,
@@ -679,6 +681,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         })}),
         database: {class: Database, config: {...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}), customEmojis: () => emojis.list(), coverGallery: COVER_GALLERY, uploadCover: (file: globalThis.File) => readCoverFile(file).then(repository.uploadImage)}}, page: { class: Page, config: { ...pageConfig } } },
       theme: readAppearance(),
+      // The editor half of the theme. The shell half is painted by
+      // applyAppearance, which is where every mode change lands.
+      ...(themePack?.editor && {style: {tokens: themePack.editor}}),
       i18n: {locale: shellLocale()},
       onChange: () => { if (ws.generation === turn) { markEdit(id); toolbar.refreshActivity(); } },
       placeholder: shellText('Appuyez sur / pour insérer des blocs'),
