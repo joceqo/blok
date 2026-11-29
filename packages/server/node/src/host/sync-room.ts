@@ -232,12 +232,26 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
     try {
       const directory = journalOf(documentId);
       if (!(await existingDirectory(directory))) {
+        // Seeding is where a first open spends its time: the projection has to
+        // travel, and the format-2 conversion checks its own round trip. Both
+        // are timed because a document that never opens is silent otherwise,
+        // and the two costs call for opposite fixes.
+        const fetched = Date.now();
+        const snapshot = await seed(documentId);
+        const travelled = Date.now() - fetched;
+        const converting = Date.now();
+        const update = seedUpdate(snapshot);
+        options.collabLog(
+          `collab: room "${documentId}" seeding ${Array.isArray(snapshot?.blocks) ? snapshot.blocks.length : 0} blocks: ` +
+            `projection ${travelled}ms, conversion ${Date.now() - converting}ms`,
+          'warning',
+        );
         // The anchor belongs to canonical projection, which this host does not
         // run. An empty one refuses a later projection rather than lying to it.
         await initializePage(
           options.collabDirectory,
           documentId,
-          newBaseline(seedUpdate(await seed(documentId))),
+          newBaseline(update),
           '{}',
           async () => {},
         );
@@ -556,6 +570,7 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
     const slotKey = identity.id === '' ? undefined : `${identity.id}\0${doc}`;
     const slot = slotKey === undefined ? undefined : claimSocket(slotKey);
     if (slotKey !== undefined && slot === undefined) {
+      options.collabLog(`collab: room "${doc}" refused a socket: too many connections for this member`, 'warning');
       await writePlain(request, response, 429, 'too many connections\n');
       return;
     }
@@ -563,6 +578,12 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
       if (slotKey !== undefined && slot !== undefined) {
         releaseSocket(slotKey, slot);
       }
+      // A refusal here never reaches openRoom, so nothing else would record it:
+      // the caller sees a bare 503 and the room's log stays empty.
+      options.collabLog(
+        `collab: room "${doc}" refused a socket: ${stopping ? 'host draining' : `admissions ${admissions}/${MAX_ADMISSIONS}`}`,
+        'warning',
+      );
       await writePlain(request, response, 503, 'the room is not accepting connections\n');
       return;
     }

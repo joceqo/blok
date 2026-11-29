@@ -204,3 +204,31 @@ describe('createSyncRooms — saying when a document is slow to open', () => {
     expect(logged.filter(([, m]) => /opening|opened in/.test(m))).toEqual([]);
   });
 });
+
+describe('createSyncRooms — where a first open spends its time', () => {
+  // Seeding is the one path a document with no journal must take, and the one
+  // the Go host did not have to check: format 2 verifies its own round trip.
+  // A first open that never lands leaves no trace of which half was slow.
+  it('reports the block count, the projection and the conversion', async () => {
+    const logged: [string, string][] = [];
+    const endpoint = await startEndpoint();
+    cleanups.push(() => endpoint.stop());
+    const rooms = await collabHost({
+      collabLog: (message, level) => logged.push([level, message]),
+      docEndpoint: endpoint.url,
+    });
+
+    await rooms.apply('page-neuve', '', {
+      operationId: 'k1',
+      digest: new Uint8Array(32),
+      update: new Uint8Array(),
+    }).catch(() => {});
+
+    const semis = logged.find(([, message]) => /seeding/.test(message));
+    expect(semis, JSON.stringify(logged)).toBeDefined();
+    expect(semis![1]).toContain('page-neuve');
+    expect(semis![1]).toMatch(/\d+ blocks/);
+    expect(semis![1]).toMatch(/projection \d+ms/);
+    expect(semis![1]).toMatch(/conversion \d+ms/);
+  });
+});
