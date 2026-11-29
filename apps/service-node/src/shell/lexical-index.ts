@@ -9,6 +9,28 @@ export const lexicalWords = (title: string, body: string) =>
   `setweight(to_tsvector('french',translate(coalesce(${title},''),'’‘ʼ','   ')),'A')
     || to_tsvector('french',translate(coalesce(${body},''),'’‘ʼ','   '))`;
 
+/**
+ * How far a word may reach before it stops saying anything about any one page.
+ *
+ * Measured on a real workspace: "test" sits in 27 of 76 pages, and its ts_rank
+ * median equals its minimum — the 27 are tied, so the top five are drawn by
+ * lot. BM25 would have weighed that word down by its own commonness; Postgres'
+ * ts_rank carries no IDF and weighs a word in a third of the pages like a word
+ * in two.
+ */
+const LEXICAL_REACH = 0.3;
+
+/**
+ * Whether the words alone may name a page, or only confirm one the meaning
+ * already found. A question carries as far as its NARROWEST word: "test
+ * playwright" points somewhere even though "test" does not.
+ *
+ * @param reaches Pages matched by each word group, among those readable.
+ * @param readable How many pages the asker may read.
+ */
+export const carriesTheQuestion = (reaches: readonly number[], readable: number): boolean =>
+  !reaches.length || readable === 0 || Math.min(...reaches) < readable * LEXICAL_REACH;
+
 export async function indexLexicalPage(pool: PgPool): Promise<boolean> {
   return inTransaction(pool, async (db) => {
     // Editors also lock the page before invalidating its projection.

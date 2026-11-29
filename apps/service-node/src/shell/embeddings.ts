@@ -366,15 +366,33 @@ export async function semanticHits(
   ).rows;
 }
 
-/** Reciprocal rank fusion. Prefer a literal matching block as the citation on a shared hit. */
+/**
+ * Reciprocal rank fusion.
+ *
+ * On a page both paths found, the two rows carry different knowledge: the
+ * lexical one knows WHERE to point — the block whose words matched — and the
+ * semantic one knows WHAT answers, a whole passage rather than a headline
+ * stitched around keywords. Keeping the lexical row whole threw the passage
+ * away and handed the model a string of titles.
+ */
 export function mergeHits(words: SearchHit[], semantic: SearchHit[], limit: number) {
   const hits = new Map<string, { source: SearchHit; score: number }>();
-  for (const list of [words, semantic])
-    list.forEach((source, index) => {
-      const hit = hits.get(source.id) ?? { source, score: 0 };
-      hit.score += 1 / (61 + index);
-      hits.set(source.id, hit);
+  const scored = (id: string, index: number) => (hits.get(id)?.score ?? 0) + 1 / (61 + index);
+  words.forEach((source, index) => hits.set(source.id, { source, score: scored(source.id, index) }));
+  semantic.forEach((source, index) => {
+    const held = hits.get(source.id)?.source;
+    // A lexical row with dependencies matched a link's label, so its block
+    // holds the link, not the passage now being quoted: keep the chunk's own.
+    const linked = !!held?.contextPageIds?.length;
+    hits.set(source.id, {
+      score: scored(source.id, index),
+      // Access is rechecked against these later, so a merge keeps both sets.
+      source: !held ? source : { ...source,
+        blockId: (linked ? source.blockId : held.blockId) ?? source.blockId,
+        contextPageIds: [...new Set([...(held.contextPageIds ?? []), ...(source.contextPageIds ?? [])])],
+      },
     });
+  });
   return [...hits.values()]
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)

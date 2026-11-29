@@ -6,12 +6,25 @@ import type { PgPool } from '../db/pool.ts';
 import { requestIdOf } from '../middleware/observe.ts';
 import { sessionDigest } from './session.ts';
 import { searchTerms } from './fuzzy-search.ts';
-import { lexicalWords, lexicalRecipe } from './lexical-index.ts';
+import { carriesTheQuestion, lexicalWords, lexicalRecipe } from './lexical-index.ts';
 import { pageBlockText, pageLinkTargets } from './page-search-text.ts';
 import { loadIndexPages, pageStandings, type IndexPage } from './workspace-index.ts';
 import { readWorkspaceScope, WorkspaceError } from './workspace-scope.ts';
 
 import { embedQuestion, mergeHits, semanticHits, type SearchHit, type createEmbeddings } from './embeddings.ts';
+
+/**
+ * The question's words, each widened to its spelling variants. The reach
+ * measurement must ask the index the very same thing the search asks, so both
+ * build their word groups here.
+ */
+const wordGroups = (groups: string, prefix: string) => `word_groups AS MATERIALIZED (
+          SELECT literal, to_tsquery('simple', concat_ws(' | ',literal::text,
+            (SELECT string_agg(quote_literal(spelling),' | ') FROM unnest(variants) spelling))) AS expanded
+          FROM jsonb_to_recordset(${groups}::jsonb) AS g(term text,variants text[])
+          CROSS JOIN LATERAL (SELECT to_tsquery('simple', quote_literal(term) ||
+            CASE WHEN ${prefix} THEN ':*' ELSE '' END) AS literal) exact_query
+        )`;
 
 export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof createEmbeddings>) {
   const router = new Hono();
@@ -110,13 +123,7 @@ export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof cr
               count(*) FILTER(WHERE m.words @@ g.literal) AS exact FROM word_groups g OFFSET 0) score`
         : 'CROSS JOIN (SELECT 1 AS covered,1 AS exact) score';
       const result = await client.query<SearchHit & {approximate:boolean}>(`
-        WITH word_groups AS MATERIALIZED (
-          SELECT literal, to_tsquery('simple', concat_ws(' | ',literal::text,
-            (SELECT string_agg(quote_literal(spelling),' | ') FROM unnest(variants) spelling))) AS expanded
-          FROM jsonb_to_recordset($3::jsonb) AS g(term text,variants text[])
-          CROSS JOIN LATERAL (SELECT to_tsquery('simple', quote_literal(term) ||
-            CASE WHEN $4 THEN ':*' ELSE '' END) AS literal) exact_query
-        ), terms AS (
+        WITH ${wordGroups('$3','$4')}, terms AS (
           SELECT string_agg(expanded::text,' | ')::tsquery AS q FROM word_groups
         ), readable AS MATERIALIZED (
           SELECT p.id,coalesce(p.metadata->>'title','') AS title,coalesce(s.recipe=$6,false) AS ready
@@ -162,8 +169,20 @@ export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof cr
         await client.query('SAVEPOINT semantic');
         try {
           const hits = await semanticHits(client,workspace_id,ids,queryVector.vector,5);
-          sources = mergeHits(sources,hits,5);
-          console.info(JSON.stringify({event:'search.hybrid', request:requestIdOf(c),lexical:result.rowCount,semantic:hits.length,returned:sources.length}));
+          // How much of what the asker can read each word touches. A word in a
+          // third of their pages ranks them all alike, so the words may only
+          // confirm a page the meaning already found — never carry one in.
+          const reach = await client.query<{pages:number}>(
+            `WITH ${wordGroups('$2','$3')}
+             SELECT count(DISTINCT b.page_id)::int AS pages FROM word_groups g
+             JOIN page_lexical_blocks b ON b.words @@ g.expanded
+             WHERE b.page_id=ANY($1::text[]) GROUP BY g.expanded`,
+            [ids, JSON.stringify(groups), palette]);
+          const carries = carriesTheQuestion(reach.rows.map(row => row.pages), ids.length);
+          const witnessed = carries ? sources : sources.filter(source => hits.some(hit => hit.id === source.id));
+          sources = mergeHits(witnessed,hits,5);
+          console.info(JSON.stringify({event:'search.hybrid', request:requestIdOf(c),lexical:result.rowCount,
+            semantic:hits.length,returned:sources.length,...(carries ? {} : {wordsTooWide:true})}));
         } catch {
           await client.query('ROLLBACK TO SAVEPOINT semantic');
           console.warn(JSON.stringify({event:'search.fallback',request:requestIdOf(c),reason:'vector_query_failed'}));
