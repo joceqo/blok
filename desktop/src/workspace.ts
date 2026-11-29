@@ -708,6 +708,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         toolbar.setPeers(event.status === 'connected' ? event.participants.filter(p=>p.present && !p.self)
           .map(p=>p.user.name || p.user.label || 'Anonyme') : []);
         ws.documentStatus = event;
+        if (event.save?.state === 'blocked' || event.save?.state === 'quarantined') {
+          console.warn('[collab] enregistrement impossible', event.save);
+        }
         renderDocumentStatus();
       });
 
