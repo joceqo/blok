@@ -1,0 +1,74 @@
+import { expect, it, vi, afterEach } from 'vitest';
+import { createAgentRoutes } from './service.ts';
+
+const sessions = (over: Partial<Record<string, unknown>> = {}) => ({
+  ask: vi.fn(async () => ({ text: 'bonjour', threadId: 'th-1' })),
+  account: vi.fn(async () => ({ type: 'chatgpt', planType: 'pro' })),
+  threadOf: vi.fn(() => 'th-1'),
+  forget: vi.fn(),
+  ...over,
+}) as any;
+
+const post = (routes: ReturnType<typeof createAgentRoutes>, path: string, body: unknown) =>
+  routes.handle(new Request(`http://local${path}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  }));
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+it('answers which subscription is paying, so the app can show it', async () => {
+  const routes = createAgentRoutes({ sessions: sessions() });
+
+  const response = await routes.handle(new Request('http://local/account'));
+
+  expect(response.status).toBe(200);
+  await expect(response.json()).resolves.toMatchObject({ type: 'chatgpt', planType: 'pro' });
+});
+
+it('carries the conversation id through, so the thread is reused', async () => {
+  const spy = sessions();
+  const routes = createAgentRoutes({ sessions: spy });
+
+  await post(routes, '/ask', { conversationId: 'chat-a', text: 'salut', resumeThreadId: 'th-old' });
+
+  expect(spy.ask).toHaveBeenCalledWith('chat-a', 'salut', expect.objectContaining({ resumeThreadId: 'th-old' }));
+});
+
+it('streams the answer, and ends by naming the thread to keep', async () => {
+  const spy = sessions({
+    ask: vi.fn(async (_id: string, _text: string, options: any) => {
+      options.onDelta('bon'); options.onDelta('jour');
+      return { text: 'bonjour', threadId: 'th-7' };
+    }),
+  });
+  const routes = createAgentRoutes({ sessions: spy });
+
+  const response = await post(routes, '/ask', { conversationId: 'chat-a', text: 'salut' });
+  const body = await response.text();
+
+  expect(response.headers.get('content-type')).toContain('text/event-stream');
+  expect(body).toContain('"delta":"bon"');
+  // The thread id is what the app writes beside the conversation; without it
+  // the next launch starts a new thread and the context is gone.
+  expect(body).toContain('"threadId":"th-7"');
+  expect(body).toContain('"text":"bonjour"');
+});
+
+it('reports a refusal as an event rather than a dead stream', async () => {
+  const routes = createAgentRoutes({
+    sessions: sessions({ ask: vi.fn(async () => { throw new Error('quota atteint'); }) }),
+  });
+
+  const body = await (await post(routes, '/ask', { conversationId: 'c', text: 'x' })).text();
+
+  expect(body).toContain('quota atteint');
+  expect(body).toContain('error');
+});
+
+it('refuses a request that names no conversation, instead of inventing one', async () => {
+  const routes = createAgentRoutes({ sessions: sessions() });
+
+  const response = await post(routes, '/ask', { text: 'salut' });
+
+  expect(response.status).toBe(400);
+});
