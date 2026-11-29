@@ -226,6 +226,9 @@ export function mountMcpSettings(content: HTMLElement, client: CloudClient, opti
               status.textContent=shellText("Connexion impossible. ")+(error instanceof Error ? error.message : String(error));
             } finally {setBusy(false);if(panel.isConnected) await refresh();}
           }});
+          // The skin hangs on this shared attribute, never on one client's own:
+          // a rule naming a single client leaves the next one undressed.
+          connect.setAttribute('data-desktop-mcp-connect', '');
           connects.push(connect);
           previous.after(connect);
           previous = connect;

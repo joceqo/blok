@@ -130,6 +130,22 @@ it.each([true,false])('registers from the local settings and revokes the appropr
   expect(content.querySelector('[role="status"]')?.textContent).toContain(success?'Connexion prête':'Connexion impossible');
 });
 
+it('dresses every connection button, whichever client it is for',async()=>{
+  // The style rule named one client's attribute, so adding a second shipped a
+  // bare browser button in a drawn panel. A shared attribute carries the skin,
+  // so the next client cannot arrive undressed.
+  const invoke=vi.fn(async(command:string)=>
+    command === 'agent_provider_status' ? {installed:true, connected:true, version:'1'} : 'previous');
+  vi.stubGlobal('__TAURI_INTERNALS__',{invoke});
+  const request=vi.fn(async()=>({tokens:[]}));
+  const content=document.createElement('div');
+  document.body.append(content);
+  mountMcpSettings(content,{request,origin:'http://127.0.0.1:18150'} as unknown as CloudClient,{localCodex:true});
+  await vi.waitFor(()=>expect(content.querySelectorAll('[data-desktop-mcp-connect]')).toHaveLength(2));
+  for (const attribute of ['data-desktop-connect-codex','data-desktop-connect-claude'])
+    expect(content.querySelector(`[${attribute}]`)!.hasAttribute('data-desktop-mcp-connect')).toBe(true);
+});
+
 it('offers one connection per CLI actually installed on this Mac',async()=>{
   // The button used to appear for Codex whether or not Codex was there, and
   // never for Claude. What is installed is a fact the app can ask for.

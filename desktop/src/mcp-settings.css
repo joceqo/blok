@@ -10,15 +10,16 @@
 [data-desktop-mcp-create] [data-desktop-mcp-name] { width: 100%; margin: 0; min-height: 34px; }
 [data-desktop-mcp-panel] [data-desktop-mcp-primary] { min-height: 34px; background: var(--blok-color-accent, #2383e2); color: #fff; border-color: transparent; }
 [data-desktop-mcp-panel] [data-desktop-mcp-primary]:hover { filter: brightness(.94); }
-/* The one-click connection sits under the address it connects to, and wears
-   the same secondary skin as its neighbours. Without a rule of its own it fell
-   back to the browser's bare button. */
-[data-desktop-mcp-panel] [data-desktop-connect-codex] {
+/* Every one-click connection sits under the address it connects to and wears
+   the same secondary skin as its neighbours. The rule hangs on the shared
+   attribute: naming one client left the next one on the browser's bare
+   button, in the middle of a drawn panel. */
+[data-desktop-mcp-panel] [data-desktop-mcp-connect] {
   flex: none; align-self: flex-start; margin: 12px 0 0; min-height: 32px; padding: 4px 10px;
   border: 1px solid var(--desktop-border); border-radius: 6px;
   background: var(--desktop-strip); color: var(--desktop-ink); font: inherit; font-size: 13px; cursor: pointer;
 }
-[data-desktop-mcp-panel] [data-desktop-connect-codex]:hover:not(:disabled) { background: var(--desktop-hover); }
+[data-desktop-mcp-panel] [data-desktop-mcp-connect]:hover:not(:disabled) { background: var(--desktop-hover); }
 [data-desktop-mcp-panel] button:disabled { cursor: wait; opacity: .55; }
 [data-desktop-mcp-status] { margin: 12px 0 0; color: var(--desktop-muted); font-size: 13px; line-height: 1.5; }
 [data-desktop-mcp-status]:empty { display: none; }
