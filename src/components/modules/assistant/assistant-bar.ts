@@ -13,6 +13,7 @@ import type { SkillDestination } from '../../../shared/skills';
 import type { AssistantAction, AssistantInsert } from './actions';
 import { gapSize, releaseGap, reserveGap } from './gap';
 import type { GapSide } from './gap';
+import { SURFACE } from '../../constants/surfaces';
 
 export interface AssistantBarCallbacks {
   onSubmit(prompt: string): void;
@@ -265,7 +266,7 @@ export class AssistantBar {
       'data-blok-testid': 'assistant-bar',
     });
     // Scopes Blok's preflight and utilities to the bar in a host page; Find skips it too.
-    this.element.setAttribute('data-blok-interface', 'assistant');
+    this.element.setAttribute('data-blok-interface', SURFACE.assistant);
 
     // The answer and its actions sit on top, the field at the bottom: reading order is
     // visual order, and the field never moves, so focus and IME composition survive.

@@ -1,4 +1,5 @@
 import type { ThemeMode, ResolvedTheme } from '../api/theme';
+import type { ThemeTokenValue } from '../api/tokens';
 import type { TitleConfig } from '../api/title';
 import {ToolConstructable, ToolSettings} from '../tools';
 import {API, Blok, LogLevels, LooseOutputData, OutputBlockData, OutputData} from '../index';
@@ -1317,9 +1318,11 @@ export interface BlokMountOptions {
      *
      * Per-block text sizes have their own names — see
      * {@link BlokFontSizeTokens} / `BLOK_FONT_SIZE_TOKENS`.
+     * A value may also be `{ light, dark }`, so one theme carries both halves
+     * and the cascade picks the one that applies — see {@link ThemeTokenValue}.
      * @example { '--blok-selection': 'rgba(35, 131, 226, 0.28)' }
      */
-    tokens?: Record<string, string>;
+    tokens?: Record<string, ThemeTokenValue>;
 
     /**
      * Opt out of Blok's text-selection repaint inside the editor.

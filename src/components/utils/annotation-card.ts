@@ -6,6 +6,7 @@ import { createPositionTracker, type PositionTracker } from './popover/anchored-
 import { MIN_HINT_DELAY } from './tooltip';
 import { promoteToTopLayer, removeFromTopLayer } from './top-layer';
 import { twJoin } from './tw';
+import { SURFACE } from '../constants/surfaces';
 
 /** Gap between the phrase and the card. MUST match the 11px in the stem's `top` and `h` classes. */
 const GAP = 11;
@@ -369,7 +370,7 @@ export class AnnotationCard {
     wrapper.setAttribute('aria-label', label);
     wrapper.inert = true;
     // Body-mounted: without this scope every utility above is dead in a consumer app (body-mount-scope-law).
-    wrapper.setAttribute('data-blok-interface', 'annotation-card');
+    wrapper.setAttribute('data-blok-interface', SURFACE.annotationCard);
 
     const stem = document.createElement('div');
 

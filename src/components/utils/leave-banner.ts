@@ -1,6 +1,7 @@
 import { openModalDialog } from './modal-dialog';
 import { CSS } from './notifier/draw';
 import { twJoin } from './tw';
+import { SURFACE } from '../constants/surfaces';
 
 export interface LeaveBannerLabels {
   title: string;
@@ -50,7 +51,7 @@ export const openLeaveBanner = (
   banner.className = twJoin(CSS.notification, CSS.dialog, 'fixed top-4 left-1/2 -translate-x-1/2 z-[9999] flex-col items-start');
   banner.setAttribute('data-blok-testid', 'leave-banner');
   // Body-mounted: without a scope root, blok's utilities and reset do not apply.
-  banner.setAttribute('data-blok-interface', 'leave-banner');
+  banner.setAttribute('data-blok-interface', SURFACE.leaveBanner);
 
   title.className = 'font-medium';
   title.textContent = labels.title;

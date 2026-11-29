@@ -58,6 +58,10 @@ import { bindTitleDateMention, titleDateLabel, type TitleDateMentionBinding } fr
 import { createFloatingToc, type FloatingToc } from './floating-toc';
 import { createCitedBlockNavigator } from './cited-block';
 import type { DateDisplayChange } from '@blok/date-editor';
+import { readThemePack } from './theme-pack';
+import { loadExtensions, paintSlot } from './extensions/registry';
+import { SLOT } from '../../src/components/constants/slots';
+import { extensionHost } from '../../src/shared/extensions/trust';
 
 const desktopTools = {
   ...defaultTools,
@@ -484,6 +488,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       notifyPage(pageId);
     },
   };
+  /** Takes back what the previous page's extensions painted into the header. */
+  let unpaintHeader: (() => void) | undefined;
   const select = async (id: string): Promise<void> => {
     if (!ws.index) return;
     refreshDateTitles();
@@ -669,16 +675,35 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       () => ws.generation === turn && activeEditable(),
       () => localStorage.getItem(selectionKey(ref)),
       () => chatApproval(ref).read() === 'always');
+    const themePack = readThemePack();
+    // Gathered at mount, because that is where `tools` lives. An extension
+    // installed now takes effect on the next page open — a click away.
+    const extensions = await loadExtensions(repository.extensions, extensionHost());
+
+    if (ws.generation !== turn) return;
+    for (const failed of extensions.failures) {
+      console.warn(`[extension] ${failed.name} désactivée — ${failed.reason}`);
+    }
+    // The shell's header outlives the editor, so what a previous page's
+    // extensions painted there has to come back off before this page's does.
+    unpaintHeader?.();
+    unpaintHeader = paintSlot(
+      ws.frame.headerActions,
+      extensions.slots[SLOT.experimental_shellHeaderActions] ?? [],
+    );
     const instance = new Blok({
       holder,
       agent: ws.access.readOnlyWorkspace ? undefined : editAssistant.agent,
       readOnly: readOnly(id),
-      tools: { ...desktopTools,
+      tools: { ...desktopTools, ...extensions.tools,
         ...(canTranscribe() && {toggle: meetingNotesTool((blockId, audio) => {
           if (ws.generation === turn) starters?.startInBlock(blockId, audio);
         })}),
         database: {class: Database, config: {...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}), customEmojis: () => emojis.list(), coverGallery: COVER_GALLERY, uploadCover: (file: globalThis.File) => readCoverFile(file).then(repository.uploadImage)}}, page: { class: Page, config: { ...pageConfig } } },
       theme: readAppearance(),
+      // The editor half of the theme. The shell half is painted by
+      // applyAppearance, which is where every mode change lands.
+      ...(themePack?.editor && {style: {tokens: themePack.editor}}),
       i18n: {locale: shellLocale()},
       onChange: () => { if (ws.generation === turn) { markEdit(id); toolbar.refreshActivity(); } },
       placeholder: shellText('Appuyez sur / pour insérer des blocs'),

@@ -1,3 +1,4 @@
+import { SURFACE } from '../../constants/surfaces';
 /**
  * Thin ring around the active find match's fill.
  *
@@ -123,7 +124,7 @@ export class FindLens {
     const root = document.createElement('div');
 
     root.setAttribute(LENS, '');
-    root.setAttribute('data-blok-interface', 'find-lens');
+    root.setAttribute('data-blok-interface', SURFACE.findLens);
     root.setAttribute('data-blok-testid', 'find-lens');
     root.setAttribute('aria-hidden', 'true');
     root.style.pointerEvents = 'none';

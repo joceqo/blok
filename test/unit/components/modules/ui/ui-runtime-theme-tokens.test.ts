@@ -226,3 +226,66 @@ describe('UI theme tokens before nodes exist', () => {
     expect(css).not.toContain('#ffffff');
   });
 });
+
+/**
+ * A token set used to carry one mode's values. The injected sheet is one flat
+ * block, so it overrode the light AND the dark palette at once — a host could
+ * not hand over a theme and let the cascade pick the half that applies. It had
+ * to listen for the resolved theme and re-call set() on every flip, which is
+ * the switching logic Blok already owns.
+ *
+ * A value may now be `{ light, dark }`. A plain string still means "both
+ * modes", so a flat map behaves exactly as before.
+ */
+describe('a theme that carries both of its modes', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    tokenTags().forEach(tag => tag.remove());
+  });
+
+  const css = (): string => tokenTags().map(tag => tag.textContent ?? '').join('\n');
+
+  it('declares the dark half where the cascade can pick it, by attribute and by preference', () => {
+    const ui = createUI();
+
+    ui.setThemeTokens({ '--blok-popover-bg': { light: '#ffffff', dark: '#1f1f1f' } });
+
+    const sheet = css();
+    expect(sheet).toContain('#ffffff');
+    expect(sheet).toContain('#1f1f1f');
+    // An explicit choice stamps the attribute; the default "system" setting
+    // stamps nothing, so the preference query is the only thing that separates
+    // the two. Both must carry the dark half or one of the states is unthemed.
+    expect(sheet).toContain('[data-blok-theme="dark"]');
+    expect(sheet).toContain('prefers-color-scheme: dark');
+    expect(sheet).toContain('[data-blok-theme="light"]');
+  });
+
+  it('leaves a plain string on both modes, so a flat map is unchanged', () => {
+    const ui = createUI();
+
+    ui.setThemeTokens({ '--blok-radius-block': '8px' });
+
+    const sheet = css();
+    expect(sheet).toContain('--blok-radius-block: 8px;');
+    expect(sheet).not.toContain('prefers-color-scheme');
+  });
+
+  it('refuses a value that could fetch something, so a theme stays data', () => {
+    const ui = createUI();
+
+    ui.setThemeTokens({
+      '--blok-popover-bg': 'url(https://tracker.test/pixel.png)',
+      '--blok-text-primary': { light: '#222222', dark: 'image-set("a.png" 1x)' },
+      '--blok-radius-block': '8px',
+    });
+
+    const sheet = css();
+    expect(sheet).not.toContain('tracker.test');
+    expect(sheet).not.toContain('image-set');
+    // The light half of a half-refused token is kept: a bad dark value must not
+    // cost the reader the good light one.
+    expect(sheet).toContain('#222222');
+    expect(sheet).toContain('8px');
+  });
+});

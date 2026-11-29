@@ -44,6 +44,12 @@ const MESSAGES_SOURCE = join(SRC_DIR, 'components', 'i18n', 'locales', 'en.json'
 const MESSAGE_KEYS_DTS = join(TYPES_DIR, 'message-keys.d.ts');
 const DATA_ATTR_SOURCE = join(SRC_DIR, 'components', 'constants', 'data-attributes.ts');
 const DATA_ATTR_DTS = join(TYPES_DIR, 'data-attributes.d.ts');
+const SURFACE_SOURCE = join(SRC_DIR, 'components', 'constants', 'surfaces.ts');
+const SURFACE_DTS = join(TYPES_DIR, 'surfaces.d.ts');
+const SLOT_SOURCE = join(SRC_DIR, 'components', 'constants', 'slots.ts');
+const SLOT_DTS = join(TYPES_DIR, 'slots.d.ts');
+const OPERATION_SOURCE = join(SRC_DIR, 'components', 'constants', 'operations.ts');
+const OPERATION_DTS = join(TYPES_DIR, 'operations.d.ts');
 
 /** Recursively collect every `.d.ts` file under `types/`. */
 function collectDeclarationFiles(dir: string): string[] {
@@ -208,6 +214,108 @@ describe('types/data-attributes.d.ts stays in sync with src DATA_ATTR', () => {
       'types/data-attributes.d.ts drifted from src/components/constants/data-attributes.ts. ' +
         'Run `node scripts/generate-data-attributes-dts.mjs` to regenerate it.',
     ).toEqual({ missing: [], stale: [], mismatched: [] });
+  });
+});
+
+describe('types/surfaces.d.ts stays in sync with src SURFACE', () => {
+  /** Reads `key: 'value'` pairs out of either the source literal or the declaration. */
+  const pairsOf = (source: string): Record<string, string> => {
+    const pairs: Record<string, string> = {};
+    for (const [, key, value] of source.matchAll(/^\s*(?:readonly\s+)?([A-Za-z]\w*)\s*:\s*'([^']+)'\s*[,;]/gm)) {
+      pairs[key] = value;
+    }
+    return pairs;
+  };
+
+  it('declares exactly the surfaces the runtime SURFACE ships', () => {
+    const sourcePairs = pairsOf(readFileSync(SURFACE_SOURCE, 'utf-8'));
+    const declaredPairs = pairsOf(readFileSync(SURFACE_DTS, 'utf-8'));
+
+    const missing = Object.keys(sourcePairs).filter((key) => !(key in declaredPairs)).sort();
+    const stale = Object.keys(declaredPairs).filter((key) => !(key in sourcePairs)).sort();
+    const mismatched = Object.keys(sourcePairs)
+      .filter((key) => key in declaredPairs && declaredPairs[key] !== sourcePairs[key])
+      .sort();
+
+    expect(
+      { missing, stale, mismatched },
+      'types/surfaces.d.ts drifted from src/components/constants/surfaces.ts. ' +
+        'Run `node scripts/generate-surfaces-dts.mjs` to regenerate it.',
+    ).toEqual({ missing: [], stale: [], mismatched: [] });
+  });
+});
+
+describe('types/slots.d.ts stays in sync with src SLOT', () => {
+  const pairsOf = (source: string): Record<string, string> => {
+    const pairs: Record<string, string> = {};
+
+    for (const [, key, value] of source.matchAll(/^\s*(?:readonly\s+)?([A-Za-z]\w*)\s*:\s*'([^']+)'\s*[,;]/gm)) {
+      pairs[key] = value;
+    }
+
+    return pairs;
+  };
+
+  it('declares exactly the slots the runtime SLOT ships', () => {
+    const sourcePairs = pairsOf(readFileSync(SLOT_SOURCE, 'utf-8'));
+    const declaredPairs = pairsOf(readFileSync(SLOT_DTS, 'utf-8'));
+
+    const missing = Object.keys(sourcePairs).filter((key) => !(key in declaredPairs)).sort();
+    const stale = Object.keys(declaredPairs).filter((key) => !(key in sourcePairs)).sort();
+    const mismatched = Object.keys(sourcePairs)
+      .filter((key) => key in declaredPairs && declaredPairs[key] !== sourcePairs[key])
+      .sort();
+
+    expect(
+      { missing, stale, mismatched },
+      'types/slots.d.ts drifted from src/components/constants/slots.ts. ' +
+        'Run `node scripts/generate-slots-dts.mjs` to regenerate it.',
+    ).toEqual({ missing: [], stale: [], mismatched: [] });
+  });
+
+  it('keeps every slot name born experimental_, as bb does for its own SDK', () => {
+    const keys = Object.keys(pairsOf(readFileSync(SLOT_SOURCE, 'utf-8')));
+
+    // Removing a slot is a breaking change under the published-types law, so a
+    // name must not be held for good until that is a deliberate decision.
+    expect(keys.filter((key) => !key.startsWith('experimental_'))).toEqual([]);
+  });
+});
+
+describe('types/operations.d.ts stays in sync with src OPERATION', () => {
+  const pairsOf = (source: string): Record<string, string> => {
+    const pairs: Record<string, string> = {};
+
+    for (const [, key, value] of source.matchAll(/^\s*(?:readonly\s+)?([A-Za-z]\w*)\s*:\s*'([^']+)'\s*[,;]/gm)) {
+      pairs[key] = value;
+    }
+
+    return pairs;
+  };
+
+  it('declares exactly the operations the runtime OPERATION ships', () => {
+    const sourcePairs = pairsOf(readFileSync(OPERATION_SOURCE, 'utf-8'));
+    const declaredPairs = pairsOf(readFileSync(OPERATION_DTS, 'utf-8'));
+
+    const missing = Object.keys(sourcePairs).filter((key) => !(key in declaredPairs)).sort();
+    const stale = Object.keys(declaredPairs).filter((key) => !(key in sourcePairs)).sort();
+    const mismatched = Object.keys(sourcePairs)
+      .filter((key) => key in declaredPairs && declaredPairs[key] !== sourcePairs[key])
+      .sort();
+
+    expect(
+      { missing, stale, mismatched },
+      'types/operations.d.ts drifted from src/components/constants/operations.ts. ' +
+        'Run `node scripts/generate-operations-dts.mjs` to regenerate it.',
+    ).toEqual({ missing: [], stale: [], mismatched: [] });
+  });
+
+  it('keeps every operation name born experimental_', () => {
+    const keys = Object.keys(pairsOf(readFileSync(OPERATION_SOURCE, 'utf-8')));
+
+    // Naming an operation hands over a decision the core used to make alone.
+    // A wrong seam costs every consumer, so none is held for good yet.
+    expect(keys.filter((key) => !key.startsWith('experimental_'))).toEqual([]);
   });
 });
 

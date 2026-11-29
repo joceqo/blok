@@ -38,6 +38,15 @@ export function workspaceRepository(workspace: WorkspaceRef) {
   return {
     ref,
     searchSources,
+    /** Installed extensions, and the module the server pins for each. */
+    extensions: {
+      list: async () => ref.kind === 'remote'
+        ? (await request<{extensions: import('./extensions/registry').ExtensionEntry[]}>(base + '/extensions')).extensions
+        : [],
+      // import(), never eval: the server serves a real module from the same
+      // origin, so a Content-Security-Policy stays possible later.
+      load: (id: string) => import(/* @vite-ignore */ `${base}/extensions/${encodeURIComponent(id)}/module.js`),
+    },
     /** The workspace's own store for assistant conversations. See chat-store.ts. */
     chats: {
       list: async (cursor?: string, signal?: AbortSignal) => ref.kind === 'remote'

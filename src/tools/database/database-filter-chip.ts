@@ -26,6 +26,7 @@ import type { RelativeDateUnit, RelativeSpan } from './relative-dates';
 import { optionColorOf, shownStatusOption } from './cells/option-colors';
 import { orderedStatusOptions, statusGroupOf, statusGroupsOf } from './property-values';
 import type { FilterConfig, PropertyDefinition, PropertyType, SelectOption } from './types';
+import { SURFACE } from '../../components/constants/surfaces';
 
 type Filter = FilterConfig & { id: string };
 
@@ -259,7 +260,7 @@ class FilterChipPages {
     const box = field.getBoundingClientRect();
 
     note.id = `blok-database-date-error-${nanoid(6)}`;
-    note.setAttribute('data-blok-interface', 'database-date-error');
+    note.setAttribute('data-blok-interface', SURFACE.databaseDateError);
     note.setAttribute('data-blok-database-chip-date-error', '');
     note.setAttribute('role', 'alert');
     // The top-layer reset zeroes the box's own padding, so the text carries it.

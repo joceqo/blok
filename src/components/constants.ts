@@ -1,3 +1,4 @@
+import { SURFACE } from './constants/surfaces';
 /**
  * Re-export DATA_ATTR from the single source of truth
  */
@@ -24,25 +25,25 @@ export const modificationsObserverBatchTimeout = 400;
  * Value for the data-blok-interface attribute on blok wrapper elements
  * Used as a single source of truth for blok identification
  */
-export const BLOK_INTERFACE_VALUE = 'blok';
+export const BLOK_INTERFACE_VALUE = SURFACE.editor;
 
 /**
  * Value for the data-blok-interface attribute on the page title header.
  * Not "blok": isolation.css resets every [data-blok-interface=blok] with `all: initial !important`.
  */
-export const PAGE_TITLE_INTERFACE_VALUE = 'page-title';
+export const PAGE_TITLE_INTERFACE_VALUE = SURFACE.pageTitle;
 
 /**
  * Value for the data-blok-interface attribute on inline toolbar elements
  * Used as a single source of truth for inline toolbar identification
  */
-export const INLINE_TOOLBAR_INTERFACE_VALUE = 'inline-toolbar';
+export const INLINE_TOOLBAR_INTERFACE_VALUE = SURFACE.inlineToolbar;
 
 /**
  * Value for the data-blok-interface attribute on tooltip elements
  * Used as a single source of truth for tooltip identification
  */
-export const TOOLTIP_INTERFACE_VALUE = 'tooltip';
+export const TOOLTIP_INTERFACE_VALUE = SURFACE.tooltip;
 
 /**
  * CSS selector for the main blok wrapper element

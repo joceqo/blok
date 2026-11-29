@@ -1,6 +1,7 @@
 import type { AutoScroll } from '../../components/modules/drag/utils/AutoScroll';
 import { mountGhost } from './copy-ghost-radius';
 import { createDatabaseAutoScroll, listAutoScrollSpeed } from './database-auto-scroll';
+import { SURFACE } from '../../components/constants/surfaces';
 
 const DRAG_THRESHOLD = 10;
 const LINE = 4;
@@ -185,7 +186,7 @@ export class DatabaseFormQuestionDrag {
     const radius = style.getPropertyValue('--blok-radius-pill').trim();
 
     // Scopes Blok's base styles to a line that lives outside the editor.
-    zone.setAttribute('data-blok-interface', 'form-drop-zone');
+    zone.setAttribute('data-blok-interface', SURFACE.formDropZone);
     zone.setAttribute('data-blok-database-form-drop-zone', '');
     zone.setAttribute('aria-hidden', 'true');
     zone.style.position = 'fixed';

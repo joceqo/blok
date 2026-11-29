@@ -42,6 +42,7 @@ import {
 import { freePropertyName } from '../../shared/database/schema-ops';
 import type { PageLayoutData, PageLayoutOp, ResolvedPageLayout } from './page-layout';
 import type { PageVisibility, PropertyDefinition } from './types';
+import { SURFACE } from '../../components/constants/surfaces';
 
 /** A page the Preview switch offers. */
 export interface PreviewPage {
@@ -222,7 +223,7 @@ export class PageLayoutBuilder {
   constructor(options: PageLayoutBuilderOptions) {
     this.options = options;
     this.root = document.createElement('div');
-    this.root.setAttribute('data-blok-interface', 'database-layout-builder');
+    this.root.setAttribute('data-blok-interface', SURFACE.databaseLayoutBuilder);
     this.root.setAttribute('data-blok-database-layout-builder', '');
     // Without it the editor's document keydown turns Tab into block navigation.
     this.root.setAttribute(DATA_ATTR.keyboardOwner, '');

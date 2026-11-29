@@ -3,6 +3,7 @@ import { syncPortalDirection } from '../utils/portal-direction';
 import { promoteToTopLayer, removeFromTopLayer } from '../utils/top-layer';
 
 import type { ToolboxPreviewConfig } from '@/types';
+import { SURFACE } from '../constants/surfaces';
 
 /** Must match the card width in block-preview.css; placement math uses it before layout. */
 export const PREVIEW_CARD_WIDTH = 248;
@@ -227,7 +228,7 @@ export class ToolboxPreview {
     const { card, paper, caption } = createPreviewCard();
 
     // Body-mounted: the scope attribute carries utilities, preflight and theme tokens.
-    root.setAttribute('data-blok-interface', 'block-preview');
+    root.setAttribute('data-blok-interface', SURFACE.blockPreview);
     root.setAttribute('data-blok-testid', 'toolbox-preview');
     root.setAttribute('aria-hidden', 'true');
     root.inert = true;
