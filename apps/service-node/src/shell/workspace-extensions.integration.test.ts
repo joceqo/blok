@@ -85,6 +85,20 @@ describe.skipIf(!url)('workspace extensions', () => {
     expect(await installed('zoe', 'beta')).toEqual([]);
   });
 
+  it('says so when an id already belongs to another space, instead of claiming success', async () => {
+    const id = randomUUID();
+
+    await call('ada', '/' + id, 'PUT', install(id, 'export default () => ({mine: true});'));
+    // zoe administers beta. The row guard already refuses to overwrite alpha's
+    // extension — but answering 200 would tell her she installed something
+    // that is not there, and she would go looking for a bug in her code.
+    const collided = await call('zoe', '/' + id, 'PUT', install(id, 'export default () => ({hers: true});'), 'beta');
+
+    expect(collided.status).toBe(409);
+    expect(await (await call('bob', '/' + id + '/module.js')).text()).toContain('mine');
+    expect(await installed('zoe', 'beta')).toEqual([]);
+  });
+
   it('refuses a stranger, an unknown space and a malformed install', async () => {
     const id = randomUUID();
     expect((await call(null, '')).status).toBe(401);

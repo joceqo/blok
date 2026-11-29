@@ -90,13 +90,19 @@ export function createWorkspaceExtensions(pool: PgPool) {
           return c.json({ ok: true });
         }
         if (method === 'PUT') {
-          await db.query(
+          // The id is the page's, and pages live in one space. The clause
+          // refuses to overwrite another space's extension — and the rowCount
+          // has to be read, or a refused install answers 200 and an admin goes
+          // looking for a bug in code that was never served.
+          const saved = await db.query(
             `INSERT INTO workspace_extensions(id,workspace_id,installed_by,revision,module,manifest)
              VALUES($1,$2,$3,$4,$5,$6)
              ON CONFLICT(id) DO UPDATE SET revision=EXCLUDED.revision,module=EXCLUDED.module,
                manifest=EXCLUDED.manifest,installed_by=EXCLUDED.installed_by,installed_at=now()
              WHERE workspace_extensions.workspace_id=$2`,
             [id, workspace_id, user_id, body.revision, body.module, JSON.stringify(body.manifest)]);
+
+          if (!saved.rowCount) throw new WorkspaceError(409, 'That extension belongs to another workspace');
 
           return c.json({ ok: true });
         }
