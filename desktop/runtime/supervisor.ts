@@ -174,11 +174,9 @@ try {
   // The agent keeps one CLI alive: its threads are the conversations' memory,
   // and it reads the subscription from where the user is signed in.
   start('Agent', binary('node'), [join(resources, 'room', 'agent.mjs'), '--host', loopback,
-    '--port', String(ports.agent), '--allow-origin', publicOrigin]);
-  // The agent keeps one CLI alive: its threads are the conversations' memory,
-  // and it reads the subscription from where the user is signed in.
-  start('Agent', binary('node'), [join(resources, 'room', 'agent.mjs'), '--host', loopback,
-    '--port', String(ports.agent), '--allow-origin', publicOrigin]);
+    '--port', String(ports.agent), '--allow-origin', publicOrigin,
+    // The shell's webview announces this, not the published origin.
+    '--allow-origin', 'tauri://localhost']);
   start('Room', binary('node'), [join(resources, 'room', 'room.mjs'), join(data, 'collab'), '--all', publicOrigin, String(ports.room)],
     { BLOK_ROOM_LISTEN_HOST: loopback, BLOK_ROOM_CLOUD_ORIGIN: api, BLOK_ROOM_PROJECTION_ORIGIN: api, INTERNAL_SECRET: secrets.internal,
       ALLOWED_ORIGINS: allowedOrigins, BLOK_FLOCK_HELPER: binary('blok-flock') });

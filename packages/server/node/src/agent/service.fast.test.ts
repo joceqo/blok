@@ -26,6 +26,35 @@ it('answers which subscription is paying, so the app can show it', async () => {
   await expect(response.json()).resolves.toMatchObject({ type: 'chatgpt', planType: 'pro' });
 });
 
+/**
+ * The shell runs in a Tauri webview, which calls itself `tauri://localhost`,
+ * not the public origin the supervisor hands out. Allowing only the latter
+ * refused the very caller this service exists for — and without the matching
+ * header the browser would have dropped the answer even once allowed.
+ */
+it('serves a caller it was told to allow, and says so in a header', async () => {
+  const routes = createAgentRoutes({ sessions: sessions(), allowedOrigins: ['tauri://localhost', 'http://127.0.0.1:1234'] });
+
+  const response = await routes.handle(new Request('http://local/limits', { headers: { origin: 'tauri://localhost' } }));
+
+  expect(response.status).toBe(200);
+  expect(response.headers.get('access-control-allow-origin')).toBe('tauri://localhost');
+});
+
+it('turns away a caller from anywhere else, so no page can spend the subscription', async () => {
+  const routes = createAgentRoutes({ sessions: sessions(), allowedOrigins: ['tauri://localhost'] });
+
+  const response = await routes.handle(new Request('http://local/limits', { headers: { origin: 'https://ailleurs.example' } }));
+
+  expect(response.status).toBe(403);
+});
+
+it('still answers a caller that sends no origin at all', async () => {
+  const routes = createAgentRoutes({ sessions: sessions(), allowedOrigins: ['tauri://localhost'] });
+
+  expect((await routes.handle(new Request('http://local/limits'))).status).toBe(200);
+});
+
 it('answers how much of the subscription is left, so the app can warn before a refusal', async () => {
   const routes = createAgentRoutes({ sessions: sessions() });
 

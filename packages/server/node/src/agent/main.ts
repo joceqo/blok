@@ -15,7 +15,7 @@ export async function startAgentService(options: {
   host?: string;
   port?: number;
   provider?: string;
-  allowedOrigin?: string;
+  allowedOrigins?: readonly string[];
   baseInstructions?: string;
 }): Promise<{ port: number; stop(): Promise<void> }> {
   const agent = await launchAgent({
@@ -26,16 +26,12 @@ export async function startAgentService(options: {
     rpc: agent.rpc,
     ...(options.baseInstructions === undefined ? {} : { baseInstructions: options.baseInstructions }),
   });
-  const routes = createAgentRoutes({ sessions });
+  const routes = createAgentRoutes({
+    sessions,
+    ...(options.allowedOrigins === undefined ? {} : { allowedOrigins: options.allowedOrigins }),
+  });
 
   const server = createServer((incoming, outgoing) => {
-    const origin = incoming.headers.origin;
-    // Local service, local caller. A page from anywhere else has no business
-    // spending the user's subscription.
-    if (origin !== undefined && options.allowedOrigin !== undefined && origin !== options.allowedOrigin) {
-      outgoing.writeHead(403).end();
-      return;
-    }
     const chunks: Buffer[] = [];
     incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
     incoming.on('end', () => {

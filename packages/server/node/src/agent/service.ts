@@ -11,20 +11,42 @@ export interface AgentRoutes {
 
 export interface AgentRouteOptions {
   sessions: AgentSessions;
+  /**
+   * Who may call. The shell runs in a Tauri webview, which announces itself as
+   * `tauri://localhost` rather than the origin the supervisor publishes, so
+   * both have to be named. A caller sending no origin is not a browser and is
+   * already confined to the loopback the service listens on.
+   */
+  allowedOrigins?: readonly string[];
 }
 
 const sse = (event: string, data: unknown): string => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
 export function createAgentRoutes(options: AgentRouteOptions): AgentRoutes {
   const { sessions } = options;
+  const allowed = options.allowedOrigins ?? [];
+
+  /** The answer, with the header that lets the browser keep it. */
+  const forOrigin = (origin: string | null, response: Response): Response => {
+    if (origin === null) return response;
+    response.headers.set('access-control-allow-origin', origin);
+    response.headers.set('vary', 'origin');
+    return response;
+  };
 
   return {
     async handle(request) {
       const url = new URL(request.url);
+      const origin = request.headers.get('origin');
+      // Only a browser sends one, and a browser from anywhere else has no
+      // business spending this machine's subscription.
+      if (origin !== null && allowed.length > 0 && !allowed.includes(origin)) {
+        return Response.json({ error: 'Origine refusée' }, { status: 403 });
+      }
 
       if (url.pathname === '/account' && request.method === 'GET') {
         try {
-          return Response.json(await sessions.account());
+          return forOrigin(origin, Response.json(await sessions.account()));
         } catch (error) {
           return Response.json({ error: reason(error) }, { status: 502 });
         }
@@ -32,7 +54,7 @@ export function createAgentRoutes(options: AgentRouteOptions): AgentRoutes {
 
       if (url.pathname === '/limits' && request.method === 'GET') {
         try {
-          return Response.json(await sessions.limits());
+          return forOrigin(origin, Response.json(await sessions.limits()));
         } catch (error) {
           return Response.json({ error: reason(error) }, { status: 502 });
         }
@@ -70,9 +92,9 @@ export function createAgentRoutes(options: AgentRouteOptions): AgentRoutes {
           },
         });
 
-        return new Response(stream, {
+        return forOrigin(origin, new Response(stream, {
           headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-store' },
-        });
+        }));
       }
 
       return Response.json({ error: 'Route inconnue' }, { status: 404 });
