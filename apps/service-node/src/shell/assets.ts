@@ -119,6 +119,7 @@ export function createShellAssets(pool: PgPool, secret: string, mediaHost = medi
       return c.json({ error: 'Method not allowed' }, 405);
     const name = c.req.param('name');
     if (!isAssetKey(name)) return c.json({ error: 'Asset not found' }, 404);
+    c.set('assetStage', 'session');
     let session = sessionDigest(c);
     if (
       !session ||
@@ -127,8 +128,18 @@ export function createShellAssets(pool: PgPool, secret: string, mediaHost = medi
       session = verifyAssetGrant(new URL(c.req.url).searchParams, secret, name);
       if (!session) return c.json({ error: 'Asset authorization required' }, 401);
     }
+    c.set('assetStage', 'access');
     if (!(await permitted(pool, session, name))) return c.json({ error: 'Asset access refused' }, 403);
-    return privateResponse(await proxy(mediaHost, c, '/files/' + name, publicURL));
+    c.set('assetStage', 'media');
+    try {
+      return privateResponse(await proxy(mediaHost, c, '/files/' + name, publicURL));
+    } catch (error) {
+      const cause = error instanceof Error ? error.cause : undefined;
+      if (cause && typeof cause === 'object' && 'code' in cause && typeof cause.code === 'string') {
+        c.set('mediaErrorCode', cause.code);
+      }
+      return c.json({ error: 'Media service unavailable' }, 503);
+    }
   });
   app.all('/api/blok/:action{upload|upload-by-url|delete|unfurl|frame-check|file-bytes}', async (c) => {
     const action = c.req.param('action');

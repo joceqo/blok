@@ -27,7 +27,7 @@ describe('workspace ZIP export', () => {
 
   it('exports text without fetching media and identifies a refused attachment in a full export', async () => {
     vi.stubGlobal('Uint8Array', new TextEncoder().encode('').constructor);
-    const failedFetch = vi.fn(async () => new Response(null, { status: 503 }));
+    const failedFetch = vi.fn(async () => new Response(null, { status: 503, headers: { 'X-Request-Id': 'a'.repeat(32) } }));
     vi.stubGlobal('fetch', failedFetch);
     const repo = {
       ref: { kind: 'remote' as const, id: 'remote', name: 'Test', server: 'https://blok.example', workspaceId: 'w', accountId: 'a' },
@@ -45,6 +45,7 @@ describe('workspace ZIP export', () => {
     expect(failedFetch).not.toHaveBeenCalled();
     const full = exportWorkspace(repo, { ...settings, privatePages: true }, signal);
     await expect(full).rejects.toThrow(/Budget.*\(p\).*\/files\/example.png.*503/);
+    await expect(full).rejects.toThrow('a'.repeat(32));
     await expect(full).rejects.not.toThrow(/grant=/);
   });
 

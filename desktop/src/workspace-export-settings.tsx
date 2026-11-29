@@ -107,8 +107,13 @@ export const WorkspaceExportSettings = ({
       setStatus(shellText('Téléchargement de l’archive lancé.'));
       dialog.current?.close();
     } catch (cause) {
-      if (!controller.signal.aborted)
-        setError(cause instanceof Error ? cause.message : shellText('Export impossible.'));
+      if (!controller.signal.aborted) {
+        const message = cause instanceof Error ? cause.message : shellText('Export impossible.');
+        console.error('[workspace-export]', message.replace(/\?[^\s]*/g, ''), {
+          format: options.format, attachments: options.attachments,
+        });
+        setError(message);
+      }
     } finally {
       if (job.current === controller) {
         job.current = null;

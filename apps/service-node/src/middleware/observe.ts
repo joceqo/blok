@@ -6,6 +6,8 @@ import { createMiddleware } from 'hono/factory';
 declare module 'hono' {
   interface ContextVariableMap {
     requestId: string | undefined;
+    assetStage?: 'session' | 'access' | 'media';
+    mediaErrorCode?: string;
   }
 }
 
@@ -27,6 +29,8 @@ export interface ObserveLine {
   readonly ms: number;
   readonly request: string;
   readonly cause: string;
+  readonly assetStage?: string;
+  readonly mediaErrorCode?: string;
 }
 
 export interface ObserveOptions {
@@ -130,6 +134,8 @@ export function observeMiddleware(options: ObserveOptions = {}): MiddlewareHandl
       ms,
       request: id,
       cause: await causeOf(context.res),
+      ...(context.get('assetStage') && { assetStage: context.get('assetStage') }),
+      ...(context.get('mediaErrorCode') && { mediaErrorCode: context.get('mediaErrorCode') }),
     });
   });
 }

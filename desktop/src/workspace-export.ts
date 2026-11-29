@@ -141,7 +141,9 @@ export async function exportWorkspace(
       });
       if (!response.ok) {
         const file = embedded ? label : new URL(source).pathname;
-        throw new Error(shellText('Pièce jointe {file} indisponible (HTTP {status}).', { file, status: response.status }));
+        const requestId = response.headers.get('X-Request-Id');
+        const message = shellText('Pièce jointe {file} indisponible (HTTP {status}).', { file, status: response.status });
+        throw new Error(requestId ? `${message} [${requestId}]` : message);
       }
       const blob = await response.blob();
       const name = fileStem(
