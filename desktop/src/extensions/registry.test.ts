@@ -66,3 +66,66 @@ describe('loading a workspace’s extensions', () => {
     expect(loaded.failures).toEqual([]);
   });
 });
+
+describe('what an extension may contribute beyond a tool', () => {
+  it('fills a slot, and a broken neighbour does not take its entry away', async () => {
+    const loaded = await loadExtensions(endpoint([entry('bad', 'Cassée'), entry('ok')], {
+      bad: { default: () => { throw new Error('boum'); } },
+      ok: { default: () => ({ slots: { 'shell.headerActions': [{ id: 'sync', render: () => document.createElement('button') }] } }) },
+    }), { native: true });
+
+    expect(loaded.slots['shell.headerActions']?.map(e => e.id)).toEqual(['sync']);
+    expect(loaded.failures).toHaveLength(1);
+  });
+
+  it('takes over a host service, and says which extension did', async () => {
+    const upload = () => Promise.resolve('');
+    const loaded = await loadExtensions(endpoint([entry('store', 'Stockage')], {
+      store: { default: () => ({ services: { uploader: { upload } } }) },
+    }), { native: true });
+
+    expect(loaded.services.use('uploader')).toEqual({ upload });
+    expect(loaded.services.heldBy('uploader')).toBe('store');
+  });
+
+  it('refuses a slot nobody declared without losing the rest of the extension', async () => {
+    const loaded = await loadExtensions(endpoint([entry('odd')], {
+      odd: { default: () => ({ slots: { 'shell.nowhere': [{ id: 'x', render: () => document.createElement('b') }] } }) },
+    }), { native: true });
+
+    expect(Object.keys(loaded.slots)).toEqual([]);
+    expect(loaded.failures).toHaveLength(1);
+  });
+});
+
+describe('painting a slot into the shell', () => {
+  it('appends every entry, and takes them all back when asked', async () => {
+    const { paintSlot } = await import('./registry');
+    const host = document.createElement('div');
+
+    host.append(document.createElement('span'));
+    const remove = paintSlot(host, [
+      { id: 'a', render: () => { const b = document.createElement('button'); b.textContent = 'A'; return b; } },
+      { id: 'b', render: () => { const b = document.createElement('button'); b.textContent = 'B'; return b; } },
+    ]);
+
+    expect([...host.querySelectorAll('button')].map(b => b.textContent)).toEqual(['A', 'B']);
+    remove();
+    // What the host already had stays: an extension's teardown removes its own
+    // nodes, never the surface it was painted into.
+    expect(host.querySelectorAll('button')).toHaveLength(0);
+    expect(host.querySelector('span')).toBeTruthy();
+  });
+
+  it('keeps its neighbours when one entry refuses to render', async () => {
+    const { paintSlot } = await import('./registry');
+    const host = document.createElement('div');
+
+    paintSlot(host, [
+      { id: 'bad', render: () => { throw new Error('boum'); } },
+      { id: 'ok', render: () => document.createElement('button') },
+    ]);
+
+    expect(host.querySelectorAll('button')).toHaveLength(1);
+  });
+});

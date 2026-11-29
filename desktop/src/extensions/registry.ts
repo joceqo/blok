@@ -1,4 +1,8 @@
 import type { ToolConstructable, ToolSettings } from '../../../types';
+import type { HostService } from '../../../types/tools/tool-description';
+import type { SlotName } from '../../../src/components/constants/slots';
+import { createServices, type ServiceRegistry } from '../../../src/shared/extensions/services';
+import { createSlots, type SlotEntry } from '../../../src/shared/extensions/slots';
 import { mayRun, type ExtensionHost } from '../../../src/shared/extensions/trust';
 
 /**
@@ -21,6 +25,10 @@ export interface ExtensionEntry {
 /** What an extension's module hands back when it is mounted. */
 export interface ExtensionContribution {
   tools?: Record<string, ToolConstructable | ToolSettings>;
+  /** Entries to paint, by slot. An unknown slot fails the extension. */
+  slots?: Partial<Record<SlotName, SlotEntry[]>>;
+  /** Host jobs to take over. Exactly one holder each; the last one wins. */
+  services?: Partial<Record<HostService, unknown>>;
 }
 
 export interface ExtensionEndpoint {
@@ -31,13 +39,15 @@ export interface ExtensionEndpoint {
 
 export interface LoadedExtensions {
   tools: Record<string, ToolConstructable | ToolSettings>;
+  slots: Partial<Record<SlotName, SlotEntry[]>>;
+  services: ServiceRegistry;
   /** Installed, but refused by the trust gate — not an error, a decision. */
   refused: ExtensionEntry[];
   /** Installed and allowed, but it threw. Reported, never fatal. */
   failures: { id: string; name: string; reason: string }[];
 }
 
-const empty = (): LoadedExtensions => ({ tools: {}, refused: [], failures: [] });
+const empty = (): LoadedExtensions => ({ tools: {}, slots: {}, services: createServices(), refused: [], failures: [] });
 
 /**
  * Loads every installed extension, and never lets one of them close the door.
@@ -68,8 +78,23 @@ export async function loadExtensions(endpoint: ExtensionEndpoint, host: Extensio
       // It also means a surface added later takes part without being named.
       const contribution: ExtensionContribution = { ...module.default() };
       const tools = { ...contribution.tools };
+      // Staged through a throwaway registry so an unknown slot name throws
+      // here, before anything of this extension reaches the editor.
+      const staged = createSlots();
+
+      for (const [slot, items] of Object.entries(contribution.slots ?? {})) {
+        for (const item of items ?? []) staged.add(slot as SlotName, item);
+      }
 
       Object.assign(loaded.tools, tools);
+      for (const [slot, items] of Object.entries(contribution.slots ?? {})) {
+        const name = slot as SlotName;
+
+        loaded.slots[name] = [...(loaded.slots[name] ?? []), ...(items ?? [])];
+      }
+      for (const [service, implementation] of Object.entries(contribution.services ?? {})) {
+        loaded.services.provide(service as HostService, implementation, entry.id);
+      }
     } catch (error) {
       loaded.failures.push({
         id: entry.id,
@@ -80,4 +105,38 @@ export async function loadExtensions(endpoint: ExtensionEndpoint, host: Extensio
   }
 
   return loaded;
+}
+
+/**
+ * Paints a slot's entries into a host element, and hands back their removal.
+ *
+ * An entry that refuses to render costs only itself: its neighbours are
+ * painted anyway, because a slot is a list of independent contributions and
+ * one bad entry must not blank the row. Removal takes back exactly the nodes
+ * this call added — never the surface they were painted into, which belongs
+ * to the shell.
+ * @param host - the element to append into
+ * @param entries - what to paint, in order
+ */
+export function paintSlot(host: HTMLElement, entries: readonly SlotEntry[]): () => void {
+  const painted: HTMLElement[] = [];
+
+  for (const entry of entries) {
+    try {
+      const node = entry.render();
+
+      host.append(node);
+      painted.push(node);
+    } catch (error) {
+      console.warn(`[extension] l'entrée « ${entry.id} » n'a rien pu dessiner —`, error);
+    }
+  }
+
+  let removed = false;
+
+  return () => {
+    if (removed) return;
+    removed = true;
+    for (const node of painted) node.remove();
+  };
 }

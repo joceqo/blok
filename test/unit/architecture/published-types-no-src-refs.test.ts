@@ -46,6 +46,8 @@ const DATA_ATTR_SOURCE = join(SRC_DIR, 'components', 'constants', 'data-attribut
 const DATA_ATTR_DTS = join(TYPES_DIR, 'data-attributes.d.ts');
 const SURFACE_SOURCE = join(SRC_DIR, 'components', 'constants', 'surfaces.ts');
 const SURFACE_DTS = join(TYPES_DIR, 'surfaces.d.ts');
+const SLOT_SOURCE = join(SRC_DIR, 'components', 'constants', 'slots.ts');
+const SLOT_DTS = join(TYPES_DIR, 'slots.d.ts');
 
 /** Recursively collect every `.d.ts` file under `types/`. */
 function collectDeclarationFiles(dir: string): string[] {
@@ -238,6 +240,43 @@ describe('types/surfaces.d.ts stays in sync with src SURFACE', () => {
       'types/surfaces.d.ts drifted from src/components/constants/surfaces.ts. ' +
         'Run `node scripts/generate-surfaces-dts.mjs` to regenerate it.',
     ).toEqual({ missing: [], stale: [], mismatched: [] });
+  });
+});
+
+describe('types/slots.d.ts stays in sync with src SLOT', () => {
+  const pairsOf = (source: string): Record<string, string> => {
+    const pairs: Record<string, string> = {};
+
+    for (const [, key, value] of source.matchAll(/^\s*(?:readonly\s+)?([A-Za-z]\w*)\s*:\s*'([^']+)'\s*[,;]/gm)) {
+      pairs[key] = value;
+    }
+
+    return pairs;
+  };
+
+  it('declares exactly the slots the runtime SLOT ships', () => {
+    const sourcePairs = pairsOf(readFileSync(SLOT_SOURCE, 'utf-8'));
+    const declaredPairs = pairsOf(readFileSync(SLOT_DTS, 'utf-8'));
+
+    const missing = Object.keys(sourcePairs).filter((key) => !(key in declaredPairs)).sort();
+    const stale = Object.keys(declaredPairs).filter((key) => !(key in sourcePairs)).sort();
+    const mismatched = Object.keys(sourcePairs)
+      .filter((key) => key in declaredPairs && declaredPairs[key] !== sourcePairs[key])
+      .sort();
+
+    expect(
+      { missing, stale, mismatched },
+      'types/slots.d.ts drifted from src/components/constants/slots.ts. ' +
+        'Run `node scripts/generate-slots-dts.mjs` to regenerate it.',
+    ).toEqual({ missing: [], stale: [], mismatched: [] });
+  });
+
+  it('keeps every slot name born experimental_, as bb does for its own SDK', () => {
+    const keys = Object.keys(pairsOf(readFileSync(SLOT_SOURCE, 'utf-8')));
+
+    // Removing a slot is a breaking change under the published-types law, so a
+    // name must not be held for good until that is a deliberate decision.
+    expect(keys.filter((key) => !key.startsWith('experimental_'))).toEqual([]);
   });
 });
 
