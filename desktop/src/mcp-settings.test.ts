@@ -109,7 +109,12 @@ it('retries listing and protects against duplicate submissions while creation is
 });
 
 it.each([true,false])('registers from the local settings and revokes the appropriate token (success=%s)',async(success)=>{
-  const invoke=vi.fn(async()=>{if (!success) throw new Error('Codex indisponible'); return 'previous';});
+  const invoke=vi.fn(async(command:string)=>{
+    // The button now appears only for a CLI this Mac reports as installed.
+    if (command === 'agent_provider_status') return {installed:true, connected:true, version:'1'};
+    if (!success) throw new Error('Codex indisponible');
+    return 'previous';
+  });
   vi.stubGlobal('__TAURI_INTERNALS__',{invoke});
   const request=vi.fn(async (_path:string,init?:RequestInit)=>init?.method==='POST'
     ? {token:'fixture-secret',id:'new'} : {tokens:[]});
@@ -117,9 +122,33 @@ it.each([true,false])('registers from the local settings and revokes the appropr
   document.body.append(content);
   const origin='http://127.0.0.1:18150';
   mountMcpSettings(content,{request,origin} as unknown as CloudClient,{localCodex:true});
+  await vi.waitFor(()=>expect(content.querySelector('[data-desktop-connect-codex]')).toBeTruthy());
   content.querySelector<HTMLButtonElement>('[data-desktop-connect-codex]')!.click();
   await vi.waitFor(()=>expect(request).toHaveBeenCalledWith('/api/mcp/tokens/'+(success?'previous':'new'),{method:'DELETE'}));
-  expect(invoke).toHaveBeenCalledWith('connect_local_codex',{origin,token:'fixture-secret'});
+  expect(invoke).toHaveBeenCalledWith('connect_local_codex',{provider:'codex',origin,token:'fixture-secret'});
   expect(content.textContent).not.toContain('fixture-secret');
   expect(content.querySelector('[role="status"]')?.textContent).toContain(success?'Connexion prête':'Connexion impossible');
+});
+
+it('offers one connection per CLI actually installed on this Mac',async()=>{
+  // The button used to appear for Codex whether or not Codex was there, and
+  // never for Claude. What is installed is a fact the app can ask for.
+  const invoke=vi.fn(async(command:string,args?:Record<string,unknown>)=>{
+    if (command === 'agent_provider_status')
+      return {provider:args?.provider, installed: args?.provider === 'claude', connected:false, version:'1'};
+    return 'previous';
+  });
+  vi.stubGlobal('__TAURI_INTERNALS__',{invoke});
+  const request=vi.fn(async (_path:string,init?:RequestInit)=>init?.method==='POST'
+    ? {token:'fixture-secret',id:'new'} : {tokens:[]});
+  const content=document.createElement('div');
+  document.body.append(content);
+  const origin='http://127.0.0.1:18150';
+  mountMcpSettings(content,{request,origin} as unknown as CloudClient,{localCodex:true});
+  await vi.waitFor(()=>expect(content.querySelector('[data-desktop-connect-claude]')).toBeTruthy());
+  expect(content.querySelector('[data-desktop-connect-codex]')).toBeNull();
+  expect(content.querySelector<HTMLButtonElement>('[data-desktop-connect-claude]')!.textContent)
+    .toBe('Connecter Claude sur ce Mac');
+  content.querySelector<HTMLButtonElement>('[data-desktop-connect-claude]')!.click();
+  await vi.waitFor(()=>expect(invoke).toHaveBeenCalledWith('connect_local_codex',{provider:'claude',origin,token:'fixture-secret'}));
 });

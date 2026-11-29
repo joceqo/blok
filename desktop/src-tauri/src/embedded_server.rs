@@ -413,11 +413,15 @@ pub(crate) async fn embedded_agent_origin(app: tauri::AppHandle) -> Result<Strin
 }
 
 #[tauri::command]
-pub(crate) async fn connect_local_codex(webview:tauri::WebviewWindow,app:tauri::AppHandle,origin:String,token:String)->Result<Option<String>,String> {
+pub(crate) async fn connect_local_codex(webview:tauri::WebviewWindow,app:tauri::AppHandle,provider:Option<String>,origin:String,token:String)->Result<Option<String>,String> {
+    let provider = provider.unwrap_or_else(|| "codex".into());
+    if provider != "codex" && provider != "claude" {
+        return Err("Client MCP inconnu.".into());
+    }
     if !trusted_webview(webview.label(), &webview.url().map_err(|e|e.to_string())?) || ready_server(app).await?.origin!=origin {
         return Err("Connexion réservée au serveur local de Blok.".into());
     }
-    tauri::async_runtime::spawn_blocking(move || super::local_mcp::connect(origin,token)).await.map_err(|e|e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || super::local_mcp::connect(provider,origin,token)).await.map_err(|e|e.to_string())?
 }
 
 pub(crate) fn trusted_webview(label: &str, url: &tauri::Url) -> bool {

@@ -1,4 +1,5 @@
 import { nativeBridge } from './ai-client';
+import { providerStatus } from './assistant';
 import {shellText, shellLocale} from './shell-i18n';
 import type { CloudClient } from './cloud/client';
 import { styleTextField } from './components/dom';
@@ -10,6 +11,23 @@ interface McpToken { id: string; label: string; expiresAt: string; lastUsedAt: s
 interface IssuedToken { id: string; token: string }
 const tokensPath = '/api/mcp/tokens';
 const formatDate = (date: string): string => new Date(date).toLocaleDateString(shellLocale());
+
+/**
+ * The CLIs Blok can wire to itself in one click. Codex keeps its original data
+ * attribute and token label: a Mac already connected must not be disturbed.
+ */
+const LOCAL_CLIENTS = [
+  {
+    provider: 'codex' as const, attribute: 'data-desktop-connect-codex', token: 'Codex · Blok local',
+    label: () => shellText("Connecter Codex sur ce Mac"),
+    ready: () => shellText("Connexion prête. Ouvre un nouveau chat Codex pendant que Blok est ouvert."),
+  },
+  {
+    provider: 'claude' as const, attribute: 'data-desktop-connect-claude', token: 'Claude Code · Blok local',
+    label: () => shellText("Connecter Claude sur ce Mac"),
+    ready: () => shellText("Connexion prête. Ouvre un nouveau chat Claude Code pendant que Blok est ouvert."),
+  },
+];
 
 export function mountMcpSettings(content: HTMLElement, client: CloudClient, options: {embedded?: boolean; localCodex?:boolean} = {}): void {
   const panel = el('section', { attribute: 'data-desktop-mcp-panel' });
@@ -44,7 +62,7 @@ export function mountMcpSettings(content: HTMLElement, client: CloudClient, opti
   const list = el('div', { attribute: 'data-desktop-mcp-list' });
   let revision = 0;
   let busy = false;
-  let connect: HTMLButtonElement | undefined;
+  const connects: HTMLButtonElement[] = [];
 
   function copyButton(label: string, value: HTMLElement, success: string): HTMLButtonElement {
     return button({
@@ -93,7 +111,7 @@ export function mountMcpSettings(content: HTMLElement, client: CloudClient, opti
   function setBusy(value: boolean): void {
     busy = value;
     create.disabled = value;
-    if(connect) connect.disabled=value;
+    for(const node of connects) node.disabled=value;
     name.readOnly = value;
     for (const control of list.querySelectorAll('button')) control.disabled = value;
   }
@@ -182,23 +200,37 @@ export function mountMcpSettings(content: HTMLElement, client: CloudClient, opti
   list.textContent = shellText("Chargement des jetons…");
   panel.append(heading, help, endpoint, form, status, secret, listHeading, list);
   if(options.localCodex && nativeBridge()) {
-    connect=button({label:'Connecter Codex sur ce Mac',attribute:'data-desktop-connect-codex',onClick:async()=>{
-      if(busy) return;
-      setBusy(true);
-      let issued:IssuedToken|undefined;
-      let registered=false;
-      try {
-        issued=await client.request<IssuedToken>(tokensPath,{method:'POST',body:JSON.stringify({label:'Codex · Blok local'})});
-        const old=await nativeBridge()!.invoke('connect_local_codex',{origin:client.origin,token:issued.token});
-        registered=true;
-        if(typeof old==='string' && old!==issued.id) await client.request(tokensPath+'/'+encodeURIComponent(old),{method:'DELETE'}).catch(()=>undefined);
-        status.textContent='Connexion prête. Ouvre un nouveau chat Codex pendant que Blok est ouvert.';
-      } catch(error) {
-        if(issued && !registered) await client.request(tokensPath+'/'+encodeURIComponent(issued.id),{method:'DELETE'}).catch(()=>undefined);
-        status.textContent='Connexion impossible. '+(error instanceof Error ? error.message : String(error));
-      } finally {setBusy(false);if(panel.isConnected) await refresh();}
-    }});
-    endpoint.after(connect);
+    // One button per CLI this Mac actually has. Offering to connect a client
+    // that is not installed only teaches the reader that the button lies —
+    // and what is installed is a fact the app can simply ask for.
+    void Promise.all(LOCAL_CLIENTS.map(async agent =>
+      ({agent, installed: await providerStatus(agent.provider).then(s => s.installed, () => false)})))
+      .then(found => {
+        if(!panel.isConnected) return;
+        let previous: HTMLElement = endpoint;
+        for(const {agent, installed} of found) {
+          if(!installed) continue;
+          const connect=button({label:agent.label(),attribute:agent.attribute,onClick:async()=>{
+            if(busy) return;
+            setBusy(true);
+            let issued:IssuedToken|undefined;
+            let registered=false;
+            try {
+              issued=await client.request<IssuedToken>(tokensPath,{method:'POST',body:JSON.stringify({label:agent.token})});
+              const old=await nativeBridge()!.invoke('connect_local_codex',{provider:agent.provider,origin:client.origin,token:issued.token});
+              registered=true;
+              if(typeof old==='string' && old!==issued.id) await client.request(tokensPath+'/'+encodeURIComponent(old),{method:'DELETE'}).catch(()=>undefined);
+              status.textContent=agent.ready();
+            } catch(error) {
+              if(issued && !registered) await client.request(tokensPath+'/'+encodeURIComponent(issued.id),{method:'DELETE'}).catch(()=>undefined);
+              status.textContent=shellText("Connexion impossible. ")+(error instanceof Error ? error.message : String(error));
+            } finally {setBusy(false);if(panel.isConnected) await refresh();}
+          }});
+          connects.push(connect);
+          previous.after(connect);
+          previous = connect;
+        }
+      });
   }
   content.append(panel);
   void refresh();

@@ -13,21 +13,35 @@ struct Connection {
     token: String,
 }
 
-fn entry() -> Result<keyring::Entry, String> {
-    keyring::Entry::new("dev.notiooon.blok.mcp", NAME)
+/// Each client keeps its own token, so revoking one never silences the other.
+/// Codex was here first and its vault entry is unsuffixed: a Mac already
+/// connected keeps working after this app is replaced.
+fn vault_key(provider: &str) -> String {
+    if provider == "codex" { NAME.into() } else { format!("{NAME}-{provider}") }
+}
+
+/// The arguments the client is registered with. The provider rides along so
+/// the relaunched Blok knows whose token to read; Codex's existing entries
+/// carry only ARG, and still resolve to Codex.
+fn relaunch_args(provider: &str) -> Vec<String> {
+    if provider == "codex" { vec![ARG.into()] } else { vec![ARG.into(), provider.into()] }
+}
+
+fn entry_for(provider: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new("dev.notiooon.blok.mcp", &vault_key(provider))
         .map_err(|_| "Trousseau MCP indisponible.".into())
 }
 
-fn owned(server: &Value, exe: &Path) -> bool {
+fn owned(server: &Value, exe: &Path, provider: &str) -> bool {
     server
         .pointer("/transport/command")
         .and_then(Value::as_str)
         .is_some_and(|s| Path::new(s) == exe)
-        && server.pointer("/transport/args") == Some(&json!([ARG]))
+        && server.pointer("/transport/args") == Some(&json!(relaunch_args(provider)))
 }
 
 // Called only by a bundled Blok window and for the running embedded server's origin.
-pub(crate) fn connect(origin: String, token: String) -> Result<Option<String>, String> {
+pub(crate) fn connect(provider: String, origin: String, token: String) -> Result<Option<String>, String> {
     if token.len() != 43
         || !token
             .bytes()
@@ -35,14 +49,15 @@ pub(crate) fn connect(origin: String, token: String) -> Result<Option<String>, S
     {
         return Err("Jeton MCP invalide.".into());
     }
-    let codex = super::agent_binary("codex")?;
+    let cli = super::agent_binary(&provider)?;
     let exe = std::env::current_exe().map_err(|_| "Application introuvable.")?;
-    configure(origin, token, &exe, &entry()?, || {
-        super::agent_command(&codex)
+    configure(&provider, origin, token, &exe, &entry_for(&provider)?, || {
+        super::agent_command(&cli)
     })
 }
 
 fn configure(
+    provider: &str,
     origin: String,
     token: String,
     exe: &Path,
@@ -59,7 +74,7 @@ fn configure(
     let servers: Vec<Value> =
         serde_json::from_slice(&list.stdout).map_err(|_| "Configuration Codex illisible.")?;
     let existing = servers.iter().find(|s| s["name"] == NAME);
-    if existing.is_some_and(|server| !owned(server, exe)) {
+    if existing.is_some_and(|server| !owned(server, exe, provider)) {
         return Err("Le nom blok-local est déjà utilisé dans Codex.".into());
     }
 
@@ -72,7 +87,7 @@ fn configure(
         let add = command()
             .args(["mcp", "add", NAME, "--"])
             .arg(exe)
-            .arg(ARG)
+            .args(relaunch_args(provider))
             .output()
             .map_err(|_| "Impossible de configurer Codex.")?;
         if !add.status.success() {
@@ -97,10 +112,19 @@ pub fn requested() -> bool {
     std::env::args_os().nth(1).is_some_and(|a| a == ARG)
 }
 
+/// Whose token this relaunch should read. Absent means Codex: that is how the
+/// clients registered before a second one existed still identify themselves.
+fn serving() -> String {
+    std::env::args()
+        .nth(2)
+        .filter(|a| a == "codex" || a == "claude")
+        .unwrap_or_else(|| "codex".into())
+}
+
 pub fn serve() -> Result<(), String> {
-    let raw = entry()?
+    let raw = entry_for(&serving())?
         .get_password()
-        .map_err(|_| "Reconnecte Codex dans les réglages MCP de Blok.")?;
+        .map_err(|_| "Reconnecte le client dans les réglages MCP de Blok.")?;
     let connection: Connection =
         serde_json::from_str(&raw).map_err(|_| "Configuration MCP illisible.")?;
     tokio::runtime::Builder::new_current_thread()
@@ -227,6 +251,24 @@ mod tests {
     use super::*;
     use std::io::{BufReader, Read};
 
+    #[test]
+    fn keeps_each_client_apart_and_leaves_codex_registration_untouched() {
+        // Codex was connected before a second client existed: its vault entry
+        // and its registered arguments must not move, or every Mac already
+        // connected goes silent after an update.
+        assert_eq!(vault_key("codex"), NAME);
+        assert_eq!(relaunch_args("codex"), vec![ARG.to_string()]);
+        assert_eq!(vault_key("claude"), format!("{NAME}-claude"));
+        assert_eq!(relaunch_args("claude"), vec![ARG.to_string(), "claude".to_string()]);
+
+        // A registration belongs to the client it names, and to no other.
+        let exe = Path::new("/Applications/Blok.app/Contents/MacOS/blok-desktop");
+        let codex = json!({"transport":{"command":exe,"args":relaunch_args("codex")}});
+        let claude = json!({"transport":{"command":exe,"args":relaunch_args("claude")}});
+        assert!(owned(&codex, exe, "codex") && !owned(&codex, exe, "claude"));
+        assert!(owned(&claude, exe, "claude") && !owned(&claude, exe, "codex"));
+    }
+
     // Run explicitly with the Codex CLI installed. All configuration is confined to a disposable profile.
     #[test]
     #[ignore = "requires the Codex CLI"]
@@ -244,11 +286,11 @@ mod tests {
         let origin = "http://127.0.0.1:52191";
         let first = "A".repeat(43);
         assert_eq!(
-            configure(origin.into(), first.clone(), &exe, &vault, cli).unwrap(),
+            configure("codex", origin.into(), first.clone(), &exe, &vault, cli).unwrap(),
             None
         );
         assert_eq!(
-            configure(origin.into(), "B".repeat(43), &exe, &vault, cli).unwrap(),
+            configure("codex", origin.into(), "B".repeat(43), &exe, &vault, cli).unwrap(),
             Some(super::super::sha256_hex(first.as_bytes()))
         );
         let config = std::fs::read_to_string(profile.path().join("config.toml")).unwrap();
@@ -257,6 +299,7 @@ mod tests {
         );
         assert!(
             configure(
+                "codex",
                 origin.into(),
                 "C".repeat(43),
                 Path::new("/elsewhere"),
