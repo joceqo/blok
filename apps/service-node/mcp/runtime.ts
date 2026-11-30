@@ -16,7 +16,9 @@ const tools:Tool[] = [
       offset:{type:'integer',minimum:0}},required:['workspace','page','database','filters'],additionalProperties:false}},
   hostTool('blok_list_workspaces','List workspaces available to this account.',[]),
   hostTool('blok_list_pages','List visible pages in the workspace.',['workspace']),
+  hostTool('blok_search','Search the workspace and get the best ten pages with the excerpt each match came from. Faster and more accurate than listing pages and opening them one by one: start here when you know what you are looking for but not where it is.',['workspace','query']),
   hostTool('blok_create_page','Create a page in a writable workspace.',['workspace','title','parentId'],['workspace','title']),
+  hostTool('blok_rename_page','Rename a page: its name in the sidebar and the title shown on the page itself. Use doc.setTitle through blok_execute instead while someone has the page open.',['workspace','page','title']),
   hostTool('blok_upload_image','Store a private workspace image (PNG, JPEG, GIF or WebP, up to 5 MiB).',['workspace','dataUrl']),
 ];
 export function hostedMcp(options: HostedMcpOptions) {

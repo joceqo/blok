@@ -1,0 +1,82 @@
+import {afterAll,beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
+import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import pg from 'pg';
+import {Hono} from 'hono';
+import {createHostedMcp} from './hosted-mcp.ts';
+import {hashSecret} from '../auth/codes.ts';
+
+const url=process.env.SHELL_TEST_DATABASE_URL;
+describe.skipIf(!url)('hosted MCP workspace tools',()=>{
+  const schema='hostedmcp_'+randomUUID().replaceAll('-','');
+  const admin=new pg.Pool({connectionString:url}), pool=new pg.Pool({connectionString:url,options:'-csearch_path='+schema});
+  const app=new Hono().route('/mcp',createHostedMcp(pool));
+  const rpc=async(method:string,params:object)=>{
+    const res=await app.request('/mcp',{method:'POST',headers:{authorization:'Bearer robot','content-type':'application/json',accept:'application/json, text/event-stream'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+    const text=await res.text();expect(res.status).toBe(200);
+    return JSON.parse(text.split('\n').find(s=>s.startsWith('data: '))?.slice(6) ?? text).result;
+  };
+  const callTool=(name:string,args:Record<string,unknown>)=>rpc('tools/call',{name,arguments:args});
+  const payload=async(name:string,args:Record<string,unknown>)=>{
+    const result=await callTool(name,args);
+    expect(result.isError,result.content[0].text).toBeFalsy();
+    return JSON.parse(result.content[0].text);
+  };
+  beforeAll(async()=>{
+    vi.stubEnv('PUBLIC_URL','http://127.0.0.1:17777');vi.stubEnv('TICKET_SECRET','a'.repeat(40));
+    await admin.query('CREATE SCHEMA '+schema);
+    await pool.query(await readFile(new URL('../../../service/schema.sql',import.meta.url),'utf8'));
+    await pool.query("INSERT INTO workspaces(id,slug,name) VALUES('w','demo','Demo')");
+    await pool.query("INSERT INTO users(id,email) VALUES('author','author@test')");
+    await pool.query("INSERT INTO memberships VALUES('w','author','member')");
+    await pool.query("INSERT INTO mcp_tokens(id,user_id,label,expires_at) VALUES($1,'author','test',now()+interval '1 hour')",[hashSecret('robot')]);
+  });
+  beforeEach(async()=>{await pool.query('DELETE FROM page_shares');await pool.query('DELETE FROM pages');});
+  afterAll(async()=>{vi.unstubAllEnvs();await pool.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();});
+
+  it('writes the title into the stored document, not only into the index metadata',async()=>{
+    const created=await payload('blok_create_page',{workspace:'demo',title:'Spec API'});
+    const {rows:[page]}=await pool.query('SELECT metadata,content FROM pages WHERE id=$1',[created.id]);
+    expect(page.metadata.title).toBe('Spec API');
+    // The page body reads its heading from content.title; without it the editor shows its placeholder.
+    expect(page.content).toEqual({title:'Spec API',blocks:[]});
+  });
+
+  it('renames a page in the index and in the stored document, and refuses a page outside the workspace',async()=>{
+    const created=await payload('blok_create_page',{workspace:'demo',title:'Brouillon'});
+    await pool.query("UPDATE pages SET content=jsonb_set(content,'{blocks}','[{\"id\":\"b\",\"type\":\"paragraph\"}]') WHERE id=$1",[created.id]);
+    const renamed=await payload('blok_rename_page',{workspace:'demo',page:created.id,title:'Spec facturation'});
+    expect(renamed.title).toBe('Spec facturation');
+    const {rows:[page]}=await pool.query('SELECT metadata,content FROM pages WHERE id=$1',[created.id]);
+    expect(page.metadata.title).toBe('Spec facturation');
+    expect(page.content.title).toBe('Spec facturation');
+    // Renaming touches the title alone: the body it was given stays untouched.
+    expect(page.content.blocks).toEqual([{id:'b',type:'paragraph'}]);
+    expect((await callTool('blok_rename_page',{workspace:'demo',page:'absent',title:'X'})).isError).toBe(true);
+    expect((await callTool('blok_rename_page',{workspace:'demo',page:created.id,title:''})).isError).toBe(true);
+  });
+
+  it('searches the workspace with the product ranking and cites the block a match came from',async()=>{
+    const created=await payload('blok_create_page',{workspace:'demo',title:'Facturation'});
+    await pool.query(`UPDATE pages SET content=jsonb_set(content,'{blocks}',$2::jsonb) WHERE id=$1`,
+      [created.id,JSON.stringify([{id:'intro',type:'paragraph',data:{text:'La relance des impayés part à J+30.'}}])]);
+    const found=await payload('blok_search',{workspace:'demo',query:'relance impayés'});
+    expect(found.sources.map((s:{id:string})=>s.id)).toEqual([created.id]);
+    expect(found.sources[0].blockId).toBe('intro');
+    expect(found.sources[0].excerpt).toContain('relance');
+    // A private page the account cannot read never reaches the agent.
+    await pool.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES('secret','w',$1,$2,'private')",
+      [{title:'Secret'},{title:'Secret',blocks:[{id:'s',type:'paragraph',data:{text:'La relance des impayés secrète.'}}]}]);
+    expect((await payload('blok_search',{workspace:'demo',query:'relance impayés'})).sources.map((s:{id:string})=>s.id)).toEqual([created.id]);
+    expect((await callTool('blok_search',{workspace:'demo',query:'   '})).isError).toBe(true);
+  });
+
+  it('names the Origin header as the reason it refused, instead of blaming the token',async()=>{
+    const refused=await app.request('/mcp',{method:'POST',headers:{authorization:'Bearer robot','content-type':'application/json',
+      accept:'application/json, text/event-stream',origin:'https://example.test'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list',params:{}})});
+    expect(refused.status).toBe(403);
+    expect((await refused.json()).error).toMatch(/Origin/);
+  });
+});

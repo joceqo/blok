@@ -1,4 +1,5 @@
 import {readWorkspaceDatabases} from './workspace-databases.ts';
+import {citedSources, searchWorkspacePages} from './workspace-search.ts';
 import {DatabaseInputError} from './database-reader.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
@@ -43,7 +44,8 @@ export function mcpBackend(pool: PgPool) {
     let uploaded: string | undefined;
     try {
       const databaseTool = name === 'blok_list_databases' || name === 'blok_query_database';
-      await db.query(databaseTool ? 'BEGIN ISOLATION LEVEL REPEATABLE READ':'BEGIN');
+      // A reader walks many pages: one snapshot, so a concurrent edit cannot split the answer.
+      await db.query(databaseTool || name === 'blok_search' ? 'BEGIN ISOLATION LEVEL REPEATABLE READ':'BEGIN');
       const {rows:[account]} = await db.query<{user_id:string}>('SELECT user_id FROM mcp_tokens WHERE id=$1 AND expires_at>now() FOR SHARE',[principal.slice(4)]);
       if (!account) return denied('Invalid or expired token');
       if (name === 'blok_list_workspaces') {
@@ -52,18 +54,43 @@ export function mcpBackend(pool: PgPool) {
         return text({workspaces:rows});
       }
       if (typeof args.workspace !== 'string') return denied('Workspace unavailable');
-      const write = name === 'blok_create_page' || name === 'blok_upload_image';
+      const write = name === 'blok_create_page' || name === 'blok_upload_image' || name === 'blok_rename_page';
       const {rows:[ws]} = await db.query<{id:string;slug:string;revision:string;role:Role}>(`SELECT w.id,w.slug,w.revision,m.role
         FROM workspaces w JOIN memberships m ON m.workspace_id=w.id WHERE w.slug=$1 AND m.user_id=$2
         ${write ? 'FOR UPDATE OF w FOR SHARE OF m' : ''}`,[args.workspace,account.user_id]);
       if (!ws) return denied('Workspace unavailable');
       if (databaseTool) return text(await readWorkspaceDatabases(db,ws.id,account.user_id,ws.role,
         name === 'blok_list_databases' ? 'list' : 'query', args));
+      if (name === 'blok_search') {
+        const query = typeof args.query === 'string' ? args.query.trim() : '';
+        if (!query || query.length > 1200) return denied('A search takes 1 to 1200 characters');
+        await db.query("SET LOCAL statement_timeout = '5s'");
+        const found = await searchWorkspacePages(db,{workspaceId:ws.id,userId:account.user_id,role:ws.role,
+          question:query,palette:false,limit:10});
+        return text({sources:citedSources(found.sources)});
+      }
       if (name === 'blok_list_pages') {
         const pages = await loadIndexPages(db,ws.id,account.user_id);
         return text({pages:workspaceIndex(pages,ws.role,Number(ws.revision)).pages});
       }
       if (ws.role === 'viewer') return denied('Write access required');
+      if (name === 'blok_rename_page') {
+        if (typeof args.title !== 'string' || !args.title || Buffer.byteLength(args.title)>4096) return denied('Invalid page title');
+        if (typeof args.page !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(args.page)
+            || !(await documentAccess(db,principal,args.page,ws.slug)).write) return denied('Page unavailable');
+        // Both titles, so the sidebar and the page body agree. A live room owns the body
+        // until it closes, so a page someone has open keeps showing its own title there.
+        const renamed = await db.query(`UPDATE pages SET metadata=jsonb_set(metadata,'{title}',to_jsonb($2::text)),
+          content=CASE WHEN content IS NULL THEN NULL ELSE jsonb_set(content,'{title}',to_jsonb($2::text)) END,
+          activity_edited_at=now(),activity_edited_by=$4
+          WHERE id=$1 AND workspace_id=$3 AND NOT trashed AND NOT deleted RETURNING id`,
+          [args.page,args.title,ws.id,account.user_id]);
+        if (!renamed.rowCount) return denied('Page unavailable');
+        const {rows:[bumped]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
+        await db.query('COMMIT');
+        committed = true;
+        return text({id:args.page,title:args.title,workspace:ws.slug,revision:Number(bumped.revision)});
+      }
       if (name === 'blok_upload_image') {
         if (typeof args.dataUrl !== 'string') return denied('Image required');
         const url = await storeWorkspaceImage(db,ws.id,args.dataUrl);
@@ -82,8 +109,9 @@ export function mcpBackend(pool: PgPool) {
       const position = await db.query('SELECT count(*)::int AS n FROM pages WHERE workspace_id=$1 AND NOT deleted AND NOT trashed',[ws.id]);
       const id = randomUUID();
       const metadata = {id,title:args.title,parentId,position:position.rows[0].n};
-      await db.query(`INSERT INTO pages(id,workspace_id,metadata,content,visibility,activity_created_at,activity_created_by) VALUES($1,$2,$3,'{"blocks":[]}', $4,now(),$5)`,
-        [id,ws.id,metadata,parentId ? 'inherit' : 'workspace',account.user_id]);
+      // content.title is what the page body shows; metadata.title alone leaves the editor on its placeholder.
+      await db.query('INSERT INTO pages(id,workspace_id,metadata,content,visibility,activity_created_at,activity_created_by) VALUES($1,$2,$3,$4,$5,now(),$6)',
+        [id,ws.id,metadata,{title:args.title,blocks:[]},parentId ? 'inherit' : 'workspace',account.user_id]);
       await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES($1,$2,'full',$2)",[id,account.user_id]);
       const {rows:[revision]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
       await db.query('COMMIT');
@@ -111,7 +139,11 @@ export function createHostedMcp(pool: PgPool) {
   app.use('*',bodyLimit({maxSize:8<<20,onError:c => c.json({error:'Request too large'},413)}));
   app.all('/',async c => {
     const bearer = c.req.header('Authorization');
-    if (c.req.header('Origin') !== undefined || !bearer?.startsWith('Bearer ') || bearer.length <= 7)
+    // MCP clients are not browsers. Said plainly: a token-shaped answer here sends the caller
+    // looking at its credentials when the header it should drop is Origin.
+    if (c.req.header('Origin') !== undefined)
+      return c.json({error:'This endpoint refuses any request carrying an Origin header. Call it from an MCP client, not a browser page.'},403);
+    if (!bearer?.startsWith('Bearer ') || bearer.length <= 7)
       return c.json({error:'Bearer token required'},401);
     const digest = createHash('sha256').update(bearer.slice(7)).digest('hex');
     const {rows:[token]} = await pool.query<{user_id:string}>('UPDATE mcp_tokens SET last_used_at=now() WHERE id=$1 AND expires_at>now() RETURNING user_id',[digest]);

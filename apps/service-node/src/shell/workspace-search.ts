@@ -2,6 +2,7 @@ import {readWorkspaceDatabases} from './workspace-databases.ts';
 import {DatabaseInputError} from './database-reader.ts';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import type { PoolClient } from 'pg';
 import type { PgPool } from '../db/pool.ts';
 import { requestIdOf } from '../middleware/observe.ts';
 import { sessionDigest } from './session.ts';
@@ -10,6 +11,7 @@ import { carriesTheQuestion, lexicalWords, lexicalRecipe } from './lexical-index
 import { pageBlockText, pageLinkTargets } from './page-search-text.ts';
 import { loadIndexPages, pageStandings, type IndexPage } from './workspace-index.ts';
 import { readWorkspaceScope, WorkspaceError } from './workspace-scope.ts';
+import type { Role } from './page-level.ts';
 
 import { embedQuestion, mergeHits, semanticHits, type SearchHit, type createEmbeddings } from './embeddings.ts';
 
@@ -25,6 +27,117 @@ const wordGroups = (groups: string, prefix: string) => `word_groups AS MATERIALI
           CROSS JOIN LATERAL (SELECT to_tsquery('simple', quote_literal(term) ||
             CASE WHEN ${prefix} THEN ':*' ELSE '' END) AS literal) exact_query
         )`;
+
+/** A hit as both transports send it: absent keys rather than nulls and empty arrays. */
+export const citedSources = (sources: readonly SearchHit[]) =>
+  sources.map(({ blockId, contextPageIds, ...source }) => ({
+    ...source,
+    ...(blockId == null ? {} : { blockId }),
+    ...(contextPageIds?.length ? { contextPageIds } : {}),
+  }));
+
+export interface WorkspaceSearchInput {
+  workspaceId: string;
+  userId: string;
+  role: Role;
+  question: string;
+  /** The command palette wants many short hits; a question wants the best five. */
+  palette: boolean;
+  /** Overrides the default of 40 for the palette and 5 for a question. */
+  limit?: number;
+  /** The question's vector, started before this call so the lexical pass does not wait on it. */
+  asking?: Promise<Awaited<ReturnType<typeof embedQuestion>> | undefined>;
+  log?: (line: Record<string, unknown>) => void;
+}
+
+/**
+ * One workspace search, inside a transaction the caller owns. Both transports
+ * run this: the chat/palette route and the MCP `blok_search` tool, so an agent
+ * ranks pages exactly as the product does.
+ */
+export async function searchWorkspacePages(client: PoolClient, input: WorkspaceSearchInput): Promise<{
+  sources: SearchHit[]; scoped: number; wordsDone: number; vectorReady: number;
+}> {
+    const rows = await loadIndexPages(client, input.workspaceId, input.userId);
+    const standing = pageStandings(rows, input.role);
+    const ids = rows.filter(row => !row.trashed && standing[row.id]).map(row => row.id);
+    // One row per block, so the best-ranked block of a page becomes the citation. The LEFT JOIN
+    // keeps a page whose title alone matches, and a block with no id simply cites nothing.
+    const scoped = performance.now();
+    const groups = await searchTerms(client,ids,input.question);
+    const hasVariants = groups.some(group=>group.variants.length>0);
+    const coverage = groups.length>1 || hasVariants
+      ? `CROSS JOIN LATERAL (SELECT count(*) FILTER(WHERE m.words @@ g.expanded) AS covered,
+            count(*) FILTER(WHERE m.words @@ g.literal) AS exact FROM word_groups g OFFSET 0) score`
+      : 'CROSS JOIN (SELECT 1 AS covered,1 AS exact) score';
+    const result = await client.query<SearchHit & {approximate:boolean}>(`
+      WITH ${wordGroups('$3','$4')}, terms AS (
+        SELECT string_agg(expanded::text,' | ')::tsquery AS q FROM word_groups
+      ), readable AS MATERIALIZED (
+        SELECT p.id,coalesce(p.metadata->>'title','') AS title,coalesce(s.recipe=$6,false) AS ready
+        FROM pages p LEFT JOIN page_lexical_state s ON s.page_id=p.id
+        WHERE p.workspace_id=$1 AND p.id=ANY($2::text[]) AND NOT p.trashed AND NOT p.deleted
+      ), links AS (
+        SELECT r.id,r.title,b.block_id,b.linked_page_id AS target
+        FROM page_lexical_blocks b JOIN readable r ON r.id=b.page_id
+        WHERE r.ready AND b.linked_page_id IS NOT NULL
+        UNION ALL
+        SELECT r.id,r.title,l.block_id,l.target FROM readable r JOIN pages p ON p.id=r.id
+        CROSS JOIN LATERAL ${pageLinkTargets} l WHERE NOT r.ready
+      ), matches AS (
+        SELECT r.id,r.title,b.block_id,b.body,b.words,q,NULL::text AS dependency FROM readable r
+          JOIN page_lexical_blocks b ON b.page_id=r.id CROSS JOIN terms
+          WHERE r.ready AND b.words @@ q
+        UNION ALL
+        SELECT r.id,r.title,parts.block_id,parts.body,w.words,q,NULL::text AS dependency FROM readable r
+          JOIN pages p ON p.id=r.id LEFT JOIN LATERAL ${pageBlockText} parts ON true CROSS JOIN terms
+          CROSS JOIN LATERAL (SELECT ${lexicalWords('r.title','parts.body')} AS words OFFSET 0) w
+          WHERE NOT r.ready AND w.words @@ q
+        UNION ALL
+        SELECT l.id,l.title,l.block_id,'Lien vers ' || t.title,w.words,q,t.id AS dependency
+        FROM links l JOIN readable t ON t.id=l.target CROSS JOIN terms
+        CROSS JOIN LATERAL (SELECT ${lexicalWords('l.title','t.title')} AS words OFFSET 0) w
+        WHERE t.title<>'' AND w.words @@ q
+      ), hits AS (
+        SELECT DISTINCT ON (id) id,title,block_id,body,q,dependency,covered,exact,ts_rank(words,q) AS rank
+          FROM matches m ${coverage}
+          ORDER BY id,covered DESC,exact DESC,rank DESC,block_id NULLS LAST
+      )
+      SELECT id,title,block_id AS "blockId",covered>exact AS approximate,
+        CASE WHEN dependency IS NOT NULL THEN ARRAY[dependency] ELSE ARRAY[]::text[] END AS "contextPageIds",
+        left(ts_headline('french',coalesce(body,title),q,'MaxWords=45,MinWords=12,StartSel="",StopSel=""'),800) AS excerpt
+        FROM hits ORDER BY covered DESC,exact DESC,rank DESC,id LIMIT $5`,
+      [input.workspaceId, ids, JSON.stringify(groups), input.palette, input.limit ?? (input.palette ? 40 : 5), lexicalRecipe]);
+    let sources:SearchHit[] = result.rows.map(({approximate,...hit})=>
+      approximate ? {...hit,match:'fuzzy'} : hit);
+    const wordsDone = performance.now();
+    const queryVector = await input.asking;
+    const vectorReady = performance.now();
+    if (queryVector?.workspace === input.workspaceId) {
+      await client.query('SAVEPOINT semantic');
+      try {
+        const hits = await semanticHits(client,input.workspaceId,ids,queryVector.vector,5);
+        // How much of what the asker can read each word touches. A word in a
+        // third of their pages ranks them all alike, so the words may only
+        // confirm a page the meaning already found — never carry one in.
+        const reach = await client.query<{pages:number}>(
+          `WITH ${wordGroups('$2','$3')}
+           SELECT count(DISTINCT b.page_id)::int AS pages FROM word_groups g
+           JOIN page_lexical_blocks b ON b.words @@ g.expanded
+           WHERE b.page_id=ANY($1::text[]) GROUP BY g.expanded`,
+          [ids, JSON.stringify(groups), input.palette]);
+        const carries = carriesTheQuestion(reach.rows.map(row => row.pages), ids.length);
+        const witnessed = carries ? sources : sources.filter(source => hits.some(hit => hit.id === source.id));
+        sources = mergeHits(witnessed,hits,5);
+        input.log?.({event:'search.hybrid',lexical:result.rowCount,semantic:hits.length,returned:sources.length,...(carries ? {} : {wordsTooWide:true})});
+      } catch {
+        await client.query('ROLLBACK TO SAVEPOINT semantic');
+        input.log?.({event:'search.fallback',reason:'vector_query_failed'});
+      }
+    }
+
+  return { sources, scoped, wordsDone, vectorReady };
+}
 
 export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof createEmbeddings>) {
   const router = new Hono();
@@ -110,84 +223,9 @@ export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof cr
       await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       await client.query("SET LOCAL statement_timeout = '5s'");
       const { workspace_id, user_id, role } = await readWorkspaceScope(client, key, c.req.param('slug')!, false);
-      const rows = await loadIndexPages(client, workspace_id, user_id);
-      const standing = pageStandings(rows, role);
-      const ids = rows.filter(row => !row.trashed && standing[row.id]).map(row => row.id);
-      // One row per block, so the best-ranked block of a page becomes the citation. The LEFT JOIN
-      // keeps a page whose title alone matches, and a block with no id simply cites nothing.
-      const scoped = performance.now();
-      const groups = await searchTerms(client,ids,question);
-      const hasVariants = groups.some(group=>group.variants.length>0);
-      const coverage = groups.length>1 || hasVariants
-        ? `CROSS JOIN LATERAL (SELECT count(*) FILTER(WHERE m.words @@ g.expanded) AS covered,
-              count(*) FILTER(WHERE m.words @@ g.literal) AS exact FROM word_groups g OFFSET 0) score`
-        : 'CROSS JOIN (SELECT 1 AS covered,1 AS exact) score';
-      const result = await client.query<SearchHit & {approximate:boolean}>(`
-        WITH ${wordGroups('$3','$4')}, terms AS (
-          SELECT string_agg(expanded::text,' | ')::tsquery AS q FROM word_groups
-        ), readable AS MATERIALIZED (
-          SELECT p.id,coalesce(p.metadata->>'title','') AS title,coalesce(s.recipe=$6,false) AS ready
-          FROM pages p LEFT JOIN page_lexical_state s ON s.page_id=p.id
-          WHERE p.workspace_id=$1 AND p.id=ANY($2::text[]) AND NOT p.trashed AND NOT p.deleted
-        ), links AS (
-          SELECT r.id,r.title,b.block_id,b.linked_page_id AS target
-          FROM page_lexical_blocks b JOIN readable r ON r.id=b.page_id
-          WHERE r.ready AND b.linked_page_id IS NOT NULL
-          UNION ALL
-          SELECT r.id,r.title,l.block_id,l.target FROM readable r JOIN pages p ON p.id=r.id
-          CROSS JOIN LATERAL ${pageLinkTargets} l WHERE NOT r.ready
-        ), matches AS (
-          SELECT r.id,r.title,b.block_id,b.body,b.words,q,NULL::text AS dependency FROM readable r
-            JOIN page_lexical_blocks b ON b.page_id=r.id CROSS JOIN terms
-            WHERE r.ready AND b.words @@ q
-          UNION ALL
-          SELECT r.id,r.title,parts.block_id,parts.body,w.words,q,NULL::text AS dependency FROM readable r
-            JOIN pages p ON p.id=r.id LEFT JOIN LATERAL ${pageBlockText} parts ON true CROSS JOIN terms
-            CROSS JOIN LATERAL (SELECT ${lexicalWords('r.title','parts.body')} AS words OFFSET 0) w
-            WHERE NOT r.ready AND w.words @@ q
-          UNION ALL
-          SELECT l.id,l.title,l.block_id,'Lien vers ' || t.title,w.words,q,t.id AS dependency
-          FROM links l JOIN readable t ON t.id=l.target CROSS JOIN terms
-          CROSS JOIN LATERAL (SELECT ${lexicalWords('l.title','t.title')} AS words OFFSET 0) w
-          WHERE t.title<>'' AND w.words @@ q
-        ), hits AS (
-          SELECT DISTINCT ON (id) id,title,block_id,body,q,dependency,covered,exact,ts_rank(words,q) AS rank
-            FROM matches m ${coverage}
-            ORDER BY id,covered DESC,exact DESC,rank DESC,block_id NULLS LAST
-        )
-        SELECT id,title,block_id AS "blockId",covered>exact AS approximate,
-          CASE WHEN dependency IS NOT NULL THEN ARRAY[dependency] ELSE ARRAY[]::text[] END AS "contextPageIds",
-          left(ts_headline('french',coalesce(body,title),q,'MaxWords=45,MinWords=12,StartSel="",StopSel=""'),800) AS excerpt
-          FROM hits ORDER BY covered DESC,exact DESC,rank DESC,id LIMIT $5`,
-        [workspace_id, ids, JSON.stringify(groups), palette, palette ? 40 : 5, lexicalRecipe]);
-      let sources:SearchHit[] = result.rows.map(({approximate,...hit})=>
-        approximate ? {...hit,match:'fuzzy'} : hit);
-      const wordsDone = performance.now();
-      const queryVector = await asking;
-      const vectorReady = performance.now();
-      if (queryVector?.workspace === workspace_id) {
-        await client.query('SAVEPOINT semantic');
-        try {
-          const hits = await semanticHits(client,workspace_id,ids,queryVector.vector,5);
-          // How much of what the asker can read each word touches. A word in a
-          // third of their pages ranks them all alike, so the words may only
-          // confirm a page the meaning already found — never carry one in.
-          const reach = await client.query<{pages:number}>(
-            `WITH ${wordGroups('$2','$3')}
-             SELECT count(DISTINCT b.page_id)::int AS pages FROM word_groups g
-             JOIN page_lexical_blocks b ON b.words @@ g.expanded
-             WHERE b.page_id=ANY($1::text[]) GROUP BY g.expanded`,
-            [ids, JSON.stringify(groups), palette]);
-          const carries = carriesTheQuestion(reach.rows.map(row => row.pages), ids.length);
-          const witnessed = carries ? sources : sources.filter(source => hits.some(hit => hit.id === source.id));
-          sources = mergeHits(witnessed,hits,5);
-          console.info(JSON.stringify({event:'search.hybrid', request:requestIdOf(c),lexical:result.rowCount,
-            semantic:hits.length,returned:sources.length,...(carries ? {} : {wordsTooWide:true})}));
-        } catch {
-          await client.query('ROLLBACK TO SAVEPOINT semantic');
-          console.warn(JSON.stringify({event:'search.fallback',request:requestIdOf(c),reason:'vector_query_failed'}));
-        }
-      }
+      const found = await searchWorkspacePages(client, {workspaceId:workspace_id,userId:user_id,role,question,palette,
+        ...(asking !== undefined && {asking}),log:line=>console.info(JSON.stringify({...line,request:requestIdOf(c)}))});
+      const {sources,scoped,wordsDone,vectorReady}=found;
       await client.query('COMMIT');
       const ended = performance.now();
       c.header('Server-Timing', [
@@ -195,10 +233,7 @@ export function createWorkspaceSearch(pool: PgPool, embed?: ReturnType<typeof cr
         ['embedding_wait', vectorReady-wordsDone], ['fusion_commit', ended-vectorReady], ['retrieval', ended-started],
       ].map(([stage,ms])=>stage+';dur='+Number(ms).toFixed(1)).join(', '));
       c.header('Cache-Control','private, no-store');
-      // A page cited without a block leaves the key out rather than sending null.
-      return c.json({ sources: sources.map(({blockId, contextPageIds, ...source}) => ({
-        ...source, ...(blockId == null ? {} : {blockId}), ...(contextPageIds?.length ? {contextPageIds} : {}),
-      })) });
+      return c.json({ sources: citedSources(sources) });
     } catch (error) {
       await client.query('ROLLBACK');
       if (error instanceof WorkspaceError) return c.json({ error: error.message }, error.status);
