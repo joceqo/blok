@@ -301,6 +301,9 @@ function toBytes(data: unknown): Uint8Array | null {
 export function createCollabProvider(options: CollabProviderOptions): CollabProvider {
   const { url, docId, yjs, ticketSource, onStatus } = options;
   const socketFactory = options.socketFactory ?? defaultSocketFactory;
+  const markOpenPhase = (phase: Parameters<NonNullable<CollabProviderOptions['onOpenPhase']>>[0]): void => {
+    try { options.onOpenPhase?.(phase); } catch { /* Telemetry cannot interrupt sync. */ }
+  };
   const handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
   const awarenessThrottleMs = options.awarenessThrottleMs ?? DEFAULT_AWARENESS_THROTTLE_MS;
   const random = options.random ?? ((): number => Math.random());
@@ -1234,6 +1237,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
   const handleFrame = (socket: WebSocketLike, origin: ProviderOrigin, frame: SyncWireFrame): void => {
     switch (frame.type) {
       case 'syncStep2':
+        if (!state.synced) markOpenPhase('first_sync_received');
         if (state.wholeRoomOwed) {
           rebuildFromRoom(origin);
         }
@@ -1510,6 +1514,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
     // guards against in the first place.
     const attempt = ((): { socket: WebSocketLike } | { failure: string } => {
       try {
+        markOpenPhase('socket_start');
         return { socket: socketFactory(url, protocols) };
       } catch (thrown) {
         return { failure: thrown instanceof Error ? thrown.message : `${url} could not be opened` };
@@ -1554,6 +1559,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
       if (isStale(generation)) {
         return;
       }
+      markOpenPhase('socket_open');
 
       // A state vector carries no history, so it is safe before validation.
       // An empty one after a refusal: the answer is then the whole room.

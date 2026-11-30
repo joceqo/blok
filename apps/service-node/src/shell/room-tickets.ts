@@ -1,3 +1,4 @@
+import { traceTicket, traceTicketStep } from './ticket-trace.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { PoolClient } from 'pg';
@@ -63,17 +64,17 @@ export async function documentAccess(db: Pick<PoolClient, 'query'>, session: str
 export function roomTickets(pool: PgPool, ticketSecret: string) {
   if (ticketSecret.length < 32) throw new Error('TICKET_SECRET must have at least 32 characters');
   const router = new Hono();
-  async function mint(c: Context) {
+  async function mint(c: Context, traceparent?: string) {
     c.header('X-Blok-Ticket-Backend', 'node');
     const session = sessionDigest(c);
     if (!session) return c.json({ error: 'Sign in required' }, 401);
     const doc = c.req.query('doc') ?? '';
     const slug = c.req.param('slug');
-    const client = await pool.connect();
+    const client = await traceTicketStep('ticket.pool', () => pool.connect());
     let committed = false;
     try {
       await client.query('BEGIN');
-      const decision = await documentAccess(client, session, doc, slug);
+      const decision = await traceTicketStep('ticket.authorize', () => documentAccess(client, session, doc, slug));
       if (!decision.authenticated) return c.json({ error: 'Sign in required' }, 401);
       if (slug && !decision.workspace) return c.json({ error: 'Workspace not found' }, 404);
       if (slug && !decision.role) return c.json({ error: 'Workspace membership required' }, 403);
@@ -89,7 +90,7 @@ export function roomTickets(pool: PgPool, ticketSecret: string) {
         return slug
           ? c.json({ error: 'Page not found' }, 404)
           : c.json({ error: 'Document access refused' }, 403);
-      const ticket = blokTicket(ticketSecret, { user: session, doc, write: decision.write, ttlSeconds: 60 });
+      const ticket = blokTicket(ticketSecret, { user: session, doc, write: decision.write, ttlSeconds: 60, traceparent });
       await client.query('COMMIT');
       committed = true;
       return c.json({ ticket });
@@ -101,8 +102,9 @@ export function roomTickets(pool: PgPool, ticketSecret: string) {
       }
     }
   }
-  router.get('/api/blok-ticket', mint);
-  router.get('/api/workspaces/:slug/ticket', mint);
+  const issue = (c: Context) => traceTicket(c.req.header('traceparent'), (parent) => mint(c, parent));
+  router.get('/api/blok-ticket', issue);
+  router.get('/api/workspaces/:slug/ticket', issue);
   router.post(
     '/internal/room-access',
     bodyLimit({ maxSize: 8 << 20, onError: (c) => c.json({ error: 'Invalid JSON' }, 400) }),
@@ -140,6 +142,7 @@ export function roomTickets(pool: PgPool, ticketSecret: string) {
           workspaceId: decision.workspace,
           session: digest,
           ticketWrite: claims.write,
+          ...(claims.traceparent && { traceparent: claims.traceparent }),
         });
       return c.json({ read: true, actorId, recordNote, write: decision.write, workspaceId: decision.workspace });
     },

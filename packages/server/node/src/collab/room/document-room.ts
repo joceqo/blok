@@ -8,6 +8,7 @@ import { historyRequest, type HistoryRequest } from './history.ts';
 import { writeRecordNote } from './record-notes.ts';
 import { RoomPresence } from './presence.ts';
 import { exportPage, seedUpdate } from './page-document.ts';
+import { traceInitialSync, traceRoomStep } from './open-trace.ts';
 import { preparePageStorage, type PageStorage } from './page-storage.ts';
 import { acquireJournalWriter, MAX_APPEND_BYTES } from '../journal/append.ts';
 import { sweepHeartbeat, type HeartbeatMember } from './heartbeat.ts';
@@ -171,7 +172,9 @@ function updateFor(doc: Doc, command: EditCommand):
 export async function openDocumentRoom(options: RoomOptions) {
   const { documentId, allowedOrigins, authorize } = options;
   if (!documentId || !allowedOrigins.size) throw new Error('A document ID and allowed origins are required');
-  const storage = options.projection && await preparePageStorage(options.directory, documentId, options.projection.origin, options.projection.secret);
+  const projection = options.projection;
+  const storage = projection && await traceRoomStep('room.projection.prepare',
+    () => preparePageStorage(options.directory, documentId, projection.origin, projection.secret));
   /**
    * Where this room's commits live. A host that named a working set gets a
    * room with NO journal: Go's law is that the two are never the same room
@@ -179,7 +182,7 @@ export async function openDocumentRoom(options: RoomOptions) {
    * beside the store would be a second authority on the same document.
    */
   const record = options.workingSets === undefined
-    ? { kind: 'journal' as const, writer: await acquireJournalWriter(storage?.directory ?? options.directory) }
+    ? { kind: 'journal' as const, writer: await traceRoomStep('room.journal.lease', () => acquireJournalWriter(storage?.directory ?? options.directory)) }
     : { kind: 'working-set' as const, store: options.workingSets };
   const doc = new Doc();
   const operations = new Map<string, { digest:Buffer; sequence:bigint }>();
@@ -244,9 +247,11 @@ export async function openDocumentRoom(options: RoomOptions) {
      */
     let head: bigint;
     if (record.kind === 'journal') {
-      const { manifest, journal } = await record.writer.recover(frame => applyUpdate(doc,frame.update), r => {
-        operations.set(r.operationId, {digest:Buffer.from(r.digest),sequence:r.sequence});
-      });
+      const { manifest, journal } = await traceRoomStep('room.journal.replay', () =>
+        record.writer.recover(frame => applyUpdate(doc,frame.update), r => {
+          operations.set(r.operationId, {digest:Buffer.from(r.digest),sequence:r.sequence});
+        }));
+
       if (manifest.format !== 2 || manifest.epoch < 0n || manifest.epoch > BigInt(Number.MAX_SAFE_INTEGER) ||
           doc.store.pendingStructs !== null || doc.store.pendingDs !== null) throw new Error('Room needs an intact seeded format-2 journal');
       tag = { format:manifest.format, epoch:Number(manifest.epoch), lineage:manifest.lineage };
@@ -266,7 +271,7 @@ export async function openDocumentRoom(options: RoomOptions) {
       if (tag.format !== CURRENT_FORMAT) throw new Error('Room needs an intact format-2 working set');
       head = 0n;
     }
-    await storage?.attach(doc,tag.lineage,head);
+    if (storage) await traceRoomStep('room.projection.attach', () => storage.attach(doc,tag.lineage,head));
 
     const debounceMs = options.exportDebounceMs ?? EXPORT_DEBOUNCE_MS;
     /** The consumer's record is behind the document, and by how long it has been. */
@@ -566,11 +571,13 @@ export async function openDocumentRoom(options: RoomOptions) {
         }
         case 'operation': if (peer.ws.protocol==='blok-sync.v2') await operation(peer,identity,frame); break;
         case 'syncStep1': {
-          let update;
-          try { update = encodeStateAsUpdate(doc,frame.stateVector); } catch { return; }
-          send(peer,{type:'syncStep2',update});
-          send(peer,{type:'syncStep1',stateVector:encodeStateVector(doc)});
-          peer.synced = true;
+          traceInitialSync(peer.synced ? undefined : peer.admission.traceparent, () => {
+            let update;
+            try { update = encodeStateAsUpdate(doc,frame.stateVector); } catch { return; }
+            send(peer,{type:'syncStep2',update});
+            send(peer,{type:'syncStep1',stateVector:encodeStateVector(doc)});
+            peer.synced = true;
+          });
           break;
         }
         // Section 10: an outer type this version does not know is ACCEPTED AND
