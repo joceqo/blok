@@ -23,6 +23,7 @@ import { Audio, Bookmark, File, Video, Callout, Code, Database, DatabaseComment,
 import { createReactPageFrame } from './sidebar/sidebar-frame';
 import { createPageFrame, type PageFrame, type ShellPage, type SidebarAction } from '@blok/sidebar';
 import { type DesktopPage, type WorkspaceIndex } from './storage';
+import { serveEditorSelection } from './editor-selection';
 import { RepositoryHttpError, workspaceRepository } from './workspace-repository';
 import { WorkspaceConflictError } from './workspace-merge';
 import { documentSyncStatus } from './document-sync-status';
@@ -185,6 +186,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const currentLibrary = () => libraryView(new URL(location.href));
   const isCalendarRoute = (): boolean => isCalendarUrl(new URL(location.href));
   const ai = createAiClient(ref);
+  let selectionChannel: AbortController | undefined;
   let editAssistant: ReturnType<typeof pageEditorAssistant> | undefined;
   const activeEditable = (): boolean => !!ws.currentId && ws.currentId === pageFromUrl() &&
     ws.frame.element.isConnected && !ws.frame.element.inert && ws.access.canEdit(ws.currentId);
@@ -538,6 +540,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     ws.floatingToc = null;
     ws.titleDateMention?.destroy();
     ws.titleDateMention = null;
+    selectionChannel?.abort();
     ws.editor?.destroy();
     ws.editor = null;
     ws.documentStatus = undefined;
@@ -738,6 +741,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     instance.width.set(page.fullWidth === true ? 'full' : 'narrow');
     void instance.isReady.then(() => {
       if (ws.generation !== turn) return;
+      if (ref.kind === 'remote' && ref.embedded && ref.device) {
+        selectionChannel?.abort();
+        selectionChannel = new AbortController();
+        void serveEditorSelection(init => repository.selectionChannel(id,init), () => instance.agent.selection(), selectionChannel.signal);
+      }
       boardEditorReady = true;
       board?.refresh();
       instance.on('collaboration:status', (event:CollaborationStatusChangedPayload) => {
@@ -1336,6 +1344,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     ws.floatingToc?.destroy(); ws.floatingToc = null;
     ws.titleDateMention?.destroy(); ws.titleDateMention = null;
     ws.refreshPagePresentation = null;
+    selectionChannel?.abort();
     ws.editor?.destroy(); ws.editor = null;
     ws.currentId = '';
     ws.documentStatus = undefined;

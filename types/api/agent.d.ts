@@ -80,6 +80,14 @@ export type AgentState =
   | { status: 'working'; turn: { id: string; agent: AgentIdentity } };
 
 export interface Agent {
+  /** Local editor selection at the instant of the call. stateVector identifies the document, independently of a tool handle's revision. */
+  selection(): {
+    text: string;
+    blockIds: string[];
+    kind?: 'text' | 'blocks' | 'caret';
+    ranges?: { blockId: string; inputIndex: number; start: number; end: number; expectText: string }[];
+    stateVector: number[];
+  };
   /** Tool definitions load lazily. */
   tools(options: AgentToolsOptions & { format: 'anthropic' }): Promise<AgentAnthropicTool[]>;
   tools(options: AgentToolsOptions & { format: 'openai' }): Promise<AgentOpenAITool[]>;

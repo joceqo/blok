@@ -22,6 +22,7 @@ import { dressSkillIcon } from './skill-icons';
 import { AssistantBar, type AssistantBarColumn } from './assistant-bar';
 import { onGapChange } from './gap';
 import { createLivePreview, type LivePreview } from './live-preview';
+import { isObject } from '../../../shared/type-guards';
 import { parsePartialJson } from '../../../agent/partial-json';
 import { clearSelectionTint, paintSelectionTint } from './selection-tint';
 import { stepStatusKey, streamStatusKey } from './step-status';
@@ -51,6 +52,16 @@ const asChecklist = (markdown: string): string => {
  */
 const asCallout = (markdown: string): string => ['> [!CALLOUT]', '>', ...markdown.split('\n')
   .map((line) => (line === '' ? '>' : `> ${line}`))].join('\n');
+
+/** Monotonic timings and counts for one submitted request. */
+interface EditTiming {
+  start: number;
+  firstVisibleMs: number | null;
+  firstCommitMs: number | null;
+  toolCalls: number;
+  modelCalls: number;
+  failedTools: number;
+}
 
 /** The user's place in the document when the bar opened. */
 interface ReturnPoint {
@@ -131,6 +142,8 @@ export class AssistantBody extends Module {
   private returnPoint: ReturnPoint | null = null;
   /** Bumps on every answer, so a late result of a stopped one is ignored. */
   private answerId = 0;
+  private trace: EditTiming | null = null;
+  private moveOrigins = new Map<string, DOMRect>();
   private changed = false;
   /** How the last Discard went: picks its message. */
   private discarded: DiscardOutcome = 'none';
@@ -396,6 +409,10 @@ export class AssistantBody extends Module {
   }
 
   private submit(prompt: string): void {
+    this.trace = {
+      start: performance.now(), firstVisibleMs: null, firstCommitMs: null,
+      toolCalls: 0, modelCalls: 0, failedTools: 0,
+    };
     const pending = this.run === null
       ? this.startRun(prompt)
       : this.run.followUp(prompt);
@@ -434,6 +451,11 @@ export class AssistantBody extends Module {
       return;
     }
 
+    if (this.trace) {
+      if (activity === 'thinking') this.trace.modelCalls++;
+      else this.trace.toolCalls++;
+    }
+    if (activity === EXECUTE_TOOL) this.captureMoves(input);
     // A model that does not stream says it edits only here.
     if (activity === EXECUTE_TOOL) {
       this.showEditSlots();
@@ -489,14 +511,23 @@ export class AssistantBody extends Module {
     this.lineTimer = setTimeout(() => this.nextLine(), LINE_MS);
   }
 
-  /** A finished answer shows once the queued steps have shown. Any other end shows at once. */
+  /** After a write lands, Keep and Discard are available as soon as the model finishes. */
   private finish(result: AgentRunResult): void {
+    const trace = this.trace;
+    if (trace) {
+      const totalMs = performance.now() - trace.start;
+      requestAnimationFrame(() => {
+        const { firstVisibleMs, firstCommitMs, toolCalls, modelCalls, failedTools } = trace;
+        this.Blok.UI.nodes.wrapper.dispatchEvent(new CustomEvent('blok:agent-timing', {bubbles:true,
+          detail:{firstVisibleMs,firstCommitMs,totalMs,toolCalls,modelCalls,failedTools,status:result.status}}));
+      });
+    }
     const thinking = this.activityStatus('thinking');
 
     while (this.lines.at(-1) === thinking) {
       this.lines.pop();
     }
-    if (result.status !== 'done' || this.lineTimer === null) {
+    if (this.edited || result.status !== 'done' || this.lineTimer === null) {
       this.show(result);
 
       return;
@@ -680,6 +711,8 @@ export class AssistantBody extends Module {
   }
 
   private show(result: AgentRunResult): void {
+    const focusInBar = this.bar?.element.contains(document.activeElement) || document.activeElement === document.body;
+
     this.clearLines();
     this.endStream();
     this.changed = this.changed || result.changed.length > 0;
@@ -701,7 +734,7 @@ export class AssistantBody extends Module {
 
       this.bar?.render({ kind: 'error', message, changed: this.changed, resumable: result.status === 'step-limit' });
     }
-    this.bar?.focusField();
+    if (focusInBar) this.bar?.focusField();
   }
 
   /** Put the shown answer in the page, as Markdown, in the run's turn so Undo covers it. */
@@ -835,6 +868,7 @@ export class AssistantBody extends Module {
       return;
     }
 
+    if (event.type === 'text') return;
     const id = this.streamCalls.get(event.index);
 
     // tool_end draws nothing: the call's result settles or cancels it.
@@ -860,11 +894,52 @@ export class AssistantBody extends Module {
     }
   }
 
+  private captureMoves(input: unknown): void {
+    this.moveOrigins.clear();
+    if (prefersReducedMotion() || !input || typeof input !== 'object' || 'page' in input ||
+        !('commands' in input) || !Array.isArray(input.commands)) return;
+    for (const command of input.commands as unknown[]) {
+      if (!isObject(command) || command.name !== 'block.move' || !isObject(command.args) ||
+          typeof command.args.id !== 'string') continue;
+      const holder = this.Blok.BlockManager.getBlockById(command.args.id)?.holder;
+      if (holder) this.moveOrigins.set(command.args.id,holder.getBoundingClientRect());
+    }
+  }
+
+  private markVisible(elements: (Element | undefined)[]): void {
+    const trace = this.trace;
+    if (!trace || trace.firstVisibleMs !== null) return;
+    requestAnimationFrame(() => {
+      if (trace.firstVisibleMs !== null || document.visibilityState === 'hidden') return;
+      if (elements.some(element => {
+        const rect = element?.getBoundingClientRect();
+        return rect && rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight &&
+          rect.right > 0 && rect.left < innerWidth;
+      })) trace.firstVisibleMs = performance.now() - trace.start;
+    });
+  }
+
   private executed(changed: ChangedSet): void {
     changed.created.forEach((blockId) => this.created.add(blockId));
     if (!this.listening) {
       return;
     }
+    const ids = [...changed.created,...changed.updated,...changed.moved];
+    if (ids.length || changed.removed.length) {
+      if (this.trace && this.trace.firstCommitMs === null) this.trace.firstCommitMs = performance.now() - this.trace.start;
+      this.markVisible(ids.map(id => this.Blok.BlockManager.getBlockById(id)?.holder));
+    }
+    for (const id of changed.moved) {
+      const before = this.moveOrigins.get(id);
+      const holder = this.Blok.BlockManager.getBlockById(id)?.holder;
+      if (!before || !holder?.animate || prefersReducedMotion()) continue;
+      const after = holder.getBoundingClientRect();
+      if (before.height && after.height && (after.x !== before.x || after.y !== before.y)) {
+        holder.animate([{translate:`${before.x-after.x}px ${before.y-after.y}px`},{translate:'0px 0px'}],
+          {duration:180,easing:'ease-out'});
+      }
+    }
+    this.moveOrigins.clear();
     this.applied = changed;
     this.edited = this.edited || [changed.created, changed.updated, changed.moved, changed.removed].some((ids) => ids.length > 0);
     // Block heights changed, so boxes of other calls move.
@@ -881,6 +956,7 @@ export class AssistantBody extends Module {
   }
 
   private toolDone(id: string, result: AgentToolResult): void {
+    if (result.isError && this.trace) this.trace.failedTools++;
     this.openEdits.delete(id);
     if (!this.listening) {
       return;
@@ -963,6 +1039,7 @@ export class AssistantBody extends Module {
       // The preview shows where edits land, so the slots go. No re-place here: the
       // layout's gap writes re-place the bar once, which drops the slots' gap too.
       onDraw: () => {
+        this.markVisible(Array.from(this.Blok.UI.nodes.wrapper.querySelectorAll(`[${DATA_ATTR.aiPreview}]`)));
         this.drawn = true;
         this.bar?.setSlots(false);
       },

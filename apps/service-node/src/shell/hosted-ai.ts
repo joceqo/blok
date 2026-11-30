@@ -1,4 +1,6 @@
 import { redactAiSecrets } from './ai-egress.ts';
+import { streamSSE } from 'hono/streaming';
+import { readEditorStream, type EmitEditorEvent } from './ai-editor-stream.ts';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { PoolClient } from 'pg';
@@ -24,12 +26,12 @@ function scopeOwner(scope: unknown, user: Scope) {
   return user.workspace_id;
 }
 
-export async function provider(fetcher: typeof fetch, key: string, path: 'models'|'responses'|'embeddings', payload: unknown, signal: AbortSignal) {
+export async function provider(fetcher: typeof fetch, key: string, path: 'models'|'responses'|'embeddings', payload: unknown, signal: AbortSignal, preview?: { offered:Set<string>; emit:EmitEditorEvent }) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(path === 'models' ? 20_000 : 60_000)]);
   try {
     const response = await fetcher('https://api.openai.com/v1/' + path, {
       method: path === 'models' ? 'GET' : 'POST', signal: deadline, redirect: 'error',
-      headers: {Authorization:'Bearer '+key, Accept:'application/json', 'Content-Type':'application/json'},
+      headers: {Authorization:'Bearer '+key, Accept:preview ? 'text/event-stream' : 'application/json', 'Content-Type':'application/json'},
       body: payload === undefined ? undefined : JSON.stringify(payload),
     });
     if (!response.ok || !response.body) {
@@ -38,6 +40,7 @@ export async function provider(fetcher: typeof fetch, key: string, path: 'models
       if ([400,401,403,404].includes(response.status)) throw new AiError(422, 'OpenAI a refusé la clé, le modèle ou la demande');
       throw new AiError(502, 'La requête OpenAI a échoué');
     }
+    if (preview) return await readEditorStream(response.body,preview.offered,preview.emit);
     const reader = response.body.getReader();
     let size = 0;
     const chunks: Uint8Array[] = [];
@@ -155,7 +158,7 @@ export function createHostedAi(pool: PgPool, fetcher: typeof fetch = fetch, keyS
     await scoped(c,true,async(db,user) => db.query('DELETE FROM ai_credentials WHERE scope=$1 AND owner_id=$2',[scope,scopeOwner(scope,user)]));
     return c.json({ok:true});
   });
-  async function call(c: Context, path: 'models'|'responses', prepare: (cred: Credential) => unknown) {
+  async function call(c: Context, path: 'models'|'responses', prepare: (cred: Credential) => unknown, preview?: {offered:Set<string>;emit:EmitEditorEvent; signal:AbortSignal}) {
     const s = await settings(c);
     let cred = s.effective;
     const choice = path === 'models' && c.req.query('scope');
@@ -171,7 +174,7 @@ export function createHostedAi(pool: PgPool, fetcher: typeof fetch = fetch, keyS
     try {
       let secret: string;
       try { secret = openAiKey(await key(),cred.scope+':'+cred.owner_id,cred.encrypted_key); } catch { throw new AiError(503,'Impossible de déchiffrer les identifiants IA'); }
-      return {out:await provider(fetcher,secret,path,payload,c.req.raw.signal),cred,user:s.user};
+      return {out:await provider(fetcher,secret,path,payload,preview?.signal ?? c.req.raw.signal,preview),cred,user:s.user};
     } finally {
       if (path === 'responses') { const rest = active.get(uid)!-1; if (rest) active.set(uid,rest); else active.delete(uid); }
     }
@@ -233,13 +236,39 @@ export function createHostedAi(pool: PgPool, fetcher: typeof fetch = fetch, keyS
   app.post('/editor-respond',limit(512<<10),async c => {
     const input: unknown = await c.req.json().catch(() => null);
     if (!object(input) || !editorRequest(input)) throw new AiError(400,'Requête de l’assistant d’édition invalide');
-    const {out,user} = await call(c,'responses',() => ({...input,store:false,stream:false,max_output_tokens:4096}));
     const offered = new Set((input.tools as {name:string}[]).map(t => t.name));
-    if (!['completed','incomplete'].includes(String(out.status)) || !Array.isArray(out.output) ||
-        (!out.output.length && out.status === 'completed') || !out.output.every(item => editorItem(item,true) &&
-        (item.type !== 'function_call' || offered.has(item.name)))) throw new AiError(502,'Réponse de l’assistant d’édition invalide');
-    await recordAiUsage(pool,user.workspace_id,user.user_id,'edit',out.usage,out.model ?? input.model,out.service_tier);
-    return c.json({status:out.status,model:out.model,output:out.output,incomplete_details:out.incomplete_details});
+    const request = input;
+    async function respond(preview?: {offered:Set<string>;emit:EmitEditorEvent;signal:AbortSignal}) {
+      const {out,user} = await call(c,'responses',() => ({...request,store:false,stream:!!preview,max_output_tokens:4096}),preview);
+      if (!['completed','incomplete'].includes(String(out.status)) || !Array.isArray(out.output) ||
+          (!out.output.length && out.status === 'completed') || !out.output.every(item => editorItem(item,true) &&
+          (item.type !== 'function_call' || offered.has(item.name)))) throw new AiError(502,'Réponse de l’assistant d’édition invalide');
+      await recordAiUsage(pool,user.workspace_id,user.user_id,'edit',out.usage,out.model ?? request.model,out.service_tier);
+      return {status:out.status,model:out.model,output:out.output,incomplete_details:out.incomplete_details};
+    }
+    if (!c.req.header('Accept')?.includes('text/event-stream')) return c.json(await respond());
+    // Until the first preview, authentication and provider failures still have their normal HTTP status.
+    let send!: (emit:EmitEditorEvent) => void;
+    const connected = new Promise<EmitEditorEvent>(resolve => { send = resolve; });
+    let announce!: () => void;
+    const firstPreview = new Promise<void>(resolve => { announce = resolve; });
+    const abort = new AbortController();
+    const outcome = respond({offered,signal:AbortSignal.any([abort.signal,c.req.raw.signal]),
+      emit:async event => { announce(); const write = await connected; await write(event); }});
+    await Promise.race([firstPreview,outcome]);
+    c.header('Cache-Control','no-store');
+    c.header('X-Accel-Buffering','no');
+    return streamSSE(c,async stream => {
+      stream.onAbort(() => abort.abort());
+      const emit = (event:Record<string,unknown>) => stream.writeSSE({data:JSON.stringify(event)});
+      send(emit);
+      try {
+        const response = await outcome;
+        await emit({type:'response.'+response.status,response});
+      } catch (error) {
+        if (!abort.signal.aborted) await emit({type:'error',message:error instanceof AiError || error instanceof WorkspaceError ? error.message : 'Réponse IA indisponible.'});
+      }
+    });
   });
   return app;
 }

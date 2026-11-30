@@ -4,7 +4,7 @@ import type { AiClient } from './ai-client';
 
 /** One mounted page. Navigation or a permission change ends its open editing turns. */
 export function pageEditorAssistant(
-  client: Pick<AiClient, 'available' | 'config' | 'editorRespond'>,
+  client: Pick<AiClient, 'available' | 'config' | 'editorRespond' | 'editorStream'>,
   canEdit: () => boolean,
   selected: () => string | null,
   reviewEveryWrite?: () => boolean,
@@ -37,12 +37,17 @@ export function pageEditorAssistant(
         models.set(request.signal, pending);
         const model = await pending;
         check();
+        const editorStream = client.editorStream;
         const respond = openaiModel({
           model,
           maxTokens: 4096,
+          stream: editorStream && ((body, context) => editorStream(body, context.signal)),
           send: (body, context) => client.editorRespond({...body, stream: false}, context.signal),
         }, {name: 'OpenAI', encryptedReasoning: true});
-        const result = await respond(request);
+        // A preview is provisional. Only the terminal, validated response can run commands.
+        const result = await respond({...request, onStream: event => {
+          if (event.type !== 'tool_end') request.onStream?.(event);
+        }});
         check();
         return result;
       },

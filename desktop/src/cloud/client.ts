@@ -69,15 +69,20 @@ export class CloudClient {
     this.origin = (options.origin ?? '').replace(/\/$/, '');
     this.sessionAdapter = options.sessionAdapter;
   }
-  async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  async requestResponse(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers);
     if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
     const token = await this.sessionAdapter?.getToken();
     if (token) headers.set('Authorization', `Bearer ${token}`);
     const response = await fetchResponse(`${this.origin}${path}`, { ...init, headers, credentials: 'include' });
-    const data = await response.json().catch(() => null) as { error?: unknown } | null;
-    if (!response.ok) throw new CloudApiError(response.status, typeof data?.error === 'string' ? data.error : 'La demande n’a pas pu aboutir. Réessayez.');
-    return data as T;
+    if (!response.ok) {
+      const data = await response.json().catch(() => null) as { error?: unknown } | null;
+      throw new CloudApiError(response.status, typeof data?.error === 'string' ? data.error : 'La demande n’a pas pu aboutir. Réessayez.');
+    }
+    return response;
+  }
+  async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    return (await this.requestResponse(path,init)).json().catch(() => null) as Promise<T>;
   }
   instance(): Promise<CloudInstance> { return this.request<CloudInstance>('/api/instance'); }
   async session(signal?: AbortSignal): Promise<CloudSession> { const session = await this.request<CloudSession>('/api/session', {signal}); this.currentSession = session; return session; }

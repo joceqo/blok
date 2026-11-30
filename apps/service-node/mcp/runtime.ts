@@ -35,11 +35,21 @@ export function hostedMcp(options: HostedMcpOptions) {
   });
   const http = createMcpHandler(() => {
     const server = new Server({name:'blok-cloud',version:'1.0.0'},{
-      instructions:'List workspaces and pages to find a document ID. Open it live to read or edit.\n\n'+blok.instructions,
+      instructions:(options.selection ? 'For a request about this page or selection, call blok_get_selection first. ' : '') +
+        'List workspaces and pages to find a document ID. Open it live to read or edit.\n\n'+blok.instructions,
     });
-    blok.attach(server,{tools,callTool:async (req,ctx) => {
+    const selection = options.selection;
+    const catalog = selection ? [...tools,hostTool('blok_get_selection',
+      'Read the current page and selection in the local Blok app. Start here for “this” or “selected”. Open the returned page and read the block IDs for the current handle revision before editing.', ['page'],[])] : tools;
+    blok.attach(server,{tools:catalog,callTool:async (req,ctx) => {
       const principal = ctx.http?.authInfo?.extra?.sub;
       if (typeof principal !== 'string') throw new Error('Missing principal');
+      if (selection && req.params.name === 'blok_get_selection') {
+        const owner = account.getStore()?.owner;
+        if (!owner) throw new Error('Missing editor account');
+        const page = req.params.arguments?.page;
+        return selection(principal,owner,typeof page === 'string' ? page : undefined);
+      }
       return options.call(principal,req.params.name,req.params.arguments ?? {});
     }});
     return server;

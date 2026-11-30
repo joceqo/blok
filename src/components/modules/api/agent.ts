@@ -179,6 +179,7 @@ export class AgentAPI extends Module {
 
     return {
       tools: this.tools.bind(this),
+      selection: () => ({ ...this.describeUserPlace(), stateVector: Array.from(this.Blok.YjsManager.getStateVector()) }),
       guidance: () => this.load().then((core) => core.guidance()),
       begin: (options: AgentTurnOptions) => this.begin(options),
       get state(): AgentState {

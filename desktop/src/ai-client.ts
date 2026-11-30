@@ -1,3 +1,4 @@
+import {nativeEditorStream, negotiatedEditorResponse} from './editor-response-stream';
 import { CloudClient } from './cloud/client';
 import { nativeSessionAdapter } from './native-session';
 import { workspaceKey, type WorkspaceRef } from './workspace-registry';
@@ -23,6 +24,7 @@ export interface AiClient {
   save(scope: AiScope, value: {apiKey?: string; model?: string}): Promise<unknown>;
   remove(scope: AiScope): Promise<unknown>;
   models(scope?: AiScope, signal?: AbortSignal): Promise<{models: {id: string}[]}>;
+  editorStream?(request: Record<string, unknown>, signal: AbortSignal): Promise<Response>;
   editorRespond(request: Record<string, unknown>, signal: AbortSignal): Promise<unknown>;
   respond(value: {model: string; system: string; messages: AiMessage[]}, signal: AbortSignal): Promise<AiResponse>;
 }
@@ -50,6 +52,9 @@ export function createAiClient(ref: WorkspaceRef): AiClient {
       save: (scope, value) => client.request(`${path}/credentials`, {method:'PUT', body: JSON.stringify({scope, ...value})}),
       remove: (scope) => client.request(`${path}/credentials?scope=${scope}`, {method:'DELETE'}),
       models: (scope, signal) => client.request(`${path}/models${scope ? `?scope=${scope}` : ''}`, {signal}),
+      editorStream: async (request, signal) => negotiatedEditorResponse(await client.requestResponse(path+'/editor-respond', {
+        method:'POST', headers:{Accept:'text/event-stream'}, body:JSON.stringify({...request,stream:false}), signal,
+      })),
       editorRespond: (request, signal) => client.request(`${path}/editor-respond`, {method: 'POST', body: JSON.stringify(request), signal}),
       respond: (value, signal) => client.request(`${path}/respond`, {method:'POST', body:JSON.stringify(value), signal}),
     };
@@ -80,6 +85,10 @@ export function createAiClient(ref: WorkspaceRef): AiClient {
     save: (scope, value) => scope === 'personal' ? invoke('ai_local_save', value) : Promise.reject(new Error('Un espace local ne possède pas de clé partagée.')),
     remove: (scope) => scope === 'personal' ? invoke('ai_local_delete') : Promise.reject(new Error('Un espace local ne possède pas de clé partagée.')),
     models: (scope) => scope !== 'workspace' ? invoke('ai_local_models') : Promise.reject(new Error('Un espace local ne possède pas de clé partagée.')),
+    editorStream: async (request, signal) => nativeEditorStream(
+      (channel,runSignal) => invokeRun('ai_local_editor_respond',{request:{...request,stream:false},channel},runSignal), signal,
+      async out => {await recordDeviceUsage(ref,'edit','openai',out.usage,String(out.model ?? request.model),typeof out.service_tier === 'string' ? out.service_tier : undefined);}
+    ),
     editorRespond: async (request, signal) => {
       const result = await invokeRun<{usage?:unknown;model?:string;service_tier?:string}>('ai_local_editor_respond', {request}, signal);
       await recordDeviceUsage(ref,'edit','openai',result.usage,result.model ?? String(request.model ?? ''),result.service_tier);
