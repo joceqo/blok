@@ -171,7 +171,7 @@ export class AgentCore extends Module {
     this.turnPageWritten = hooks.onPageWritten;
     const session = this.turnSession;
 
-    return createAgentRun(composeFirstMessage(prompt, place.text, turn.read, place.blockIds), {
+    return createAgentRun(composeFirstMessage(prompt, place.text, turn.read, place.blockIds, place.kind === 'caret' ? false : place.kind), {
       turn,
       scope: input.scope,
       model: assistant.model,

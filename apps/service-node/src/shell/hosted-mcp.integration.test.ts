@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
 import {Hono} from 'hono';
+import {EditorSelections,editorSelectionRoutes} from './editor-selection.ts';
 import {createHostedMcp} from './hosted-mcp.ts';
 import {hashSecret} from '../auth/codes.ts';
 
@@ -11,8 +12,8 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
   const schema='hostedmcp_'+randomUUID().replaceAll('-','');
   const admin=new pg.Pool({connectionString:url}), pool=new pg.Pool({connectionString:url,options:'-csearch_path='+schema});
   const app=new Hono().route('/mcp',createHostedMcp(pool));
-  const rpc=async(method:string,params:object)=>{
-    const res=await app.request('/mcp',{method:'POST',headers:{authorization:'Bearer robot','content-type':'application/json',accept:'application/json, text/event-stream'},
+  const rpc=async(method:string,params:object,server=app)=>{
+    const res=await server.request('/mcp',{method:'POST',headers:{authorization:'Bearer robot','content-type':'application/json',accept:'application/json, text/event-stream'},
       body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
     const text=await res.text();expect(res.status).toBe(200);
     return JSON.parse(text.split('\n').find(s=>s.startsWith('data: '))?.slice(6) ?? text).result;
@@ -34,6 +35,32 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
   });
   beforeEach(async()=>{await pool.query('DELETE FROM page_shares');await pool.query('DELETE FROM pages');});
   afterAll(async()=>{vi.unstubAllEnvs();await pool.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();});
+
+  it('reads a selection across the embedded editor channel and a real MCP tools/call', async () => {
+    const editors = new EditorSelections();
+    const embedded = new Hono().route('/mcp',createHostedMcp(pool,editors));
+    const routes = new Hono().route('/api/workspaces/:slug/editor-selection',editorSelectionRoutes(pool,editors));
+    expect((await rpc('tools/list',{})).tools.map((t:{name:string})=>t.name)).not.toContain('blok_get_selection');
+    expect((await rpc('tools/list',{},embedded)).tools.map((t:{name:string})=>t.name)).toContain('blok_get_selection');
+    const page = await payload('blok_create_page',{workspace:'demo',title:'Selection'});
+    await pool.query("INSERT INTO sessions(id,user_id,expires_at) VALUES($1,'author',now()+interval '1 hour')",[hashSecret('desktop')]);
+    const path = '/api/workspaces/demo/editor-selection/'+page.id;
+    const headers = {Authorization:'Bearer desktop','Content-Type':'application/json'};
+    const channel = await routes.request(path,{headers});
+    expect(channel.status).toBe(200);
+    const reader = channel.body!.getReader();
+    try {
+      await reader.read();
+      const call = rpc('tools/call',{name:'blok_get_selection',arguments:{}},embedded);
+      const line = new TextDecoder().decode((await reader.read()).value);
+      const id = /data: ([-a-f0-9]+)/.exec(line)![1];
+      const selection = {kind:'text',blockIds:['paragraph'],text:'Second occurrence',stateVector:[0]};
+      const answer = await routes.request(path,{method:'POST',headers,body:JSON.stringify({id,selection})});
+      expect(answer.status).toBe(204);
+      const reply = await call;
+      expect(JSON.parse(reply.content[0].text)).toEqual({workspace:'demo',page:page.id,selection});
+    } finally { await reader.cancel(); }
+  });
 
   it('writes the title into the stored document, not only into the index metadata',async()=>{
     const created=await payload('blok_create_page',{workspace:'demo',title:'Spec API'});

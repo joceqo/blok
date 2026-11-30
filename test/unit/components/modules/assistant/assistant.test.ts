@@ -641,7 +641,7 @@ describe('in-editor assistant bar', () => {
     expect(editor.agent.state.status).toBe('working');
   });
 
-  it('shows one status line naming the tool being called', async () => {
+  it('shows a finished edit immediately, even when tool status lines are queued', async () => {
     const statuses: string[] = [];
     const editor = await createEditor(scripted(
       { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'r1', name: 'blok_read', input: {} }] },
@@ -660,17 +660,12 @@ describe('in-editor assistant bar', () => {
     editor.agent.openAssistant();
     observer.observe(bar(), { subtree: true, childList: true, characterData: true });
     submit('Write');
-    // Each line holds 0.6s, and the answer waits for the queue.
+    // Keep and Discard are available while the discarded status queue would still be running.
     await waitFor(() => expect(within(bar()).getByText('Done.')).toBeVisible(), { timeout: 4000 });
     observer.disconnect();
 
-    // Every step shows, in order. A Thinking a later step overtook is skipped.
-    expect(statuses).toEqual([
-      'Thinking…',
-      'Reading the page…',
-      'Looking up blocks…',
-      'Writing a paragraph…',
-    ]);
+    expect(statuses).not.toContain('Writing a paragraph…');
+    expect(within(bar()).getByRole('button', { name: 'Keep' })).toBeVisible();
     expect(within(bar()).getByRole('status')).toHaveTextContent('');
   });
 

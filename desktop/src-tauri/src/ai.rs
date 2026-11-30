@@ -169,7 +169,8 @@ pub fn ai_local_delete() -> Result<(), String> {
     }
 }
 fn http_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> = std::sync::OnceLock::new();
+    CLIENT.get_or_init(|| reqwest::Client::builder()
         .https_only(true)
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
@@ -177,7 +178,7 @@ fn http_client() -> Result<reqwest::Client, String> {
         .timeout(Duration::from_secs(60))
         .user_agent("BlokDesktop")
         .build()
-        .map_err(|_| "Impossible d’initialiser la connexion OpenAI.".into())
+        .map_err(|_| "Impossible d’initialiser la connexion OpenAI.".into())).clone()
 }
 fn status_error(status: u16) -> String {
     match status {
@@ -483,6 +484,8 @@ pub async fn ai_local_respond(
 #[tauri::command]
 pub async fn ai_local_editor_respond(
     request: Value,
+    channel: Option<tauri::ipc::JavaScriptChannelId>,
+    webview: tauri::Webview,
     run_id: String,
     state: tauri::State<'_, LocalAiRuns>,
 ) -> Result<Value, String> {
@@ -490,6 +493,31 @@ pub async fn ai_local_editor_respond(
     let config = credential()?;
     if config.api_key.is_empty() {
         return Err("Ajoutez d’abord votre clé API OpenAI.".into());
+    }
+    if let Some(channel) = channel {
+        let channel: tauri::ipc::Channel<Option<Vec<u8>>> = channel.channel_on(webview);
+        let mut payload = body;
+        payload["stream"] = json!(true);
+        let (cancelled, _guard) = state.register(run_id)?;
+        let client = http_client()?;
+        return tokio::select! {
+            biased;
+            _ = cancelled => Err("Demande OpenAI annulée.".into()),
+            result = async {
+                let mut response = client.post(RESPONSES_URL).bearer_auth(&config.api_key)
+                    .header("Accept", "text/event-stream").json(&payload).send().await
+                    .map_err(|_| "Impossible de joindre OpenAI ou délai de réponse dépassé.")?;
+                if !response.status().is_success() { return Err(status_error(response.status().as_u16())); }
+                let mut size = 0usize;
+                while let Some(chunk) = response.chunk().await.map_err(|_| "La connexion OpenAI a été interrompue.")? {
+                    size = size.saturating_add(chunk.len());
+                    if size > MAX_BODY { return Err("La réponse OpenAI dépasse la taille autorisée.".into()); }
+                    channel.send(Some(chunk.to_vec())).map_err(|_| "L’éditeur a été fermé.")?;
+                }
+                channel.send(None).map_err(|_| "L’éditeur a été fermé.")?;
+                Ok(Value::Null)
+            } => result,
+        };
     }
     send_response(config, body, run_id, &state).await
 }

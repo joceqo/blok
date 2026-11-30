@@ -9,7 +9,8 @@ export const SHARED_RULES: readonly string[] = [
   '- On a STALE error, call blok_read again and retry with fresh ids and text.',
   '- A CORRECTED warning means Blok changed your command. Check the result is what you meant.',
   '- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.',
-  '- Put related edits in one blok_execute call.',
+  '- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.',
+  '- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.',
 ];
 
 export const IN_APP_INTRO = 'You are editing the document the user has open.';

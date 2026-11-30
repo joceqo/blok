@@ -601,7 +601,7 @@ describe('renderAgentTools ref wording', () => {
     const withRef = branches.filter(branch => schema(branch.properties).ref !== undefined)
       .map(branch => schema(schema(branch.properties).name).const ?? 'envelope');
 
-    expect(withRef).toEqual(['block.insert', 'envelope']);
+    expect(withRef).toEqual(['block.insert', 'toggle.wrap', 'envelope']);
   });
 });
 

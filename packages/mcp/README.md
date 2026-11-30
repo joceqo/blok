@@ -20,6 +20,10 @@ A document opens in one of two modes:
 - **Live**: the agent joins the document's sync room as a participant. People see it work.
 - **Stored**: the agent loads the saved document, edits it, and saves it back after every batch.
 
+To edit a known page, call `blok_open` with `{"documentId":"…","write":true,"view":"edit"}`. The response includes a revision and an outline with block ids, parents, text and image captions. This preset returns up to 80 blocks and 800 characters of block text. If a needed block is beyond the cursor or its text is truncated, request that portion with `blok_read`.
+
+Send the related changes in one `blok_execute` and set `expectRevision` to the revision you read. For example, `{"name":"toggle.wrap","args":{"title":"Backend","from":["api","jobs","diagram"]}}` groups existing siblings in reading order and keeps their descendants. In the same batch, use `text.replace` to shorten the introduction and `block.move` to reposition the conclusion. Inspect the receipt for warnings and close the handle when finished.
+
 Agents write rich text with commands. They never write Markdown or HTML into block data. On initialize the server sends `instructions`:
 
 - The rich-text rules: the marks, colour presets, link defaults, and equation and page embeds.

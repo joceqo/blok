@@ -12,8 +12,11 @@ import { storeWorkspaceImage } from './workspace-media.ts';
 import { WorkspaceError } from './workspace-scope.ts';
 import type { Role } from './page-level.ts';
 
+import type { EditorSelections } from './editor-selection.ts';
+
 interface ToolResult { isError?: boolean; content: {type:'text';text:string}[] }
 export interface HostedMcpOptions {
+  selection?(principal:string, owner:string, page?:string): Promise<ToolResult>;
   syncUrl: string;
   origin: string;
   ticketSecret: string;
@@ -151,7 +154,7 @@ export function mcpBackend(pool: PgPool) {
   return {authorize,call};
 }
 
-export function createHostedMcp(pool: PgPool) {
+export function createHostedMcp(pool: PgPool, editors?: EditorSelections) {
   const app = new Hono();
   let runtime: Promise<Runtime> | undefined;
   app.use('*',bodyLimit({maxSize:8<<20,onError:c => c.json({error:'Request too large'},413)}));
@@ -172,7 +175,14 @@ export function createHostedMcp(pool: PgPool) {
       // The editor command engine and protocol SDK share one runtime across stateless HTTP requests.
       const url = new URL('../../dist/shell/mcp-runtime.mjs',import.meta.url);
       runtime = (import(url.href) as Promise<HostedMcpModule>)
-        .then(mod => mod.hostedMcp({...mcpBackend(pool),ticketSecret:secret,origin:new URL(origin).origin,
+        .then(mod => mod.hostedMcp({...mcpBackend(pool),
+          selection:editors && (async (principal,owner,page) => {
+            let found;
+            try { found = await editors.read(owner,page); }
+            catch (error) { return denied((error as Error).message); }
+            const access = await documentAccess(pool,principal,found.page,found.workspace);
+            return access.read && access.actor === owner ? text(found) : denied('Page unavailable');
+          }),ticketSecret:secret,origin:new URL(origin).origin,
           syncUrl:process.env.MCP_SYNC_URL || 'ws://room:18102/api/blok/sync'}))
         .catch(error => { runtime = undefined; throw error; });
     }

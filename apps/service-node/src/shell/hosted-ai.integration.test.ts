@@ -28,6 +28,15 @@ describe.skipIf(!url)('hosted AI against the canonical schema',() => {
     requests.push({url:String(url),headers:new Headers(init?.headers),payload});
     expect(init?.redirect).toBe('error');
     expect(init?.signal).toBeInstanceOf(AbortSignal);
+    if (payload?.stream) {
+      const response = {status:'completed',model:'gpt-test',output:[{type:'function_call',name:'blok_read',call_id:'one',arguments:'{}'}]};
+      const events = [
+        {type:'response.output_item.added',output_index:0,item:response.output[0]},
+        {type:'response.function_call_arguments.delta',output_index:0,delta:'{}'},
+        {type:'response.completed',response},
+      ];
+      return new Response(events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''),{headers:{'Content-Type':'text/event-stream'}});
+    }
     return Response.json(String(url).endsWith('models')
       ? {data:[{id:'gpt-test'},{id:'gpt-audio'},{id:'gpt-test'}]}
       : {status:'completed',model:'gpt-test',usage:{input_tokens:12,input_tokens_details:{cached_tokens:2},output_tokens:5,total_tokens:17},output:payload.tools
@@ -73,6 +82,15 @@ describe.skipIf(!url)('hosted AI against the canonical schema',() => {
     expect((await api('unknown',usage)).status).toBe(401);
     expect((await api('bob','/usage?days=7&end=2026-02-30')).status).toBe(400);
     expect((await api('bob','/editor-respond','POST',{...edit,tools:[]})).status).toBe(502);
+    const refusedStream = await app.request('/api/workspaces/demo/ai/editor-respond',{method:'POST',
+      headers:{Authorization:'Bearer expired',Accept:'text/event-stream'},body:JSON.stringify(edit)});
+    expect(refusedStream.status).toBe(401);
+    const streamed = await app.request('/api/workspaces/demo/ai/editor-respond',{method:'POST',
+      headers:{Authorization:'Bearer bob',Accept:'text/event-stream'},body:JSON.stringify(edit)});
+    expect(streamed.headers.get('Content-Type')).toContain('text/event-stream');
+    const events = (await streamed.text()).split('\n').filter(s=>s.startsWith('data: ')).map(s=>JSON.parse(s.slice(6)));
+    expect(events.map(event=>event.type)).toEqual(['response.output_item.added','response.function_call_arguments.delta','response.completed']);
+    expect(requests.at(-1)?.payload.stream).toBe(true);
     const content = [{type:'input_text',text:'Que vois-tu ?'},{type:'input_image',image_url:'data:image/png;base64,YWJj'}];
     expect((await api('bob','/respond','POST',{messages:[{role:'user',content}]})).status).toBe(200);
     expect(requests.at(-1)?.payload.input).toEqual([{role:'user',content}]);

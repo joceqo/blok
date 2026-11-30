@@ -15,6 +15,7 @@ import {
 import { MEDIA_ACTION_HANDLERS, MEDIA_REJECT_WRITE } from '../../../../src/shared/tool-actions/media';
 import { PAGE_ACTION_HANDLERS } from '../../../../src/shared/tool-actions/page';
 import { buildToolRuntimes, composeToolSanitize } from '../../../../src/shared/tool-actions/runtime';
+import { TOGGLE_ACTION_HANDLERS } from '../../../../src/shared/tool-actions/toggle';
 import { TABLE_ACTION_HANDLERS } from '../../../../src/shared/tool-actions/table';
 import { TABS_ACTION_HANDLERS, TABS_DEFAULT_CHILDREN } from '../../../../src/shared/tool-actions/tabs';
 import { BUILT_IN_BLOCK_SANITIZE } from '../../../../src/shared/tool-descriptions/sanitize/blocks';
@@ -35,6 +36,7 @@ const BLOCK_KEYS = [
 const IMAGE_ACTIONS = { ...MEDIA_ACTION_HANDLERS.image, ...IMAGE_ACTION_HANDLERS };
 
 const EXPECTED_ACTIONS: Readonly<Record<string, Readonly<Record<string, ToolActionImpl>>>> = {
+  toggle: TOGGLE_ACTION_HANDLERS,
   column_list: COLUMN_LIST_ACTION_HANDLERS,
   page: PAGE_ACTION_HANDLERS,
   table: TABLE_ACTION_HANDLERS,
@@ -290,6 +292,7 @@ describe('BUILT_IN_TOOL_RUNTIMES', () => {
 
     expect(typeof normalize).toBe('function');
     expect(BUILT_IN_RUNTIME_PARTS).toEqual({
+      toggle: { actions: TOGGLE_ACTION_HANDLERS },
       table: { normalize, actions: TABLE_ACTION_HANDLERS },
       callout: { normalize: normalizeCallout, cleared: CALLOUT_CLEARED, defaultChildren, conversion: { base: { textColor: null, backgroundColor: null } } },
       header: { normalize: normalizeHeader },

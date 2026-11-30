@@ -222,6 +222,15 @@ describe('createToolDispatcher', () => {
     expect(deps.open).toHaveBeenCalledExactlyOnceWith({ documentId: 'doc-1', mode, write: true }, stdio);
   });
 
+  it('opens with edit context in the first response', async () => {
+    const { session, dispatch } = fixture();
+    const outcome = await invoke(dispatch, 'blok_open', { documentId: 'doc-1', write: true, view: 'edit' });
+
+    expect(outcome.structuredContent.view).toEqual(view);
+    expect(outcome.structuredContent.editHint).toContain('expectRevision');
+    expect(session.read).toHaveBeenCalledExactlyOnceWith({ detail: 'outline', limit: 80, textLimit: 800 });
+  });
+
   it('returns a complete first view and sends only its view arguments to read', async () => {
     const { session, dispatch } = fixture();
     const args = { rootId: null, depth: 1, detail: 'full', limit: 1, textLimit: 20 };
@@ -656,6 +665,7 @@ describe('createToolDispatcher', () => {
   });
 
   const scopedTools = [
+    { name: 'blok_open', args: { documentId: 'doc-1', write: true, view: 'edit' }, scope: 'blok.read', caller: writer },
     { name: 'blok_list_documents', args: {}, scope: 'blok.read', caller: writer },
     { name: 'blok_open', args: { documentId: 'doc-1' }, scope: 'blok.read', caller: writer },
     { name: 'blok_read', args: {}, scope: 'blok.read', caller: writer },

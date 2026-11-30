@@ -124,11 +124,17 @@ const openStep = (args: Record<string, unknown>, scopes: readonly string[] | nul
   if (args.mode !== undefined && !MODES.has(args.mode)) {
     throw surfaceError('INVALID_ARGS', 'mode must be "auto", "live" or "stored".');
   }
-  if (args.view !== undefined && !isPlainObject(args.view)) {
-    throw surfaceError('INVALID_ARGS', 'view must be an object of blok_read arguments.');
+  const readArgs = args.view === 'edit' ? { detail: 'outline', limit: 80, textLimit: 800 } : args.view;
+
+  if (readArgs !== undefined && !isPlainObject(readArgs)) {
+    throw surfaceError('INVALID_ARGS', 'view must be "edit" or an object of blok_read arguments.');
   }
   const mode: OpenMode = args.mode === 'live' || args.mode === 'stored' ? args.mode : 'auto';
-  const view = isPlainObject(args.view) ? { view: args.view } : {};
+  const view = isPlainObject(readArgs) ? { view: readArgs } : {};
+
+  if (view.view !== undefined) {
+    requireScope(scopes, 'blok.read');
+  }
 
   if (typeof args.documentId === 'string') {
     return { tool: 'blok_open', documentId: args.documentId, mode, write, ...view };
@@ -268,4 +274,7 @@ export const openAnswer = (input: {
   ...(input.session.exists !== undefined && { exists: input.session.exists }),
   ...(input.session.unavailableCommands !== undefined && { unavailableCommands: input.session.unavailableCommands }),
   ...(input.view !== undefined && { view: input.view }),
+  ...(input.session.write && input.view !== undefined && {
+    editHint: 'Use the ids and view.revision in one blok_execute with expectRevision. For a collapsible group use toggle.wrap {title, from} when available. It moves the original siblings and their descendants. Combine it with text.replace and block.move. The receipt shows the resulting changes.',
+  }),
 });

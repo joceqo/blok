@@ -177,6 +177,7 @@
                   "text.format",
                   "text.insert",
                   "text.replace",
+                  "toggle.wrap",
                   "video.setSource"
                 ]
               },

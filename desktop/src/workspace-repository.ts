@@ -49,6 +49,7 @@ export function workspaceRepository(workspace: WorkspaceRef) {
   return {
     ref,
     searchSources,
+    selectionChannel: (page: string, init: RequestInit) => requestResponse(base + '/editor-selection/' + encodeURIComponent(page), init),
     /** The workspace's own store for assistant conversations. See chat-store.ts. */
     chats: {
       list: async (cursor?: string, signal?: AbortSignal) => ref.kind === 'remote'

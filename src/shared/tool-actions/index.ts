@@ -16,9 +16,12 @@ import { buildToolRuntimes } from './runtime';
 import { normalizeTable, TABLE_ACTION_HANDLERS } from './table';
 import { TABS_ACTION_HANDLERS, TABS_DEFAULT_CHILDREN } from './tabs';
 
+import { TOGGLE_ACTION_HANDLERS } from './toggle';
+
 import type { RuntimeBlockInput, ToolRuntimeRegistry } from './runtime';
 
 export const BUILT_IN_RUNTIME_PARTS: Readonly<Record<string, Pick<RuntimeBlockInput, 'normalize' | 'cleared' | 'rejectWrite' | 'defaultChildren' | 'actions' | 'conversion' | 'childCommand'>>> = {
+  toggle: { actions: TOGGLE_ACTION_HANDLERS },
   table: { normalize: (data) => normalizeTable(data), actions: TABLE_ACTION_HANDLERS },
   // conversion.base: LOCKSTEP with CalloutTool.conversionConfig.import, so a callout made by a turn-into starts uncoloured.
   callout: {
