@@ -94,6 +94,18 @@ describe('AskAiInlineTool', () => {
     }
   });
 
+  it('keeps its own label on one line, whatever the translation costs', () => {
+    const { row } = setup();
+    const open = within(row).getByRole('menuitem', { name: 'Ask AI' });
+
+    // The row is h-7: a wrapped label spills out of it instead of growing it.
+    // Measured in French, where "Demander à l'IA" needs 102px and the button
+    // left it 96 — 144 wide, less px-2, less the 24px icon and its gap-2. The
+    // card is w-max, so a label that refuses to wrap widens the card instead.
+    expect(open.classList).toContain('whitespace-nowrap');
+    expect(open.classList).not.toContain('min-w-0');
+  });
+
   it('keeps a one-line skill row as tall as the Ask AI row', () => {
     const { row } = setup();
 

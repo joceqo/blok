@@ -84,7 +84,10 @@ export class AskAiInlineTool implements InlineTool {
     root.className = 'flex flex-col w-full';
     root.setAttribute('data-blok-ask-ai', '');
     row.className = 'flex items-center gap-1';
-    open.className = `${BUTTON} flex-1 min-w-0`;
+    // h-7 does not grow for a wrapped label: it spills out of the row. The card
+    // is w-max, so refusing to wrap widens the card instead — which is what a
+    // longer translation than "Ask AI" needs.
+    open.className = `${BUTTON} flex-1 whitespace-nowrap`;
     open.setAttribute('data-blok-ask-ai-open', '');
     if (rose) {
       addLight(rose);
