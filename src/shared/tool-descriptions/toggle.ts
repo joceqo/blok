@@ -19,6 +19,23 @@ export const TOGGLE_DATA = {
 export const describeToggle = (_config: Record<string, unknown> = {}): BlockToolDescription => ({
   summary: 'A collapsible line. Its body is the blocks nested under it.',
   guidance: `${RICH_TEXT_GUIDANCE} Put the body in child blocks. Open or closed is per person and never saved. textColor and backgroundColor take a preset name: ${COLOR_PRESET_NAMES}.`,
+  actions: [{
+    name: 'wrap',
+    target: 'create',
+    summary: 'Group existing sibling blocks under a new toggle in their original reading order.',
+    guidance: 'Pass a title and the existing sibling ids. The toggle replaces the first selected sibling. Each block keeps its id, data and descendants.',
+    args: {
+      type: 'object', required: ['title', 'from'], additionalProperties: false,
+      properties: {
+        title: { type: 'string', minLength: 1 },
+        from: { type: 'array', minItems: 1, items: { type: 'string', minLength: 1 } },
+      },
+    },
+    result: {
+      type: 'object', required: ['id', 'childIds'],
+      properties: { id: { type: 'string' }, childIds: { type: 'array', items: { type: 'string' } } },
+    },
+  }],
   data: TOGGLE_DATA,
   inputFields: ['text'],
   defaultData: { text: [] },

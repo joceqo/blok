@@ -8905,6 +8905,86 @@
                 "type": "object",
                 "properties": {
                   "name": {
+                    "const": "toggle.wrap"
+                  },
+                  "args": {
+                    "type": "object",
+                    "required": [
+                      "title",
+                      "from"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "title": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "from": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "parentId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "description": "Parent block id. Omit or null for the document root."
+                      },
+                      "position": {
+                        "description": "Where the new block goes among its siblings. Default: the end.",
+                        "oneOf": [
+                          {
+                            "enum": [
+                              "start",
+                              "end"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "before"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "before": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "after"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "after": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "ref": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "args"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
                     "const": "video.setSource"
                   },
                   "args": {

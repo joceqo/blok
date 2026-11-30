@@ -1,3 +1,4 @@
+import { TOGGLE_ACTION_HANDLERS } from '../../shared/tool-actions/toggle';
 import { describeToggle } from '../../shared/tool-descriptions/toggle';
 import { toggleSanitize } from '../../shared/tool-descriptions/sanitize/blocks';
 /**
@@ -44,6 +45,14 @@ export class ToggleItem implements BlockTool {
 
   public static set describe(value: typeof describeToggle) {
     overrideStatic(this, 'describe', value);
+  }
+
+  public static get actionHandlers(): typeof TOGGLE_ACTION_HANDLERS {
+    return TOGGLE_ACTION_HANDLERS;
+  }
+
+  public static set actionHandlers(value: typeof TOGGLE_ACTION_HANDLERS) {
+    overrideStatic(this, 'actionHandlers', value);
   }
 
   private api: API;

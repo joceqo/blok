@@ -61,7 +61,7 @@ export class AgentToolsTooLargeError extends Error {
  * with blok_describe in the MCP eval.
  */
 export const COMMON_COMMANDS: readonly string[] = [
-  'block.insert', 'text.replace', 'block.delete', 'markdown.insert', 'block.move',
+  'block.insert', 'text.replace', 'block.delete', 'markdown.insert', 'block.move', 'toggle.wrap',
   'text.format', 'block.convert', 'doc.setTitle', 'doc.setIcon',
 ];
 

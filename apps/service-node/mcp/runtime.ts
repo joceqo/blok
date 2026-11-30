@@ -36,11 +36,11 @@ export function hostedMcp(options: HostedMcpOptions) {
   const http = createMcpHandler(() => {
     const server = new Server({name:'blok-cloud',version:'1.0.0'},{
       instructions:(options.selection ? 'For a request about this page or selection, call blok_get_selection first. ' : '') +
-        'List workspaces and pages to find a document ID. Open it live to read or edit.\n\n'+blok.instructions,
+        'Open a supplied page ID directly. If you only have a title, use the workspace page tools to find its ID.\n\n'+blok.instructions,
     });
     const selection = options.selection;
     const catalog = selection ? [...tools,hostTool('blok_get_selection',
-      'Read the current page and selection in the local Blok app. Start here for “this” or “selected”. Open the returned page and read the block IDs for the current handle revision before editing.', ['page'],[])] : tools;
+      'Read the current page and selection in the local Blok app. Start here for “this” or “selected”. Open the returned page with write: true and view: "edit" to check the selected block IDs and revision in the same call.', ['page'],[])] : tools;
     blok.attach(server,{tools:catalog,callTool:async (req,ctx) => {
       const principal = ctx.http?.authInfo?.extra?.sub;
       if (typeof principal !== 'string') throw new Error('Missing principal');

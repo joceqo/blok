@@ -3,6 +3,7 @@ import { PAGE_CREATE_RULE, pagesInsert, SHARED_RULES } from '../../agent/guidanc
 
 /** Rules only an MCP agent gets: it opens sub-pages itself. */
 export const MCP_RULES: readonly string[] = [
+  '- To edit a known page, use blok_open with write: true and view: "edit". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.',
   '- A page block\'s data.pageId is the id of its sub-page document; open it with blok_open to write inside it.',
 ];
 
