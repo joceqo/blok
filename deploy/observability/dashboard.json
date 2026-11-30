@@ -1,0 +1,171 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_LOKI",
+      "label": "Loki de Blok",
+      "type": "datasource",
+      "pluginId": "loki",
+      "pluginName": "Loki"
+    }
+  ],
+  "id": null,
+  "uid": "blok-browser",
+  "title": "Blok · Navigateur",
+  "tags": [
+    "blok",
+    "faro"
+  ],
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Ouverture des pages",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "quantile_over_time(0.5, {app=\"blok-web\"} | json | kind=\"measurement\" | type=\"blok_page_open\" | context_result=\"ready\" | unwrap value_duration_ms | __error__=\"\" [15m]) by (app_version, context_origin)",
+          "legendFormat": "p50 · {{app_version}} · {{context_origin}}",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "quantile_over_time(0.95, {app=\"blok-web\"} | json | kind=\"measurement\" | type=\"blok_page_open\" | context_result=\"ready\" | unwrap value_duration_ms | __error__=\"\" [15m]) by (app_version, context_origin)",
+          "legendFormat": "p95 · {{app_version}} · {{context_origin}}",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Ouverture des fiches",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "quantile_over_time(0.5, {app=\"blok-web\"} | json | kind=\"measurement\" | type=\"blok_row_page_open\"  | unwrap value_duration_ms | __error__=\"\" [15m]) by (app_version, context_mode)",
+          "legendFormat": "p50 · {{app_version}} · {{context_mode}}",
+          "queryType": "range"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "quantile_over_time(0.95, {app=\"blok-web\"} | json | kind=\"measurement\" | type=\"blok_row_page_open\"  | unwrap value_duration_ms | __error__=\"\" [15m]) by (app_version, context_mode)",
+          "legendFormat": "p95 · {{app_version}} · {{context_mode}}",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "title": "Ouvertures en erreur ou en attente après 30 s",
+      "type": "timeseries",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "sum by (app_version, context_result) (count_over_time({app=\"blok-web\"} | json | kind=\"measurement\" | type=\"blok_page_open\" | context_result=~\"error|timeout\" | __error__=\"\" [15m]))",
+          "legendFormat": "{{app_version}} · {{context_result}}",
+          "queryType": "range"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Exceptions JavaScript",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "{app=\"blok-web\"} | json | kind=\"exception\" | line_format \"{{.app_version}} · {{.stacktrace}}\"",
+          "legendFormat": "",
+          "queryType": "range"
+        }
+      ]
+    }
+  ]
+}
