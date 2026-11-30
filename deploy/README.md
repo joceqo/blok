@@ -291,14 +291,9 @@ export BLOK_BUILD_VERSION="$(git rev-parse --short HEAD)"
 
 La dernière commande recrée les services Blok. Media et la room partagent le réseau du conteneur `app`. Conserve ces deux variables lors des mises à jour et actualise `BLOK_BUILD_VERSION` quand tu changes de version.
 
-Dans Grafana, ajoute les sources Loki et Tempo.
+Loki, Tempo et Alloy communiquent sur le réseau Compose. Le navigateur envoie sa télémétrie à `/_blok/telemetry` sur le domaine Blok et nginx transmet cette route à Alloy.
 
-| Grafana tourne… | Loki | Tempo |
-| --- | --- | --- |
-| directement sur le VPS | `http://127.0.0.1:13100` | `http://127.0.0.1:13200` |
-| dans Docker, sur le réseau de Blok | `http://loki:3100` | `http://tempo:3200` |
-
-Avec les noms par défaut, raccorde le conteneur Grafana au réseau Compose avec `docker network connect blok-cloud_default grafana`. Importe ensuite `observability/dashboard.json` et sélectionne Loki.
+Si Grafana tourne dans un conteneur séparé sur le VPS, raccorde-le au réseau Compose avec `docker network connect blok-cloud_default grafana` (noms par défaut). Dans Grafana, ajoute les sources `http://loki:3100` et `http://tempo:3200`. Importe ensuite `observability/dashboard.json` et sélectionne Loki.
 
 Dans le panneau **Ouvertures lentes ou en erreur et leur trace**, relève un `trace_id` et ouvre-le dans Explore avec la source Tempo. Dans les paramètres Loki, un champ dérivé avec la regex `trace_id=([0-9a-f]{32})` et un lien interne vers Tempo rend cet identifiant cliquable.
 
