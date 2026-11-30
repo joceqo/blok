@@ -9,13 +9,13 @@
     "name": "schema",
     "op": "schema",
     "input": "{}",
-    "outputSha256": "84a9150972c9d7a60d8e50fb329847553971ce8f0e4a7a5ece19268d45cd254e"
+    "outputSha256": "25033978bfd4e8e1a6702484d81615678f12d5e44640a9deb33ade43a3ec108c"
   },
   {
     "name": "manifest",
     "op": "manifest",
     "input": "{}",
-    "outputSha256": "bfb3e98f57ec14ffa33a948ea9970fb55be0599fbc9e7e84dbe08f6169e3b1bc"
+    "outputSha256": "d37e71985d00ea76f09a6147845e0775f966d4f97f4cef75c302a0e5c67df250"
   },
   {
     "name": "article.markdown",
@@ -485,7 +485,7 @@
     "name": "pageDoc.markdown",
     "op": "blocksToMarkdown",
     "input": "{\"time\":1759670000000,\"version\":\"1.15.2\",\"blocks\":[{\"id\":\"h1\",\"type\":\"header\",\"data\":{\"text\":\"Roadmap <a href=\\\"#p2\\\">jump</a>\",\"level\":2},\"tunes\":{\"anchor\":{\"id\":\"roadmap\"}}},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"See <a data-blok-page-id=\\\"pg-ref\\\" href=\\\"/p/pg-ref\\\">Specs</a> &amp; <b>more</b>\"}},{\"id\":\"own1\",\"type\":\"page\",\"data\":{\"pageId\":\"pg-child-a\",\"title\":\"Child A\"}},{\"id\":\"lnk\",\"type\":\"page-link\",\"data\":{\"pageId\":\"pg-elsewhere\"}},{\"id\":\"tg\",\"type\":\"toggle\",\"content\":[\"tgc\",\"own2\"],\"data\":{\"text\":\"Details\"}},{\"id\":\"tgc\",\"type\":\"paragraph\",\"parent\":\"tg\",\"data\":{\"text\":\"Nested <a data-blok-page-id=\\\"pg-ref\\\">again</a>\"}},{\"id\":\"own2\",\"type\":\"page\",\"parent\":\"tg\",\"data\":{\"pageId\":\"pg-child-b\"}},{\"id\":\"q\",\"type\":\"quote\",\"data\":{\"text\":\"Quoted\",\"caption\":\"by <a data-blok-page-id=\\\"pg-cap\\\">Author</a>\"}},{\"id\":\"tbl\",\"type\":\"table\",\"content\":[\"c1\",\"c2\"],\"data\":{\"withHeadings\":false,\"content\":[[{\"blocks\":[\"c1\"]},\"legacy <a data-blok-page-id=\\\"pg-cell-str\\\">cell</a>\"],[{\"blocks\":[\"c2\"],\"text\":\"x\"},{\"blocks\":[],\"text\":\"Text <a data-blok-page-id=\\\"pg-cell-txt\\\">t</a>\"}]]}},{\"id\":\"c1\",\"type\":\"paragraph\",\"parent\":\"tbl\",\"data\":{\"text\":\"Cell one <a data-blok-page-id=\\\"pg-in-cell\\\">c</a>\"}},{\"id\":\"c2\",\"type\":\"page\",\"parent\":\"tbl\",\"data\":{\"pageId\":\"pg-child-c\"}},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Tail ünïcödé 日本\"}},{\"type\":\"paragraph\",\"data\":{\"text\":\"idless legacy\"}}]}",
-    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n**Details**\\n\\nNested Page\\n\\nPage\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
+    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n<details>\\n<summary>Details</summary>\\n\\nNested Page\\n\\nPage\\n\\n</details>\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
   },
   {
     "name": "pageDoc.html",
@@ -539,7 +539,7 @@
     "name": "pageDoc.markdown.title",
     "op": "blocksToMarkdown",
     "input": "{\"document\":{\"time\":1759670000000,\"version\":\"1.15.2\",\"blocks\":[{\"id\":\"h1\",\"type\":\"header\",\"data\":{\"text\":\"Roadmap <a href=\\\"#p2\\\">jump</a>\",\"level\":2},\"tunes\":{\"anchor\":{\"id\":\"roadmap\"}}},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"See <a data-blok-page-id=\\\"pg-ref\\\" href=\\\"/p/pg-ref\\\">Specs</a> &amp; <b>more</b>\"}},{\"id\":\"own1\",\"type\":\"page\",\"data\":{\"pageId\":\"pg-child-a\",\"title\":\"Child A\"}},{\"id\":\"lnk\",\"type\":\"page-link\",\"data\":{\"pageId\":\"pg-elsewhere\"}},{\"id\":\"tg\",\"type\":\"toggle\",\"content\":[\"tgc\",\"own2\"],\"data\":{\"text\":\"Details\"}},{\"id\":\"tgc\",\"type\":\"paragraph\",\"parent\":\"tg\",\"data\":{\"text\":\"Nested <a data-blok-page-id=\\\"pg-ref\\\">again</a>\"}},{\"id\":\"own2\",\"type\":\"page\",\"parent\":\"tg\",\"data\":{\"pageId\":\"pg-child-b\"}},{\"id\":\"q\",\"type\":\"quote\",\"data\":{\"text\":\"Quoted\",\"caption\":\"by <a data-blok-page-id=\\\"pg-cap\\\">Author</a>\"}},{\"id\":\"tbl\",\"type\":\"table\",\"content\":[\"c1\",\"c2\"],\"data\":{\"withHeadings\":false,\"content\":[[{\"blocks\":[\"c1\"]},\"legacy <a data-blok-page-id=\\\"pg-cell-str\\\">cell</a>\"],[{\"blocks\":[\"c2\"],\"text\":\"x\"},{\"blocks\":[],\"text\":\"Text <a data-blok-page-id=\\\"pg-cell-txt\\\">t</a>\"}]]}},{\"id\":\"c1\",\"type\":\"paragraph\",\"parent\":\"tbl\",\"data\":{\"text\":\"Cell one <a data-blok-page-id=\\\"pg-in-cell\\\">c</a>\"}},{\"id\":\"c2\",\"type\":\"page\",\"parent\":\"tbl\",\"data\":{\"pageId\":\"pg-child-c\"}},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Tail ünïcödé 日本\"}},{\"type\":\"paragraph\",\"data\":{\"text\":\"idless legacy\"}}]},\"title\":true}",
-    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n**Details**\\n\\nNested Page\\n\\nPage\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
+    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n<details>\\n<summary>Details</summary>\\n\\nNested Page\\n\\nPage\\n\\n</details>\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
   },
   {
     "name": "pageDoc.html.title",
@@ -563,7 +563,7 @@
     "name": "pageDoc.markdown.pages.title",
     "op": "blocksToMarkdownWithPages",
     "input": "{\"document\":{\"time\":1759670000000,\"version\":\"1.15.2\",\"blocks\":[{\"id\":\"h1\",\"type\":\"header\",\"data\":{\"text\":\"Roadmap <a href=\\\"#p2\\\">jump</a>\",\"level\":2},\"tunes\":{\"anchor\":{\"id\":\"roadmap\"}}},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"See <a data-blok-page-id=\\\"pg-ref\\\" href=\\\"/p/pg-ref\\\">Specs</a> &amp; <b>more</b>\"}},{\"id\":\"own1\",\"type\":\"page\",\"data\":{\"pageId\":\"pg-child-a\",\"title\":\"Child A\"}},{\"id\":\"lnk\",\"type\":\"page-link\",\"data\":{\"pageId\":\"pg-elsewhere\"}},{\"id\":\"tg\",\"type\":\"toggle\",\"content\":[\"tgc\",\"own2\"],\"data\":{\"text\":\"Details\"}},{\"id\":\"tgc\",\"type\":\"paragraph\",\"parent\":\"tg\",\"data\":{\"text\":\"Nested <a data-blok-page-id=\\\"pg-ref\\\">again</a>\"}},{\"id\":\"own2\",\"type\":\"page\",\"parent\":\"tg\",\"data\":{\"pageId\":\"pg-child-b\"}},{\"id\":\"q\",\"type\":\"quote\",\"data\":{\"text\":\"Quoted\",\"caption\":\"by <a data-blok-page-id=\\\"pg-cap\\\">Author</a>\"}},{\"id\":\"tbl\",\"type\":\"table\",\"content\":[\"c1\",\"c2\"],\"data\":{\"withHeadings\":false,\"content\":[[{\"blocks\":[\"c1\"]},\"legacy <a data-blok-page-id=\\\"pg-cell-str\\\">cell</a>\"],[{\"blocks\":[\"c2\"],\"text\":\"x\"},{\"blocks\":[],\"text\":\"Text <a data-blok-page-id=\\\"pg-cell-txt\\\">t</a>\"}]]}},{\"id\":\"c1\",\"type\":\"paragraph\",\"parent\":\"tbl\",\"data\":{\"text\":\"Cell one <a data-blok-page-id=\\\"pg-in-cell\\\">c</a>\"}},{\"id\":\"c2\",\"type\":\"page\",\"parent\":\"tbl\",\"data\":{\"pageId\":\"pg-child-c\"}},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Tail ünïcödé 日本\"}},{\"type\":\"paragraph\",\"data\":{\"text\":\"idless legacy\"}}]},\"pages\":{\"pg-ref\":{\"title\":\"Specs\",\"icon\":{\"type\":\"emoji\",\"value\":\"📐\"},\"href\":\"/p/pg-ref\"},\"pg-elsewhere\":{\"access\":\"none\"},\"pg-child-a\":null,\"pg-cap\":{\"title\":\"Bad\",\"href\":\"javascript:alert(1)\"},\"pg-child-b\":{\"icon\":{\"type\":\"image\",\"url\":\"https://cdn/b.png\"},\"title\":\"\"},\"toString\":{\"title\":\"prototype key\"}},\"title\":true}",
-    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee [Specs](/p/pg-ref) & **more**\\n\\nPage not found\\n\\nNo access\\n\\n**Details**\\n\\nNested [Specs](/p/pg-ref)\\n\\nNew page\\n\\n> Quoted\\n>\\n> — by Bad\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
+    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee [Specs](/p/pg-ref) & **more**\\n\\nPage not found\\n\\nNo access\\n\\n<details>\\n<summary>Details</summary>\\n\\nNested [Specs](/p/pg-ref)\\n\\nNew page\\n\\n</details>\\n\\n> Quoted\\n>\\n> — by Bad\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
   },
   {
     "name": "pageDoc.inject",
@@ -593,9 +593,9 @@
   {
     "name": "pageDoc.markdown.reimport",
     "op": "markdownToBlocks",
-    "input": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n**Details**\\n\\nNested Page\\n\\nPage\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\"}",
+    "input": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n<details>\\n<summary>Details</summary>\\n\\nNested Page\\n\\nPage\\n\\n</details>\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\"}",
     "normalizeIds": true,
-    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"header\",\"data\":{\"text\":[{\"text\":\"Roadmap \"},{\"text\":\"jump\",\"marks\":{\"link\":{\"href\":\"#p2\",\"target\":\"_self\",\"rel\":\"noopener noreferrer nofollow\"}}}],\"level\":2}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"See Page & \"},{\"text\":\"more\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-4\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Details\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-5\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Nested Page\"}]}},{\"id\":\"md-X-6\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-7\",\"type\":\"quote\",\"data\":{\"text\":[{\"text\":\"Quoted\\n— by Page\"}],\"size\":\"default\"}},{\"id\":\"md-X-8\",\"type\":\"table\",\"data\":{\"withHeadings\":false,\"withHeadingColumn\":false,\"content\":[[{\"blocks\":[\"md-X-9\"]},{\"blocks\":[\"md-X-a\"]}],[{\"blocks\":[\"md-X-b\"]},{\"blocks\":[\"md-X-c\"]}]]}},{\"id\":\"md-X-9\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Cell one Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-a\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"legacy Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-b\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-c\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Text Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-d\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Tail ünïcödé 日本\"}]}},{\"id\":\"md-X-e\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"idless legacy\"}]}}],\"warnings\":[]}"
+    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"header\",\"data\":{\"text\":[{\"text\":\"Roadmap \"},{\"text\":\"jump\",\"marks\":{\"link\":{\"href\":\"#p2\",\"target\":\"_self\",\"rel\":\"noopener noreferrer nofollow\"}}}],\"level\":2}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"See Page & \"},{\"text\":\"more\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-4\",\"type\":\"toggle\",\"data\":{\"text\":[{\"text\":\"Details\"}]},\"content\":[\"md-X-5\",\"md-X-6\"]},{\"id\":\"md-X-5\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Nested Page\"}]},\"parent\":\"md-X-4\"},{\"id\":\"md-X-6\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]},\"parent\":\"md-X-4\"},{\"id\":\"md-X-7\",\"type\":\"quote\",\"data\":{\"text\":[{\"text\":\"Quoted\\n— by Page\"}],\"size\":\"default\"}},{\"id\":\"md-X-8\",\"type\":\"table\",\"data\":{\"withHeadings\":false,\"withHeadingColumn\":false,\"content\":[[{\"blocks\":[\"md-X-9\"]},{\"blocks\":[\"md-X-a\"]}],[{\"blocks\":[\"md-X-b\"]},{\"blocks\":[\"md-X-c\"]}]]}},{\"id\":\"md-X-9\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Cell one Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-a\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"legacy Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-b\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-c\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Text Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-d\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Tail ünïcödé 日本\"}]}},{\"id\":\"md-X-e\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"idless legacy\"}]}}],\"warnings\":[]}"
   },
   {
     "name": "tabs.markdown",
@@ -717,7 +717,7 @@
     "name": "strayInToggle.markdown",
     "op": "blocksToMarkdown",
     "input": "{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Tog\"},\"content\":[\"tabs\",\"after\"]},{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{},\"parent\":\"tg\",\"content\":[\"s1\",\"t1\"]},{\"id\":\"s1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Stray\"},\"parent\":\"tabs\"},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"Do\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"one\"},\"parent\":\"t1\"},{\"id\":\"after\",\"type\":\"paragraph\",\"data\":{\"text\":\"After\"},\"parent\":\"tg\"}]}",
-    "output": "{\"markdown\":\"**Tog**\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
+    "output": "{\"markdown\":\"<details>\\n<summary>Tog</summary>\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\\n\\n</details>\",\"warnings\":[{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
   },
   {
     "name": "strayInToggle.html",
@@ -771,7 +771,7 @@
     "name": "strayInToggle.markdown.title",
     "op": "blocksToMarkdown",
     "input": "{\"document\":{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Tog\"},\"content\":[\"tabs\",\"after\"]},{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{},\"parent\":\"tg\",\"content\":[\"s1\",\"t1\"]},{\"id\":\"s1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Stray\"},\"parent\":\"tabs\"},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"Do\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"one\"},\"parent\":\"t1\"},{\"id\":\"after\",\"type\":\"paragraph\",\"data\":{\"text\":\"After\"},\"parent\":\"tg\"}]},\"title\":true}",
-    "output": "{\"markdown\":\"**Tog**\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
+    "output": "{\"markdown\":\"<details>\\n<summary>Tog</summary>\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\\n\\n</details>\",\"warnings\":[{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
   },
   {
     "name": "strayInToggle.html.title",
@@ -795,7 +795,7 @@
     "name": "strayInToggle.markdown.pages.title",
     "op": "blocksToMarkdownWithPages",
     "input": "{\"document\":{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Tog\"},\"content\":[\"tabs\",\"after\"]},{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{},\"parent\":\"tg\",\"content\":[\"s1\",\"t1\"]},{\"id\":\"s1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Stray\"},\"parent\":\"tabs\"},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"Do\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"one\"},\"parent\":\"t1\"},{\"id\":\"after\",\"type\":\"paragraph\",\"data\":{\"text\":\"After\"},\"parent\":\"tg\"}]},\"pages\":{\"pg-ref\":{\"title\":\"Specs\",\"icon\":{\"type\":\"emoji\",\"value\":\"📐\"},\"href\":\"/p/pg-ref\"},\"pg-elsewhere\":{\"access\":\"none\"},\"pg-child-a\":null,\"pg-cap\":{\"title\":\"Bad\",\"href\":\"javascript:alert(1)\"},\"pg-child-b\":{\"icon\":{\"type\":\"image\",\"url\":\"https://cdn/b.png\"},\"title\":\"\"},\"toString\":{\"title\":\"prototype key\"}},\"title\":true}",
-    "output": "{\"markdown\":\"**Tog**\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
+    "output": "{\"markdown\":\"<details>\\n<summary>Tog</summary>\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\\n\\n</details>\",\"warnings\":[{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
   },
   {
     "name": "strayInToggle.inject",
@@ -825,9 +825,9 @@
   {
     "name": "strayInToggle.markdown.reimport",
     "op": "markdownToBlocks",
-    "input": "{\"markdown\":\"**Tog**\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\"}",
+    "input": "{\"markdown\":\"<details>\\n<summary>Tog</summary>\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\\n\\n</details>\"}",
     "normalizeIds": true,
-    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Tog\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Do\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"one\"}]}},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Stray\"}]}},{\"id\":\"md-X-4\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"After\"}]}}],\"warnings\":[]}"
+    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"toggle\",\"data\":{\"text\":[{\"text\":\"Tog\"}]},\"content\":[\"md-X-1\",\"md-X-2\",\"md-X-3\",\"md-X-4\"]},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Do\",\"marks\":{\"bold\":true}}]},\"parent\":\"md-X-0\"},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"one\"}]},\"parent\":\"md-X-0\"},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Stray\"}]},\"parent\":\"md-X-0\"},{\"id\":\"md-X-4\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"After\"}]},\"parent\":\"md-X-0\"}],\"warnings\":[]}"
   },
   {
     "name": "strayInCell.markdown",
@@ -1529,7 +1529,7 @@
     "name": "parentAlias.markdown",
     "op": "blocksToMarkdown",
     "input": "{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Parent\"}},{\"id\":\"c\",\"type\":\"paragraph\",\"parentId\":\"tg\",\"data\":{\"text\":\"Child through parentId\"}}]}",
-    "output": "{\"markdown\":\"**Parent**\\n\\nChild through parentId\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"}]}"
+    "output": "{\"markdown\":\"<details>\\n<summary>Parent</summary>\\n\\nChild through parentId\\n\\n</details>\",\"warnings\":[]}"
   },
   {
     "name": "parentAlias.html",
@@ -1583,7 +1583,7 @@
     "name": "parentAlias.markdown.title",
     "op": "blocksToMarkdown",
     "input": "{\"document\":{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Parent\"}},{\"id\":\"c\",\"type\":\"paragraph\",\"parentId\":\"tg\",\"data\":{\"text\":\"Child through parentId\"}}]},\"title\":true}",
-    "output": "{\"markdown\":\"**Parent**\\n\\nChild through parentId\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"}]}"
+    "output": "{\"markdown\":\"<details>\\n<summary>Parent</summary>\\n\\nChild through parentId\\n\\n</details>\",\"warnings\":[]}"
   },
   {
     "name": "parentAlias.html.title",
@@ -1607,7 +1607,7 @@
     "name": "parentAlias.markdown.pages.title",
     "op": "blocksToMarkdownWithPages",
     "input": "{\"document\":{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Parent\"}},{\"id\":\"c\",\"type\":\"paragraph\",\"parentId\":\"tg\",\"data\":{\"text\":\"Child through parentId\"}}]},\"pages\":{\"pg-ref\":{\"title\":\"Specs\",\"icon\":{\"type\":\"emoji\",\"value\":\"📐\"},\"href\":\"/p/pg-ref\"},\"pg-elsewhere\":{\"access\":\"none\"},\"pg-child-a\":null,\"pg-cap\":{\"title\":\"Bad\",\"href\":\"javascript:alert(1)\"},\"pg-child-b\":{\"icon\":{\"type\":\"image\",\"url\":\"https://cdn/b.png\"},\"title\":\"\"},\"toString\":{\"title\":\"prototype key\"}},\"title\":true}",
-    "output": "{\"markdown\":\"**Parent**\\n\\nChild through parentId\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"}]}"
+    "output": "{\"markdown\":\"<details>\\n<summary>Parent</summary>\\n\\nChild through parentId\\n\\n</details>\",\"warnings\":[]}"
   },
   {
     "name": "parentAlias.inject",
@@ -1637,9 +1637,9 @@
   {
     "name": "parentAlias.markdown.reimport",
     "op": "markdownToBlocks",
-    "input": "{\"markdown\":\"**Parent**\\n\\nChild through parentId\"}",
+    "input": "{\"markdown\":\"<details>\\n<summary>Parent</summary>\\n\\nChild through parentId\\n\\n</details>\"}",
     "normalizeIds": true,
-    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Parent\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Child through parentId\"}]}}],\"warnings\":[]}"
+    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"toggle\",\"data\":{\"text\":[{\"text\":\"Parent\"}]},\"content\":[\"md-X-1\"]},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Child through parentId\"}]},\"parent\":\"md-X-0\"}],\"warnings\":[]}"
   },
   {
     "name": "nested.markdown",
@@ -2295,13 +2295,13 @@
     "name": "mcp.surface.default",
     "op": "mcpSurface",
     "input": "{\"source\":true}",
-    "outputSha256": "1dfeb387a473f69c0c5fb2bb9641a7b0af65002ecefba379510b8f14937bdac1"
+    "outputSha256": "18627fe1a8c8086c7ea6cec6328ea32de8076c8e3c045c1b623bf088999d47e9"
   },
   {
     "name": "mcp.surface.pageMap.live",
     "op": "mcpSurface",
     "input": "{\"pageTitles\":\"page-map\",\"sync\":true,\"source\":true,\"uploads\":true,\"comments\":false,\"schema\":\"full\",\"handleIdleMs\":90500}",
-    "outputSha256": "e4585528eda944702637fef39097c85c23b35e8210f8b586e2b30826cadb5974"
+    "outputSha256": "6f6e6bb3b95bd308f284083bd64bc6f5e3315f4158b19be8998519f16ee3ed5c"
   },
   {
     "name": "mcp.prompt",
