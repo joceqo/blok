@@ -1,0 +1,28 @@
+services:
+  web:
+    build:
+      args:
+        VITE_BLOK_BROWSER_OBSERVABILITY: "1"
+        VITE_BLOK_BUILD_VERSION: ${BLOK_BUILD_VERSION:-unknown}
+    volumes:
+      - ./observability/nginx.conf:/etc/nginx/blok-observability/collector.conf:ro
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./observability/config.alloy:/etc/alloy/config.alloy:ro
+    depends_on:
+      - loki
+  loki:
+    image: grafana/loki:3.7.11
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/blok.yaml"]
+    ports:
+      - "127.0.0.1:13100:3100"
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/blok.yaml:ro
+      - observability-loki:/loki
+
+volumes:
+  observability-loki:

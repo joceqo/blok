@@ -274,3 +274,29 @@ Create an OAuth client of type **Desktop app**, which accepts any loopback port,
 | Linux | `~/.local/share/dev.notiooon.blok/embedded-server/` |
 
 Restart the app; **Connecter Google** appears in the calendar's source list. An installed client secret is not confidential — Google expects this of installed apps, and PKCE is what protects the exchange. To register an exact URI instead (an OAuth client of type **Web application**), read the stable `ports.public` of that installation from `instance.json` in the same directory and register `http://127.0.0.1:PORT/api/calendar/google/callback`.
+
+## Observabilité du navigateur
+
+Cette option du déploiement depuis les sources mesure les ouvertures de pages et de fiches ainsi que les exceptions JavaScript. Faro envoie les événements via Nginx au service Alloy, qui les remet à Loki. Les événements expirent après sept jours. L’activation se fait à la compilation web et concerne le navigateur.
+
+Depuis `deploy/` :
+
+```bash
+export BLOK_OBSERVABILITY=1
+export BLOK_BUILD_VERSION="$(git rev-parse --short HEAD)"
+./stack.sh build web
+./stack.sh up -d loki alloy
+./stack.sh up -d --no-deps --force-recreate web
+```
+
+Conserve ces deux variables dans le shell lors des mises à jour de ce déploiement. Depuis Grafana, ajoute une source Loki à `http://127.0.0.1:13100` si Grafana tourne directement sur le VPS. Si Grafana tourne dans un conteneur, raccorde-le au réseau Compose de Blok et utilise `http://loki:3100`. Pour le nom de projet et le conteneur Grafana par défaut :
+
+```bash
+docker network connect blok-cloud_default grafana
+```
+
+Dans Grafana, importe `observability/dashboard.json` et sélectionne cette source Loki. Ouvre une page puis une fiche de base de données dans le navigateur. Les mesures doivent apparaître dans Explore avec `{app="blok-web"}`.
+
+Les événements contiennent la version de Blok, les durées et des catégories d’ouverture. Pour les exceptions, ils contiennent aussi le type et les positions dans les fichiers JavaScript servis par Blok. Les paramètres d’URL, les identifiants, les messages d’erreur bruts et le contenu des pages sont retirés avant envoi.
+
+Pour désactiver la collecte, arrête d’abord Alloy et Loki avec `BLOK_OBSERVABILITY=1 ./stack.sh stop alloy loki`. Exécute ensuite `unset BLOK_OBSERVABILITY`, reconstruis l’image web avec `./stack.sh build web` et recrée ce service avec `./stack.sh up -d --no-deps --force-recreate web`.

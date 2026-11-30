@@ -300,6 +300,7 @@ export interface CardDrawerOptions {
   onClose: () => void;
   /** The peek now shows a row, another row, or the same row in another mode. */
   onShown?: () => void;
+  onRowPageShown?: (duration: number, mode: OpenPagesIn) => void;
   /** "+ Add a property": the chosen type and the name typed above it ('' when left empty). */
   onAddProperty?: (type: PropertyType, name: string) => void;
   /**
@@ -543,6 +544,7 @@ export class DatabaseCardDrawer {
   private readonly onTitleChange: (rowId: string, title: string) => void;
   private readonly onDescriptionChange: (rowId: string, description: OutputData) => void;
   private readonly onClose: () => void;
+  private readonly onRowPageShown: CardDrawerOptions['onRowPageShown'];
   private readonly onShown: (() => void) | undefined;
   private readonly onCopyViewLink: CardDrawerOptions['onCopyViewLink'];
   private readonly onAddProperty: CardDrawerOptions['onAddProperty'];
@@ -728,6 +730,7 @@ export class DatabaseCardDrawer {
     this.onDescriptionChange = options.onDescriptionChange;
     this.onClose = options.onClose;
     this.onShown = options.onShown;
+    this.onRowPageShown = options.onRowPageShown;
     this.onCopyViewLink = options.onCopyViewLink;
     this.onAddProperty = options.onAddProperty;
     this.onOpenPropertyMenu = options.onOpenPropertyMenu;
@@ -816,8 +819,19 @@ export class DatabaseCardDrawer {
   }
 
   open(row: DatabaseRow, mode: OpenPagesIn = this.drawer === null ? 'side' : this.mode): void {
+    const report = this.onRowPageShown;
+    const started = report && this.currentRowId !== row.id ? performance.now() : undefined;
+
     this.show(row, mode);
     this.onShown?.();
+    if (started === undefined || report === undefined) return;
+    const drawer = this.drawer;
+
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (drawer?.isConnected && this.drawer === drawer && this.currentRowId === row.id && this.mode === mode) {
+        report(performance.now() - started, mode);
+      }
+    }));
   }
 
   private show(row: DatabaseRow, mode: OpenPagesIn): void {

@@ -1,3 +1,4 @@
+import { startBrowserObservability } from './browser-observability';
 import {shellText} from './shell-i18n';
 import { diskPageWorkspace } from './disk-page-link';
 import { libraryView } from './library-route';
@@ -276,4 +277,7 @@ function showError(error: unknown): void {
   const message = startupErrorNode(root);
   message.textContent = error instanceof Error ? error.message : shellText("Impossible d’ouvrir cet espace. Rechargez pour réessayer.");
 }
-if (root instanceof HTMLElement) void listenForPageLinks(showError).then(() => boot(root)).catch(showError);
+if (root instanceof HTMLElement) {
+  void startBrowserObservability().catch(() => { /* Diagnostics must not prevent startup. */ });
+  void listenForPageLinks(showError).then(() => boot(root)).catch(showError);
+}

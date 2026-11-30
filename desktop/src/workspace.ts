@@ -1,3 +1,4 @@
+import { browserTimingStart, observePageOpen, reportPageOpenError, reportRowPageShown } from './browser-observability';
 import { pageImageReader } from './page-images';
 import { canTranscribe } from './page-transcription';
 import { meetingNotesTool, mountPageStarters } from './page-starters';
@@ -237,6 +238,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
 
   let starters: ReturnType<typeof mountPageStarters> | undefined;
   let newPageToFocus: string | undefined;
+  let stopMeasuringPageOpen: (() => void) | undefined;
   let stopWaitingForTitle: (() => void) | undefined;
   let closeTrash: (() => void) | undefined;
   const pageFromUrl = (): string | null => {
@@ -488,9 +490,12 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   };
   const select = async (id: string): Promise<void> => {
     if (!ws.index) return;
+    const startedOpening = ws.currentId === id ? undefined : browserTimingStart();
+    const openOrigin = ws.currentId ? 'navigation' : 'initial';
     refreshDateTitles();
     const request = ++ws.selection;
     if (ws.currentId !== id) {
+      stopMeasuringPageOpen?.();
       await starters?.finalize();
       if (ws.selection !== request) return;
       editAssistant?.cancel();
@@ -680,7 +685,18 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         ...(canTranscribe() && {toggle: meetingNotesTool((blockId, audio) => {
           if (ws.generation === turn) starters?.startInBlock(blockId, audio);
         })}),
-        database: {class: Database, config: {...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}), customEmojis: () => emojis.list(), coverGallery: COVER_GALLERY, uploadCover: (file: globalThis.File) => readCoverFile(file).then(repository.uploadImage)}}, page: { class: Page, config: { ...pageConfig } } },
+        database: {
+          class: Database,
+          config: {
+            onRowPageShown: reportRowPageShown,
+            ...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}),
+            customEmojis: () => emojis.list(),
+            coverGallery: COVER_GALLERY,
+            uploadCover: (file: globalThis.File) => readCoverFile(file).then(repository.uploadImage),
+          },
+        },
+        page: { class: Page, config: { ...pageConfig } },
+      },
       theme: readAppearance(),
       i18n: {locale: shellLocale()},
       onChange: () => { if (ws.generation === turn) { markEdit(id); toolbar.refreshActivity(); } },
@@ -746,6 +762,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         selectionChannel = new AbortController();
         void serveEditorSelection(init => repository.selectionChannel(id,init), () => instance.agent.selection(), selectionChannel.signal);
       }
+      stopMeasuringPageOpen = observePageOpen(holder, startedOpening, openOrigin, ref.kind === 'remote',
+        () => ws.generation === turn && pageFromUrl() === id && holder.isConnected);
       boardEditorReady = true;
       board?.refresh();
       instance.on('collaboration:status', (event:CollaborationStatusChangedPayload) => {
@@ -832,7 +850,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         document.addEventListener('focusin', onFocus, true);
       }
     }).catch((error: unknown) => {
-      if (ws.generation === turn) showError(error);
+      if (ws.generation === turn) {
+        stopMeasuringPageOpen?.();
+        reportPageOpenError(startedOpening, openOrigin, error);
+        showError(error);
+      }
     });
   };
 
@@ -1337,6 +1359,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   }
 
   function clearDocument(): void {
+    stopMeasuringPageOpen?.();
+    stopMeasuringPageOpen = undefined;
     starters?.destroy(); starters = undefined;
     ws.coverRowObserver?.disconnect(); ws.coverRowObserver = null;
     board?.destroy(); board = undefined;

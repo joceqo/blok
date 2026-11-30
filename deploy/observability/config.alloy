@@ -1,0 +1,18 @@
+faro.receiver "blok" {
+  log_format = "json"
+  extra_log_labels = { app = "blok-web" }
+  server {
+    listen_address           = "0.0.0.0"
+    listen_port              = 12347
+    max_allowed_payload_size = "128KiB"
+  }
+  output {
+    logs = [loki.write.blok.receiver]
+  }
+}
+
+loki.write "blok" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
