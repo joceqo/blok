@@ -36,15 +36,8 @@ fn workspace_file(app: &tauri::AppHandle, name: &str, workspace: Option<&str>) -
     Ok(dir.join(format!("{name}.json")))
 }
 
-#[tauri::command]
-fn open_calendar_authorization(url: String) -> Result<(), String> {
-    let parsed = tauri::Url::parse(&url).map_err(|_| "URL Google invalide")?;
-    if parsed.origin().ascii_serialization() != "https://accounts.google.com"
-        || parsed.path() != "/o/oauth2/v2/auth" || !parsed.username().is_empty()
-        || parsed.password().is_some() || parsed.fragment().is_some()
-    {
-        return Err("URL Google invalide".into());
-    }
+/// Hands a destination to the system browser.
+fn hand_to_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let command = "open";
     #[cfg(target_os = "linux")]
@@ -54,8 +47,39 @@ fn open_calendar_authorization(url: String) -> Result<(), String> {
     let mut launch = Command::new(command);
     #[cfg(target_os = "windows")]
     launch.arg("url.dll,FileProtocolHandler");
-    launch.arg(parsed.as_str()).spawn().map_err(|e| e.to_string())?;
+    launch.arg(url).spawn().map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// The destination `open_external` agrees to hand over.
+///
+/// The webview never follows a link on its own, so the shell relays every one
+/// of them here. A relayed href can come from pasted or imported content, so
+/// this re-checks the scheme the renderer already filtered: handing
+/// `javascript:` or `file:` to the system is click-to-anything.
+fn browsable_url(url: &str) -> Result<tauri::Url, String> {
+    let parsed = tauri::Url::parse(url).map_err(|_| "Lien invalide")?;
+    if !matches!(parsed.scheme(), "http" | "https" | "mailto") {
+        return Err("Lien invalide".into());
+    }
+    Ok(parsed)
+}
+
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    hand_to_browser(browsable_url(&url)?.as_str())
+}
+
+#[tauri::command]
+fn open_calendar_authorization(url: String) -> Result<(), String> {
+    let parsed = tauri::Url::parse(&url).map_err(|_| "URL Google invalide")?;
+    if parsed.origin().ascii_serialization() != "https://accounts.google.com"
+        || parsed.path() != "/o/oauth2/v2/auth" || !parsed.username().is_empty()
+        || parsed.password().is_some() || parsed.fragment().is_some()
+    {
+        return Err("URL Google invalide".into());
+    }
+    hand_to_browser(parsed.as_str())
 }
 
 #[tauri::command]
@@ -767,7 +791,7 @@ pub fn run() {
                 let _ = window.eval(script);
             }
         })
-        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
+        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
@@ -777,6 +801,27 @@ pub fn run() {
                 app.state::<embedded_server::EmbeddedServer>().shutdown();
             }
         });
+}
+
+#[cfg(test)]
+mod external_link_tests {
+    use super::browsable_url;
+
+    // Le lien que Joce a cliqué: une page Plane, dans une page Blok.
+    #[test]
+    fn hands_over_a_web_page() {
+        assert!(browsable_url("https://plane.nexenture.fr/nexenture/projects/1").is_ok());
+        assert!(browsable_url("http://example.test/a").is_ok());
+        assert!(browsable_url("mailto:a@example.test").is_ok());
+    }
+
+    #[test]
+    fn refuses_what_the_system_must_never_be_handed() {
+        assert!(browsable_url("javascript:alert(1)").is_err());
+        assert!(browsable_url("data:text/html,<script>alert(1)</script>").is_err());
+        assert!(browsable_url("file:///etc/passwd").is_err());
+        assert!(browsable_url("pas une url").is_err());
+    }
 }
 
 #[cfg(test)]

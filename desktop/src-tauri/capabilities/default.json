@@ -14,6 +14,7 @@
     "core:window:allow-set-badge-count",
     "allow-open-calendar-authorization",
     "allow-take-page-link",
+    "allow-open-external",
     "core:window:allow-start-dragging",
     "allow-embedded-server-available",
     "allow-ensure-embedded-server",
