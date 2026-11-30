@@ -1,3 +1,4 @@
+import { createPageOpenTrace, type PageOpenTrace } from './page-open-trace';
 import type { ExceptionEvent, ExceptionStackFrame, Faro, MeasurementEvent, TransportItem } from '@grafana/faro-web-sdk';
 
 const enabled = import.meta.env.VITE_BLOK_BROWSER_OBSERVABILITY === '1' && !('__TAURI_INTERNALS__' in window);
@@ -18,6 +19,7 @@ function safeFrame(frame: ExceptionStackFrame): ExceptionStackFrame[] {
 export function sanitizeBrowserTelemetry(item: TransportItem): TransportItem | null {
   // Faro's default page metadata includes the full URL. Keep only our build metadata.
   const meta = { app };
+  if (item.type === 'trace') return { ...item, meta };
   if (item.type === 'measurement') {
     const { type, timestamp, values, context } = item.payload as MeasurementEvent;
     const duration = values.duration_ms;
@@ -26,7 +28,12 @@ export function sanitizeBrowserTelemetry(item: TransportItem): TransportItem | n
       && (context.result === 'ready' || context.result === 'error' || context.result === 'timeout')) {
       return {
         type: item.type, meta,
-        payload: { type, timestamp, values: { duration_ms: duration }, context: { origin: context.origin, result: context.result } },
+        payload: {
+          type, timestamp, values: { duration_ms: duration },
+          context: { origin: context.origin, result: context.result,
+            ...(/^[0-9a-f]{32}$/.test(context.trace_id ?? '') && { trace_id: context.trace_id }),
+          },
+        },
       };
     }
     if (type === 'blok_row_page_open' && (context?.mode === 'side' || context?.mode === 'center' || context?.mode === 'full')) {
@@ -61,8 +68,15 @@ export async function startBrowserObservability(): Promise<void> {
   });
 }
 
-export function browserTimingStart(): number | undefined {
-  return enabled ? performance.now() : undefined;
+export function startPageOpen(): PageOpenTrace | undefined {
+  return enabled ? createPageOpenTrace(performance.now()) : undefined;
+}
+
+function finishPageOpen(trace: PageOpenTrace, origin: 'initial' | 'navigation', result: 'ready' | 'error' | 'timeout'): void {
+  const payload = trace.finish(result, app.version);
+  if (!payload) return;
+  measure('blok_page_open', performance.now() - trace.started, { origin, result, trace_id: trace.traceId });
+  faro?.api.pushTraces(payload);
 }
 
 function measure(type: string, duration: number, context: Record<string, string>): void {
@@ -70,12 +84,12 @@ function measure(type: string, duration: number, context: Record<string, string>
 }
 
 export function reportPageOpenError(
-  started: number | undefined,
+  trace: PageOpenTrace | undefined,
   origin: 'initial' | 'navigation',
   error: unknown,
 ): void {
-  if (started === undefined) return;
-  measure('blok_page_open', performance.now() - started, { origin, result: 'error' });
+  if (!trace) return;
+  finishPageOpen(trace, origin, 'error');
   if (error instanceof Error) faro?.api.pushError(error);
 }
 
@@ -86,29 +100,30 @@ export const reportRowPageShown = enabled
 /** Wait for the editor's loading handoff as isReady alone precedes remote sync. */
 export function observePageOpen(
   holder: HTMLElement,
-  started: number | undefined,
+  trace: PageOpenTrace | undefined,
   origin: 'initial' | 'navigation',
   remote: boolean,
   isCurrent: () => boolean,
 ): (() => void) | undefined {
-  if (started === undefined) return;
-  const began = started;
+  if (!trace) return;
+  const opening = trace;
   const editor = holder.querySelector('[data-blok-editor]');
   if (!editor) return;
 
   const observer = new MutationObserver(() => check());
-  const timeout = window.setTimeout(() => finish('timeout'), Math.max(0, 30_000 - (performance.now() - began)));
+  const timeout = window.setTimeout(() => finish('timeout'), Math.max(0, 30_000 - (performance.now() - opening.started)));
   let cancelled = false;
   let scheduled = false;
 
   function stop(): void {
     cancelled = true;
+    opening.cancel();
     observer.disconnect();
     window.clearTimeout(timeout);
   }
 
   function finish(result: 'ready' | 'error' | 'timeout'): void {
-    if (!cancelled && isCurrent()) measure('blok_page_open', performance.now() - began, { origin, result });
+    if (!cancelled && isCurrent()) finishPageOpen(opening, origin, result);
     stop();
   }
 

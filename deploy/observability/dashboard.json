@@ -141,6 +141,32 @@
       }
     },
     {
+      "id": 5,
+      "title": "Ouvertures lentes ou en erreur et leur trace",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "{app=\"blok-web\"} | json | kind=\"measurement\" | type=\"blok_page_open\" | context_trace_id!=\"\" | (value_duration_ms >= 1000 or context_result!=\"ready\") | line_format \"{{.app_version}} · {{.value_duration_ms}} ms · {{.context_result}} · trace_id={{.context_trace_id}}\"",
+          "queryType": "range"
+        }
+      ]
+    },
+    {
       "id": 4,
       "title": "Exceptions JavaScript",
       "type": "logs",
@@ -150,7 +176,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 15,
+        "y": 23,
         "w": 24,
         "h": 10
       },

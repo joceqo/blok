@@ -12,6 +12,7 @@ export interface BlokTicketClaims {
   doc?: string;
   write?: boolean;
   ttlSeconds?: number;
+  traceparent?: string;
 }
 
 export interface VerifiedBlokTicket {
@@ -33,6 +34,7 @@ export function blokTicket(secret: string, claims: BlokTicketClaims): string {
     user: claims.user,
     ...(claims.doc === undefined ? {} : { doc: claims.doc }),
     write: claims.write ?? false,
+    ...(claims.traceparent === undefined ? {} : { traceparent: claims.traceparent }),
     exp: Math.floor(Date.now() / 1000) + (claims.ttlSeconds ?? DEFAULT_TTL_SECONDS),
   };
 

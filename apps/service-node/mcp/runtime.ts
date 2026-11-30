@@ -18,7 +18,7 @@ const tools:Tool[] = [
   hostTool('blok_list_pages','List the pages this account may read, with the tree (parentId, position), what the account may do with each (access: view, edit or full) and who created or last edited it. Pages the account may not read are never listed.',['workspace']),
   hostTool('blok_search','Search the workspace and get the best ten pages with the excerpt each match came from. Faster and more accurate than listing pages and opening them one by one: start here when you know what you are looking for but not where it is.',['workspace','query']),
   hostTool('blok_create_page','Create a page in a writable workspace.',['workspace','title','parentId'],['workspace','title']),
-  hostTool('blok_rename_page','Rename a page: its name in the sidebar and the title shown on the page itself. Use doc.setTitle through blok_execute instead while someone has the page open.',['workspace','page','title']),
+  hostTool('blok_rename_page','Rename a page in the sidebar and in the workspace index. This does not change the title shown inside the page: for that, open the document and use doc.setTitle through blok_execute.',['workspace','page','title']),
   hostTool('blok_upload_image','Store a private workspace image (PNG, JPEG, GIF or WebP, up to 5 MiB).',['workspace','dataUrl']),
 ];
 export function hostedMcp(options: HostedMcpOptions) {

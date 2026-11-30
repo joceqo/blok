@@ -904,6 +904,8 @@ export interface BlokMountOptions {
      * is, untouched and unread.
      */
     offlineScope?: string;
+    /** @internal Browser timings for the initial collaboration handshake. */
+    onOpenPhase?: (phase: 'socket_start' | 'socket_open' | 'first_sync_received') => void;
   };
 
   /**

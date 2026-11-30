@@ -8,11 +8,27 @@ faro.receiver "blok" {
   }
   output {
     logs = [loki.write.blok.receiver]
+    traces = [otelcol.exporter.otlphttp.tempo.input]
   }
 }
 
 loki.write "blok" {
   endpoint {
     url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+otelcol.receiver.otlp "blok" {
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.exporter.otlphttp.tempo.input]
+  }
+}
+
+otelcol.exporter.otlphttp "tempo" {
+  client {
+    endpoint = "http://tempo:4318"
   }
 }

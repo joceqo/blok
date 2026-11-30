@@ -14,6 +14,7 @@ export function roomPass(secret: string, token: string, documentId: string, now 
       doc = '',
       write = false,
       expiry = 0n;
+    let traceparent: string | undefined;
     for (const property of root.children ?? []) {
       const [key, value] = property.children ?? [];
       if (!value) return;
@@ -24,6 +25,8 @@ export function roomPass(secret: string, token: string, documentId: string, now 
       } else if (key?.value === 'write') {
         if (value.type !== 'boolean') return;
         write = value.value;
+      } else if (key?.value === 'traceparent') {
+        if (value.type === 'string' && /^00-[0-9a-f]{32}-[0-9a-f]{16}-01$/.test(value.value)) traceparent = value.value;
       } else if (key?.value === 'exp') {
         const raw = text.slice(value.offset, value.offset + value.length);
         if (value.type !== 'number' || !/^-?\d{1,19}$/.test(raw)) return;
@@ -31,7 +34,7 @@ export function roomPass(secret: string, token: string, documentId: string, now 
         if (expiry < -(1n << 63n) || expiry > (1n << 63n) - 1n) return;
       }
     }
-    if (doc === documentId && user && expiry > BigInt(Math.floor(now / 1000))) return { user, write };
+    if (doc === documentId && user && expiry > BigInt(Math.floor(now / 1000))) return { user, write, ...(traceparent && { traceparent }) };
   } catch {
     /* Invalid signature, encoding or JSON. */
   }

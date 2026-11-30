@@ -311,6 +311,7 @@ export interface CollabProviderOptions {
   socketFactory?: CollabSocketFactory;
   /** Connection state sink. */
   onStatus?: CollabStatusCallback;
+  onOpenPhase?: (phase: 'socket_start' | 'socket_open' | 'first_sync_received') => void;
   /** How long to wait for the control frame before giving up (default 10s). */
   handshakeTimeoutMs?: number;
   /** Awareness send window, including queryAwareness replies (default 100ms). */
