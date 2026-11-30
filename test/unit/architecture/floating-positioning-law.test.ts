@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Architectural enforcement: root floating surfaces have one explicit
  * coordinate-space and movement-lifecycle contract.
@@ -32,31 +33,22 @@ const collectSourceFiles = (dir: string): string[] => readdirSync(dir).flatMap((
   return isTypeScript && !isStory ? [fullPath] : [];
 });
 
-interface SourceAnalysis {
-  source: string;
-  evidence: FloatingEvidence[];
+const analyses = new Map<string, FloatingEvidence[]>();
+
+for (const file of collectSourceFiles(SRC_DIR)) {
+  const relPath = relative(SRC_DIR, file);
+
+  if (relPath.startsWith('playground/') || relPath.startsWith('stories/')) {
+    continue;
+  }
+
+  analyses.set(relPath, analyzeFloatingSource(readFileSync(file, 'utf8'), relPath));
 }
 
-const analyses = new Map<string, SourceAnalysis>(
-  collectSourceFiles(SRC_DIR)
-    .map((file): [string, SourceAnalysis] => {
-      const relPath = relative(SRC_DIR, file);
-      const source = readFileSync(file, 'utf8');
-
-      return [relPath, {
-        source,
-        evidence: analyzeFloatingSource(source, relPath),
-      }];
-    })
-    .filter(([relPath]) =>
-      !relPath.startsWith('playground/')
-      && !relPath.startsWith('stories/'))
-);
-
 const hasEvidence = (
-  analysis: SourceAnalysis,
+  evidence: FloatingEvidence[],
   kind: FloatingEvidenceKind
-): boolean => analysis.evidence.some((item) => item.kind === kind);
+): boolean => evidence.some((item) => item.kind === kind);
 
 const filesWith = (kind: FloatingEvidenceKind): string[] => [...analyses]
   .filter(([, analysis]) => hasEvidence(analysis, kind))

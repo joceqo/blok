@@ -277,8 +277,7 @@ describe('CI critical-path law', () => {
             "lint-v2-${{ runner.os }}-${{ hashFiles('yarn.lock', 'eslint.config.mjs', 'tsconfig.json') }}-\n",
         },
       },
-      // Not `yarn lint`: its cold path runs four ESLint workers, and they
-      // exhaust the 16 GB runner's memory until the VM shuts down.
+      // CI runs full typed lint and TypeScript as separate steps.
       {
         name: 'ESLint',
         id: 'eslint',

@@ -247,7 +247,8 @@ Contributions are welcome — issues, discussions and pull requests alike. Read 
 ```bash
 yarn install
 yarn serve   # dev playground (add --no-server to skip the collaboration backend)
-yarn lint    # ESLint + TypeScript
+yarn lint       # Biome on local changes, including new files
+yarn lint:full  # All ESLint rules, then the TypeScript check
 ```
 
 ### Product tests

@@ -1103,6 +1103,8 @@ export default defineConfig(
       'public/assets/**',
       '**/public/assets/**',
       'storybook-static/**',
+      'desktop/dist/**',
+      'desktop/src-tauri/target/**',
       'test-results/**',
       'playwright-report/**',
       'docs/**',

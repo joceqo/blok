@@ -81,11 +81,7 @@ jobs:
           restore-keys: |
             lint-v2-${{ runner.os }}-${{ hashFiles('yarn.lock', 'eslint.config.mjs', 'tsconfig.json') }}-
 
-      # Not `yarn lint`: on a cold cache it runs ESLint with --concurrency=4.
-      # Each worker builds its own typed program, and four of them fill the
-      # 16 GB runner until the VM is shut down with no ESLint output. Two
-      # workers peak at ~12.6 GB, too close. One thread peaks at ~7.6 GB and
-      # takes ~220s. Keep the cache flags equal to the lint script's.
+      # Run the full typed lint on one thread, with its own CI heap budget.
       - name: ESLint
         id: eslint
         run: node_modules/.bin/eslint . --concurrency=off --cache --cache-location node_modules/.cache/blok-eslint --cache-strategy content

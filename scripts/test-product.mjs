@@ -8,8 +8,8 @@ import { enableJsdomWebStorageGuard } from './jsdom-webstorage-guard.mjs';
 const packages = { desktop: 'desktop', service: 'apps/service-node', room: 'packages/server/node' };
 const args = process.argv.slice(2);
 const selected = Object.hasOwn(packages, args[0]) ? [packages[args.shift()]] : Object.values(packages);
-const budget = Math.min(4, availableParallelism());
-const parallel = Math.min(budget, selected.length);
+const budget = Math.min(process.env.CI ? 4 : 2, availableParallelism());
+const parallel = process.env.CI ? Math.min(budget, selected.length) : 1;
 
 function vitest(directory, args) {
   const cwd = fileURLToPath(new URL(`../${directory}/`, import.meta.url));

@@ -79,4 +79,24 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
     expect(refused.status).toBe(403);
     expect((await refused.json()).error).toMatch(/Origin/);
   });
+
+  it('lists only pages the account may read, and says what it may do with each',async()=>{
+    const mine=await payload('blok_create_page',{workspace:'demo',title:'À moi'});
+    // Someone else's private page, and a child of it: neither is this account's to see.
+    await pool.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES('theirs','w',$1,$2,'private')",
+      [{title:'La leur'},{title:'La leur',blocks:[]}]);
+    await pool.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES('under','w',$1,$2,'inherit')",
+      [{title:'Sous la leur',parentId:'theirs'},{title:'Sous la leur',blocks:[]}]);
+    const listed=await payload('blok_list_pages',{workspace:'demo'});
+    const ids=listed.pages.map((page:{id:string})=>page.id);
+    expect(ids).toContain(mine.id);
+    expect(ids).not.toContain('theirs');
+    expect(ids).not.toContain('under');
+    // What the agent may do, and who made the page: without them it writes blind and cannot
+    // answer "the pages I created this week".
+    const row=listed.pages.find((page:{id:string})=>page.id===mine.id);
+    expect(row.access).toBe('full');
+    expect(row.createdBy).toBe('author@test');
+    expect(Date.parse(row.createdAt)).toBeGreaterThan(0);
+  });
 });

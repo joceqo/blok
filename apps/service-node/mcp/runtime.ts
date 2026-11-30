@@ -15,7 +15,7 @@ const tools:Tool[] = [
       filters:{type:'array',maxItems:8,items:{type:'object',properties:{column:{type:'string'},value:{type:'string'}},required:['column','value'],additionalProperties:false}},
       offset:{type:'integer',minimum:0}},required:['workspace','page','database','filters'],additionalProperties:false}},
   hostTool('blok_list_workspaces','List workspaces available to this account.',[]),
-  hostTool('blok_list_pages','List visible pages in the workspace.',['workspace']),
+  hostTool('blok_list_pages','List the pages this account may read, with the tree (parentId, position), what the account may do with each (access: view, edit or full) and who created or last edited it. Pages the account may not read are never listed.',['workspace']),
   hostTool('blok_search','Search the workspace and get the best ten pages with the excerpt each match came from. Faster and more accurate than listing pages and opening them one by one: start here when you know what you are looking for but not where it is.',['workspace','query']),
   hostTool('blok_create_page','Create a page in a writable workspace.',['workspace','title','parentId'],['workspace','title']),
   hostTool('blok_rename_page','Rename a page: its name in the sidebar and the title shown on the page itself. Use doc.setTitle through blok_execute instead while someone has the page open.',['workspace','page','title']),

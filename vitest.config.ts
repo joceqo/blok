@@ -40,6 +40,7 @@ export default defineConfig({
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
   },
   test: {
+    maxWorkers: process.env.CI ? undefined : 2,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

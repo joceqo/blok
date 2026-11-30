@@ -70,8 +70,25 @@ export function mcpBackend(pool: PgPool) {
         return text({sources:citedSources(found.sources)});
       }
       if (name === 'blok_list_pages') {
-        const pages = await loadIndexPages(db,ws.id,account.user_id);
-        return text({pages:workspaceIndex(pages,ws.role,Number(ws.revision)).pages});
+        const index = workspaceIndex(await loadIndexPages(db,ws.id,account.user_id),ws.role,Number(ws.revision));
+        const visible = index.pages.map(page => String(page.id));
+        // Who made each page and when, and what this account may do with it. Without the first an
+        // agent cannot answer "the pages I made this week"; without the second it writes blind.
+        const {rows:activity} = await db.query<{id:string;createdAt:Date|null;createdBy:string|null;editedAt:Date|null;editedBy:string|null}>(
+          `SELECT p.id,p.activity_created_at AS "createdAt",maker.email AS "createdBy",
+                  p.activity_edited_at AS "editedAt",editor.email AS "editedBy"
+           FROM pages p LEFT JOIN users maker ON maker.id=p.activity_created_by
+             LEFT JOIN users editor ON editor.id=p.activity_edited_by
+           WHERE p.workspace_id=$1 AND p.id=ANY($2::text[])`,[ws.id,visible]);
+        const stamps = new Map(activity.map(row => [row.id,row]));
+        return text({pages:index.pages.map(page => {
+          const stamp = stamps.get(String(page.id));
+          return {...page,access:index.access[String(page.id)]?.level,
+            ...(stamp?.createdAt && {createdAt:stamp.createdAt.toISOString()}),
+            ...(stamp?.createdBy && {createdBy:stamp.createdBy}),
+            ...(stamp?.editedAt && {editedAt:stamp.editedAt.toISOString()}),
+            ...(stamp?.editedBy && {editedBy:stamp.editedBy})};
+        })});
       }
       if (ws.role === 'viewer') return denied('Write access required');
       if (name === 'blok_rename_page') {

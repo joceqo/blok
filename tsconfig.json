@@ -48,6 +48,8 @@
     "dist",
     "node_modules",
     "storybook-static",
+    "desktop/dist",
+    "desktop/src-tauri/target",
     // The docs/ React app is a fully separate application with its own
     // toolchain and tsconfig. It is type-checked by its own `tsc --noEmit`
     // gate (docs build / Deploy Docs CI). Compiling it here pulled in a second
