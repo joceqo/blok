@@ -323,6 +323,9 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       if (asset.origin !== ref.server || !asset.pathname.startsWith('/files/')) return url;
       return (await request<{url: string}>(`${ref.server}/api/assets/url?url=${encodeURIComponent(asset.href)}`)).url;
     },
-    async ticket(doc: string): Promise<string> { return (await request<{ticket: string}>(`${base}/ticket?doc=${encodeURIComponent(doc)}`)).ticket; },
+    async ticket(doc: string, traceparent?: string): Promise<string> {
+      const headers = traceparent && ref.kind === 'remote' && new URL(ref.server).origin === location.origin ? { traceparent } : undefined;
+      return (await request<{ticket: string}>(`${base}/ticket?doc=${encodeURIComponent(doc)}`, { headers })).ticket;
+    },
   };
 }

@@ -32,7 +32,7 @@ async function bundle(outfile, conformance, entry = 'src/main.ts') {
   // its node_modules. The host binary is copied away from them (conformance
   // runs it from a temp directory), so everything it imports must be inlined.
   const external = entry === 'src/collab/room/preview.ts'
-    ? ['--external:yjs', '--external:ws']
+    ? ['--external:yjs', '--external:ws', '--external:@opentelemetry/api']
     // The room and the shared editor serializer resolve `yjs` to two unhoisted
     // copies of the same version; two in one bundle break Yjs constructor checks.
     : [`--alias:yjs=${join(repositoryRoot, 'node_modules/yjs')}`];

@@ -1,6 +1,6 @@
 import type { RoomIdentity, RoomOptions } from './preview.ts';
 
-interface Decision { recordNote?: {kind?:unknown; onBehalfOf?:unknown}; actorId?: unknown; read: boolean; write: boolean; session?: unknown; workspaceId?: unknown; ticketWrite?: unknown }
+interface Decision { recordNote?: {kind?:unknown; onBehalfOf?:unknown}; actorId?: unknown; read: boolean; write: boolean; session?: unknown; workspaceId?: unknown; ticketWrite?: unknown; traceparent?: unknown }
 
 /** The cloud service owns both the ticket signing key and the canonical session/page ACL. */
 export function shellRoomTickets(serviceOrigin: string, internalSecret: string, workspaceId?: string): RoomOptions['authorize'] {
@@ -43,6 +43,7 @@ export function shellRoomTickets(serviceOrigin: string, internalSecret: string, 
       const access = await check({documentId,session:id});
       return access && access.workspaceId === grant.workspaceId ? {id,write:ticketWrite && access.write,...scope} : null;
     };
-    return {id,write:ticketWrite && grant.write,revalidate,...scope};
+    return {id,write:ticketWrite && grant.write,revalidate,...scope,
+      ...(typeof grant.traceparent === 'string' && {traceparent:grant.traceparent})};
   };
 }

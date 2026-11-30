@@ -1,0 +1,50 @@
+services:
+  app:
+    environment: &app_tracing
+      NODE_OPTIONS: --import=/room/bin/observability.mjs
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://alloy:4318/v1/traces
+      OTEL_SERVICE_NAME: blok-app
+      BLOK_BUILD_VERSION: ${BLOK_BUILD_VERSION:-unknown}
+  room:
+    environment:
+      <<: *app_tracing
+      OTEL_SERVICE_NAME: blok-room
+  web:
+    build:
+      args:
+        VITE_BLOK_BROWSER_OBSERVABILITY: "1"
+        VITE_BLOK_BUILD_VERSION: ${BLOK_BUILD_VERSION:-unknown}
+    volumes:
+      - ./observability/nginx.conf:/etc/nginx/blok-observability/collector.conf:ro
+  alloy:
+    image: grafana/alloy:v1.22.0
+    restart: unless-stopped
+    command: ["run", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./observability/config.alloy:/etc/alloy/config.alloy:ro
+    depends_on:
+      - loki
+      - tempo
+  loki:
+    image: grafana/loki:3.7.11
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/blok.yaml"]
+    ports:
+      - "127.0.0.1:13100:3100"
+    volumes:
+      - ./observability/loki.yaml:/etc/loki/blok.yaml:ro
+      - observability-loki:/loki
+
+  tempo:
+    image: grafana/tempo:3.1.1
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/blok.yaml"]
+    ports:
+      - "127.0.0.1:13200:3200"
+    volumes:
+      - ./observability/tempo.yaml:/etc/tempo/blok.yaml:ro
+      - observability-tempo:/var/tempo
+
+volumes:
+  observability-loki:
+  observability-tempo:

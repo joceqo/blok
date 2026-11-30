@@ -1,3 +1,4 @@
+import { collaborationTransportReporter, startPageOpen, observePageOpen, reportPageOpenError, reportRowPageShown } from './browser-observability';
 import { pageImageReader } from './page-images';
 import { canTranscribe } from './page-transcription';
 import { meetingNotesTool, mountPageStarters } from './page-starters';
@@ -237,6 +238,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
 
   let starters: ReturnType<typeof mountPageStarters> | undefined;
   let newPageToFocus: string | undefined;
+  let stopMeasuringPageOpen: (() => void) | undefined;
   let stopWaitingForTitle: (() => void) | undefined;
   let closeTrash: (() => void) | undefined;
   const pageFromUrl = (): string | null => {
@@ -488,9 +490,12 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   };
   const select = async (id: string): Promise<void> => {
     if (!ws.index) return;
+    const openTrace = ws.currentId === id ? undefined : startPageOpen();
+    const openOrigin = ws.currentId ? 'navigation' : 'initial';
     refreshDateTitles();
     const request = ++ws.selection;
     if (ws.currentId !== id) {
+      stopMeasuringPageOpen?.();
       await starters?.finalize();
       if (ws.selection !== request) return;
       editAssistant?.cancel();
@@ -672,6 +677,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       () => ws.generation === turn && activeEditable(),
       () => localStorage.getItem(selectionKey(ref)),
       () => chatApproval(ref).read() === 'always');
+    openTrace?.mark('browser.editor_startup');
     const instance = new Blok({
       holder,
       agent: ws.access.readOnlyWorkspace ? undefined : editAssistant.agent,
@@ -680,7 +686,18 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         ...(canTranscribe() && {toggle: meetingNotesTool((blockId, audio) => {
           if (ws.generation === turn) starters?.startInBlock(blockId, audio);
         })}),
-        database: {class: Database, config: {...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}), customEmojis: () => emojis.list(), coverGallery: COVER_GALLERY, uploadCover: (file: globalThis.File) => readCoverFile(file).then(repository.uploadImage)}}, page: { class: Page, config: { ...pageConfig } } },
+        database: {
+          class: Database,
+          config: {
+            onRowPageShown: reportRowPageShown,
+            ...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}),
+            customEmojis: () => emojis.list(),
+            coverGallery: COVER_GALLERY,
+            uploadCover: (file: globalThis.File) => readCoverFile(file).then(repository.uploadImage),
+          },
+        },
+        page: { class: Page, config: { ...pageConfig } },
+      },
       theme: readAppearance(),
       i18n: {locale: shellLocale()},
       onChange: () => { if (ws.generation === turn) { markEdit(id); toolbar.refreshActivity(); } },
@@ -722,9 +739,20 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       documentId: ref.kind === 'local' && ref.id === 'default' ? id : `${workspaceKey(ref)}:${id}`,
       ...(ref.kind === 'remote' ? {
         server: `${ref.server}/api/blok`,
-        ticket: ({ doc }: { doc?: string; forceRefresh?: boolean }) => repository.ticket(doc ?? id),
+        ticket: ({ doc }: { doc?: string; forceRefresh?: boolean }) => {
+          const parent = doc === undefined || doc === id ? openTrace?.traceparent : undefined;
+          if (!parent) return repository.ticket(doc ?? id);
+          openTrace?.mark('browser.ticket');
+          return repository.ticket(doc ?? id, parent).finally(() => openTrace?.mark('browser.after_ticket'));
+        },
         user: { id: ref.accountId },
-        collaboration: { doc: id, user: { name: ref.userName ?? ref.accountId }, offline: false },
+        collaboration: {
+          doc: id,
+          user: { name: ref.userName ?? ref.accountId },
+          offline: false,
+          onOpenPhase: openTrace?.onOpenPhase,
+          onTransportSignal: collaborationTransportReporter(openTrace),
+        },
       } : { persistence: {
         async load() {
           const raw = await repository.readPage(id);
@@ -746,6 +774,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         selectionChannel = new AbortController();
         void serveEditorSelection(init => repository.selectionChannel(id,init), () => instance.agent.selection(), selectionChannel.signal);
       }
+      stopMeasuringPageOpen = observePageOpen(holder, openTrace, openOrigin, ref.kind === 'remote',
+        () => ws.generation === turn && pageFromUrl() === id && holder.isConnected);
       boardEditorReady = true;
       board?.refresh();
       instance.on('collaboration:status', (event:CollaborationStatusChangedPayload) => {
@@ -832,7 +862,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         document.addEventListener('focusin', onFocus, true);
       }
     }).catch((error: unknown) => {
-      if (ws.generation === turn) showError(error);
+      if (ws.generation === turn) {
+        reportPageOpenError(openTrace, openOrigin, error);
+        stopMeasuringPageOpen?.();
+        showError(error);
+      }
     });
   };
 
@@ -1337,6 +1371,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   }
 
   function clearDocument(): void {
+    stopMeasuringPageOpen?.();
+    stopMeasuringPageOpen = undefined;
     starters?.destroy(); starters = undefined;
     ws.coverRowObserver?.disconnect(); ws.coverRowObserver = null;
     board?.destroy(); board = undefined;

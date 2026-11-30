@@ -1,3 +1,5 @@
+import { context, SpanStatusCode } from '@opentelemetry/api';
+import { traceAdmission, traceRoomStep } from './open-trace.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage } from 'node:http';
 import { WebSocketServer } from 'ws';
@@ -17,6 +19,7 @@ export interface RoomIdentity {
   write: boolean;
   workspaceId?: string;
   actorId?: string;
+  traceparent?: string;
   /** Set by the host after resolving the authenticated credential. */
   recordNote?: import('./record-notes.ts').RecordNote;
   /** Recheck only this admitted connection, bound to its original page and identity. */
@@ -112,7 +115,7 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
   let stopping = false;
   let closing: Promise<void> | undefined;
   const rooms = createRoomRegistry<DocumentRoom>({
-    open: id => openDocumentRoom({...options,documentId:id}),
+    open: id => traceRoomStep('room.open', () => openDocumentRoom({...options,documentId:id})),
     // A single-document host holds its room for the process lifetime.
     keepLoaded: Boolean(singlePage),
   });
@@ -310,6 +313,8 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
       return;
     }
     admissions++;
+    const receivedAt = performance.timeOrigin + performance.now();
+    let admission: ReturnType<typeof traceAdmission>;
     let stage = 'authorize';
     let reserved: RoomResident | undefined;
     function release() {
@@ -323,22 +328,34 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
       const identity = await options.authorize(ticket,id);
       if (!inScope(identity)) { refuse('403 Forbidden'); return; }
       if (socket.destroyed) return;
-      stage = 'reserve';
-      const entry = await rooms.reserve(id);
-      reserved = entry;
-      stage = 'open';
-      const room = await entry.room;
-      if (socket.destroyed) return;
-      stage = 'upgrade';
-      if (stopping || !room.available()) throw new Error(stopping ? 'Host stopping' : 'Room unavailable');
-      socket.once('close', release);
-      sockets.handleUpgrade(req,socket,handshake,ws => room.connect(ws,ticket,identity));
+      admission = traceAdmission(identity.traceparent, receivedAt, performance.timeOrigin + performance.now());
+      const attach = async () => {
+        stage = 'reserve';
+        const entry = await traceRoomStep('room.reserve', () => rooms.reserve(id));
+        reserved = entry;
+        stage = 'open';
+        const room = await traceRoomStep('room.wait_for_open', () => entry.room);
+        if (socket.destroyed) return;
+        stage = 'upgrade';
+        if (stopping || !room.available()) throw new Error(stopping ? 'Host stopping' : 'Room unavailable');
+        socket.once('close', release);
+        sockets.handleUpgrade(req,socket,handshake,ws => {
+          admission?.span.setAttribute('http.response.status_code', 101);
+          room.connect(ws,ticket,identity);
+        });
+      };
+      if (admission) await context.with(admission.active, attach);
+      else await attach();
     } catch(error) {
       release();
+      const forbidden = stage === 'authorize' || error instanceof DocumentPurged;
+      admission?.span.setStatus({ code: SpanStatusCode.ERROR });
+      admission?.span.setAttributes({ 'http.response.status_code': forbidden ? 403 : 503, 'blok.room.stage': stage });
       const body = roomFailure(id, 'websocket', stage, error);
-      if (stage === 'authorize' || error instanceof DocumentPurged) refuse('403 Forbidden');
+      if (forbidden) refuse('403 Forbidden');
       else refuse('503 Service Unavailable', body);
     } finally {
+      admission?.span.end();
       if (socket.destroyed || socket.writableEnded) release();
       admissions--;
     }

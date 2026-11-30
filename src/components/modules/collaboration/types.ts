@@ -1,3 +1,4 @@
+import type { CollaborationTransportSignal } from '../../../../types/configs/blok-config';
 import type { CollaborationTerminalReason } from '../../events/CollaborationStatusChanged';
 import type { AwarenessChange } from '../yjs/types';
 
@@ -311,6 +312,8 @@ export interface CollabProviderOptions {
   socketFactory?: CollabSocketFactory;
   /** Connection state sink. */
   onStatus?: CollabStatusCallback;
+  onOpenPhase?: (phase: 'socket_start' | 'socket_open' | 'first_sync_received') => void;
+  onTransportSignal?: (signal: CollaborationTransportSignal) => void;
   /** How long to wait for the control frame before giving up (default 10s). */
   handshakeTimeoutMs?: number;
   /** Awareness send window, including queryAwareness replies (default 100ms). */

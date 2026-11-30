@@ -1631,6 +1631,8 @@ export interface DatabaseViewStateStore {
 }
 
 export interface DatabaseConfig {
+  /** Opening time until the row sheet can first paint, in milliseconds. */
+  onRowPageShown?: (duration: number, mode: OpenPagesIn) => void;
   adapter?: DatabaseAdapter;
   rowPages?: DatabaseRowPages;
   /** Directory for the person property. */

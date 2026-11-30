@@ -274,3 +274,43 @@ Create an OAuth client of type **Desktop app**, which accepts any loopback port,
 | Linux | `~/.local/share/dev.notiooon.blok/embedded-server/` |
 
 Restart the app; **Connecter Google** appears in the calendar's source list. An installed client secret is not confidential — Google expects this of installed apps, and PKCE is what protects the exchange. To register an exact URI instead (an OAuth client of type **Web application**), read the stable `ports.public` of that installation from `instance.json` in the same directory and register `http://127.0.0.1:PORT/api/calendar/google/callback`.
+
+## Observabilité des ouvertures de page
+
+Ce déploiement depuis les sources envoie les mesures et exceptions du navigateur à Loki via Faro et Alloy. Les traces d’ouverture du navigateur, de l’API et de la room arrivent dans Tempo via Alloy. Les données expirent après sept jours.
+
+Depuis le dossier `deploy/` :
+
+```bash
+export BLOK_OBSERVABILITY=1
+export BLOK_BUILD_VERSION="$(git rev-parse --short HEAD)"
+./stack.sh build app web
+./stack.sh up -d loki tempo alloy
+./stack.sh up -d --no-deps --force-recreate --wait app room media web
+```
+
+La dernière commande recrée les services Blok. Media et la room partagent le réseau du conteneur `app`. Conserve ces deux variables lors des mises à jour et actualise `BLOK_BUILD_VERSION` quand tu changes de version.
+
+Dans Grafana, ajoute les sources Loki et Tempo.
+
+| Grafana tourne… | Loki | Tempo |
+| --- | --- | --- |
+| directement sur le VPS | `http://127.0.0.1:13100` | `http://127.0.0.1:13200` |
+| dans Docker, sur le réseau de Blok | `http://loki:3100` | `http://tempo:3200` |
+
+Avec les noms par défaut, raccorde le conteneur Grafana au réseau Compose avec `docker network connect blok-cloud_default grafana`. Importe ensuite `observability/dashboard.json` et sélectionne Loki.
+
+Dans le panneau **Ouvertures lentes ou en erreur et leur trace**, relève un `trace_id` et ouvre-le dans Explore avec la source Tempo. Dans les paramètres Loki, un champ dérivé avec la regex `trace_id=([0-9a-f]{32})` et un lien interne vers Tempo rend cet identifiant cliquable.
+
+La trace situe l’attente avant ouverture, le ticket, la connexion WebSocket, la première synchronisation et le rendu du navigateur. Côté Node, elle montre la délivrance du ticket, l’admission de la room, la préparation de la projection, le rejeu du journal quand la room doit être chargée et la préparation de la réponse initiale. L’identifiant de trace est aléatoire. Les ouvertures lentes, les exceptions et les traces indiquent aussi la famille du système et du navigateur, sa version majeure et le signal mobile. La collecte conserve ces catégories et retire la chaîne user-agent brute ainsi que le modèle de l’appareil. Les événements ne contiennent pas le contenu des pages, les titres, les identifiants de comptes ou de documents, ni les paramètres d’URL.
+
+Le panneau **Incidents et reprises de la collaboration** affiche les échecs de ticket, les ouvertures WebSocket qui expirent, les délais dépassés avant le premier état, les fermetures avec leur code et les reprises après une coupure. Il indique aussi si l’onglet était visible et affiche l’identifiant de trace lorsqu’une ouverture est en cours. Le code `1006` décrit une fermeture anormale vue par le navigateur. Si le proxy ou le serveur a refusé le WebSocket, consulte le statut HTTP dans les logs Nginx. La trace de la room indique aussi son statut et l’étape en cas d’échec après admission.
+
+Pour désactiver la collecte, stoppe les collecteurs et recrée les services sans l’option.
+
+```bash
+BLOK_OBSERVABILITY=1 ./stack.sh stop alloy tempo loki
+unset BLOK_OBSERVABILITY
+./stack.sh build web
+./stack.sh up -d --no-deps --force-recreate --wait app room media web
+```

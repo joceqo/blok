@@ -11520,6 +11520,7 @@ export class DatabaseTool implements BlockTool {
             this.sync.syncUpdateRow({ rowId, properties: { [property.id]: description } });
           }
         },
+        onRowPageShown: this.config.onRowPageShown,
         onShown: () => {
           this.api.toolbar?.close();
           this.view?.rowPageOpened?.();
