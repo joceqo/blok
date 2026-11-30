@@ -1,4 +1,4 @@
-import { startPageOpen, observePageOpen, reportPageOpenError, reportRowPageShown } from './browser-observability';
+import { collaborationTransportReporter, startPageOpen, observePageOpen, reportPageOpenError, reportRowPageShown } from './browser-observability';
 import { pageImageReader } from './page-images';
 import { canTranscribe } from './page-transcription';
 import { meetingNotesTool, mountPageStarters } from './page-starters';
@@ -746,7 +746,13 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
           return repository.ticket(doc ?? id, parent).finally(() => openTrace?.mark('browser.after_ticket'));
         },
         user: { id: ref.accountId },
-        collaboration: { doc: id, user: { name: ref.userName ?? ref.accountId }, offline: false, onOpenPhase: openTrace?.onOpenPhase },
+        collaboration: {
+          doc: id,
+          user: { name: ref.userName ?? ref.accountId },
+          offline: false,
+          onOpenPhase: openTrace?.onOpenPhase,
+          onTransportSignal: collaborationTransportReporter(openTrace),
+        },
       } : { persistence: {
         async load() {
           const raw = await repository.readPage(id);

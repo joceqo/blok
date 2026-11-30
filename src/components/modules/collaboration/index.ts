@@ -60,6 +60,7 @@ export interface CollaborationConfig {
   offlineScope?: string;
   /** @internal Opens the transport; defaults to the global `WebSocket`. */
   onOpenPhase?: NonNullable<BlokConfig['collaboration']>['onOpenPhase'];
+  onTransportSignal?: NonNullable<BlokConfig['collaboration']>['onTransportSignal'];
   socketFactory?: CollabSocketFactory;
   /** @internal How long to wait for the server's control frame. */
   handshakeTimeoutMs?: number;
@@ -179,6 +180,7 @@ interface CollabSettings {
   offlineScope: string;
   ticketEndpoint: BlokConfig['ticket'];
   onOpenPhase: CollaborationConfig['onOpenPhase'];
+  onTransportSignal: CollaborationConfig['onTransportSignal'];
   socketFactory: CollabSocketFactory | undefined;
   handshakeTimeoutMs: number | undefined;
   random: (() => number) | undefined;
@@ -460,6 +462,7 @@ export class Collaboration extends Module {
       offlineScope: collaboration.offlineScope ?? '',
       ticketEndpoint: this.config.ticket,
       onOpenPhase: collaboration.onOpenPhase,
+      onTransportSignal: collaboration.onTransportSignal,
       socketFactory: collaboration.socketFactory,
       handshakeTimeoutMs: collaboration.handshakeTimeoutMs,
       random: collaboration.random,
@@ -908,6 +911,7 @@ export class Collaboration extends Module {
       yjs: this.seam(),
       ticketSource: this.ticketSource(),
       onOpenPhase: settings.onOpenPhase,
+      onTransportSignal: settings.onTransportSignal,
       socketFactory: settings.socketFactory,
       handshakeTimeoutMs: settings.handshakeTimeoutMs,
       random: settings.random,

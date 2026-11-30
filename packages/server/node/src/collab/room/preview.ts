@@ -339,15 +339,20 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
         stage = 'upgrade';
         if (stopping || !room.available()) throw new Error(stopping ? 'Host stopping' : 'Room unavailable');
         socket.once('close', release);
-        sockets.handleUpgrade(req,socket,handshake,ws => room.connect(ws,ticket,identity));
+        sockets.handleUpgrade(req,socket,handshake,ws => {
+          admission?.span.setAttribute('http.response.status_code', 101);
+          room.connect(ws,ticket,identity);
+        });
       };
       if (admission) await context.with(admission.active, attach);
       else await attach();
     } catch(error) {
       release();
+      const forbidden = stage === 'authorize' || error instanceof DocumentPurged;
       admission?.span.setStatus({ code: SpanStatusCode.ERROR });
+      admission?.span.setAttributes({ 'http.response.status_code': forbidden ? 403 : 503, 'blok.room.stage': stage });
       const body = roomFailure(id, 'websocket', stage, error);
-      if (stage === 'authorize' || error instanceof DocumentPurged) refuse('403 Forbidden');
+      if (forbidden) refuse('403 Forbidden');
       else refuse('503 Service Unavailable', body);
     } finally {
       admission?.span.end();

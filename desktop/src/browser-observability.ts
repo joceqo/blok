@@ -1,5 +1,6 @@
 import { createPageOpenTrace, type PageOpenTrace } from './page-open-trace';
-import type { ExceptionEvent, ExceptionStackFrame, Faro, MeasurementEvent, Meta, TransportItem } from '@grafana/faro-web-sdk';
+import type { CollaborationTransportSignal } from '../../types/configs/blok-config';
+import type { EventEvent, ExceptionEvent, ExceptionStackFrame, Faro, MeasurementEvent, Meta, TransportItem } from '@grafana/faro-web-sdk';
 
 const enabled = import.meta.env.VITE_BLOK_BROWSER_OBSERVABILITY === '1' && !('__TAURI_INTERNALS__' in window);
 const app = { name: 'blok-web', version: import.meta.env.VITE_BLOK_BUILD_VERSION || 'unknown' };
@@ -19,6 +20,13 @@ const osFamilies = new Map([
   ['Android', 'Android'], ['iOS', 'iOS'], ['iPadOS', 'iPadOS'],
   ['Chromium OS', 'ChromeOS'], ['Chrome OS', 'ChromeOS'], ['ChromeOS', 'ChromeOS'],
 ]);
+
+const transportEvent = 'blok_collaboration_transport';
+const transportKinds = new Set([
+  'ticket_failed', 'socket_start_failed', 'socket_open_timeout', 'control_timeout',
+  'sync_timeout', 'socket_closed', 'sync_apply_failed', 'sync_recovered',
+]);
+const transportStages = new Set(['opening', 'synchronizing', 'connected']);
 
 let faro: Faro | undefined;
 
@@ -69,6 +77,23 @@ export function sanitizeBrowserTelemetry(item: TransportItem): TransportItem | n
           droppedAttributesCount: resource?.droppedAttributesCount ?? 0,
         },
       })) },
+    };
+  }
+  if (item.type === 'event') {
+    const { name, timestamp, attributes } = item.payload as EventEvent;
+    const { kind, stage, close_code, visibility, trace_id } = attributes ?? {};
+    if (name !== transportEvent || !kind || !transportKinds.has(kind) || !stage || !transportStages.has(stage)) return null;
+    return {
+      type: item.type, meta,
+      payload: {
+        name, timestamp,
+        attributes: {
+          kind, stage,
+          ...(kind === 'socket_closed' && /^[1-4][0-9]{3}$/.test(close_code ?? '') && { close_code }),
+          ...((visibility === 'visible' || visibility === 'hidden') && { visibility }),
+          ...(/^[0-9a-f]{32}$/.test(trace_id ?? '') && { trace_id }),
+        },
+      },
     };
   }
   if (item.type === 'measurement') {
@@ -142,6 +167,17 @@ export function reportPageOpenError(
   if (!trace) return;
   finishPageOpen(trace, origin, 'error');
   if (error instanceof Error) faro?.api.pushError(error);
+}
+
+export function collaborationTransportReporter(trace: PageOpenTrace | undefined) {
+  if (!enabled) return;
+  return ({ kind, stage, closeCode }: CollaborationTransportSignal): void => {
+    faro?.api.pushEvent(transportEvent, {
+      kind, stage, visibility: document.visibilityState,
+      ...(closeCode !== undefined && { close_code: String(closeCode) }),
+      ...(trace?.traceparent && { trace_id: trace.traceId }),
+    }, 'blok', { skipDedupe: true });
+  };
 }
 
 export const reportRowPageShown = enabled

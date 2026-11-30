@@ -192,6 +192,32 @@
           "queryType": "range"
         }
       ]
+    },
+    {
+      "id": 6,
+      "title": "Incidents et reprises de la collaboration",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "${DS_LOKI}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_LOKI}"
+          },
+          "expr": "{app=\"blok-web\"} | json | kind=\"event\" | event_name=\"blok_collaboration_transport\" | line_format \"{{.app_version}} · {{.browser_os}}{{if .browser_name}} / {{.browser_name}} {{.browser_version}}{{end}} · {{.event_data_kind}} · {{.event_data_stage}}{{if .event_data_close_code}} · code {{.event_data_close_code}}{{end}} · {{.event_data_visibility}}{{if .event_data_trace_id}} · trace_id={{.event_data_trace_id}}{{end}}\"",
+          "queryType": "range"
+        }
+      ]
     }
   ]
 }

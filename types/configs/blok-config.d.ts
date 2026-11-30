@@ -14,6 +14,14 @@ import type { AgentVersionHistory } from '../agent';
 import type { MediaConfig } from './media';
 import type { NotifierPosition, NotifierOptions, ConfirmNotifierOptions, PromptNotifierOptions } from './notifier';
 
+/** @internal Transport diagnostics carry no URL, ticket or close reason. */
+export interface CollaborationTransportSignal {
+  kind: 'ticket_failed' | 'socket_start_failed' | 'socket_open_timeout' | 'control_timeout'
+    | 'sync_timeout' | 'socket_closed' | 'sync_apply_failed' | 'sync_recovered';
+  stage: 'opening' | 'synchronizing' | 'connected';
+  closeCode?: number;
+}
+
 /**
  * The versioned answer {@link BlokConfig.persistence}'s `load` may give instead
  * of the document itself, for a store that versions its documents.
@@ -906,6 +914,8 @@ export interface BlokMountOptions {
     offlineScope?: string;
     /** @internal Browser timings for the initial collaboration handshake. */
     onOpenPhase?: (phase: 'socket_start' | 'socket_open' | 'first_sync_received') => void;
+    /** @internal Safe categories for collaboration transport diagnostics. */
+    onTransportSignal?: (signal: CollaborationTransportSignal) => void;
   };
 
   /**

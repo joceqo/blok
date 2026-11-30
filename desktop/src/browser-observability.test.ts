@@ -75,3 +75,27 @@ it('keeps coarse browser and OS details in logs and traces', () => {
     ...event, meta: { browser: { name: 'custom private browser', version: '1.2.3' }, os: { name: 'custom private OS' } },
   })?.meta).toEqual({ app: { name: 'blok-web', version: 'unknown' } });
 });
+
+it('keeps a collaboration close code and strips the close reason and endpoint', () => {
+  const traceId = 'a'.repeat(32);
+  const event: TransportItem = {
+    type: TransportItemType.EVENT,
+    meta: { page: { url: '/?page=private' } },
+    payload: {
+      name: 'blok_collaboration_transport',
+      timestamp: '2026-11-30T10:00:00Z',
+      attributes: {
+        kind: 'socket_closed', stage: 'opening', close_code: '1006',
+        visibility: 'visible', trace_id: traceId, reason: 'private', url: 'wss://private.test',
+      },
+    },
+  };
+
+  expect(sanitizeBrowserTelemetry(event)?.payload).toMatchObject({
+    attributes: { kind: 'socket_closed', stage: 'opening', close_code: '1006', visibility: 'visible', trace_id: traceId },
+  });
+  expect(JSON.stringify(sanitizeBrowserTelemetry(event))).not.toContain('private');
+  expect(sanitizeBrowserTelemetry({
+    ...event, payload: { ...event.payload, name: 'custom' },
+  })).toBeNull();
+});

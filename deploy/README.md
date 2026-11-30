@@ -304,6 +304,8 @@ Dans le panneau **Ouvertures lentes ou en erreur et leur trace**, relève un `tr
 
 La trace situe l’attente avant ouverture, le ticket, la connexion WebSocket, la première synchronisation et le rendu du navigateur. Côté Node, elle montre la délivrance du ticket, l’admission de la room, la préparation de la projection, le rejeu du journal quand la room doit être chargée et la préparation de la réponse initiale. L’identifiant de trace est aléatoire. Les ouvertures lentes, les exceptions et les traces indiquent aussi la famille du système et du navigateur, sa version majeure et le signal mobile. La collecte conserve ces catégories et retire la chaîne user-agent brute ainsi que le modèle de l’appareil. Les événements ne contiennent pas le contenu des pages, les titres, les identifiants de comptes ou de documents, ni les paramètres d’URL.
 
+Le panneau **Incidents et reprises de la collaboration** affiche les échecs de ticket, les ouvertures WebSocket qui expirent, les délais dépassés avant le premier état, les fermetures avec leur code et les reprises après une coupure. Il indique aussi si l’onglet était visible et affiche l’identifiant de trace lorsqu’une ouverture est en cours. Le code `1006` décrit une fermeture anormale vue par le navigateur. Si le proxy ou le serveur a refusé le WebSocket, consulte le statut HTTP dans les logs Nginx. La trace de la room indique aussi son statut et l’étape en cas d’échec après admission.
+
 Pour désactiver la collecte, stoppe les collecteurs et recrée les services sans l’option.
 
 ```bash
