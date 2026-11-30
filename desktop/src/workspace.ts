@@ -19,7 +19,7 @@ import { PopoverDesktop } from '@blok/popover';
 import { customEmojiStore } from './custom-emojis';
 import { createEmptyWorkspaceState } from './workspace-empty';
 import { mountRemoteAssets } from './remote-assets';
-import { Blok, defaultTools, type OutputData, type CollaborationStatusChangedPayload } from '@bloklabs/core/full';
+import { Blok, allTools, type OutputData, type CollaborationStatusChangedPayload } from '@bloklabs/core/full';
 import { Audio, Bookmark, File, Video, Callout, Code, Database, DatabaseComment, DatabaseRow, Divider, Image, Page, Quote, Table, TableOfContents, Toggle, type PageConfig } from '@bloklabs/core/tools';
 import { createReactPageFrame } from './sidebar/sidebar-frame';
 import { createPageFrame, type PageFrame, type ShellPage, type SidebarAction } from '@blok/sidebar';
@@ -61,11 +61,14 @@ import { createFloatingToc, type FloatingToc } from './floating-toc';
 import { createCitedBlockNavigator } from './cited-block';
 import type { DateDisplayChange } from '@blok/date-editor';
 
+// `defaultTools` is paragraph, header and list — block tools only. The inline
+// tools live in `allTools`, and without them the selection toolbar holds
+// nothing but the two entries core supplies by itself.
 const desktopTools = {
-  ...defaultTools,
+  ...allTools,
   whiteboardPlacement: whiteboardPlacementTune,
   whiteboardElement: whiteboardElementTool,
-  paragraph: { ...defaultTools.paragraph, tunes: ['whiteboardPlacement'] },
+  paragraph: { ...allTools.paragraph, tunes: ['whiteboardPlacement'] },
   table: { class: Table },
   database: { class: Database },
   'database-row': { class: DatabaseRow },
