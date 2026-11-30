@@ -6,11 +6,19 @@
     Notarisation requires the hardened runtime, which forbids writable-executable
     memory. The bundled Node runs V8, which compiles JavaScript as it goes: with
     no JIT entitlement the embedded server dies at launch and the app has no
-    backend. Nothing else is asked for — the app signs every binary it ships, so
+    backend. No escape hatch beyond it — the app signs every binary it ships, so
     it needs no library-validation escape, and it passes no DYLD_* variable to
     the processes it starts.
   -->
   <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <!--
+    Dictation records through AVAudioEngine. Under the hardened runtime a usage
+    description is not enough: without this entitlement TCC denies the microphone
+    and refuses to even ask, so the switch the user flips in System Settings
+    changes nothing and every recording ends on "Autorisez le microphone".
+  -->
+  <key>com.apple.security.device.audio-input</key>
   <true/>
 </dict>
 </plist>
