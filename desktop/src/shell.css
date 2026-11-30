@@ -104,7 +104,12 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
   height: 44px; min-width: 0; padding: 0 12px;
   border-bottom: 1px solid var(--desktop-border);
   background: var(--desktop-canvas); color: var(--desktop-ink);
+  /* Chrome, not content: a selection dragged across the page takes the
+     document's text, never the title and actions framing it. */
+  user-select: none;
 }
+/* The title is renamed in place, and renaming means selecting. */
+[data-desktop-page-toolbar] :is(input, textarea, [contenteditable="true"]) { user-select: text; }
 /* La racine d'un portail n'est pas une boîte : elle ne doit rien occuper.
    Posée dans la barre du haut, qui est une rangée flex avec un `gap`, elle
    comptait comme un troisième enfant et décalait les actions de 8 px à
