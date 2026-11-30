@@ -6,6 +6,9 @@ faro.receiver "blok" {
     listen_port              = 12347
     max_allowed_payload_size = "128KiB"
   }
+  sourcemaps {
+    download = false
+  }
   output {
     logs = [loki.write.blok.receiver]
     traces = [otelcol.exporter.otlphttp.tempo.input]
