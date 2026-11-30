@@ -107,6 +107,7 @@ export function sanitizeBrowserTelemetry(item: TransportItem): TransportItem | n
         payload: {
           type, timestamp, values: { duration_ms: duration },
           context: { origin: context.origin, result: context.result,
+            ...((context.visibility === 'visible' || context.visibility === 'hidden') && { visibility: context.visibility }),
             ...(/^[0-9a-f]{32}$/.test(context.trace_id ?? '') && { trace_id: context.trace_id }),
           },
         },
@@ -151,7 +152,11 @@ export function startPageOpen(): PageOpenTrace | undefined {
 function finishPageOpen(trace: PageOpenTrace, origin: 'initial' | 'navigation', result: 'ready' | 'error' | 'timeout'): void {
   const payload = trace.finish(result, app.version);
   if (!payload) return;
-  measure('blok_page_open', performance.now() - trace.started, { origin, result, trace_id: trace.traceId });
+  // A hidden tab freezes requestAnimationFrame, so `ready` waits for the user to come back
+  // and `timeout` may fire on a page that painted long ago. Without this the duration is unreadable.
+  measure('blok_page_open', performance.now() - trace.started, {
+    origin, result, visibility: document.visibilityState, trace_id: trace.traceId,
+  });
   faro?.api.pushTraces(payload);
 }
 

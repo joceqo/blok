@@ -2,11 +2,15 @@ import { context, propagation, ROOT_CONTEXT, SpanKind, SpanStatusCode, trace } f
 
 const tracer = trace.getTracer('blok.room');
 
-export function traceAdmission(parent: string | undefined, started: number, authorized: number) {
+export function traceAdmission(parent: string | undefined, started: number, authorized: number, documentId: string) {
   if (!parent) return;
   const incoming = propagation.extract(ROOT_CONTEXT, { traceparent: parent });
   if (!trace.getSpanContext(incoming)) return;
-  const span = tracer.startSpan('room.admission', { kind: SpanKind.SERVER, startTime: started }, incoming);
+  // The browser side of a page-open trace carries no document, so a slow or failed open
+  // is unattributable without this: the room is the only party that knows which page it was.
+  const span = tracer.startSpan('room.admission', {
+    kind: SpanKind.SERVER, startTime: started, attributes: { 'blok.room.document_id': documentId },
+  }, incoming);
   const active = trace.setSpan(incoming, span);
   tracer.startSpan('room.authorize', { startTime: started }, active).end(authorized);
   return { span, active };

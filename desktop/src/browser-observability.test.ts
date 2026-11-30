@@ -99,3 +99,19 @@ it('keeps a collaboration close code and strips the close reason and endpoint', 
     ...event, payload: { ...event.payload, name: 'custom' },
   })).toBeNull();
 });
+
+it('keeps the page visibility on a page open and drops any other value', () => {
+  const event: TransportItem = {
+    type: TransportItemType.MEASUREMENT,
+    meta: {},
+    payload: {
+      type: 'blok_page_open', timestamp: '2026-11-30T10:00:00Z', values: { duration_ms: 120 },
+      context: { origin: 'initial', result: 'timeout', visibility: 'hidden' },
+    },
+  };
+
+  expect(sanitizeBrowserTelemetry(event)?.payload).toHaveProperty('context.visibility', 'hidden');
+  expect(sanitizeBrowserTelemetry({
+    ...event, payload: { ...event.payload, context: { origin: 'initial', result: 'ready', visibility: 'private' } },
+  })?.payload).not.toHaveProperty('context.visibility');
+});

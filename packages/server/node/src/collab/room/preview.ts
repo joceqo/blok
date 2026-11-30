@@ -328,7 +328,7 @@ async function startHost(options: RoomOptions | WorkspaceOptions | (Omit<Workspa
       const identity = await options.authorize(ticket,id);
       if (!inScope(identity)) { refuse('403 Forbidden'); return; }
       if (socket.destroyed) return;
-      admission = traceAdmission(identity.traceparent, receivedAt, performance.timeOrigin + performance.now());
+      admission = traceAdmission(identity.traceparent, receivedAt, performance.timeOrigin + performance.now(), id);
       const attach = async () => {
         stage = 'reserve';
         const entry = await traceRoomStep('room.reserve', () => rooms.reserve(id));
