@@ -50,9 +50,11 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
     expect(renamed.title).toBe('Spec facturation');
     const {rows:[page]}=await pool.query('SELECT metadata,content FROM pages WHERE id=$1',[created.id]);
     expect(page.metadata.title).toBe('Spec facturation');
-    expect(page.content.title).toBe('Spec facturation');
-    // Renaming touches the title alone: the body it was given stays untouched.
-    expect(page.content.blocks).toEqual([{id:'b',type:'paragraph'}]);
+    // content is the journal's projection, not a column to edit. Writing it here changes the
+    // fingerprint the room checks on open (page-storage.ts), and the room then refuses to load
+    // the document at all — ProjectionDiverged, the page stops opening. Leave it alone; the body
+    // title is doc.setTitle's job, through the room.
+    expect(page.content).toEqual({title:'Brouillon',blocks:[{id:'b',type:'paragraph'}]});
     expect((await callTool('blok_rename_page',{workspace:'demo',page:'absent',title:'X'})).isError).toBe(true);
     expect((await callTool('blok_rename_page',{workspace:'demo',page:created.id,title:''})).isError).toBe(true);
   });
