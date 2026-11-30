@@ -302,7 +302,7 @@ Avec les noms par défaut, raccorde le conteneur Grafana au réseau Compose avec
 
 Dans le panneau **Ouvertures lentes ou en erreur et leur trace**, relève un `trace_id` et ouvre-le dans Explore avec la source Tempo. Dans les paramètres Loki, un champ dérivé avec la regex `trace_id=([0-9a-f]{32})` et un lien interne vers Tempo rend cet identifiant cliquable.
 
-La trace situe l’attente avant ouverture, le ticket, la connexion WebSocket, la première synchronisation et le rendu du navigateur. Côté Node, elle montre la délivrance du ticket, l’admission de la room, la préparation de la projection, le rejeu du journal quand la room doit être chargée et la préparation de la réponse initiale. L’identifiant de trace est aléatoire. Les événements ne contiennent pas le contenu des pages, les titres, les identifiants de comptes ou de documents, ni les paramètres d’URL.
+La trace situe l’attente avant ouverture, le ticket, la connexion WebSocket, la première synchronisation et le rendu du navigateur. Côté Node, elle montre la délivrance du ticket, l’admission de la room, la préparation de la projection, le rejeu du journal quand la room doit être chargée et la préparation de la réponse initiale. L’identifiant de trace est aléatoire. Les ouvertures lentes, les exceptions et les traces indiquent aussi la famille du système et du navigateur, sa version majeure et le signal mobile. La collecte conserve ces catégories et retire la chaîne user-agent brute ainsi que le modèle de l’appareil. Les événements ne contiennent pas le contenu des pages, les titres, les identifiants de comptes ou de documents, ni les paramètres d’URL.
 
 Pour désactiver la collecte, stoppe les collecteurs et recrée les services sans l’option.
 

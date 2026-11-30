@@ -161,7 +161,7 @@
             "type": "loki",
             "uid": "${DS_LOKI}"
           },
-          "expr": "{app=\"blok-web\"} | json | kind=\"measurement\" | type=\"blok_page_open\" | context_trace_id!=\"\" | (value_duration_ms >= 1000 or context_result!=\"ready\") | line_format \"{{.app_version}} · {{.value_duration_ms}} ms · {{.context_result}} · trace_id={{.context_trace_id}}\"",
+          "expr": "{app=\"blok-web\"} | json | kind=\"measurement\" | type=\"blok_page_open\" | context_trace_id!=\"\" | (value_duration_ms >= 1000 or context_result!=\"ready\") | line_format \"{{.app_version}} · {{.value_duration_ms}} ms · {{.context_result}} · {{.browser_os}} / {{.browser_name}} {{.browser_version}} · trace_id={{.context_trace_id}}\"",
           "queryType": "range"
         }
       ]
@@ -187,7 +187,7 @@
             "type": "loki",
             "uid": "${DS_LOKI}"
           },
-          "expr": "{app=\"blok-web\"} | json | kind=\"exception\" | line_format \"{{.app_version}} · {{.stacktrace}}\"",
+          "expr": "{app=\"blok-web\"} | json | kind=\"exception\" | line_format \"{{.app_version}} · {{.browser_os}} / {{.browser_name}} {{.browser_version}} · {{.stacktrace}}\"",
           "legendFormat": "",
           "queryType": "range"
         }

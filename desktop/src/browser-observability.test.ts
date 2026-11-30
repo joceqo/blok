@@ -42,3 +42,36 @@ it('accepts only the Blok timing fields', () => {
     ...event, payload: { ...event.payload, type: 'custom' },
   })).toBeNull();
 });
+
+it('keeps coarse browser and OS details in logs and traces', () => {
+  const originalMeta = {
+    browser: {
+      name: 'Mobile Safari', version: '18.4.2', mobile: true,
+      userAgent: 'private user agent', viewportWidth: '390',
+    },
+    os: { name: 'iOS', version: '18.4.1' },
+    device: { model_identifier: 'private model' },
+  };
+  const event: TransportItem = {
+    type: TransportItemType.TRACE,
+    meta: originalMeta,
+    payload: { resourceSpans: [{ scopeSpans: [] }] },
+  };
+  const trace = sanitizeBrowserTelemetry(event);
+
+  expect(trace?.meta).toEqual({
+    app: { name: 'blok-web', version: 'unknown' },
+    browser: { name: 'Safari', version: '18', os: 'iOS', mobile: true },
+  });
+  expect(trace?.payload).toMatchObject({ resourceSpans: [{ resource: { attributes: [
+    { key: 'browser.name', value: { stringValue: 'Safari' } },
+    { key: 'browser.version_major', value: { stringValue: '18' } },
+    { key: 'os.name', value: { stringValue: 'iOS' } },
+    { key: 'browser.mobile', value: { boolValue: true } },
+  ] } }] });
+  expect(JSON.stringify(trace)).not.toMatch(/private|18\.4|390/);
+
+  expect(sanitizeBrowserTelemetry({
+    ...event, meta: { browser: { name: 'custom private browser', version: '1.2.3' }, os: { name: 'custom private OS' } },
+  })?.meta).toEqual({ app: { name: 'blok-web', version: 'unknown' } });
+});

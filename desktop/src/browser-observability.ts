@@ -1,9 +1,25 @@
 import { createPageOpenTrace, type PageOpenTrace } from './page-open-trace';
-import type { ExceptionEvent, ExceptionStackFrame, Faro, MeasurementEvent, TransportItem } from '@grafana/faro-web-sdk';
+import type { ExceptionEvent, ExceptionStackFrame, Faro, MeasurementEvent, Meta, TransportItem } from '@grafana/faro-web-sdk';
 
 const enabled = import.meta.env.VITE_BLOK_BROWSER_OBSERVABILITY === '1' && !('__TAURI_INTERNALS__' in window);
 const app = { name: 'blok-web', version: import.meta.env.VITE_BLOK_BUILD_VERSION || 'unknown' };
 const exceptionTypes = new Set(['Error', 'TypeError', 'ReferenceError', 'SyntaxError', 'RangeError', 'URIError', 'EvalError', 'AggregateError']);
+const browserFamilies = new Map([
+  ['Chrome', 'Chrome'], ['Chrome Mobile', 'Chrome'], ['Chrome Mobile iOS', 'Chrome'],
+  ['Chrome WebView', 'Android WebView'], ['Chromium', 'Chromium'],
+  ['Edge', 'Edge'], ['Edge Mobile', 'Edge'], ['Firefox', 'Firefox'],
+  ['Firefox Mobile', 'Firefox'], ['Firefox iOS', 'Firefox'],
+  ['Safari', 'Safari'], ['Mobile Safari', 'Safari'], ['Mobile Safari UI/WKWebView', 'Safari'],
+  ['Opera', 'Opera'], ['Opera Mobile', 'Opera'], ['Brave', 'Brave'],
+  ['Vivaldi', 'Vivaldi'], ['Samsung Internet', 'Samsung Internet'],
+]);
+const osFamilies = new Map([
+  ['Mac OS', 'macOS'], ['macOS', 'macOS'], ['Windows', 'Windows'], ['Windows Phone', 'Windows'],
+  ['Linux', 'Linux'], ['Ubuntu', 'Linux'], ['Debian', 'Linux'], ['Fedora', 'Linux'],
+  ['Android', 'Android'], ['iOS', 'iOS'], ['iPadOS', 'iPadOS'],
+  ['Chromium OS', 'ChromeOS'], ['Chrome OS', 'ChromeOS'], ['ChromeOS', 'ChromeOS'],
+]);
+
 let faro: Faro | undefined;
 
 function safeFrame(frame: ExceptionStackFrame): ExceptionStackFrame[] {
@@ -16,10 +32,45 @@ function safeFrame(frame: ExceptionStackFrame): ExceptionStackFrame[] {
   }
 }
 
+function clientEnvironment(source: Meta): Meta['browser'] {
+  const name = browserFamilies.get(source.browser?.name ?? '');
+  const os = osFamilies.get(source.os?.name ?? '');
+  const version = name ? /^([0-9]{1,3})(?:\.|$)/.exec(source.browser?.version ?? '')?.[1] : undefined;
+  const mobile = typeof source.browser?.mobile === 'boolean' ? source.browser.mobile : undefined;
+
+  return name || os || mobile !== undefined ? { name, version, os, mobile } : undefined;
+}
+
 export function sanitizeBrowserTelemetry(item: TransportItem): TransportItem | null {
-  // Faro's default page metadata includes the full URL. Keep only our build metadata.
-  const meta = { app };
-  if (item.type === 'trace') return { ...item, meta };
+  // Keep approved browser categories while dropping Faro's raw user-agent, URLs and identities.
+  const browser = clientEnvironment(item.meta);
+  const meta = { app, ...(browser && { browser }) };
+  if (item.type === 'trace') {
+    const { resourceSpans } = item.payload as Parameters<Faro['api']['pushTraces']>[0];
+    const fields = [
+      ['browser.name', browser?.name],
+      ['browser.version_major', browser?.version],
+      ['os.name', browser?.os],
+    ];
+    const environment = fields.flatMap(([key, value]) =>
+      key && value ? [{ key, value: { stringValue: value } }] : []);
+    const mobile = browser?.mobile;
+    return {
+      type: item.type, meta,
+      payload: { resourceSpans: resourceSpans?.map(({ resource, ...rest }) => ({
+        ...rest,
+        resource: {
+          ...resource,
+          attributes: [
+            ...(resource?.attributes ?? []),
+            ...environment,
+            ...(mobile === undefined ? [] : [{ key: 'browser.mobile', value: { boolValue: mobile } }]),
+          ],
+          droppedAttributesCount: resource?.droppedAttributesCount ?? 0,
+        },
+      })) },
+    };
+  }
   if (item.type === 'measurement') {
     const { type, timestamp, values, context } = item.payload as MeasurementEvent;
     const duration = values.duration_ms;
