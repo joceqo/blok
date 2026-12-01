@@ -70,7 +70,7 @@ const columns = 'id,title,starts_at,ends_at,all_day,page_id,revision,organizer_i
 function eventData(row: Row, userId: string) {
   const format = (date: Date) => row.all_day ? date.toISOString().slice(0, 10) : date.toISOString();
   return { id: row.id, title: row.title, start: format(row.starts_at), end: format(row.ends_at),
-    ...(row.organizer_id !== userId && {scheduleLocked:true}),
+    ...(row.organizer_id && row.organizer_id !== userId && {readOnly:true}),
     ...(row.organizer_available && row.organizer_id !== userId && row.participant_ids?.includes(userId) && {canPropose:true}),
     ...(row.proposed_start && {proposedStart:format(row.proposed_start)}),
     ...(row.participant_ids?.length && {participantIds: row.participant_ids}),
@@ -228,19 +228,20 @@ export function workspaceCalendar(pool: PgPool) {
       if (!isRevision(revision) || (!write && revision === 0)) throw new WorkspaceError(400, 'Révision du calendrier invalide.');
       const key = [scope.workspace_id, id];
       // The workspace lock serializes this check with event writers and sharing changes.
-      const {rows: [current]} = await db.query<Pick<Row,'page_id'|'revision'|'detached_private'|'organizer_id'|'starts_at'|'ends_at'|'all_day'>>(
-        'SELECT page_id,revision,detached_private,organizer_id,starts_at,ends_at,all_day FROM workspace_calendar_events WHERE workspace_id=$1 AND id=$2', key);
+      const {rows: [current]} = await db.query<Pick<Row,'page_id'|'revision'|'detached_private'|'organizer_id'>>(
+        'SELECT page_id,revision,detached_private,organizer_id FROM workspace_calendar_events WHERE workspace_id=$1 AND id=$2', key);
       if (current?.detached_private && current.organizer_id !== scope.user_id) throw notFound();
       if (current?.page_id || input?.pageId) {
         const visible = await visiblePages(db, scope);
         if ((current?.page_id && !visible.has(current.page_id)) || (input?.pageId && !visible.has(input.pageId))) throw notFound();
       }
       if (!current && revision > 0) throw notFound();
-      if (current && current.revision !== revision) throw conflict();
-      if (input && current && current.organizer_id !== scope.user_id &&
-          (current.starts_at.toISOString() !== input.start || current.ends_at.toISOString() !== input.end || current.all_day !== input.allDay)) {
-        throw new WorkspaceError(403, 'Seul l’organisateur peut modifier l’horaire de ce rendez-vous.');
+      // L'organisateur possède son rendez-vous. Un invité ne peut que répondre ou proposer un créneau.
+      // Sans organisateur — un compte supprimé — l'espace garde la main, sinon le rendez-vous se fige.
+      if (current?.organizer_id && current.organizer_id !== scope.user_id) {
+        throw new WorkspaceError(403, 'Seul l’organisateur peut modifier ce rendez-vous.');
       }
+      if (current && current.revision !== revision) throw conflict();
       if (!input) {
         await db.query('DELETE FROM workspace_calendar_events WHERE workspace_id=$1 AND id=$2', key);
         return { result:{ok:true}, invited:undefined };

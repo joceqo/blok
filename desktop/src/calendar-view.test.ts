@@ -258,22 +258,19 @@ it('uses a single right panel and returns focus to the opener when cancelling a 
   expect(store.save).not.toHaveBeenCalled();
 });
 
-it('lets another editor open a meeting and edit its title while its schedule is locked', async () => {
-  const event = fixture('2026-11-25','2026-11-26',{allDay:true,scheduleLocked:true});
+it('keeps a guest out of every field of a meeting somebody else organizes', async () => {
+  const event = fixture('2026-11-25','2026-11-26',{allDay:true,readOnly:true});
   const {store} = setup(async()=>[event]);
   const meeting = await chip(event.id);
   const move = new KeyboardEvent('keydown',{key:'ArrowRight',altKey:true,bubbles:true,cancelable:true});
   meeting.dispatchEvent(move);
   expect(store.save).not.toHaveBeenCalled();
   meeting.click();
-  const title = await input();
-  expect(title.readOnly).toBe(false);
+  expect((await input()).readOnly).toBe(true);
   const allDay = await labeled('Toute la journée');
   expect(allDay.getAttribute('aria-disabled')).toBe('true');
   allDay.click();
-  type(title,'Réunion équipe');
-  (await button('Enregistrer')).click();
-  await vi.waitFor(()=>expect(store.save).toHaveBeenCalledExactlyOnceWith({...event,title:'Réunion équipe'}));
+  expect(store.save).not.toHaveBeenCalled();
 });
 
 it('shows each invited member and their answer in the read-only inspector', async () => {
@@ -344,7 +341,7 @@ it('keeps participants in the draft until the organizer confirms the invitation'
 });
 
 it('submits an all-day suggestion without saving or moving the invited meeting', async () => {
-  const event = fixture('2026-11-25','2026-11-27',{allDay:true,scheduleLocked:true,canPropose:true,participantIds:['guest']});
+  const event = fixture('2026-11-25','2026-11-27',{allDay:true,readOnly:true,canPropose:true,participantIds:['guest']});
   const request = vi.fn(async (_url:string,_init?:RequestInit) => ({members:[],feeds:[],connected:false}));
   const store = {...createStore(async()=>[event]),remote:{base:'/calendar',preferenceKey:'test',accountId:'guest',
     client:{request} as unknown as NonNullable<CalendarStore['remote']>['client']}};

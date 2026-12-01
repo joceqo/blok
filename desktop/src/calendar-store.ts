@@ -16,7 +16,6 @@ export interface CalendarEvent {
   participantResponses?: Record<string, ParticipantResponse>;
   readOnly?: boolean;
   /** The current account can view the time but cannot reschedule this meeting. */
-  scheduleLocked?: boolean;
   canPropose?: boolean;
   proposedStart?: string;
   revision: number;

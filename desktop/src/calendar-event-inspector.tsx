@@ -189,7 +189,7 @@ export function CalendarEventInspector({options, event, existing, owner, onClose
       }
     }}>
     <EventDetailPanel event={current} onEventChange={update} onTitlePreview={update}
-      autoFocusTitle={autoFocusTitle && !existing && editable} basicFields={{heading, scheduleLocked:event.scheduleLocked, titleLabel:shellText('Titre de l’événement'), allDayLabel:shellText('Toute la journée')}}
+      autoFocusTitle={autoFocusTitle && !existing && editable} basicFields={{heading, titleLabel:shellText('Titre de l’événement'), allDayLabel:shellText('Toute la journée')}}
       headerActions={<Button type="button" size="icon" variant="ghost" className="size-7"
         disabled={pending} aria-label={shellText("Fermer la fiche")} onClick={onClose}><X className="size-4"/></Button>}/>
     <div className="space-y-1 border-b border-calendar-sidebar-border px-3 py-2">

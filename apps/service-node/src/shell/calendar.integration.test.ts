@@ -19,9 +19,10 @@ describe.skipIf(!url)('shared calendar on PostgreSQL', () => {
     expect(res.status).toBe(200);
     return (await res.json()).events as Array<ReturnType<typeof make>>;
   };
+  let sql = '';
   beforeAll(async () => {
     await owner.query('CREATE SCHEMA ' + schema);
-    const sql = await readFile(process.env.SHELL_TEST_SCHEMA_PATH ?? new URL('../../../service/schema.sql', import.meta.url), 'utf8');
+    sql = await readFile(process.env.SHELL_TEST_SCHEMA_PATH ?? new URL('../../../service/schema.sql', import.meta.url), 'utf8');
     await db.query(sql);
     await db.query(sql);
     await db.query(`INSERT INTO users(id,email) SELECT id,id||'@example.test' FROM unnest(ARRAY['owner','member','viewer','outside']) id;
@@ -61,7 +62,7 @@ describe.skipIf(!url)('shared calendar on PostgreSQL', () => {
     const e = make(), write = (event: typeof e) => call('member','PUT','/'+event.id,event);
     const created = await write(e);
     expect(await created.json()).toEqual({event:{...e,revision:1}});
-    expect(await list('viewer')).toContainEqual({...e,revision:1,scheduleLocked:true});
+    expect(await list('viewer')).toContainEqual({...e,revision:1,readOnly:true});
     const results = await Promise.all(['A','B'].map(title => write({...e,title,revision:1})));
     expect(results.map(r=>r.status).sort()).toEqual([200,409]);
     expect((await call('member','DELETE','/'+e.id+'?revision=1')).status).toBe(409);
@@ -80,25 +81,43 @@ describe.skipIf(!url)('shared calendar on PostgreSQL', () => {
     expect((await call('outside','GET',range)).status).toBe(403);
   });
 
-  it('allows only the organizer to change the schedule, including duration and all-day status', async () => {
-    const event = {...make(), participantIds:['owner']};
+  it('gives the organizer sole ownership of the event, leaving a guest an answer or a proposal', async () => {
+    const event = {...make(), participantIds:['owner','member']};
     const path = '/' + event.id;
     expect((await call('member','PUT',path,event)).status).toBe(200);
     const saved = {...event, revision:1};
     for (const change of [
       {start:'2026-03-29T20:30:00Z'}, {end:'2026-03-29T22:30:00Z'},
       {allDay:true,start:'2026-03-29',end:'2026-03-30'},
+      {title:'Ordre du jour'}, {pageId:'parent'}, {participantIds:['owner','viewer']},
     ]) {
-      expect((await call('owner','PUT',path,{...saved,...change,scheduleLocked:false})).status).toBe(403);
+      expect((await call('owner','PUT',path,{...saved,...change})).status).toBe(403);
     }
-    expect((await list('owner')).find(item => item.id === event.id)).toMatchObject({revision:1,scheduleLocked:true});
-    expect((await call('owner','PUT',path,{...saved,title:'Ordre du jour'})).status).toBe(200);
+    expect((await call('owner','DELETE',path+'?revision=1')).status).toBe(403);
+    expect((await list('owner')).find(item => item.id === event.id)).toMatchObject({revision:1,readOnly:true});
+    // Ce qu'un invité garde : sa réponse, et une proposition de créneau.
+    expect((await call('owner','PUT','/events/'+event.id+'/response',{response:'accepted'})).status).toBe(200);
+    expect((await call('owner','PUT',path+'/proposals',{revision:1,start:'2026-03-29T18:00:00.000Z'})).status).toBe(200);
+    // L'organisateur écrit tout, et lui seul.
+    expect((await call('member','PUT',path,{...saved,title:'Ordre du jour'})).status).toBe(200);
     expect((await call('member','PUT',path,{...saved,revision:2,end:'2026-03-29T22:30:00Z'})).status).toBe(200);
-    // An older event may have no surviving organizer. Editing its title cannot claim it.
+    expect((await call('member','DELETE',path+'?revision=3')).status).toBe(200);
+  });
+
+  it('hands an event with no surviving organizer back to an administrator', async () => {
+    const event = make();
+    expect((await call('member','PUT','/'+event.id,event)).status).toBe(200);
     await db.query('UPDATE workspace_calendar_events SET organizer_id=NULL WHERE id=$1', [event.id]);
-    expect((await call('member','PUT',path,{...saved,revision:3,end:'2026-03-29T22:30:00Z'})).status).toBe(200);
-    expect((await call('member','PUT',path,{...saved,revision:4})).status).toBe(403);
-    expect((await call('member','DELETE',path+'?revision=4')).status).toBe(200);
+    // Un événement sans organisateur ne doit pas se figer, et l'écrire ne l'approprie pas.
+    expect((await call('owner','PUT','/'+event.id,{...event,revision:1,title:'Repris'})).status).toBe(200);
+    expect((await list('owner')).find(item => item.id === event.id)?.readOnly).toBeUndefined();
+    await db.query('DELETE FROM schema_migrations WHERE version=32');
+    await db.query(sql);
+    const {rows:[row]} = await db.query<{organizer_id:string | null}>(
+      'SELECT organizer_id FROM workspace_calendar_events WHERE id=$1', [event.id]);
+    expect(row.organizer_id).toBe('owner');
+    expect((await call('member','PUT','/'+event.id,{...event,revision:2,title:'Encore'})).status).toBe(403);
+    expect((await call('owner','DELETE','/'+event.id+'?revision=2')).status).toBe(200);
   });
 
   it('lets an invited viewer suggest a time and only the organizer decide it', async () => {
@@ -196,7 +215,7 @@ describe.skipIf(!url)('shared calendar on PostgreSQL', () => {
     expect((await send('member',{...e,revision:1,pageId:null})).status).toBe(404);
     expect((await call('member','DELETE','/'+e.id+'?revision=1')).status).toBe(404);
     await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES('parent','member','view','owner')");
-    expect(await list('member')).toContainEqual({...e,revision:1,scheduleLocked:true});
+    expect(await list('member')).toContainEqual({...e,revision:1,readOnly:true});
     await db.query("DELETE FROM page_shares WHERE user_id='member'");
     expect((await list('member')).some(item=>item.id===e.id)).toBe(false);
     await db.query("UPDATE pages SET trashed=true WHERE id='child'");

@@ -575,3 +575,17 @@ END $$;
 CREATE OR REPLACE TRIGGER expire_calendar_proposals AFTER UPDATE OF starts_at,ends_at,all_day ON workspace_calendar_events
   FOR EACH ROW WHEN ((OLD.starts_at,OLD.ends_at,OLD.all_day) IS DISTINCT FROM (NEW.starts_at,NEW.ends_at,NEW.all_day))
   EXECUTE FUNCTION expire_calendar_proposals();
+
+-- Un rendez-vous appartient à son organisateur. Les événements antérieurs à la
+-- migration 21, et ceux dont le compte organisateur a disparu, n'en ont aucun :
+-- la reprise les rend à un administrateur de l'espace, choisi de façon stable.
+-- Sans administrateur, l'organisateur reste nul et l'espace garde la main.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=32) THEN
+    UPDATE workspace_calendar_events e SET organizer_id=(
+      SELECT min(m.user_id) FROM memberships m
+       WHERE m.workspace_id=e.workspace_id AND m.role='admin')
+     WHERE e.organizer_id IS NULL;
+    INSERT INTO schema_migrations(version) VALUES(32);
+  END IF;
+END $$;

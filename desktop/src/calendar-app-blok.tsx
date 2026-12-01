@@ -235,7 +235,7 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
     );
   }
   function canMove(event: CalendarEvent) {
-    return !event.scheduleLocked && !event.readOnly && !event.source && (ownerOf(event)?.canEdit ?? options.canEdit);
+    return !event.readOnly && !event.source && (ownerOf(event)?.canEdit ?? options.canEdit);
   }
   async function move(next: CalendarEvent, original: CalendarEvent) {
     const owner = ownerOf(original);
