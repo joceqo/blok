@@ -21,6 +21,7 @@ it('records from a chosen meeting in a populated page and appends its words ther
   } as unknown as Blok;
   const starters = mountPageStarters(canvas, holder, editor, () => true, false);
   try {
+    expect(document.body.hasAttribute('data-desktop-page-starters')).toBe(false);
     const tool = meetingNotesTool(starters.startInBlock);
     const entry = tool.toolbox.find(item => item.name === 'meeting-notes');
     expect(entry?.searchTerms).toContain('record');
@@ -30,7 +31,9 @@ it('records from a chosen meeting in a populated page and appends its words ther
     controls.querySelector('button')!.click();
     await vi.advanceTimersByTimeAsync(0);
     expect(controls.querySelector('.blok-page-transcription[data-running]')).toBeTruthy();
+    expect(document.body.hasAttribute('data-desktop-page-starters')).toBe(true);
     await starters.finalize();
+    expect(document.body.hasAttribute('data-desktop-page-starters')).toBe(false);
     expect(invoke.mock.calls.map(([, args]) => args.operation)).toEqual(['start', 'stop']);
     expect(insertAt).toHaveBeenCalledExactlyOnceWith('paragraph', {text: expect.stringContaining('Point décidé.')},
       {parentId: block.id, position: 'end'});

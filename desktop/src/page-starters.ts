@@ -39,6 +39,7 @@ export function mountPageStarters(canvas: HTMLElement, holder: HTMLElement, edit
   canEdit: () => boolean, hasWritingAssistant: boolean, openImport?: () => void, audioPageKey?: string) {
   const root = document.createElement('div');
   root.className = 'blok-page-starters';
+  root.hidden = true;
   const actions = document.createElement('div');
   actions.className = 'blok-page-starter-buttons';
   actions.setAttribute('role', 'group');
@@ -92,7 +93,16 @@ export function mountPageStarters(canvas: HTMLElement, holder: HTMLElement, edit
     }
     actions.hidden = label.hidden = recording.visible;
     if (menu?.isShown && (!writable() || !empty())) menu.hide();
-    root.hidden = !recording.visible && (!writable() || !empty());
+    setVisible(recording.visible || (writable() && empty()));
+  }
+
+  function setVisible(visible: boolean) {
+    if (root.hidden === !visible) return;
+    root.hidden = !visible;
+    canvas.toggleAttribute('data-desktop-page-starters', visible);
+    // The writing assistant is portaled to body, outside the page canvas.
+    document.body.toggleAttribute('data-desktop-page-starters',
+      visible || document.querySelector('.blok-page-starters:not([hidden])') !== null);
   }
 
   const ready = () => root.isConnected && writable() && empty() && !recording.visible;
@@ -238,6 +248,7 @@ export function mountPageStarters(canvas: HTMLElement, holder: HTMLElement, edit
       recording.leave();
       recording.element.remove();
       recording.files.remove();
+      setVisible(false);
       root.remove();
     },
   };
