@@ -9,7 +9,7 @@ import { hashPassword, validPassword } from './password.ts';
 import { mailTemplate } from './mail-template.ts';
 import { readInstanceSettings, updateInstanceSettings } from './instance-settings.ts';
 import { mailBackend, passwordAuthAvailable, sendMail, validateAddress } from './mail.ts';
-import { settleRowBodyResets } from './row-body-resets.ts';
+import { enableRowBodyPages, settleRowBodyResets } from './row-body-resets.ts';
 
 const usage = `usage: blokctl <command>
 
@@ -21,6 +21,7 @@ const usage = `usage: blokctl <command>
   blokctl settings show
   blokctl settings set key=value...
   blokctl email test <address>
+  blokctl rowbodies enable  (turn migration 33 on; it runs at the next start)
   blokctl rowbodies settle  (reset the documents migration 33 rewrote)`;
 
 const keys = new Map([
@@ -37,6 +38,7 @@ export async function runBlokctl(pool: PgPool, args: string[], input = process.s
   if (!(schema.rows[0]?.version >= 7))
     throw new Error('Database schema is behind this blokctl. Start the server to migrate first');
   if (group === 'demo' && action === 'seed' && !rest.length) return seedDemo(pool);
+  if (group === 'rowbodies' && action === 'enable' && !rest.length) return enableRowBodyPages(pool);
   if (group === 'rowbodies' && action === 'settle' && !rest.length) {
     const { failed } = await settleRowBodyResets(pool);
 
