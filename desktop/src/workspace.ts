@@ -1,4 +1,5 @@
 import { collaborationTransportReporter, startPageOpen, observePageOpen, reportPageOpenError, reportRowPageShown } from './browser-observability';
+import { createRowPages } from './row-pages';
 import { pageImageReader } from './page-images';
 import { canTranscribe } from './page-transcription';
 import { meetingNotesTool, mountPageStarters } from './page-starters';
@@ -693,6 +694,28 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
           class: Database,
           config: {
             onRowPageShown: reportRowPageShown,
+            // A row whose body moved to its own document (server migration 31)
+            // opens that document here. A row without a pageId is untouched:
+            // its body stays the child blocks it has always been.
+            rowPages: createRowPages({
+              documentId: (pageId) => ref.kind === 'local' && ref.id === 'default' ? pageId : `${workspaceKey(ref)}:${pageId}`,
+              tools: desktopTools,
+              locale: shellLocale(),
+              ...(ref.kind === 'remote'
+                ? { remote: {
+                  server: `${ref.server}/api/blok`,
+                  ticket: (doc: string) => repository.ticket(doc),
+                  user: { id: ref.accountId, name: ref.userName ?? ref.accountId },
+                } }
+                : { local: {
+                  read: async (pageId: string) => {
+                    const raw = await repository.readPage(pageId);
+
+                    return raw ? JSON.parse(raw) as OutputData : null;
+                  },
+                  write: (pageId: string, data: OutputData) => repository.writePage(pageId, JSON.stringify(data)),
+                } }),
+            }),
             ...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}),
             customEmojis: () => emojis.list(),
             coverGallery: COVER_GALLERY,
