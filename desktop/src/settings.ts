@@ -867,14 +867,14 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
       }
       function workspaceIcon(): {value: string; write(icon: string): Promise<void>} | undefined {
         if (managed) return {
-          value: managed.client.currentSession?.workspaces.find((space) => space.slug === managed.slug)?.icon ?? '',
+          value: managed.client.currentSession?.workspaces.find((space) => space.slug === managed.slug)?.icon ?? liveWorkspaceIcon(managed.remote),
           write: async (icon) => { await patch({icon}); dressWorkspace(managed.remote, icon); },
         };
         // Le registre de l'appareil retient l'icône des espaces que personne
         // d'autre ne sert, et la référence la retrouve au démarrage suivant.
         const here = onDisk ?? onBoard;
         if (here) return {
-          value: here.icon ?? '',
+          value: liveWorkspaceIcon(here),
           write: async (icon) => { dressWorkspace(here, icon); },
         };
         return undefined;
@@ -940,13 +940,11 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
     else openSettings('general');
   });
   let displayName = localProfileName || currentWorkspace.name;
-  /**
-   * Le serveur a accepté le nom : il faut le reposer partout où l'ancien était
-   * recopié, sinon la barre latérale et le sélecteur de compte continuent
-   * d'annoncer un espace qui ne s'appelle plus comme ça.
-   */
+  function liveWorkspaceIcon(ref: RemoteWorkspace | LocalWorkspace) {
+    return listWorkspaces().find(item => workspaceKey(item) === workspaceKey(ref))?.icon ?? ref.icon ?? '';
+  }
   function dressWorkspace(ref: RemoteWorkspace | LocalWorkspace, icon: string) {
-    rememberWorkspace({...ref, icon});
+    rememberWorkspace({...ref, name:ui.workspaceName, icon});
     if (ref.kind === 'remote') {
       const cached = client?.currentSession?.workspaces.find((space) => space.slug === ref.workspaceId);
       if (cached) cached.icon = icon;
@@ -955,8 +953,13 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
     // qu'elle y arrive, sans attendre un rechargement.
     reactSurface?.dress(icon);
   }
+  /**
+   * Le serveur a accepté le nom : il faut le reposer partout où l'ancien était
+   * recopié, sinon la barre latérale et le sélecteur de compte continuent
+   * d'annoncer un espace qui ne s'appelle plus comme ça.
+   */
   function renameWorkspace(remote: RemoteWorkspace, name: string) {
-    rememberWorkspace({...remote, name});
+    rememberWorkspace({...remote, name, icon:liveWorkspaceIcon(remote)});
     const cached = client?.currentSession?.workspaces.find((space) => space.slug === remote.workspaceId);
     if (cached) cached.name = name;
     ui.workspaceName = name;

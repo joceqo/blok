@@ -1,3 +1,6 @@
+import {useEffect, useState} from 'react';
+import {CloudClient} from '../cloud/client';
+import {TeamspaceIcon} from '../cloud/teamspace-icon';
 import {shellText} from '../shell-i18n';
 import { FooterIcon } from './footer-icon';
 import {
@@ -29,20 +32,40 @@ interface WorkspaceChoiceProps {
 }
 
 const WorkspaceChoice = ({ workspace, current, select }: WorkspaceChoiceProps) => {
-  const active = workspaceKey(workspace) === workspaceKey(current);
+  const key = workspaceKey(workspace);
+  const active = key === workspaceKey(current);
+  const {name, icon: savedIcon} = active ? current : workspace;
+  const [serverIcon, setServerIcon] = useState<string>();
+  const server = workspace.kind === 'remote' && !workspace.embedded ? workspace.server : undefined;
+  const workspaceId = workspace.kind === 'remote' ? workspace.workspaceId : undefined;
+
+  useEffect(() => {
+    if (active || !server || !workspaceId) return;
+    const controller = new AbortController();
+    const client = new CloudClient({origin:server});
+    void client.workspace(workspaceId,controller.signal).then(result => {
+      if (!controller.signal.aborted && result.id === workspace.id && typeof result.icon === 'string') {
+        setServerIcon(result.icon);
+      }
+    }).catch(() => { /* Keep the remembered icon while the server is unavailable. */ });
+    return () => controller.abort();
+  }, [active, server, workspaceId, workspace.id]);
+
+  const icon = active ? savedIcon : serverIcon ?? savedIcon;
   return (
     <DropdownMenuRadioItem
-      value={workspaceKey(workspace)}
+      value={key}
       aria-current={active ? 'true' : undefined}
       data-desktop-menu-workspace=""
       data-desktop-menu-item=""
-      onClick={() => select(workspace)}
+      onClick={() => select(serverIcon === undefined ? workspace : {...workspace, icon:serverIcon})}
     >
       <Avatar
         data-desktop-workspace-avatar=""
-        name={workspace.name}
+        name={name}
+        mark={icon ? <TeamspaceIcon value={icon} name={name}/> : undefined}
       />
-      <span data-desktop-menu-workspace-name="">{workspace.name}</span>
+      <span data-desktop-menu-workspace-name="">{name}</span>
       {active && (
         <span
           aria-hidden="true"

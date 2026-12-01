@@ -103,7 +103,7 @@ const WorkspaceMenu = ({ choices, name, icon, context, onSettings, canCreate }: 
       >
         <FooterIcon name="settings" /> {shellText("Paramètres")} </DropdownMenuItem>
       <WorkspaceChoices
-        choices={choices}
+        choices={{...choices, current:{...choices.current, name, icon}}}
         allowCreation={allowCreation}
       />
     </>
