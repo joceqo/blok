@@ -141,6 +141,14 @@ afterEach(() => {
 });
 
 describe('BlockSelectionKeys', () => {
+  it('lets ordinary typing through without inspecting the browser selection', () => {
+    const keys = new BlockSelectionKeys(createBlokModules());
+    const selection = vi.spyOn(SelectionUtilsModule.SelectionUtils, 'isSelectionExists', 'get');
+
+    expect(keys.ignoreTypingOverAsker(createKeyboardEvent({ key: '/' }))).toBe(false);
+    expect(selection).not.toHaveBeenCalled();
+  });
+
   describe('handleDeletion', () => {
     it('returns false when key is not Backspace or Delete', () => {
       const blok = createBlokModules();

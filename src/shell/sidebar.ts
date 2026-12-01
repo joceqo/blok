@@ -362,6 +362,7 @@ export function createPageFrame(options: PageFrameOptions): PageFrame {
   };
   const widthState = { open: 270 };
   const syncValue = (): void => {
+    shell.toggleAttribute('data-blok-sidebar-open', !sidebar.hasAttribute('data-collapsed'));
     const span = maxWidth - minWidth;
     const width = sidebar.getBoundingClientRect().width || widthState.open;
     const value = sidebar.hasAttribute('data-collapsed') || span === 0

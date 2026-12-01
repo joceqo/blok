@@ -237,6 +237,8 @@ export class AssistantBar {
   private slotsSide: GapSide = 'end';
   /** The bar's height when it began floating over its anchor; null when it sits under it. */
   private inPlaceHeight: number | null = null;
+
+  private replacementRedactor: Element | null = null;
   private view: AssistantBarView = { kind: 'prompt' };
   /** A prompt typed but not sent: the next open shows it again. */
   private draft = '';
@@ -539,7 +541,7 @@ export class AssistantBar {
       this.side = side;
     }
     // Hidden before measuring, so the open animation never shows it through the bar.
-    anchor.toggleAttribute(DATA_ATTR.aiReplaced, inPlace);
+    this.setReplacement(anchor, inPlace);
 
     const rect = anchor.getBoundingClientRect();
     const height = this.element.getBoundingClientRect().height;
@@ -876,10 +878,24 @@ export class AssistantBar {
     this.actions.inert = false;
   }
 
+  private setReplacement(anchor: HTMLElement, replaced: boolean): void {
+    if (anchor.hasAttribute(DATA_ATTR.aiReplaced) === replaced) return;
+    anchor.toggleAttribute(DATA_ATTR.aiReplaced, replaced);
+    const selector = `[${DATA_ATTR.aiReplaced}]`;
+    // The block can already have been detached by the time the bar closes.
+    const redactor = replaced ? anchor.closest('[data-blok-redactor]') : this.replacementRedactor;
+
+    this.replacementRedactor = replaced ? redactor : null;
+    redactor?.toggleAttribute('data-blok-ai-replacing', replaced || redactor.querySelector(selector) !== null);
+    const body = anchor.ownerDocument.body;
+
+    body.toggleAttribute('data-blok-ai-replacing', (replaced && body.contains(anchor)) || body.querySelector(selector) !== null);
+  }
+
   /** Drop the gap the bar holds. */
   private release(): void {
     if (this.anchor !== null) {
-      this.anchor.removeAttribute(DATA_ATTR.aiReplaced);
+      this.setReplacement(this.anchor, false);
       this.inPlaceHeight = null;
       releaseGap(this.anchor, BAR_GAP, this.side);
     }

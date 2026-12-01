@@ -33,7 +33,7 @@ describe('filterItems with promoted items', () => {
           name: 'convert-to',
           children: {
             items: [
-              createItemParams({ title: 'Heading 1', name: 'heading-1' }),
+              createItemParams({ title: 'Heading 1', name: 'heading-1', dataset: { 'blok-convert-item': 'true' } }),
               createItemParams({ title: 'Heading 2', name: 'heading-2' }),
               createItemParams({ title: 'List', name: 'list' }),
             ],
@@ -45,6 +45,9 @@ describe('filterItems with promoted items', () => {
     popover.filterItems('heading');
 
     const itemsContainer = popover.getElement().querySelector('[data-blok-popover-items]');
+
+    expect(itemsContainer?.querySelector('[data-blok-convert-item][data-blok-promoted-item]')).not.toBeNull();
+    expect(itemsContainer?.parentElement?.hasAttribute('data-blok-conversion-menu')).toBe(false);
 
     // Top-level "Heading" should be visible
     const visibleItems = Array.from(itemsContainer?.querySelectorAll('[data-blok-popover-item]:not([data-blok-hidden])') ?? []);

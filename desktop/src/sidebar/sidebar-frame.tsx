@@ -31,6 +31,7 @@ export function createReactPageFrame(
 ): PageFrame & { setPagesError(): void; destroy(): void } {
   const element = document.createElement('div');
   element.setAttribute('data-blok-shell', '');
+  element.setAttribute('data-blok-sidebar-open', '');
   element.setAttribute('data-blok-interface', 'shell');
   const root = createRoot(element);
   const canvas = createRef<HTMLElement>();
@@ -88,6 +89,7 @@ export function createReactPageFrame(
   function toggleSidebar() {
     state.menuRevision += 1;
     state.collapsed = !state.collapsed;
+    element.toggleAttribute('data-blok-sidebar-open', !state.collapsed);
     render();
   }
 

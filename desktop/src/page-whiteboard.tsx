@@ -24,12 +24,14 @@ export function mountPageWhiteboard({
   onViewChange,
 }: Options) {
   controls.classList.add('blok-page-views');
+  const canvas = holder.closest('[data-desktop-document]')?.parentElement;
   const root = createRoot(controls);
   let view: View = initialView;
   let board: ReturnType<typeof openBoardSurface> | undefined;
   function setView(next: View) {
     view = next;
     holder.dataset.pageView = next;
+    canvas?.toggleAttribute('data-desktop-whiteboard', next === 'whiteboard');
     if (next === 'whiteboard') board ??= openBoardSurface(holder, getEditor, assets);
     else {
       board?.destroy();
@@ -77,6 +79,7 @@ export function mountPageWhiteboard({
     destroy() {
       holder.removeEventListener('blok:whiteboard-place', onPlace);
       board?.destroy();
+      canvas?.removeAttribute('data-desktop-whiteboard');
       delete holder.dataset.pageView;
       root.unmount();
     },
