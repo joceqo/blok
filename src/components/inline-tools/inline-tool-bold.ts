@@ -331,7 +331,23 @@ export class BoldInlineTool implements InlineTool {
       }
     });
 
-    if (roots.size === 0) {
+    const pending: Element[] = [];
+
+    roots.forEach((root) => {
+      if (root.isConnected && BoldInlineTool.mayHoldLegacyBold(root)) {
+        pending.push(root);
+      }
+    });
+
+    if (pending.length === 0) {
+      // Stop HERE, before the selection below. Reading the selection forces a
+      // synchronous layout, and opening a page of 184 blocks fires ~220 batches
+      // of which all but a handful carry no <b> at all: 44 ms of layout each,
+      // 9.8 s of the 11 s the page took to open, for nothing. Every <b> kept
+      // for the caret seeds `roots`, so an empty `pending` means they have all
+      // left the DOM and none is still owed a conversion.
+      BoldInlineTool.keptForCaret = [];
+
       return;
     }
 
@@ -340,17 +356,27 @@ export class BoldInlineTool implements InlineTool {
     const preserveNode = window.getSelection()?.anchorNode ?? null;
     const pass = new BoldNormalizationPass({ mergeAdjacent: false, removeEmpty: false, normalizeWhitespace: false, preserveNode });
 
-    roots.forEach((root) => {
-      if (root.isConnected) {
-        pass.run(root);
-      }
-    });
+    pending.forEach((root) => pass.run(root));
 
     // The skipped <b> is revisited on the next batch, wherever it lands, so it
     // converts once the caret has left it.
     const kept = preserveNode === null ? null : BoldInlineTool.outermostBold(preserveNode);
 
     BoldInlineTool.keptForCaret = kept === null ? [] : [kept];
+  }
+
+  /**
+   * Whether a subtree can hold a legacy <b> at all.
+   *
+   * This pass runs with merging, empty-removal and whitespace normalization
+   * off, so converting <b> is its ONLY effect: over a subtree without one it is
+   * pure walking, and skipping it changes nothing. Its real worth is being the
+   * cheap question — native, measured at 40 ms across a whole page load —
+   * that lets the caller bail out before the expensive one above.
+   * @param root - subtree root collected from one mutation batch
+   */
+  private static mayHoldLegacyBold(root: Element): boolean {
+    return root.tagName === 'B' || root.querySelector('b') !== null;
   }
 
   /**

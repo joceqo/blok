@@ -6691,6 +6691,7 @@ span[data-blok-slash-search] {
   resize: none;
   overflow: hidden;
   font-family: inherit;
+  field-sizing: content;
 }
 
 [data-blok-database-drawer][data-peek-mode="center"] [data-blok-database-drawer-title], [data-blok-database-drawer][data-peek-mode="full"] [data-blok-database-drawer-title] {
@@ -6972,6 +6973,23 @@ span[data-blok-slash-search] {
 [data-blok-database-drawer-download-cover] svg {
   inline-size: 16px;
   block-size: 16px;
+}
+
+[data-blok-database-drawer-cover-controls] > button + button {
+  border-inline-start: 1px solid var(--blok-border-subtle);
+}
+
+[data-blok-database-drawer-cover-controls] > button:hover {
+  background: var(--blok-item-hover-bg);
+}
+
+[data-blok-database-drawer-cover-controls] > button:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+
+[data-blok-database-drawer-cover]:hover [data-blok-database-drawer-cover-controls], [data-blok-database-drawer-cover-controls]:focus-within {
+  opacity: 1;
 }
 
 [data-blok-database-drawer-page-head] {
@@ -8680,6 +8698,10 @@ button[data-blok-database-board-lane-count]:hover {
 [data-blok-database-board-container] {
   position: relative;
   overflow: hidden;
+}
+
+[data-blok-database-board-container][data-blok-database-deferred] {
+  min-height: 320px;
 }
 
 [data-blok-database-board-container]:has(> [data-blok-database-list]) {
@@ -23622,24 +23644,24 @@ button[data-blok-database-feed-reaction]:hover, [data-blok-database-feed-add-rea
   line-height: 24px;
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > :is([data-blok-database-form-header], [data-blok-database-form-access], form) {
+[data-blok-database-form][data-blok-database-form-builder] > :is([data-blok-database-form-header], [data-blok-database-form-access], form) {
   max-inline-size: min(600px, 100% - 80px);
   margin-inline: auto;
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) {
+[data-blok-database-form][data-blok-database-form-builder] {
   --_blok-form-header-inset: 19px;
   --_blok-form-header-top: 32px;
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-header] {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-header] {
   box-sizing: border-box;
   padding-block-start: var(--_blok-form-header-top);
   padding-inline-start: var(--_blok-form-header-inset);
   margin-block-end: var(--blok-space-6);
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) [data-blok-database-form-header-description] {
+[data-blok-database-form][data-blok-database-form-builder] [data-blok-database-form-header-description] {
   margin-block-start: var(--blok-space-4);
 }
 
@@ -23668,47 +23690,47 @@ button[data-blok-database-feed-reaction]:hover, [data-blok-database-feed-add-rea
   margin-inline: 0;
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-header] > [data-blok-database-form-header-row]:has(> [data-blok-page-icon]) {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-header] > [data-blok-database-form-header-row][data-has-icon] {
   position: relative;
   flex-direction: column;
   align-items: flex-start;
   padding-block-start: var(--_blok-form-header-top);
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-header] > [data-blok-database-form-header-row]:has(> [data-blok-page-icon]) > [data-blok-page-icon] {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-header] > [data-blok-database-form-header-row][data-has-icon] > [data-blok-page-icon] {
   margin-inline-start: calc(var(--blok-space-2) - var(--blok-space-1-25));
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-header] > [data-blok-database-form-header-row]:has(> [data-blok-page-icon]) > [data-blok-page-add-cover] {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-header] > [data-blok-database-form-header-row][data-has-icon] > [data-blok-page-add-cover] {
   margin-block-start: var(--blok-space-2);
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) {
+[data-blok-database-form][data-blok-database-form-builder] {
   container-type: inline-size;
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-header] > [data-blok-page-cover] {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-header] > [data-blok-page-cover] {
   block-size: 160px;
   inline-size: 100cqi;
   margin-block-start: calc(var(--_blok-form-header-top) * -1);
   margin-inline-start: calc(min(0px, (600px - 100cqi) / 2) - var(--_blok-form-header-inset));
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-header]:has(> [data-blok-page-cover]) > [data-blok-page-cover]:has(~ [data-blok-database-form-header-row] > [data-blok-page-icon]) {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-header][data-blok-page-has-cover] > [data-blok-page-cover]:has(~ [data-blok-database-form-header-row] > [data-blok-page-icon]) {
   margin-block-end: calc(var(--blok-space-4-5) * -1);
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-header]:has(> [data-blok-page-cover]) > [data-blok-database-form-header-row]:has(> [data-blok-page-icon]) {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-header][data-blok-page-has-cover] > [data-blok-database-form-header-row][data-has-icon] {
   padding-block-start: 0;
   margin-block-end: var(--blok-space-3);
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-header]:has(> [data-blok-page-cover]) > [data-blok-database-form-header-row]:not(:has(> [data-blok-page-icon])) {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-header][data-blok-page-has-cover] > [data-blok-database-form-header-row]:not([data-has-icon]) {
   padding-block: var(--blok-space-4) var(--blok-space-1);
   margin-block: var(--blok-space-4) 0;
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-header]:has(> [data-blok-page-cover]) > [data-blok-database-form-header-row]:not(:has(> [data-blok-page-icon])) > [data-blok-page-add-icon] {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-header][data-blok-page-has-cover] > [data-blok-database-form-header-row]:not([data-has-icon]) > [data-blok-page-add-icon] {
   opacity: 1;
 }
 
@@ -24278,7 +24300,7 @@ button[data-blok-database-feed-reaction]:hover, [data-blok-database-feed-add-rea
   font-size: 14px;
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-access] {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-access] {
   box-sizing: border-box;
   --_blok-form-access-inset: 22px;
   min-block-size: 48px;
@@ -24310,7 +24332,7 @@ button[data-blok-database-feed-reaction]:hover, [data-blok-database-feed-add-rea
   cursor: pointer;
 }
 
-[data-blok-database-form]:has(> [data-blok-database-form-access]) > [data-blok-database-form-access] > button {
+[data-blok-database-form][data-blok-database-form-builder] > [data-blok-database-form-access] > button {
   block-size: 28px;
   margin-inline-end: calc(var(--blok-space-1) * -1);
   padding-block: 0;
@@ -24956,6 +24978,26 @@ button[data-blok-database-feed-reaction]:hover, [data-blok-database-feed-add-rea
 
 :is([data-blok-database-calendar-event], [data-blok-database-timeline-bar], [data-blok-database-feed-card])[data-blok-database-color] {
   background-color: var(--_blok-database-rule-bg);
+}
+
+[data-blok-database-drawer][data-blok-database-hosted-page] > [data-blok-database-drawer-content] {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+[data-blok-database-hosted-page] > [data-blok-database-drawer-content] > [data-blok-database-drawer-editor] {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
 }
 
 .blok-media-empty {
@@ -26623,7 +26665,7 @@ button[data-blok-database-feed-reaction]:hover, [data-blok-database-feed-add-rea
   opacity: 0.6;
 }
 
-.blok-image-uploading__sep:has(+ .blok-image-uploading__size:empty) {
+.blok-image-uploading__sep[hidden] {
   display: none;
 }
 

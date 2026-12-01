@@ -594,7 +594,12 @@
 .blok-image-uploading__card:has(.blok-image-uploading__header--status-only) .blok-image-uploading__sub::before { content: none; }
 .blok-image-uploading__pct { min-width: 3ch; }
 .blok-image-uploading__sep { opacity: 0.6; }
-.blok-image-uploading__sep:has(+ .blok-image-uploading__size:empty) { display: none; }
+/* The separator is hidden by uploading-state.ts, not by a selector. `:empty`
+   inside `:has()` put every keystroke in the editor on Chrome's sibling
+   invalidation path: 12.6 ms a character instead of 0.5 ms, measured, on every
+   page — the rule costs that merely by being loaded. See
+   test/unit/styles/has-no-text-state-law.test.ts. */
+.blok-image-uploading__sep[hidden] { display: none; }
 
 .blok-image-uploading__bar {
   grid-column: 2 / 4;
