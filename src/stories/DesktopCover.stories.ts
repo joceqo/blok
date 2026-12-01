@@ -21,6 +21,7 @@ function page(initialCover?: CoverId, initialIcon?: string): HTMLElement {
   addIcon.setAttribute('data-blok-page-add-icon', '');
   addIcon.textContent = 'Ajouter une icône';
   if (initialIcon) {
+    article.setAttribute('data-has-page-icon', '');
     iconRow.setAttribute('data-has-icon', '');
     const icon = document.createElement('button');
     icon.type = 'button';

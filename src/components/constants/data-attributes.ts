@@ -231,6 +231,7 @@ export const DATA_ATTR = {
   popover: 'data-blok-popover',
   /** Popover container wrapper */
   popoverContainer: 'data-blok-popover-container',
+  conversionMenu: 'data-blok-conversion-menu',
   /** Popover items list */
   popoverItems: 'data-blok-popover-items',
   /** An item's own scroll area inside the popover items: the popover scrollbar tracks it, and what sits above it stays put */

@@ -79,7 +79,7 @@
   width: 100%;
 }
 
-[data-blok-agent-body]:has(> [data-blok-agent-panel][data-blok-agent-mode="full"]:not([hidden])) > [data-blok-agent-editor] {
+[data-blok-agent-body][data-blok-agent-full] > [data-blok-agent-editor] {
   display: none;
 }
 

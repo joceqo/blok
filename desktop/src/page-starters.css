@@ -11,7 +11,7 @@
   color: var(--desktop-ink);
 }
 .blok-page-starters [hidden], .blok-page-starters[hidden],
-[data-blok-agent-editor]:has(.blok-board-stage:not([hidden])) .blok-page-starters { display: none; }
+[data-desktop-whiteboard] .blok-page-starters { display: none; }
 .blok-page-starter-buttons, .blok-speech-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .blok-page-starters button, .blok-meeting-controls > button {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
@@ -69,27 +69,27 @@
 
 /* On an empty page the writer takes the first paragraph's place. The page
    already provides its starter actions, so the prompt opens as one line. */
-body:has(.blok-page-starters:not([hidden])):has([data-blok-ai-replaced]) :is(.blok-page-starter-buttons, [data-blok-assistant-actions]) {
+body[data-desktop-page-starters][data-blok-ai-replacing] :is(.blok-page-starter-buttons, [data-blok-assistant-actions]) {
   display: none;
 }
-body:has(.blok-page-starters:not([hidden])) [data-blok-assistant]:not([data-blok-assistant-working]) [data-blok-assistant-row] [data-blok-assistant-icon] {
+body[data-desktop-page-starters] [data-blok-assistant]:not([data-blok-assistant-working]) [data-blok-assistant-row] [data-blok-assistant-icon] {
   background: url('../../docs/public/logo-no-sign.png') center / contain no-repeat;
 }
-body:has(.blok-page-starters:not([hidden])) [data-blok-assistant]:not([data-blok-assistant-working]) [data-blok-assistant-row] [data-blok-assistant-icon] svg {
+body[data-desktop-page-starters] [data-blok-assistant]:not([data-blok-assistant-working]) [data-blok-assistant-row] [data-blok-assistant-icon] svg {
   visibility: hidden;
 }
-[data-blok-agent-editor]:has(.blok-page-starters:not([hidden])) [data-blok-redactor]:has([data-blok-ai-replaced]) {
+[data-blok-agent-editor][data-desktop-page-starters] [data-blok-redactor][data-blok-ai-replacing] {
   padding-block-start: 18px;
 }
-body:has(.blok-page-starters:not([hidden])) [data-blok-assistant] [data-blok-assistant-field] textarea[data-blok-field]:focus {
+body[data-desktop-page-starters] [data-blok-assistant] [data-blok-assistant-field] textarea[data-blok-field]:focus {
   box-shadow: none;
 }
-body:has(.blok-page-starters:not([hidden])) [data-blok-assistant]:has(textarea:focus-visible) {
+body[data-desktop-page-starters] [data-blok-assistant]:has(textarea:focus-visible) {
   border-color: var(--blok-text-secondary);
 }
 
 /* The title keeps its position when the first character or paragraph is typed. */
-[data-desktop-document]:not([data-has-cover]):not(:has([data-blok-page-icon-row][data-has-icon], .blok-board-stage:not([hidden]))) {
+:not([data-desktop-whiteboard]) > [data-desktop-document]:not([data-has-cover], [data-has-page-icon]) {
   padding-block-start: clamp(48px, 10vh, 84px);
 }
 [data-desktop-document] [data-blok-page-title]:empty::before {
@@ -119,7 +119,7 @@ body:has(.blok-page-starters:not([hidden])) [data-blok-assistant]:has(textarea:f
   width: 8px; height: 8px; margin-inline: 3px; border-radius: 50%;
   background: var(--desktop-recording-indicator, #e9645a);
 }
-body:has([data-blok-ai-replaced]) .blok-page-starters-label { display: none; }
+body[data-blok-ai-replacing] .blok-page-starters-label { display: none; }
 @media (prefers-contrast: more) {
   [data-desktop-document] { --desktop-empty-title: var(--desktop-muted); }
 }

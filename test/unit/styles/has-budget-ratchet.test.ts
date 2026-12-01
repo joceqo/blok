@@ -53,7 +53,7 @@ const BUDGET: Readonly<Record<string, number>> = {
   'main.css': 4,
   'notifier-card.css': 8,
   'page-title.css': 2,
-  'popover-animation.css': 6,
+  'popover-animation.css': 1,
   'presence.css': 2,
   'slash-search.css': 1,
   'table-of-contents.css': 1,

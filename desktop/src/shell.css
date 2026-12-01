@@ -262,7 +262,7 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
 [data-desktop-title-date-picker] [data-blok-database-date-day][data-today][aria-selected="true"]::after {
   display: none;
 }
-[data-desktop-document][data-has-cover]:has([data-blok-page-icon-row][data-has-icon]) { padding-top: 0; }
+[data-desktop-document][data-has-cover][data-has-page-icon] { padding-top: 0; }
 [data-desktop-document][data-has-cover] [data-blok-page-icon-row][data-has-icon] {
   position: relative;
   z-index: 1;
@@ -501,7 +501,7 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
   scrollbar-width: none;
 }
 [data-desktop-workspace] [data-blok-agent-editor]::-webkit-scrollbar { display: none; }
-[data-blok-agent-body]:has(> [data-blok-agent-mode="full"]:not([hidden])) > :is([data-desktop-library-host], [data-desktop-calendar-app]) {
+[data-blok-agent-body][data-blok-agent-full] > :is([data-desktop-library-host], [data-desktop-calendar-app]) {
   display: none;
 }
 /* Les rangees prennent leur surface de survol au focus clavier, sans trait
@@ -693,7 +693,7 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
   [data-desktop-page-breadcrumb-item]:not(:last-child), [data-desktop-page-breadcrumb-separator], [data-desktop-page-readonly] { display: none; }
 }
 
-[data-blok-shell]:has([data-blok-sidebar]:not([data-collapsed])) [data-desktop-sidebar-toggle] { display: none; }
+[data-blok-shell][data-blok-sidebar-open] [data-desktop-sidebar-toggle] { display: none; }
 
 [data-desktop-empty] {
   display: flex; flex-direction: column; align-items: stretch; gap: 20px;
