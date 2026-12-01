@@ -30,6 +30,8 @@ import { describe, it, expect } from 'vitest';
  *
  * Lower a number here when you convert one. Never raise one: a new `:has()` is
  * a new tax on every keystroke in every document, not a local cost.
+ *
+ * The recipe, the pitfalls and how to measure: `docs/has-conversion.md`.
  */
 
 const STYLES = join(process.cwd(), 'src', 'styles');
