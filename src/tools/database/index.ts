@@ -47,6 +47,7 @@ import type { TemplateRepeatHost } from './database-template-menu';
 import { resolveDynamicProperties } from './dynamic-values';
 import { safeHref } from '../../components/utils/sanitize-url';
 import { announce } from '../../components/utils/announcer';
+import { whenNearViewport } from '../../components/utils/near-viewport';
 import { isKeyboardModality } from '../../components/utils/input-modality';
 import { bulkCloseClearsSelection, bulkEditableProperties, bulkStartValue, createSelectionBar, watchBulkCloseKey } from './database-selection-bar';
 import { CALC_MENU_MIN_WIDTH, CALCULATION_LABEL_KEYS, calcHighlight, calcMenuAt, calculationItems, DATABASE_CALC_MENU_CLASS, DATABASE_HEADER_MENU_CLASS, openMenu, rowMenuFooter, rowMenuItems, selectionActionItems, selectionMenuItems } from './database-table-menus';
@@ -795,7 +796,27 @@ export class DatabaseTool implements BlockTool {
   private rowPromptKey = '';
   /** Formula, rollup and relation values, worked out on every row sync. */
   private readonly computedValues: ComputedProperties;
-  private view!: DatabaseViewRenderer;
+  private viewInstance: DatabaseViewRenderer | undefined;
+  /** Builds a view whose render was deferred; null once it is built. */
+  private deferredMount: (() => void) | null = null;
+  /** Cancels the viewport watch of a deferred view. */
+  private stopViewWatch: (() => void) | null = null;
+  /**
+   * A view below the fold is not built until it nears the viewport, so reading
+   * `this.view` has to be able to build it on the spot. Code that only wants to
+   * touch an EXISTING view — destroy, interaction checks — reads
+   * `this.viewInstance` instead, or it would build a view just to tear it down.
+   */
+  private get view(): DatabaseViewRenderer {
+    this.deferredMount?.();
+
+    return this.viewInstance as DatabaseViewRenderer;
+  }
+
+  private set view(renderer: DatabaseViewRenderer) {
+    this.viewInstance = renderer;
+  }
+
   private sync!: DatabaseBackendSync;
   /**
    * Form views showing their confirmation, with the answer behind it. Session
@@ -2568,13 +2589,46 @@ export class DatabaseTool implements BlockTool {
 
     this.syncRowsFromBlocks();
     this.initialProjectionPending &&= this.model.getOrderedRows().length === 0;
-    const boardEl = this.renderActiveView();
-    boardContainer.appendChild(boardEl);
-
-    this.wireView(boardEl);
-    this.controls.refresh();
+    this.mountActiveView(boardContainer);
 
     return wrapper;
+  }
+
+  /**
+   * Builds the active view, or defers it until the block nears the viewport.
+   *
+   * A page of linked views pays for every one of them at open: 13 of the 14
+   * boards on a real page sat below the fold, each rebuilding the same 197
+   * rows. Deferring them is worth ~1600 ms there.
+   *
+   * `data-blok-database-deferred` reserves the room in CSS: without it every
+   * deferred container is 0 px tall, they all stack at the same offset, the
+   * observer calls them all visible at once, and the page jumps as each fills.
+   * @param boardContainer - the element the view is drawn into
+   */
+  private mountActiveView(boardContainer: HTMLDivElement): void {
+    const build = (): void => {
+      // The observer can deliver a batch queued before disconnect, and reading
+      // `this.view` runs this too — whoever gets here first builds, once.
+      if (this.deferredMount === null) {
+        return;
+      }
+      this.deferredMount = null;
+      this.stopViewWatch?.();
+      this.stopViewWatch = null;
+      boardContainer.removeAttribute('data-blok-database-deferred');
+
+      const boardEl = this.renderActiveView();
+
+      boardContainer.appendChild(boardEl);
+      this.wireView(boardEl);
+      this.controls.refresh();
+    };
+
+    this.deferredMount = build;
+    boardContainer.setAttribute('data-blok-database-deferred', '');
+    // Runs `build` at once where IntersectionObserver is missing.
+    this.stopViewWatch = whenNearViewport(boardContainer, build);
   }
 
   /**
@@ -3248,6 +3302,11 @@ export class DatabaseTool implements BlockTool {
 
   destroy(): void {
     this.destroyed = true;
+    // A deferred view keeps an observer on its container; dropping the block
+    // without this leaves the observer holding it.
+    this.stopViewWatch?.();
+    this.stopViewWatch = null;
+    this.deferredMount = null;
     if (this.undoPickTimer !== null) clearTimeout(this.undoPickTimer);
     if (this.stepPickTimer !== null) clearTimeout(this.stepPickTimer);
     this.undoPickTimer = null;
@@ -4643,7 +4702,7 @@ export class DatabaseTool implements BlockTool {
     const databaseId = (payload as { databaseId?: unknown } | undefined)?.databaseId;
 
     if (this.destroyed || typeof databaseId !== 'string' || !this.isRelatedChange({ id: databaseId, name: 'database' })) return;
-    if (this.view instanceof DatabaseDashboardView) {
+    if (this.viewInstance instanceof DatabaseDashboardView) {
       if (databaseId !== this.block.id) this.redrawWhenIdle();
 
       return;
@@ -4667,7 +4726,8 @@ export class DatabaseTool implements BlockTool {
       .flatMap((property) => (property.type === 'relation' && property.relation?.targetDocumentId === undefined ? [property.relation?.targetDatabaseId] : []))
       .filter((id): id is string => id !== undefined && id !== this.dataId)
       .concat(this.source !== undefined ? [this.source.databaseId] : [])
-      .concat(this.view instanceof DatabaseDashboardView ? [...this.dashboardSources].filter((id) => id !== this.block.id) : []);
+      // `viewInstance`, not `view`: a type check must not build a deferred view.
+      .concat(this.viewInstance instanceof DatabaseDashboardView ? [...this.dashboardSources].filter((id) => id !== this.block.id) : []);
 
     if (related.length === 0 || target === undefined) return false;
     if (target.name === 'database') return typeof target.id === 'string' && related.includes(target.id);
@@ -4782,7 +4842,7 @@ export class DatabaseTool implements BlockTool {
       return true;
     }
 
-    if (this.view?.interacting === true) {
+    if (this.viewInstance?.interacting === true) {
       return true;
     }
 
@@ -4791,7 +4851,7 @@ export class DatabaseTool implements BlockTool {
 
   /** Detach the view's listeners before its DOM goes, so its focus, editor or drag do not fire into the next one. */
   private destroyView(): void {
-    this.view?.destroy?.();
+    this.viewInstance?.destroy?.();
   }
 
   /**
@@ -11523,7 +11583,7 @@ export class DatabaseTool implements BlockTool {
         onRowPageShown: this.config.onRowPageShown,
         onShown: () => {
           this.api.toolbar?.close();
-          this.view?.rowPageOpened?.();
+          this.viewInstance?.rowPageOpened?.();
         },
         onClose: () => {
           // Notion hides the page's block handle as the peek starts to close (Round 14): the page moves under a still pointer.
@@ -11533,7 +11593,7 @@ export class DatabaseTool implements BlockTool {
           this.openedRowLink = null;
           // The next open asks the host again.
           this.hostBacklinks = null;
-          this.view?.rowPageClosed?.();
+          this.viewInstance?.rowPageClosed?.();
           // Last: the picker held under the peek takes its keys back.
           this.endRelatedPeek();
         },
@@ -14613,7 +14673,16 @@ export class DatabaseTool implements BlockTool {
     if (this.boardContainer === null) {
       return;
     }
-    if (this.formQuestionEdit && this.view instanceof DatabaseFormView && this.view.interacting) {
+    // A view still WAITING for the viewport has no DOM to replace, and it reads
+    // the current rows when it is built. Asking `this.view` here would build it
+    // at once, undoing the deferral. The test is "a mount is pending", NOT "no
+    // view yet": during the first render `syncRowsFromBlocks` lands here before
+    // `mountActiveView` has run, and that redraw must go through — without it a
+    // linked view never paints the rows its source just handed it.
+    if (this.deferredMount !== null) {
+      return;
+    }
+    if (this.formQuestionEdit && this.viewInstance instanceof DatabaseFormView && this.viewInstance.interacting) {
       this.redrawWhenIdle();
 
       return;

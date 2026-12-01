@@ -589,3 +589,151 @@ DO $$ BEGIN
     INSERT INTO schema_migrations(version) VALUES(32);
   END IF;
 END $$;
+
+-- Migration 33 : le corps d'une ligne de database devient sa propre page.
+--
+-- Une ligne EST une page (modèle Notion) : son corps n'a rien à faire dans le
+-- document parent, qui le recharge et le remonte à chaque ouverture. Mesuré sur
+-- un export réel : les corps pèsent 53 à 82 % du temps d'ouverture (Tenants
+-- 2062→702 ms, Tous Ambassadeurs 1090→201 ms).
+--
+-- NE PAS DÉPLOYER avant que l'hôte implémente DatabaseRowPages : une ligne
+-- porterait un pageId que rien ne sait monter, et son corps disparaîtrait de
+-- l'écran. Le garde ci-dessous laisse la migration inerte tant que le réglage
+-- d'instance ne l'autorise pas.
+--
+-- Le sous-arbre ENTIER part, pas les enfants directs : les enfants d'un toggle
+-- font partie du corps, et les laisser derrière les rendrait orphelins dans le
+-- document parent — le corps reviendrait en morceaux.
+ALTER TABLE instance_settings ADD COLUMN IF NOT EXISTS row_body_pages boolean NOT NULL DEFAULT false;
+-- Les pages dont le content a ete reecrit ici. `content` est la PROJECTION d'un
+-- journal Yjs : la room compare son empreinte a l'ouverture et refuse le document
+-- (ProjectionDiverged, page-storage.ts:238). Arreter le serveur n'y change rien,
+-- le journal est sur disque. Il faut, pour chacune de ces pages :
+--     POST /api/blok/sync/<page_id>/reset
+-- qui reconstruit le journal DEPUIS content (page-storage.ts:218, prepareReset) et
+-- ejecte les connectes avec le code 4409. C'est le chemin prevu : « Explicit reset
+-- is how the host adopts an externally changed record » (preview.ts:143).
+CREATE TABLE IF NOT EXISTS row_body_migration_resets(
+  page_id text PRIMARY KEY REFERENCES pages(id),
+  rewritten_at timestamptz NOT NULL DEFAULT now(),
+  reset_at timestamptz);
+DO $$
+DECLARE
+  target record;
+  blocks jsonb;
+  row_id text;
+  body jsonb;
+  body_ids text[];
+  new_page_id text;
+BEGIN
+  IF EXISTS (SELECT FROM schema_migrations WHERE version=33) THEN RETURN; END IF;
+  -- Inerte tant que l'hôte ne sait pas monter une page de ligne. On ne marque
+  -- PAS la version dans ce cas : le prochain démarrage, le réglage activé, la
+  -- fera tourner pour de bon.
+  IF NOT coalesce((SELECT row_body_pages FROM instance_settings),false) THEN RETURN; END IF;
+
+  FOR target IN
+    SELECT id, workspace_id, content FROM pages
+    WHERE NOT deleted AND jsonb_typeof(content->'blocks')='array'
+  LOOP
+    blocks := target.content->'blocks';
+
+    LOOP
+      -- La première ligne de cette page qui a encore un corps et pas de page.
+      SELECT b->>'id' INTO row_id
+      FROM jsonb_array_elements(blocks) b
+      WHERE b->>'type'='database-row'
+        AND coalesce(b->'data'->>'pageId','')=''
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(blocks) c WHERE c->>'parent'=b->>'id')
+      LIMIT 1;
+      EXIT WHEN row_id IS NULL;
+
+      -- Tout le sous-arbre, pas seulement les enfants directs.
+      WITH RECURSIVE descendants AS (
+        SELECT b FROM jsonb_array_elements(blocks) b WHERE b->>'parent'=row_id
+        UNION ALL
+        SELECT c FROM descendants d, jsonb_array_elements(blocks) c WHERE c->>'parent'=d.b->>'id'
+      )
+      -- Dans leur nouvelle page, les blocs attaches a la ligne sont des RACINES :
+      -- garder `parent` les laisserait pointer une ligne restee dans le document
+      -- parent, donc orphelins. Les blocs imbriques gardent le leur.
+      SELECT coalesce(jsonb_agg(CASE WHEN b->>'parent'=row_id THEN b - 'parent' ELSE b END),'[]'::jsonb),
+             coalesce(array_agg(b->>'id'),'{}')
+      INTO body, body_ids FROM descendants;
+
+      new_page_id := gen_random_uuid()::text;
+      INSERT INTO pages(id,workspace_id,metadata,content,visibility)
+      VALUES(new_page_id, target.workspace_id,
+             jsonb_build_object('id',new_page_id,'parentId',target.id),
+             jsonb_build_object('blocks',body), 'inherit');
+
+      -- La ligne pointe sa page et cesse de nommer des enfants; le corps sort.
+      SELECT coalesce(jsonb_agg(
+               CASE WHEN b->>'id'=row_id
+                 THEN (b - 'content') || jsonb_build_object('data', coalesce(b->'data','{}'::jsonb) || jsonb_build_object('pageId',new_page_id))
+                 ELSE b END),'[]'::jsonb)
+      INTO blocks
+      FROM jsonb_array_elements(blocks) b
+      WHERE NOT (b->>'id' = ANY(body_ids));
+
+      row_id := NULL;
+    END LOOP;
+
+    IF blocks IS DISTINCT FROM target.content->'blocks' THEN
+      UPDATE pages SET content = jsonb_set(content,'{blocks}',blocks), version = version + 1 WHERE id = target.id;
+      -- Sa projection ne correspond plus a son journal: elle attend son reset.
+      INSERT INTO row_body_migration_resets(page_id) VALUES(target.id) ON CONFLICT DO NOTHING;
+    END IF;
+  END LOOP;
+
+  INSERT INTO schema_migrations(version) VALUES(33);
+END $$;
+
+-- Migration 34 : le titre et l'emoji de la sidebar viennent du document.
+--
+-- Ils vivaient en deux exemplaires : `content.title`/`content.icon`, qui
+-- appartiennent au journal Yjs et que l'editeur ecrit, et `metadata.title`/
+-- `metadata.icon`, l'index que lisent la sidebar, la recherche
+-- (workspace-search.ts) et l'indexation (vector-index.ts). Le client recopiait
+-- l'un dans l'autre a la main (desktop/src/workspace.ts, onChange du pageTitle),
+-- donc les deux pouvaient diverger — un titre faux dans la sidebar.
+--
+-- BEFORE, pas AFTER : on corrige NEW.metadata dans la meme ecriture. Un second
+-- UPDATE relancerait les triggers d'indexation pour rien.
+-- Le trigger ne fait que LIRE content : aucune divergence de projection.
+CREATE OR REPLACE FUNCTION derive_page_metadata() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF jsonb_typeof(NEW.content) <> 'object' THEN RETURN NEW; END IF;
+  -- Un document sans titre ne vide pas l'index: il n'a rien a dire.
+  IF jsonb_typeof(NEW.content->'title') = 'string' THEN
+    NEW.metadata := jsonb_set(NEW.metadata,'{title}',NEW.content->'title');
+  END IF;
+  IF jsonb_typeof(NEW.content->'icon') = 'string' THEN
+    NEW.metadata := jsonb_set(NEW.metadata,'{icon}',NEW.content->'icon');
+  ELSIF jsonb_typeof(NEW.content->'blocks') = 'array' THEN
+    -- Un emoji retire disparait de la cle: l'absence est l'information, et elle
+    -- ne vaut que pour un document complet (il a ses blocs). Le titre, lui,
+    -- n'est jamais efface ainsi: vider l'index ferait perdre le nom dans la
+    -- sidebar d'un document qui n'en porte simplement pas.
+    NEW.metadata := NEW.metadata - 'icon';
+  END IF;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER derive_metadata_insert BEFORE INSERT ON pages
+  FOR EACH ROW EXECUTE FUNCTION derive_page_metadata();
+CREATE OR REPLACE TRIGGER derive_metadata_update BEFORE UPDATE OF content ON pages
+  FOR EACH ROW WHEN (OLD.content IS DISTINCT FROM NEW.content)
+  EXECUTE FUNCTION derive_page_metadata();
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=34) THEN
+    -- Rattrapage : les index deja divergents se recalent sur leur document.
+    UPDATE pages SET metadata=jsonb_set(metadata,'{title}',content->'title')
+      WHERE jsonb_typeof(content->'title')='string'
+        AND metadata->>'title' IS DISTINCT FROM content->>'title';
+    UPDATE pages SET metadata=jsonb_set(metadata,'{icon}',content->'icon')
+      WHERE jsonb_typeof(content->'icon')='string'
+        AND metadata->>'icon' IS DISTINCT FROM content->>'icon';
+    INSERT INTO schema_migrations(version) VALUES(34);
+  END IF;
+END $$;

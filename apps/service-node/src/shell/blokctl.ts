@@ -9,6 +9,7 @@ import { hashPassword, validPassword } from './password.ts';
 import { mailTemplate } from './mail-template.ts';
 import { readInstanceSettings, updateInstanceSettings } from './instance-settings.ts';
 import { mailBackend, passwordAuthAvailable, sendMail, validateAddress } from './mail.ts';
+import { settleRowBodyResets } from './row-body-resets.ts';
 
 const usage = `usage: blokctl <command>
 
@@ -19,7 +20,8 @@ const usage = `usage: blokctl <command>
   blokctl demo seed
   blokctl settings show
   blokctl settings set key=value...
-  blokctl email test <address>`;
+  blokctl email test <address>
+  blokctl rowbodies settle  (reset the documents migration 33 rewrote)`;
 
 const keys = new Map([
   ['name', 'name'],
@@ -35,6 +37,13 @@ export async function runBlokctl(pool: PgPool, args: string[], input = process.s
   if (!(schema.rows[0]?.version >= 7))
     throw new Error('Database schema is behind this blokctl. Start the server to migrate first');
   if (group === 'demo' && action === 'seed' && !rest.length) return seedDemo(pool);
+  if (group === 'rowbodies' && action === 'settle' && !rest.length) {
+    const { failed } = await settleRowBodyResets(pool);
+
+    if (failed.length) throw new Error(`Could not reset: ${failed.map((f) => `${f.pageId} (${f.status})`).join(', ')}`);
+
+    return;
+  }
   if (group === 'user' && action === 'set-password' && rest.length === 1) {
     if (!passwordAuthAvailable()) throw new Error('Password login is disabled with outgoing mail configured');
     const email = validateAddress(rest[0]!);
