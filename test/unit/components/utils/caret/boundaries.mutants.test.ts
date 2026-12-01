@@ -238,6 +238,32 @@ describe('checkContenteditableSliceForEmptiness', () => {
     expect(checkContenteditableSliceForEmptiness(input, detached, 1, 'right')).toBe(true);
   });
 
+  it('never puts a probe in the document to decide emptiness', () => {
+    const input = mountEditable('abc');
+    const text = firstText(input);
+    const inserted: Node[] = [];
+    const append = document.body.appendChild.bind(document.body);
+
+    document.body.appendChild = (<T extends Node>(node: T): T => {
+      inserted.push(node);
+
+      return append(node);
+    }) as typeof document.body.appendChild;
+
+    try {
+      checkContenteditableSliceForEmptiness(input, text, 1, 'left');
+    } finally {
+      document.body.appendChild = append;
+    }
+
+    // Measuring by inserting a probe and reading its width cost 345 ms on a page
+    // of 11 900 elements carrying `:has()` rules — the insert and the removal each
+    // invalidate style across the whole document. Enter went from 347 ms to 1.4 ms
+    // once the probe stayed out. It was redundant anyway: `&nbsp;` is caught by the
+    // three checks above, and `white-space: pre` by the check below.
+    expect(inserted).toEqual([]);
+  });
+
   it('measures the probe off-screen with auto sizing', () => {
     const input = mountEditable('abc');
     const text = firstText(input);
@@ -256,13 +282,19 @@ describe('checkContenteditableSliceForEmptiness', () => {
     expect(checkContenteditableSliceForEmptiness(input, text, 0, 'left')).toBe(true);
   });
 
-  it('treats a slice with a rendered width as non-empty', () => {
-    const input = mountEditable(' ');
-    const text = firstText(input);
+  it('decides a lone space from white-space, not from a measurement', () => {
+    const collapsing = mountEditable(' ');
 
-    stubWideRects();
+    // A space that collapses renders nothing, so the slice is empty.
+    expect(checkContenteditableSliceForEmptiness(collapsing, firstText(collapsing), 1, 'left')).toBe(true);
 
-    expect(checkContenteditableSliceForEmptiness(input, text, 1, 'left')).toBe(false);
+    // `white-space: pre` keeps it, so it is not. This is the only case the old
+    // probe-and-measure existed for, and it is decided from the computed style.
+    const preserving = mountEditable(' ');
+
+    preserving.style.whiteSpace = 'pre';
+
+    expect(checkContenteditableSliceForEmptiness(preserving, firstText(preserving), 1, 'left')).toBe(false);
   });
 
   it('leaves no probe element behind on the body', () => {

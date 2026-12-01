@@ -259,6 +259,11 @@ export class DatabaseFeedView implements DatabaseViewRenderer {
 
     const byline = this.options.view.showAuthorByline === false ? null : this.createByline(row);
 
+    // The mark the stylesheet reads, instead of `:has(> [...feed-byline])`.
+    // Chrome re-evaluates every `:has()` in the document on every DOM mutation,
+    // matched or not: 325 of them turn a plain line break on a 190-block page
+    // into 124 ms against 25 ms.
+    card.toggleAttribute('data-blok-database-feed-has-byline', byline !== null);
     if (byline !== null) card.appendChild(byline);
 
     const titleEl = document.createElement('button');

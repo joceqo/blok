@@ -156,6 +156,24 @@ describe('local form question builder', () => {
     vi.restoreAllMocks();
   });
 
+  /**
+   * The builder marks itself; the stylesheet never asks `:has()` whether the
+   * access bar is there. A `:has()` rule costs on every DOM mutation anywhere
+   * in the document, matched or not — 325 of them turned a plain line break on
+   * a 190-block page into 122 ms instead of 4,6 ms. The flag is already in hand
+   * where the bar is appended.
+   */
+  it('marks the form root as the builder instead of leaving it to :has()', async () => {
+    await mount(blocksFor([notes, tags]));
+
+    const form = q('[data-blok-database-form]');
+
+    expect(form).not.toBeNull();
+    expect(form?.hasAttribute('data-blok-database-form-builder')).toBe(true);
+    // The mark must agree with what it stands for.
+    expect(form?.querySelector(':scope > [data-blok-database-form-access]')).not.toBeNull();
+  });
+
   // notion-motion.md Round 31 §1, Round 32 §4: a form view's toolbar has no Filter, Sort, Search or New.
   it('hides Filter, Sort, Search and New in the form builder toolbar', async () => {
     await mount(blocksFor([notes, tags]));

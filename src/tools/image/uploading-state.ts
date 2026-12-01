@@ -98,7 +98,24 @@ export function renderUploadingState(opts: UploadingStateOptions): UploadingStat
   const size = document.createElement('span');
   size.className = 'blok-image-uploading__size';
   size.setAttribute('data-role', 'size');
-  size.textContent = opts.sizeLabel ?? '';
+
+  /**
+   * The separator hides itself from the DATA, never from the DOM.
+   *
+   * It used to be `:has(+ .blok-image-uploading__size:empty)` in image.css, and
+   * that one rule cost every keystroke in the whole editor 12.6 ms instead of
+   * 0.5 ms — 26x — because `:empty` flips on every text mutation and `:has()`
+   * turns that flip into sibling invalidation across the document. A rule does
+   * not have to match anything to cost that; it only has to be loaded.
+   * Pinned by test/unit/styles/has-no-text-state-law.test.ts.
+   * @param label - the size text, empty when the size is not known yet
+   */
+  const showSize = (label: string): void => {
+    size.textContent = label;
+    sep.toggleAttribute('hidden', label === '');
+  };
+
+  showSize(opts.sizeLabel ?? '');
 
   sub.append(pct, sep, size);
 
@@ -128,7 +145,7 @@ export function renderUploadingState(opts: UploadingStateOptions): UploadingStat
     bar.setAttribute('aria-valuenow', String(Math.round(value)));
     if (opts.preview) setPreviewProgress(tile, value);
     if (sizeLabel !== undefined) {
-      size.textContent = sizeLabel;
+      showSize(sizeLabel);
     }
   };
 

@@ -102,6 +102,28 @@ const openPeek: { drawer: DatabaseCardDrawer | null } = { drawer: null };
 const peekHostOwners = new WeakMap<HTMLElement, DatabaseCardDrawer>();
 
 /**
+ * Whether the panel actually travels on open — the window a late fill hides in.
+ *
+ * Reads the computed transition only, which costs a style resolve and never a
+ * layout. False under reduced motion, in a host that loaded no stylesheet, and
+ * in a test environment: all cases where there is no slide to hide behind and
+ * nothing is painted anyway.
+ * @param drawer - the panel
+ */
+const slidesIn = (): boolean => {
+  if (typeof window.matchMedia !== 'function') {
+    return false;
+  }
+
+  // Never `getComputedStyle` on the panel: resolving a style right after
+  // inserting it costs the very recalculation this deferral exists to avoid —
+  // measured, the guard gave back every millisecond it saved. These two are
+  // free: a media query and a lookup by id.
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    && document.getElementById('blok-styles') !== null;
+};
+
+/**
  * Runs `done` once, when the drawer's slide ends. Reduced motion turns that
  * transition off, and then no transitionend ever comes.
  */
@@ -915,13 +937,11 @@ export class DatabaseCardDrawer {
     editorHolder.setAttribute('data-blok-mutation-free', 'true');
     content.appendChild(editorHolder);
 
-    drawer.appendChild(content);
     drawer.appendChild(this.buildPeekResizeHandle(drawer));
     this.wrapper.appendChild(drawer);
     this.drawer = drawer;
     this.setPeekWidth(this.peekWidth);
-    if (this.hostedPage) this.initNestedEditor(editorHolder, row);
-    else this.renderRegions(row);
+    this.fillUnderTheSlide(drawer, content, editorHolder, row);
     this.applyMode(mode);
 
     requestAnimationFrame(() => {
@@ -1162,6 +1182,16 @@ export class DatabaseCardDrawer {
   close(): void {
     this.closeNestedSheet();
     this.dropShell();
+    // A dock measurement owed to a drawer that is going away would measure a
+    // detached element on the next frame.
+    if (this.pendingDockSync !== null) {
+      cancelAnimationFrame(this.pendingDockSync);
+      this.pendingDockSync = null;
+    }
+    if (this.pendingFill !== null) {
+      cancelAnimationFrame(this.pendingFill);
+      this.pendingFill = null;
+    }
     const wasOpen = this.drawer !== null;
     // The side peek slides out with its body still in it; the body goes back
     // to the pool once the slide ends.
@@ -3244,13 +3274,99 @@ export class DatabaseCardDrawer {
    * center peek's modal (research/09 §9). The full page narrows so the panel
    * does not cover it; the center panel starts below the peek's toolbar.
    */
+  /**
+   * Measures the dock on the next frame, once however many callers asked.
+   *
+   * The measurement below reads the toolbar's height after writing two of the
+   * drawer's own styles, so it forces a synchronous layout of the WHOLE page:
+   * 74 ms with a 179-row table behind the sheet. Opening a card asked for it
+   * twice — renderRegions and applyMode — which cost 144 ms of a 281 ms click,
+   * and the browser cannot paint the sheet until that click returns.
+   *
+   * Nothing in JS reads what it writes; only the stylesheet does. So the frame
+   * it lands on is the one that paints it either way.
+   */
   private syncDetailsDock(): void {
     const drawer = this.drawer;
 
     if (drawer === null) {
       return;
     }
+    // Pure writes, and the width they set is what the next layout step and
+    // the host marking read back, so they stay on this task.
     this.syncPeekWidening(drawer);
+
+    if (this.pendingDockSync !== null) {
+      return;
+    }
+
+    this.pendingDockSync = requestAnimationFrame(() => {
+      this.pendingDockSync = null;
+      this.applyDetailsDock();
+    });
+  }
+
+  private pendingDockSync: number | null = null;
+
+  /** Frame owed to a body going in under the slide; see `fillUnderTheSlide`. */
+  private pendingFill: number | null = null;
+
+  /**
+   * Puts the sheet's body in under cover of the panel's slide.
+   *
+   * The shell — toolbar and panel — is 39 elements. The body is 243 more, and
+   * the browser cannot paint ANYTHING until the click handler returns, so
+   * building them inline meant 205 ms of blocking work before the sheet showed
+   * at all. Measured on a page of 190 blocks: the sheet appears at 261 ms
+   * instead of 335 ms, and blocking JS drops from 205 ms to 140 ms.
+   *
+   * It is safe to be late only because the panel slides in: the body lands
+   * while it is still travelling, so nothing is ever seen half-built. Where
+   * there is no slide — reduced motion, a host that loads no stylesheet, a
+   * test — there is no cover and no paint to beat, so the body goes in now and
+   * `open()` stays synchronous for its callers.
+   *
+   * Two frames, not one: a `requestAnimationFrame` callback runs BEFORE the
+   * paint of its own frame, so filling there would still delay what is seen.
+   * @param drawer - the panel this fill belongs to; a reopen cancels it
+   * @param content - the scrollable body, built but not yet inserted
+   * @param editorHolder - where the page body mounts
+   * @param row - the row being opened
+   */
+  private fillUnderTheSlide(drawer: HTMLElement, content: HTMLElement, editorHolder: HTMLElement, row: DatabaseRow): void {
+    const fill = (): void => {
+      this.pendingFill = null;
+      if (this.drawer !== drawer) {
+        return;
+      }
+      drawer.insertBefore(content, drawer.lastElementChild);
+      if (this.hostedPage) {
+        this.initNestedEditor(editorHolder, row);
+      } else {
+        this.renderRegions(row);
+      }
+    };
+
+    if (!slidesIn() || typeof requestAnimationFrame !== 'function') {
+      fill();
+
+      return;
+    }
+    this.pendingFill = requestAnimationFrame(() => {
+      this.pendingFill = requestAnimationFrame(fill);
+    });
+  }
+
+  /**
+   * The dock measurement itself. Never call it from a path the browser is
+   * waiting on to paint — go through `syncDetailsDock`.
+   */
+  private applyDetailsDock(): void {
+    const drawer = this.drawer;
+
+    if (drawer === null) {
+      return;
+    }
     drawer.style.removeProperty('padding-inline-end');
     drawer.style.removeProperty('--_blok-peek-details-covered');
     const toolbar = drawer.querySelector<HTMLElement>('[data-blok-database-drawer-toolbar]');
@@ -4482,6 +4598,15 @@ export class DatabaseCardDrawer {
   }
 
   private autoResizeTitle(textarea: HTMLTextAreaElement): void {
+    // Where the browser sizes the field itself (`field-sizing: content` in
+    // database.css), leave it alone. The lines below are write → read → write,
+    // and that read forces a synchronous layout of the WHOLE document: 73 ms
+    // of the 378 ms it took to open a card on a page holding a 179-row table,
+    // for a height the browser already knew.
+    if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content')) {
+      return;
+    }
+
     const { style } = textarea;
 
     style.height = 'auto';

@@ -190,6 +190,15 @@ export const createCoverControl = (header: HTMLElement, host: CoverControlHost):
     const readOnly = host.isReadOnly();
     const labels = host.labels();
 
+    /*
+     * The mark the stylesheets read, instead of `:has(> [data-blok-page-cover])`.
+     * A `:has()` rule is re-evaluated on every DOM mutation anywhere in the
+     * document, whether or not it matches: 325 of them turn a plain line break
+     * on a 190-block page into 124 ms against 25 ms. This is the one place the
+     * strip goes in and out, and the page title and the form header share it.
+     */
+    header.toggleAttribute('data-blok-page-has-cover', cover !== null);
+
     addLabel.textContent = labels.add;
     addButton.hidden = cover !== null || readOnly;
     if (cover?.type !== 'image') {

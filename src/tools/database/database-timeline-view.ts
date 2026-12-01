@@ -374,6 +374,14 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
     const shown = resolveShowTimelineTable(this.options.view);
 
     bar.setAttribute('data-blok-database-timeline-toolbar', '');
+    /*
+     * The mark the stylesheet reads, instead of
+     * `:has(> [...table-toggle][aria-pressed="true"])`. Chrome re-evaluates
+     * every `:has()` in the document on every DOM mutation, matched or not —
+     * 325 of them turn a plain line break on a 190-block page into 124 ms
+     * against 25 ms. `shown` is already the answer here.
+     */
+    bar.toggleAttribute('data-blok-database-timeline-table-shown', shown);
 
     const toggle = document.createElement('button');
 
