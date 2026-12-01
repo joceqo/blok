@@ -117,6 +117,61 @@ JS costs more than it saves and desynchronises. They are 48 of the ~190 left.
   before the measurement; intermediate points come out *slower* than the
   baseline. Only the endpoints (all rules, no rules) are trustworthy.
 
+## How any of this was found
+
+Not by reading the code. Every cause below was found by measuring, and three of
+them contradicted what the code looked like it was doing.
+
+**Start from the gesture the user names, not from a profile.** "Typing is slow"
+became: `/` costs 3 ms, each letter 1 ms, **Enter 327 ms**. The slowness was
+never where it was reported.
+
+**Keep a control on the same page.** A bare `<div contenteditable>` appended to
+the document, typed into with `execCommand('insertText')`, costs 0,2 ms. The
+same keystroke in a Blok block cost 15 ms. That gap — 19× — is the only number
+that matters, and it removes every argument about machine speed or page size.
+
+**Split JS from style before anything else.** Disable every stylesheet
+(`[...document.styleSheets].forEach(s => s.disabled = true)`) and repeat the
+gesture. Typing went 12 ms → 0,5 ms, Enter 350 ms → 9 ms: 97 % was style, so
+there was no point reading JS. This one line redirected the whole investigation
+twice.
+
+**Then bisect the rules by neutralising `selectorText`.** Set it to a selector
+that matches nothing, measure, set it back. Reversible, touches no file, runs in
+seconds. This found the single `:has(+ .size:empty)` rule out of 325 — and,
+later, that the cost splits along structural vs focus/hover rather than along
+any file or feature.
+
+**Wrap the APIs that force layout, with timing and a stack.** `getBoundingClientRect`,
+`getComputedStyle`, `offsetTop/Width/Height`, `clientHeight`, `scrollTop`,
+`getSelection` — record anything over a few milliseconds with
+`new Error().stack`. That is how the probe `<div>` on `document.body` surfaced,
+and how four separate 60 ms reads inside one card-drawer open were named.
+
+**Wrap DOM writes the same way** (`setAttribute`, `appendChild`, `classList`)
+when the reads come up empty. A keystroke turned out to write exactly two
+attributes — which ruled out "too many mutations" and left style invalidation
+as the only candidate.
+
+**Replay the same work in a replica.** The bold tool's observer was blamed for
+7,7 s of a page load. Re-running its exact workload — 3 017 mutation records,
+2 723 added nodes — in a hand-written observer took **3 ms**. Adding one
+`window.getSelection()` per batch took it to **9 805 ms**. That is the whole
+finding, and it took two minutes.
+
+**Distrust the JS profiler on two counts.** A sampling profiler attributes
+*forced layout* to the JS frame that triggered it, so a function's self-time can
+be large while its own code costs nothing — that is exactly how 7,7 s was
+misattributed for an evening. And its sampling is unreliable here: the same
+workload returned 352 samples once and 14 the next time. Cross-check anything it
+says with a stopwatch and a control.
+
+**Beware `requestAnimationFrame`.** Its callback runs *before* the paint of its
+own frame. Deferring work there does not let anything paint sooner; it takes two
+frames. A deferral that looked free cost 66 broken tests before this was
+understood.
+
 ## How to measure, if you want to check progress
 
 In the page, median of three, on a block at the end of a long document:
