@@ -38,19 +38,18 @@
   [data-desktop-page-identity]:has(.blok-page-views) { flex-basis: 108px; }
   [data-desktop-page-identity]:has(.blok-page-views) + [data-desktop-page-actions] { margin-inline-start: auto; }
 }
-[data-desktop-document]:has(> .blok-board-stage) {
+[data-desktop-whiteboard] > [data-desktop-document] {
   width: 100%;
   min-height: 0;
   padding: 0;
 }
-[data-desktop-cover]:has(~ [data-desktop-document] > .blok-board-stage),
-:has(> [data-desktop-document] > .blok-board-stage) > [data-desktop-floating-toc] { display: none; }
-[data-blok-agent-editor]:has(> [data-desktop-document] > .blok-board-stage) {
+[data-desktop-whiteboard] > :is([data-desktop-cover], [data-desktop-floating-toc]) { display: none; }
+[data-blok-agent-editor][data-desktop-whiteboard] {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
-:is([data-blok-agent-editor], [data-desktop-shell]) > [data-desktop-document]:has(> .blok-board-stage) {
+:is([data-blok-agent-editor], [data-desktop-shell])[data-desktop-whiteboard] > [data-desktop-document] {
   display: flex;
   flex: 1;
   min-height: 0;

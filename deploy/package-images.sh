@@ -20,6 +20,7 @@ for target in service web; do
 done
 docker save -o "$out/images.tar" "$app" "$web"
 cp compose.images.yaml "$out/compose.yaml"
+cp compose.web-proxy.yaml "$out/"
 cp stack.sh install.sh upgrade.sh backup.sh restore.sh "$out/"
 sed -e "s|^APP_IMAGE=.*|APP_IMAGE=$app|" -e "s|^WEB_IMAGE=.*|WEB_IMAGE=$web|" .env.example > "$out/.env.example"
 printf '%s\n' "$commit" > "$out/source-commit"

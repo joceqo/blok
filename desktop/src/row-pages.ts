@@ -7,7 +7,7 @@ export type { RowPagesDeps };
 /**
  * The host side of database row pages.
  *
- * `lookup` answers null: since server migration 31 a row carries its own
+ * `lookup` answers null: since server migration 33 a row carries its own
  * `pageId`, so there is no row→page directory to consult. `copyFromLegacy` and
  * `reconcileLegacy` belong to the OTHER migration — a legacy body kept in a
  * richText property — which this host does not perform; they refuse rather than

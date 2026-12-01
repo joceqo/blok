@@ -1,4 +1,6 @@
 import {shellText, shellLocale} from '../shell-i18n';
+import {notifyCalendarChanged} from '../calendar-store';
+import {readTimeZone} from '../display-preferences';
 import {Fragment, createRef, useId, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
@@ -36,6 +38,12 @@ function WorkspaceTarget({name}: {name: string}) {
 }
 
 function Description({item}: {item: WorkspaceNotification}) {
+  if (item.type === 'calendar_proposal') {
+    return <><strong>{item.actorName}</strong> {shellText('propose un autre créneau pour')} <strong>{item.eventTitle}</strong>.</>;
+  }
+  if (item.type === 'calendar_proposal_accepted' || item.type === 'calendar_proposal_declined') {
+    return <>{item.type === 'calendar_proposal_accepted' ? shellText('Votre proposition a été acceptée pour') : shellText('Votre proposition a été refusée pour')} <strong>{item.eventTitle}</strong>.</>;
+  }
   if (item.type === 'calendar_invitation') {
     return <><strong>{item.actorName || shellText("Un membre")}</strong> {shellText("vous invite à")} <strong>{item.eventTitle}</strong>.</>;
   }
@@ -50,6 +58,13 @@ function Description({item}: {item: WorkspaceNotification}) {
 }
 
 function Decision({item}: {item: WorkspaceNotification}) {
+  if (item.type === 'calendar_proposal' && item.proposedStart && item.eventStart) {
+    const format = new Intl.DateTimeFormat(shellLocale(), item.eventAllDay ? {dateStyle:'medium',timeZone:'UTC'} :
+      {dateStyle:'medium',timeStyle:'short',timeZone:readTimeZone()});
+    return <p data-inbox-decision="">{shellText('Créneau actuel · {date}', {date:format.format(new Date(item.eventStart))})}<br/>
+      {shellText('Créneau proposé · {date}', {date:format.format(new Date(item.proposedStart))})}</p>;
+  }
+  if (item.type === 'calendar_proposal_accepted' || item.type === 'calendar_proposal_declined') return null;
   if (item.type === 'calendar_invitation') {
     if (!item.eventStart) return null;
     const date = new Date(item.eventStart);
@@ -67,7 +82,7 @@ function Decision({item}: {item: WorkspaceNotification}) {
   return <p data-inbox-decision="">{approved ? shellText("Approuvée") : shellText("Refusée")}{actor && <> {shellText("par")} {actor}</>} {shellText("le")} <time dateTime={at}>{dates.format(new Date(at))}</time></p>;
 }
 
-type RowAction = 'read' | 'archive';
+type RowAction = 'read' | 'archive' | 'accept' | 'decline';
 type RowActions = {
   onAction: (item: WorkspaceNotification, action: RowAction, row: HTMLLIElement) => Promise<void>;
   onManage?: () => void;
@@ -99,6 +114,10 @@ function NotificationRow({item, today, onAction, onManage, onOpenPage}: RowActio
     <time data-inbox-date="" dateTime={item.createdAt} title={dates.format(created)} aria-label={dates.format(created)}>{format.format(created)}</time>
     {item.requestMessage && <blockquote data-inbox-message="">{item.requestMessage}</blockquote>}
     <Decision item={item}/>
+    {item.type === 'calendar_proposal' && <div data-inbox-proposal-actions="">
+      <button type="button" disabled={saving} onClick={()=>void apply('accept')}>{shellText('Accepter le créneau')}</button>
+      <button type="button" disabled={saving} onClick={()=>void apply('decline')}>{shellText('Refuser')}</button>
+    </div>}
     {item.pageId && onOpenPage && <button type="button" data-inbox-open-request="" aria-describedby={titleId} onClick={() => onOpenPage(item.pageId!)}>{shellText("Ouvrir la page")}</button>}
     {canManage && <button type="button" data-inbox-open-request="" onClick={onManage} aria-describedby={titleId}><span data-inbox-read-label="">{shellText("Voir les demandes")}</span></button>}
     <div data-inbox-row-actions="" role="group" aria-describedby={titleId} aria-label={shellText("Actions de la notification")}>
@@ -201,7 +220,12 @@ function NotificationList({options, handle, attachActions}: {
     if (!signal || signal.aborted) return;
     setError('');
     try {
-      if (action === 'archive') await setNotificationArchived(options, item.id, !item.archivedAt, signal);
+      if (action === 'accept' || action === 'decline') {
+        if (!item.proposalEventId) return;
+        const path = '/api/workspaces/' + encodeURIComponent(options.slug) + '/calendar/' + encodeURIComponent(item.proposalEventId);
+        await options.client.request(path + '/proposals/' + encodeURIComponent(item.id), {method:'POST',signal,body:JSON.stringify({decision:action})});
+        notifyCalendarChanged();
+      } else if (action === 'archive') await setNotificationArchived(options, item.id, !item.archivedAt, signal);
       else await setNotificationRead(options, item.id, !item.readAt, signal);
       if (signal.aborted) return;
       if (row.contains(document.activeElement) && (action === 'archive' || filter === 'unread')) {
@@ -209,7 +233,10 @@ function NotificationList({options, handle, attachActions}: {
       }
       await load();
     } catch {
-      if (!signal.aborted) setError(action === 'archive' ? shellText("Impossible de modifier l’archivage. Réessayez.") : shellText("Impossible de marquer la notification. Réessayez."));
+      if (!signal.aborted && (action === 'accept' || action === 'decline')) {
+        await load(true);
+        setError(shellText('Impossible de traiter cette proposition.'));
+      } else if (!signal.aborted) setError(action === 'archive' ? shellText("Impossible de modifier l’archivage. Réessayez.") : shellText("Impossible de marquer la notification. Réessayez."));
     }
   }
   async function markAllRead() {

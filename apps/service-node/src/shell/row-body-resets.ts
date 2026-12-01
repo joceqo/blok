@@ -3,9 +3,9 @@ import type { PgPool } from '../db/pool.ts';
 import { blokTicket } from '../tickets/hmac.ts';
 
 /**
- * Settles the documents migration 31 rewrote.
+ * Settles the documents migration 33 rewrote.
  *
- * `pages.content` is the projection of a Yjs journal. Migration 31 rewrites it
+ * `pages.content` is the projection of a Yjs journal. Migration 33 rewrites it
  * in SQL, so the journal no longer agrees: the room throws ProjectionDiverged
  * and the page stops opening. The cure is the room's own reset, which rebuilds
  * the journal FROM content (page-storage.ts:218) — "Explicit reset is how the

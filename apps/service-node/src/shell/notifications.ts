@@ -13,7 +13,9 @@ const visibleToRecipient = `n.workspace_id=$1 AND n.recipient_id=$2 AND (
   n.type <> 'join_requested' OR EXISTS (
     SELECT FROM memberships m WHERE m.workspace_id=n.workspace_id AND m.user_id=n.recipient_id AND m.role='admin'
   )
-) AND (n.page_id IS NULL OR n.page_id=ANY($3::text[]))`;
+) AND (n.proposal_event_id IS NULL OR EXISTS (
+  SELECT FROM memberships m WHERE m.workspace_id=n.workspace_id AND m.user_id=n.recipient_id
+)) AND (n.page_id IS NULL OR n.page_id=ANY($3::text[]))`;
 
 async function pageAccess(db: PoolClient, workspace: string, user: string): Promise<string[]> {
   const {rows: [member]} = await db.query<{role: Role}>(`SELECT m.role FROM memberships m
@@ -41,16 +43,17 @@ export function workspaceNotifications(pool: PgPool) {
            ORDER BY (read_at IS NULL) DESC,created_at DESC,id DESC LIMIT 50
          )
          SELECT n.id,n.type,n.created_at AS "createdAt",n.read_at AS "readAt",n.archived_at AS "archivedAt",
+           n.proposal_event_id AS "proposalEventId",n.proposed_start AS "proposedStart",
            e.title AS "eventTitle", e.starts_at AS "eventStart", e.all_day AS "eventAllDay", n.page_id AS "pageId",p.metadata->>'title' AS "pageTitle",totals.unread,w.name AS "workspaceName",nullif(j.message,'') AS "requestMessage",
            (j.status='pending') AS "requestPending",
-           coalesce(nullif(u.name,''), CASE WHEN n.type='join_requested' THEN u.email WHEN n.page_id IS NOT NULL THEN '' ELSE 'Un administrateur' END) AS "actorName",
+           coalesce(nullif(u.name,''), CASE WHEN n.type IN ('join_requested','calendar_proposal','calendar_proposal_accepted','calendar_proposal_declined') THEN u.email WHEN n.page_id IS NOT NULL THEN '' ELSE 'Un administrateur' END) AS "actorName",
            CASE WHEN d.id IS NOT NULL THEN jsonb_build_object(
              'status', CASE WHEN d.type='join_approved' THEN 'approved' ELSE 'rejected' END,
              'actorName',coalesce(nullif(reviewer.name,''),'Un administrateur'),
              'isMe',d.actor_id=n.recipient_id,'at',d.created_at
            ) END AS decision
          FROM totals LEFT JOIN page n ON TRUE
-         LEFT JOIN workspace_calendar_events e ON e.workspace_id=n.workspace_id AND e.id=n.event_id
+         LEFT JOIN workspace_calendar_events e ON e.workspace_id=n.workspace_id AND e.id=coalesce(n.proposal_event_id,n.event_id)
          LEFT JOIN pages p ON p.id=n.page_id
          LEFT JOIN users u ON u.id=n.actor_id
          LEFT JOIN workspaces w ON w.id=n.workspace_id
@@ -63,8 +66,9 @@ export function workspaceNotifications(pool: PgPool) {
         [workspace_id, user_id, await pageAccess(db,workspace_id,user_id), c.req.query('archived') === '1'],
       );
       return {
-        notifications: rows.filter(row => row.id !== null).map(({ unread, decision, requestMessage, requestPending, pageId, pageTitle, eventTitle, eventStart, eventAllDay, ...notification }) => ({
+        notifications: rows.filter(row => row.id !== null).map(({ unread, decision, requestMessage, requestPending, pageId, pageTitle, eventTitle, eventStart, eventAllDay, proposalEventId, proposedStart, ...notification }) => ({
           ...notification,
+          ...(proposalEventId && {proposalEventId,proposedStart}),
           ...(eventTitle && {eventTitle, eventStart, eventAllDay}),
           ...(pageId && {pageId, pageTitle}),
           ...(decision && { decision }),

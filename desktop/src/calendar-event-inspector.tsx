@@ -2,8 +2,12 @@ import {shellText} from './shell-i18n';
 import {WORKSPACE_ROLES} from './access-vocabulary';
 import {useEffect, useRef, useState} from 'react';
 import {CalendarDays, Check, ChevronDown, Download, ExternalLink, FileText, Users, Trash2, X} from 'lucide-react';
+import {CalendarTimeProposal} from './calendar-time-proposal';
+import {ParticipantAvatar} from './calendarcn/components/event-detail-participants';
 import {EventDetailPanel} from './calendarcn/components/event-detail-panel';
 import {Button} from './calendarcn/components/ui/button';
+import {Dialog, DialogContent, DialogTitle, DialogTrigger} from './calendarcn/components/ui/dialog';
+import type {ParticipantResponse} from './calendarcn/components/calendar-types';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuTrigger,
@@ -26,6 +30,20 @@ interface InspectorProps {
 }
 
 interface Choice {id: string; title: string}
+
+type Participant = Choice & {response?: ParticipantResponse};
+const participantPreviewLimit = 4;
+
+function ParticipantList({participants, compact = false}: {participants: Participant[]; compact?: boolean}) {
+  return <ul aria-label={shellText("Participants")}
+    className={compact ? 'space-y-1 px-2' : 'max-h-[min(60dvh,24rem)] space-y-1 overflow-y-auto p-1'}
+    tabIndex={compact ? undefined : 0}>
+    {participants.map(({id, title, response}) => <li key={id} className="flex min-h-7 items-center gap-2 text-sm">
+      <ParticipantAvatar label={title} response={response}/>
+      <span className={compact ? 'min-w-0 truncate' : 'min-w-0 wrap-anywhere'} title={compact ? title : undefined}>{title}</span>
+    </li>)}
+  </ul>;
+}
 
 function FieldMenu({label, value, items, onChange}: {
   label: string;
@@ -89,6 +107,12 @@ export function CalendarEventInspector({options, event, existing, owner, onClose
     return () => controller.abort();
   }, [remote, event.source]);
   const members = directory?.key === remote?.preferenceKey ? directory?.members : undefined;
+  const participants: Participant[] = (participantIds ?? []).map(id => ({
+    id,
+    title: members?.find(member => member.id === id)?.title ?? WORKSPACE_ROLES.member,
+    response: id === me ? myResponse : event.participantResponses?.[id],
+  }));
+  const remaining = participants.length - participantPreviewLimit;
   const draft = {...fromCalendarCN(current, event), pageId, participantIds};
   const inviting = participantIds?.some(id => !event.participantIds?.includes(id));
   const [extraPages, setExtraPages] = useState<{id:string; pages:Choice[]; failed?:boolean}>();
@@ -156,6 +180,8 @@ export function CalendarEventInspector({options, event, existing, owner, onClose
   return <section aria-label={heading} data-calendar-event-inspector="" aria-busy={pending}
     className="min-w-0 pb-4 text-calendar-detail-foreground"
     onKeyDown={e => {
+      // Dialogs rendered in the calendar portal handle Escape themselves.
+      if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
       if (e.key === 'Escape' && !e.defaultPrevented && !e.nativeEvent.isComposing && !pending) {
         e.preventDefault();
         e.stopPropagation();
@@ -167,6 +193,8 @@ export function CalendarEventInspector({options, event, existing, owner, onClose
       headerActions={<Button type="button" size="icon" variant="ghost" className="size-7"
         disabled={pending} aria-label={shellText("Fermer la fiche")} onClick={onClose}><X className="size-4"/></Button>}/>
     <div className="space-y-1 border-b border-calendar-sidebar-border px-3 py-2">
+      {existing && remote && event.canPropose && !event.source &&
+        <CalendarTimeProposal event={event} remote={remote} onChanged={onChanged}/>}
       {roomLabel && <div className="flex min-h-8 items-center gap-2">
         <CalendarDays className="size-4 shrink-0 text-calendar-detail-muted"/>
         <FieldMenu label={shellText("Agenda")} value={target ?? ''} items={canChooseSpace
@@ -175,7 +203,17 @@ export function CalendarEventInspector({options, event, existing, owner, onClose
       </div>}
       {remote && !event.source && <div className="flex min-h-8 items-start gap-2 py-1">
         <Users className="mt-1.5 size-4 shrink-0 text-calendar-detail-muted"/>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
+          {participants.length > 0 && <ParticipantList participants={participants.slice(0, participantPreviewLimit)} compact/>}
+          {remaining > 0 && <Dialog>
+            <DialogTrigger render={<Button type="button" size="sm" variant="ghost"/>}>
+              {remaining === 1 ? shellText("Voir 1 autre participant") : shellText("Voir les {remaining} autres", {remaining})}
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md">
+              <DialogTitle className="pe-8">{shellText("{total} participants", {total:participants.length})}</DialogTitle>
+              <ParticipantList participants={participants}/>
+            </DialogContent>
+          </Dialog>}
           {editable && <DropdownMenu>
             <DropdownMenuTrigger render={<Button type="button" size="sm" variant="ghost" disabled={pending || !members?.length}/>}>
               {shellText("Ajouter des participants")}
@@ -188,9 +226,6 @@ export function CalendarEventInspector({options, event, existing, owner, onClose
             </DropdownMenuContent>
           </DropdownMenu>}
           {directory?.key === remote.preferenceKey && directory.failed && <p role="status">{shellText("Liste des membres indisponible.")}</p>}
-          {!!participantIds?.length && <p className="px-2 text-sm" aria-label={shellText("Participants")}>
-            {participantIds.map(id => members?.find(member => member.id === id)?.title ?? WORKSPACE_ROLES.member).join(', ')}
-          </p>}
           {respondable && <div className="flex flex-wrap gap-1 px-2 pt-1" aria-label={shellText("Votre réponse")}>
             {([['accepted', "Accepter"], ['tentative', "Peut-être"], ['declined', "Refuser"]] as const).map(([value, label]) =>
               <Button key={value} type="button" size="sm"

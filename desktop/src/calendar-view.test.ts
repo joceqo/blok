@@ -258,6 +258,68 @@ it('uses a single right panel and returns focus to the opener when cancelling a 
   expect(store.save).not.toHaveBeenCalled();
 });
 
+it('keeps a guest out of every field of a meeting somebody else organizes', async () => {
+  const event = fixture('2026-11-25','2026-11-26',{allDay:true,readOnly:true});
+  const {store} = setup(async()=>[event]);
+  const meeting = await chip(event.id);
+  const move = new KeyboardEvent('keydown',{key:'ArrowRight',altKey:true,bubbles:true,cancelable:true});
+  meeting.dispatchEvent(move);
+  expect(store.save).not.toHaveBeenCalled();
+  meeting.click();
+  expect((await input()).readOnly).toBe(true);
+  const allDay = await labeled('Toute la journée');
+  expect(allDay.getAttribute('aria-disabled')).toBe('true');
+  allDay.click();
+  expect(store.save).not.toHaveBeenCalled();
+});
+
+it('shows each invited member and their answer in the read-only inspector', async () => {
+  const members = [{id:'lou',title:'Lou'}, {id:'sam',title:'sam@example.test'}];
+  const event = fixture('2026-11-25','2026-11-26',{
+    allDay:true, readOnly:true, participantIds:['lou','sam'], participantResponses:{lou:'accepted'},
+  });
+  const request = vi.fn(async (url:string) => url.endsWith('/invitees') ? {members} : {members:[],feeds:[],connected:false});
+  const store = {...createStore(async()=>[event]),remote:{base:'/calendar',preferenceKey:'test',accountId:'moi',
+    client:{request} as unknown as NonNullable<CalendarStore['remote']>['client']}};
+  setup(store.list, {store});
+  (await chip(event.id)).click();
+  const list = await element('ul[aria-label="Participants"]');
+  await vi.waitFor(() => expect([...list.children].map(row => row.lastElementChild?.textContent))
+    .toEqual(['Lou','sam@example.test']));
+  expect(list.children[0]?.querySelector('[role=img]')).toBeTruthy();
+  expect(list.children[1]?.querySelector('[role=img]')).toBeNull();
+  expect(document.querySelector('[data-calendar-event-inspector]')?.textContent).not.toContain('Ajouter des participants');
+});
+
+it('limits the participant preview and opens the complete list with full names and responses', async () => {
+  const longName = 'alexandria.sofia.martin@example.test';
+  const members = [longName,'Lou','Sam','Camille','Noé','Léa','Nora'].map((title,index) => ({id:String(index),title}));
+  const event = fixture('2026-11-25','2026-11-26',{
+    allDay:true,readOnly:true,participantIds:members.map(member => member.id),participantResponses:{'6':'accepted'},
+  });
+  const request = vi.fn(async (url:string) => url.endsWith('/invitees') ? {members} : {members:[],feeds:[],connected:false});
+  const store = {...createStore(async()=>[event]),remote:{base:'/calendar',preferenceKey:'test',accountId:'moi',
+    client:{request} as unknown as NonNullable<CalendarStore['remote']>['client']}};
+  setup(store.list,{store});
+  (await chip(event.id)).click();
+
+  const trigger = await button('Voir les 3 autres');
+  const preview = await element('ul[aria-label="Participants"]');
+  expect(preview.children).toHaveLength(4);
+  await vi.waitFor(() => expect(preview.querySelector('.truncate')?.getAttribute('title')).toBe(longName));
+  trigger.focus();
+  trigger.click();
+
+  const dialog = await element('[role="dialog"]');
+  expect(dialog.querySelector('h2')?.textContent).toBe('7 participants');
+  expect([...dialog.querySelectorAll('li')].map(row => row.lastElementChild?.textContent)).toEqual(members.map(member => member.title));
+  expect(dialog.querySelector('li:last-child [role="img"]')).toBeTruthy();
+  must(dialog.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')).click();
+  await vi.waitFor(()=>expect(document.querySelector('[role="dialog"]')).toBeNull());
+  expect(document.querySelector('[data-calendar-event-inspector]')).toBeTruthy();
+  await vi.waitFor(()=>expect(document.activeElement).toBe(trigger));
+});
+
 it('keeps participants in the draft until the organizer confirms the invitation', async () => {
   const event = fixture('2026-11-25','2026-11-26',{allDay:true});
   const request = vi.fn(async (url:string) => {
@@ -276,4 +338,21 @@ it('keeps participants in the draft until the organizer confirms the invitation'
   expect(store.save).not.toHaveBeenCalled();
   (await button('Enregistrer et inviter')).click();
   await vi.waitFor(()=>expect(store.save).toHaveBeenCalledWith(expect.objectContaining({id:event.id,participantIds:['lou']})));
+});
+
+it('submits an all-day suggestion without saving or moving the invited meeting', async () => {
+  const event = fixture('2026-11-25','2026-11-27',{allDay:true,readOnly:true,canPropose:true,participantIds:['guest']});
+  const request = vi.fn(async (_url:string,_init?:RequestInit) => ({members:[],feeds:[],connected:false}));
+  const store = {...createStore(async()=>[event]),remote:{base:'/calendar',preferenceKey:'test',accountId:'guest',
+    client:{request} as unknown as NonNullable<CalendarStore['remote']>['client']}};
+  setup(store.list,{store,canEdit:false});
+  (await chip(event.id)).click();
+  (await button('Proposer un autre créneau')).click();
+  const field = await element<HTMLInputElement>('input[type=date]');
+  type(field,'2026-12-01');
+  (await button('Envoyer la proposition')).click();
+  await vi.waitFor(()=>expect(request).toHaveBeenCalledWith('/calendar/'+event.id+'/proposals',
+    {method:'PUT',body:JSON.stringify({start:'2026-12-01',revision:1})}));
+  expect(await button('Modifier la proposition')).toBeDefined();
+  expect(store.save).not.toHaveBeenCalled();
 });

@@ -902,6 +902,90 @@ describe('DatabaseCardDrawer', () => {
       expect(titleEl.style.height).toBe('96px');
     });
 
+    it('puts the body in under the slide, and right away when there is no slide', async () => {
+      const body = (wrapper: HTMLElement): Element | null =>
+        wrapper.querySelector('[data-blok-database-drawer-content]');
+
+      // No slide (no stylesheet, reduced motion, a test): nothing is painted and
+      // there is no cover, so `open()` stays synchronous for its callers.
+      const still = createOptions();
+
+      new DatabaseCardDrawer(still).open(makeRow());
+      expect(body(still.wrapper)).not.toBeNull();
+
+      // A sliding panel: the body lands while it is still travelling. Building
+      // its 243 elements inline blocked the click handler for 205 ms, and the
+      // browser paints nothing until that returns — the sheet showed at 335 ms.
+      const sliding = createOptions();
+      const sheet = document.createElement('style');
+
+      sheet.id = 'blok-styles';
+      document.head.appendChild(sheet);
+      vi.stubGlobal('matchMedia', ((query: string) => ({ matches: false, media: query })) as typeof window.matchMedia);
+
+      try {
+        new DatabaseCardDrawer(sliding).open(makeRow());
+
+        expect(body(sliding.wrapper)).toBeNull();
+
+        await new Promise((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)));
+        });
+
+        expect(body(sliding.wrapper)).not.toBeNull();
+      } finally {
+        sheet.remove();
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('leaves the sizing to the browser where it can do it natively', async () => {
+      // Measuring in JS is write → read → write, and that read forces a whole
+      // document layout: 73 ms of the 378 ms it took to open the card on a page
+      // holding a 179-row table. `field-sizing` gets the same result for free.
+      // jsdom ships the CSS object without `supports`, so install one to spy on.
+      const previous = Object.getOwnPropertyDescriptor(CSS, 'supports');
+
+      Object.defineProperty(CSS, 'supports', {
+        value: (property: string) => property.includes('field-sizing'),
+        configurable: true,
+        writable: true,
+      });
+      const options = createOptions();
+      const drawer = new DatabaseCardDrawer(options);
+
+      try {
+        drawer.open(makeRow());
+
+        const titleEl = options.wrapper.querySelector('[data-blok-database-drawer-title]') as HTMLTextAreaElement;
+
+        Object.defineProperty(titleEl, 'scrollHeight', { value: 96, configurable: true });
+        titleEl.value = 'A very long title that wraps to multiple lines in the drawer panel';
+        titleEl.dispatchEvent(new Event('input', { bubbles: true }));
+
+        expect(titleEl.style.height).toBe('');
+
+        // The dock measures the toolbar, and that read forces a synchronous
+        // layout of the whole page: 74 ms with a 179-row table, twice over,
+        // because renderRegions and applyMode each asked for it. The browser
+        // cannot paint the sheet until the click handler returns, so the
+        // measurement waits for the frame after it.
+        const panel = options.wrapper.querySelector('[data-blok-database-drawer]') as HTMLElement;
+
+        expect(panel.style.getPropertyValue('--_blok-peek-toolbar-size')).toBe('');
+
+        await new Promise((resolve) => { requestAnimationFrame(() => resolve(null)); });
+
+        expect(panel.style.getPropertyValue('--_blok-peek-toolbar-size')).toBe('0px');
+      } finally {
+        if (previous === undefined) {
+          delete (CSS as unknown as Record<string, unknown>).supports;
+        } else {
+          Object.defineProperty(CSS, 'supports', previous);
+        }
+      }
+    });
+
     it('does not collapse to zero height on initial open', () => {
       const rafCallbacks: FrameRequestCallback[] = [];
 

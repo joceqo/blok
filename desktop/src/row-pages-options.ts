@@ -1,7 +1,7 @@
 import type { OutputData } from '@bloklabs/core/full';
 
 /**
- * A database row's body lives in its own document (server migration 31), so the
+ * A database row's body lives in its own document (server migration 33), so the
  * page holding the database stops loading it: measured 2062→702 ms on a real
  * page of 179 rows.
  *

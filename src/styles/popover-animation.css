@@ -95,7 +95,7 @@
 }
 
 /* Scope the denser chrome to block settings, conversion and opted-in menus, not tool pickers. */
-:is([data-blok-testid='block-tunes-popover'] > [data-blok-popover-container], [data-blok-popover-dense] > [data-blok-popover-container], [data-blok-popover-container]:has(> [data-blok-popover-items] > [data-blok-convert-item]:not([data-blok-promoted-item]))) {
+:is([data-blok-testid='block-tunes-popover'] > [data-blok-popover-container], [data-blok-popover-dense] > [data-blok-popover-container], [data-blok-popover-container][data-blok-conversion-menu]) {
   /* Every corner gap is 4px, like the default card, so rows stay at 6. */
   padding-inline: var(--blok-space-1);
   --blok-radius-inner: max(var(--blok-radius-floor), calc(var(--blok-radius-surface) - var(--blok-space-1)));
@@ -243,19 +243,19 @@
 
 /* The inline toolbar sets width on the element. Search moves convert items into
    the block menu; the promoted mark keeps that menu from taking this layout. */
-[data-blok-popover-container]:has(> [data-blok-popover-items] > [data-blok-convert-item]:not([data-blok-promoted-item])) {
+[data-blok-popover-container][data-blok-conversion-menu] {
   width: min(232px, calc(100vw - 16px)) !important;
   min-width: 0;
   /* Grows to fit every option; the window is the only cap. */
   max-height: calc(100dvh - 16px);
 }
 
-[data-blok-popover-container]:has(> [data-blok-popover-items] > [data-blok-convert-item]:not([data-blok-promoted-item])) > [data-blok-testid='popover-search-field'] {
+[data-blok-popover-container][data-blok-conversion-menu] > [data-blok-testid='popover-search-field'] {
   margin: var(--blok-space-1) 0 0;
 }
 
 /* A small menu says "Nothing found" in one quiet line, without the illustration. */
-[data-blok-popover-container]:has(> [data-blok-popover-items] > [data-blok-convert-item]:not([data-blok-promoted-item])) > [data-blok-testid='popover-nothing-found'] {
+[data-blok-popover-container][data-blok-conversion-menu] > [data-blok-testid='popover-nothing-found'] {
   padding: var(--blok-space-2);
   text-align: start;
 
@@ -278,7 +278,7 @@
 }
 
 @media (max-width: 650px) {
-  :is([data-blok-testid='block-tunes-popover'] > [data-blok-popover-container], [data-blok-popover-container]:has(> [data-blok-popover-items] > [data-blok-convert-item]:not([data-blok-promoted-item])))
+  :is([data-blok-testid='block-tunes-popover'] > [data-blok-popover-container], [data-blok-popover-container][data-blok-conversion-menu])
     > [data-blok-popover-items] > [data-blok-popover-item]:not([data-blok-hidden]) {
     min-height: 44px;
   }

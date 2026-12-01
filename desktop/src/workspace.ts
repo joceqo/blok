@@ -694,7 +694,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
           class: Database,
           config: {
             onRowPageShown: reportRowPageShown,
-            // A row whose body moved to its own document (server migration 31)
+            // A row whose body moved to its own document (server migration 33)
             // opens that document here. A row without a pageId is untouched:
             // its body stays the child blocks it has always been.
             rowPages: createRowPages({
@@ -759,6 +759,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         },
         onIconChange(icon, change) {
           if (ws.generation !== turn || !ws.index) return;
+          article.toggleAttribute('data-has-page-icon', icon !== null);
           syncPageIcon(page, icon, ref.kind === 'local' || change.source !== 'remote');
         },
       },
@@ -855,7 +856,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       }
       // Load-time read only: on a remote page the document — and its icon —
       // lands after the editor is ready, so this must never clear (flash).
-      syncPageIcon(page, instance.title.icon.get(), ref.kind === 'local', true);
+      const icon = instance.title.icon.get();
+      article.toggleAttribute('data-has-page-icon', icon !== null);
+      syncPageIcon(page, icon, ref.kind === 'local', true);
       toolbar.setBreadcrumbs(breadcrumbs(id));
       document.title = currentLibrary() ? brandedTitle('Bibliothèque') : page.title;
       if (ref.kind === 'local' && !ws.manifestFailed) status.textContent = '';

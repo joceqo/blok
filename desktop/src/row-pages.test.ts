@@ -51,7 +51,7 @@ describe('a row page editor', () => {
   it('never invents a page: the server migration creates them', async () => {
     const pages = createRowPages(remoteDeps());
 
-    // A row carries its own pageId since migration 31; there is no directory.
+    // A row carries its own pageId since migration 33; there is no directory.
     await expect(pages.lookup({ rowId: 'r1' })).resolves.toBeNull();
     await expect(pages.copyFromLegacy({ rowId: 'r1', operationId: 'op', body: { blocks: [] } })).rejects.toThrow();
   });

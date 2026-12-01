@@ -540,7 +540,29 @@ describe('workspace mark in the sidebar', () => {
     await vi.waitFor(() => expect(host.querySelector('[data-desktop-avatar]')?.textContent).toBe('🌱'));
   });
 
+  it('shows local and server workspace icons in their switcher rows', async () => {
+    Reflect.set(window, '__TAURI_INTERNALS__', {invoke: vi.fn().mockResolvedValue(null)});
+    const cloud: RemoteWorkspace = {kind:'remote',id:'remote',workspaceId:'equipe',name:'Équipe',
+      server:'https://cloud.example.test',accountId:'alice',role:'member'};
+    rememberWorkspace(cloud);
+    const fetchWorkspace = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({
+      id:cloud.id,slug:cloud.workspaceId,name:cloud.name,role:'member',icon:'🧭',
+    }));
+    const {host} = footerWithHost('🌱');
+    try {
+      const switcher = await vi.waitFor(() => must(host.querySelector<HTMLButtonElement>('[data-desktop-switcher]')));
+      switcher.click();
+      const row = (name:string) => [...host.querySelectorAll('[data-desktop-menu-workspace]')]
+        .find(item => item.querySelector('[data-desktop-menu-workspace-name]')?.textContent === name);
+      await vi.waitFor(() => expect(row('Atelier')?.querySelector('[data-desktop-workspace-avatar]')?.textContent).toBe('🌱'));
+      await vi.waitFor(() => expect(row('Équipe')?.querySelector('[data-desktop-workspace-avatar]')?.textContent).toBe('🧭'));
+      expect(row('Espace local')?.querySelector('[data-desktop-workspace-avatar]')?.textContent).toBe('E');
+      expect(fetchWorkspace).toHaveBeenCalledWith('https://cloud.example.test/api/workspaces/equipe',expect.anything());
+    } finally { fetchWorkspace.mockRestore(); }
+  });
+
   it('follows a change made in the settings, without a reload', async () => {
+    Reflect.set(window, '__TAURI_INTERNALS__', {invoke:vi.fn().mockResolvedValue(null)});
     const {host, footer} = footerWithHost('🌱');
     await vi.waitFor(() => expect(host.querySelector('[data-desktop-avatar]')?.textContent).toBe('🌱'));
     footer.dispatchEvent(new CustomEvent('blok:desktop-open-settings', {detail: 'general'}));
@@ -549,6 +571,9 @@ describe('workspace mark in the sidebar', () => {
     const pick = await vi.waitFor(() => must(document.querySelector<HTMLButtonElement>('.team-icon-grid button')));
     pick.click();
     await vi.waitFor(() => expect(host.querySelector('[data-desktop-avatar]')?.textContent).not.toBe('🌱'));
+    must(document.querySelector<HTMLButtonElement>('[data-desktop-settings-close]')).click();
+    must(host.querySelector<HTMLButtonElement>('[data-desktop-switcher]')).click();
+    await vi.waitFor(() => expect(host.querySelector('[aria-current="true"] [data-desktop-workspace-avatar] .team-icon svg')).toBeTruthy());
   });
 });
 

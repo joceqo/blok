@@ -154,7 +154,7 @@ async function boot(root: HTMLElement): Promise<void> {
       onOpenWorkspace: async (workspace, source) => {
         const session = source.currentSession ?? await source.session();
         const ref: RemoteWorkspace = {
-          kind: 'remote', id: workspace.id, name: workspace.name,
+          kind: 'remote', id: workspace.id, name: workspace.name, icon: workspace.icon,
           server: serverOrigin(source.origin || location.origin), accountId: session.user.id,
           workspaceId: workspace.slug, userName: session.user.email, role: workspace.role,
         };
@@ -241,7 +241,10 @@ async function refreshRemoteMembership(
       await showGateway();
       return;
     }
-    const refreshed = {...selected, role: membership.role, name: membership.name};
+    const icon = membership.icon ?? await client.workspace(membership.slug, AbortSignal.timeout(2500))
+      .then(detail => detail.id === membership.id ? detail.icon : undefined)
+      .catch(() => undefined);
+    const refreshed = {...selected, role:membership.role, name:membership.name, icon:icon ?? selected.icon};
     rememberWorkspace(refreshed);
     return refreshed;
   } catch {

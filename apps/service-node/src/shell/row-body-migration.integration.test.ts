@@ -6,13 +6,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const url = process.env.SHELL_TEST_DATABASE_URL;
 
 /**
- * Migration 31: a database row's body becomes its own page.
+ * Migration 33: a database row's body becomes its own page.
  *
  * The body is the row's WHOLE subtree. A toggle's own children belong to it,
  * and leaving them behind would strand them in the parent document — the body
  * would come back in pieces.
  */
-describe.skipIf(!url)('migration 31 — row bodies become pages', () => {
+describe.skipIf(!url)('migration 33 — row bodies become pages', () => {
   const schema = 'rowbody_' + randomUUID().replaceAll('-', '');
   const owner = new pg.Pool({ connectionString: url });
   const db = new pg.Pool({ connectionString: url, options: '-csearch_path=' + schema });
@@ -51,7 +51,7 @@ describe.skipIf(!url)('migration 31 — row bodies become pages', () => {
   it('stays inert, and unmarked, while the host cannot mount a row page', async () => {
     await db.query(await sql);
     const { rows: [page] } = await db.query("SELECT jsonb_array_length(content->'blocks') AS n FROM pages WHERE id='p1'");
-    const { rowCount } = await db.query('SELECT 1 FROM schema_migrations WHERE version=31');
+    const { rowCount } = await db.query('SELECT 1 FROM schema_migrations WHERE version=33');
 
     expect(Number(page.n)).toBe(7);
     // Unmarked on purpose: it must run the day the setting is turned on.

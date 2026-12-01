@@ -21,6 +21,30 @@ describe('"Filtered results" header in the "/" search (N10)', () => {
     messages: filteredResults === undefined ? {} : { filteredResults },
   });
 
+  it('opens and filters a live-sized toolbox without mounting measurement clones', () => {
+    const trigger = document.createElement('button');
+    document.body.appendChild(trigger);
+    const popover = new PopoverDesktop({
+      trigger,
+      measureRenderedContainer: true,
+      items: [item('Table view', 'tableView'), item('Text', 'text')],
+    });
+    const clone = vi.spyOn(popover.getElement(), 'cloneNode');
+
+    try {
+      popover.show();
+      popover.filterItems('table');
+      expect(popover.getElement().querySelector('[data-blok-item-name="text"]')?.hasAttribute('data-blok-hidden')).toBe(true);
+      popover.filterItems('zzzz');
+      popover.filterItems('text');
+      expect(popover.getElement().querySelector('[data-blok-item-name="text"]')?.hasAttribute('data-blok-hidden')).toBe(false);
+      expect(clone).not.toHaveBeenCalled();
+    } finally {
+      popover.destroy();
+      trigger.remove();
+    }
+  });
+
   it('shows the label above the matches while a query is typed', () => {
     const popover = build('Filtered results');
 

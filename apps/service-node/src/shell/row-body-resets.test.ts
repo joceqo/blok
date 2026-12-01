@@ -27,7 +27,7 @@ const poolWith = (pending: string[]): { pool: PgPool; calls: Call[] } => {
 const settled = (calls: Call[]): unknown[] =>
   calls.filter((c) => c.sql.includes('UPDATE row_body_migration_resets')).map((c) => c.params[0]);
 
-describe('settling the documents migration 31 rewrote', () => {
+describe('settling the documents migration 33 rewrote', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });

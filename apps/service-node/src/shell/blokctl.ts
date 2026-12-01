@@ -21,7 +21,7 @@ const usage = `usage: blokctl <command>
   blokctl settings show
   blokctl settings set key=value...
   blokctl email test <address>
-  blokctl rowbodies settle  (reset the documents migration 31 rewrote)`;
+  blokctl rowbodies settle  (reset the documents migration 33 rewrote)`;
 
 const keys = new Map([
   ['name', 'name'],

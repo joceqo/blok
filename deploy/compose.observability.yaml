@@ -29,8 +29,6 @@ services:
     image: grafana/loki:3.7.11
     restart: unless-stopped
     command: ["-config.file=/etc/loki/blok.yaml"]
-    ports:
-      - "127.0.0.1:13100:3100"
     volumes:
       - ./observability/loki.yaml:/etc/loki/blok.yaml:ro
       - observability-loki:/loki
@@ -39,8 +37,6 @@ services:
     image: grafana/tempo:3.1.1
     restart: unless-stopped
     command: ["-config.file=/etc/tempo/blok.yaml"]
-    ports:
-      - "127.0.0.1:13200:3200"
     volumes:
       - ./observability/tempo.yaml:/etc/tempo/blok.yaml:ro
       - observability-tempo:/var/tempo

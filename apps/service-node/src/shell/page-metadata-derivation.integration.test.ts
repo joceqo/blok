@@ -6,14 +6,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const url = process.env.SHELL_TEST_DATABASE_URL;
 
 /**
- * Migration 32: the sidebar's title and emoji come from the document.
+ * Migration 34: the sidebar's title and emoji come from the document.
  *
  * They used to live twice — `content.title` (the editor's, through the Yjs
  * journal) and `metadata.title` (the index the sidebar and search read) — kept
  * in step by a hand-written copy in the client. Divergence showed as a wrong
  * title in the sidebar.
  */
-describe.skipIf(!url)('migration 32 — page metadata derives from the document', () => {
+describe.skipIf(!url)('migration 34 — page metadata derives from the document', () => {
   const schema = 'pagemeta_' + randomUUID().replaceAll('-', '');
   const owner = new pg.Pool({ connectionString: url });
   const db = new pg.Pool({ connectionString: url, options: '-csearch_path=' + schema });
@@ -45,7 +45,7 @@ describe.skipIf(!url)('migration 32 — page metadata derives from the document'
              '{"title":"Vrai titre","icon":"📗","blocks":[]}','workspace')`);
     await db.query('ALTER TABLE pages ENABLE TRIGGER derive_metadata_insert');
 
-    await db.query('DELETE FROM schema_migrations WHERE version=32');
+    await db.query('DELETE FROM schema_migrations WHERE version=34');
     await db.query(await sql);
 
     const metadata = await metadataOf('drifted');

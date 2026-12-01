@@ -1152,12 +1152,12 @@ export abstract class PopoverAbstract<Nodes extends PopoverNodes = PopoverNodes>
     const contentHeight = items.scrollHeight;
 
     if (contentHeight <= viewportHeight || viewportHeight === 0) {
-      scrollbarThumb.hidden = true;
+      if (!scrollbarThumb.hidden) {
+        scrollbarThumb.hidden = true;
+      }
 
       return;
     }
-
-    scrollbarThumb.hidden = false;
 
     const thumbHeight = Math.max(
       PopoverAbstract.MIN_SCROLLBAR_THUMB_HEIGHT,
@@ -1169,10 +1169,15 @@ export abstract class PopoverAbstract<Nodes extends PopoverNodes = PopoverNodes>
       ? (items.scrollTop / maxScrollTop) * maxThumbTravel
       : 0;
 
+    const offset = Math.round(this.scrollerTop(items) + thumbTop);
+
+    if (scrollbarThumb.hidden) {
+      scrollbarThumb.hidden = false;
+    }
     scrollbarThumb.style.height = `${thumbHeight}px`;
     // Offset by the items' position within the container so the thumb tracks
     // the scroll viewport (below the search input / context label, if any).
-    scrollbarThumb.style.transform = `translateY(${Math.round(this.scrollerTop(items) + thumbTop)}px)`;
+    scrollbarThumb.style.transform = `translateY(${offset}px)`;
   }
 
   /**
@@ -1474,6 +1479,8 @@ export abstract class PopoverAbstract<Nodes extends PopoverNodes = PopoverNodes>
    * Appends item elements to the items container
    */
   protected appendItemElements(): void {
+    let hasConvertItem = false;
+
     this.items.forEach(item => {
       const itemEl = item.getMountElement?.() ?? item.getElement();
 
@@ -1490,7 +1497,9 @@ export abstract class PopoverAbstract<Nodes extends PopoverNodes = PopoverNodes>
       }
 
       this.nodes.items?.appendChild(itemEl);
+      hasConvertItem ||= itemEl.hasAttribute('data-blok-convert-item') && !itemEl.hasAttribute(DATA_ATTR.promotedItem);
     });
+    this.nodes.popoverContainer.toggleAttribute(DATA_ATTR.conversionMenu, hasConvertItem);
     this.updateTabVisibility();
   }
 

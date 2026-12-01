@@ -262,7 +262,7 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
 [data-desktop-title-date-picker] [data-blok-database-date-day][data-today][aria-selected="true"]::after {
   display: none;
 }
-[data-desktop-document][data-has-cover]:has([data-blok-page-icon-row][data-has-icon]) { padding-top: 0; }
+[data-desktop-document][data-has-cover][data-has-page-icon] { padding-top: 0; }
 [data-desktop-document][data-has-cover] [data-blok-page-icon-row][data-has-icon] {
   position: relative;
   z-index: 1;
@@ -371,10 +371,9 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
 /* The plate belongs to the initial. An emoji IS the mark: it takes the slot bare. */
 [data-desktop-avatar] { --team-icon-emoji: 18px; }
 [data-desktop-menu-avatar] { --team-icon-emoji: 32px; }
-[data-desktop-avatar]:has(.team-icon-emoji),
-[data-desktop-menu-avatar]:has(.team-icon-emoji) { background: none; }
 [data-desktop-shell][data-blok-theme="light"] [data-desktop-avatar],
 [data-desktop-shell][data-blok-theme="light"] [data-desktop-menu-avatar] { background: #e9e9e7; color: #555; }
+[data-desktop-shell] :is([data-desktop-avatar], [data-desktop-menu-avatar], [data-desktop-workspace-avatar]):has(.team-icon-emoji) { background: none; }
 [data-desktop-footer-menu] {
   position: absolute; bottom: calc(100% - 4px); left: 8px; box-sizing: border-box;
   width: min(300px, calc(100vw - 16px)); padding: 8px;
@@ -501,7 +500,7 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
   scrollbar-width: none;
 }
 [data-desktop-workspace] [data-blok-agent-editor]::-webkit-scrollbar { display: none; }
-[data-blok-agent-body]:has(> [data-blok-agent-mode="full"]:not([hidden])) > :is([data-desktop-library-host], [data-desktop-calendar-app]) {
+[data-blok-agent-body][data-blok-agent-full] > :is([data-desktop-library-host], [data-desktop-calendar-app]) {
   display: none;
 }
 /* Les rangees prennent leur surface de survol au focus clavier, sans trait
@@ -563,6 +562,8 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
 [data-desktop-menu-new-workspace] { color: var(--blok-link-color, #2383e2); }
 [data-desktop-menu-workspace-name] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-desktop-workspace-avatar] { flex: none; display: grid; place-items: center; width: 20px; height: 20px; background: var(--desktop-hover); border-radius: 4px; color: var(--desktop-muted); font-size: 12px; font-weight: 600; }
+[data-desktop-workspace-avatar] { --team-icon-emoji: 18px; }
+[data-desktop-workspace-avatar] .team-icon:not(:has(.team-icon-emoji)) { inline-size: 16px; block-size: 16px; }
 [data-desktop-menu-check] { margin-left: auto; color: var(--desktop-muted); font-size: 15px; }
 [data-desktop-menu-item]:focus-visible { outline: none; color: var(--desktop-ink); background: var(--desktop-hover); }
 [data-desktop-settings-content] details { margin-top: 30px; color: var(--desktop-muted); font-size: 13px; }
@@ -693,7 +694,7 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
   [data-desktop-page-breadcrumb-item]:not(:last-child), [data-desktop-page-breadcrumb-separator], [data-desktop-page-readonly] { display: none; }
 }
 
-[data-blok-shell]:has([data-blok-sidebar]:not([data-collapsed])) [data-desktop-sidebar-toggle] { display: none; }
+[data-blok-shell][data-blok-sidebar-open] [data-desktop-sidebar-toggle] { display: none; }
 
 [data-desktop-empty] {
   display: flex; flex-direction: column; align-items: stretch; gap: 20px;

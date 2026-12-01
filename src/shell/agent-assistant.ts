@@ -494,6 +494,7 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
     else panel.setAttribute('hidden', '');
 
     panel.setAttribute('data-blok-agent-mode', session.mode);
+    body.toggleAttribute('data-blok-agent-full', session.open && session.mode === 'full');
     panel.toggleAttribute('data-blok-agent-empty-view', current()?.turns.length === 0);
     panel.setAttribute('role', session.mode === 'full' ? 'region' : 'dialog');
     panel.style.setProperty('--blok-agent-width', `${session.width}px`);

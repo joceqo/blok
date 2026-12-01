@@ -61,7 +61,6 @@ export DEMO_WEB_PORT=18098 DEMO_MAIL_PORT=18099 DEMO_NETWORK_PREFIX=172.30.91
 
 Prérequis : Git, Docker avec Compose v2, OpenSSL et un proxy HTTPS existant pour le domaine.
 Fais pointer le DNS A de ton domaine vers le VPS choisi ; retire un éventuel AAAA qui pointe ailleurs.
-Le seul port publié par Blok est `127.0.0.1:18088`. Configure ton proxy existant pour transmettre ton domaine vers `http://127.0.0.1:18088`, en conservant Host et les connexions WebSocket. Le port 18088 est local uniquement ; les ports 80, 443 et 5432 existants ne sont pas utilisés par Blok.
 
 ```sh
 git clone https://github.com/joceqo/blok.git
@@ -101,13 +100,31 @@ sudo docker compose ps
 sudo docker compose logs --tail 100 app web
 ```
 
-Le proxy existant gère le certificat HTTPS public. nginx écoute en HTTP sur le port 80 du conteneur, publié uniquement sur `127.0.0.1:18088`. `PUBLIC_URL` reste l’adresse HTTPS du domaine. Vérifie la pile depuis le VPS avec `curl http://127.0.0.1:18088/healthz`.
 Sans `BOOTSTRAP_ADMIN_EMAIL`, ouvre l’adresse de l’instance pour créer le premier espace et son compte administrateur. Avec SMTP ou Resend, Blok envoie un code à l’adresse saisie. Sans transport de courrier, le formulaire demande un mot de passe. Le mode démo avec boîte mail sur disque propose aussi cette connexion par mot de passe.
 
 Configure l’instance dès sa mise en service. La première personne qui termine ce formulaire devient administratrice. Pour un provisionnement depuis Docker, `BOOTSTRAP_ADMIN_EMAIL` crée le compte administrateur au démarrage. Ajoute `BOOTSTRAP_WORKSPACE_SLUG` et `BOOTSTRAP_WORKSPACE_NAME` pour créer son espace. Sans courrier, attribue ensuite un mot de passe à ce compte avec la commande d’administration ci-dessous.
 
 Si le réseau Docker `172.30.87.0/24` existe déjà, change ensemble `BLOK_NETWORK_SUBNET`, `BLOK_NETWORK_DYNAMIC_RANGE` et `CADDY_IP` dans `.env`. L'adresse fixe de nginx doit rester hors de la plage dynamique.
 Seul nginx est un proxy de confiance ; les ports PostgreSQL et Node sont internes au réseau Compose.
+
+### Raccorder le reverse proxy
+
+Le reverse proxy public termine HTTPS puis transmet le trafic à `web`, le conteneur nginx de Blok. `web` sert l’interface et relaie l’API, les fichiers et les WebSocket aux services internes. Configure le reverse proxy pour conserver le nom de domaine dans l’en-tête `Host` et transmettre les connexions WebSocket. `PUBLIC_URL` reste l’adresse HTTPS du domaine.
+
+| Emplacement du reverse proxy | Réglage dans `deploy/.env` | Cible du reverse proxy | Port Blok publié sur le VPS |
+| --- | --- | --- | --- |
+| Sur l’hôte | `BLOK_WEB_PROXY=host` (par défaut) | `http://127.0.0.1:18088` | `127.0.0.1:18088` |
+| Dans Docker, sur le réseau de Blok | `BLOK_WEB_PROXY=docker` | `http://web:80` | Aucun |
+
+En mode Docker, raccorde le conteneur du reverse proxy au réseau `blok-cloud_default` (nom par défaut). Pour un proxy géré par Compose, déclare ce réseau comme réseau externe dans sa configuration afin qu’il soit rejoint à chaque recréation. Pour un conteneur déjà lancé, tu peux aussi utiliser `docker network connect blok-cloud_default NOM_DU_PROXY`.
+
+Pour passer une instance existante en mode Docker, raccorde d’abord le proxy et bascule sa cible sur `http://web:80`. Vérifie ensuite `https://TON_DOMAINE/healthz`, puis définis `BLOK_WEB_PROXY=docker` et applique le changement depuis `deploy/`.
+
+```sh
+./stack.sh up -d --no-deps --no-build web
+```
+
+Si l’observabilité est déjà activée, lance cette commande avec le même `BLOK_OBSERVABILITY=1` que le reste du déploiement. Vérifie à nouveau `https://TON_DOMAINE/healthz` après la recréation de `web`.
 
 ## Utiliser des images préconstruites
 
@@ -291,14 +308,9 @@ export BLOK_BUILD_VERSION="$(git rev-parse --short HEAD)"
 
 La dernière commande recrée les services Blok. Media et la room partagent le réseau du conteneur `app`. Conserve ces deux variables lors des mises à jour et actualise `BLOK_BUILD_VERSION` quand tu changes de version.
 
-Dans Grafana, ajoute les sources Loki et Tempo.
+Loki, Tempo et Alloy communiquent sur le réseau Compose. Le navigateur envoie sa télémétrie à `/_blok/telemetry` sur le domaine Blok et nginx transmet cette route à Alloy.
 
-| Grafana tourne… | Loki | Tempo |
-| --- | --- | --- |
-| directement sur le VPS | `http://127.0.0.1:13100` | `http://127.0.0.1:13200` |
-| dans Docker, sur le réseau de Blok | `http://loki:3100` | `http://tempo:3200` |
-
-Avec les noms par défaut, raccorde le conteneur Grafana au réseau Compose avec `docker network connect blok-cloud_default grafana`. Importe ensuite `observability/dashboard.json` et sélectionne Loki.
+Si Grafana tourne dans un conteneur séparé sur le VPS, raccorde-le au réseau Compose avec `docker network connect blok-cloud_default grafana` (noms par défaut). Dans Grafana, ajoute les sources `http://loki:3100` et `http://tempo:3200`. Importe ensuite `observability/dashboard.json` et sélectionne Loki.
 
 Dans le panneau **Ouvertures lentes ou en erreur et leur trace**, relève un `trace_id` et ouvre-le dans Explore avec la source Tempo. Dans les paramètres Loki, un champ dérivé avec la regex `trace_id=([0-9a-f]{32})` et un lien interne vers Tempo rend cet identifiant cliquable.
 

@@ -543,7 +543,54 @@ END $$;
 CREATE TABLE IF NOT EXISTS workspace_chats(id text PRIMARY KEY,workspace_id text NOT NULL REFERENCES workspaces(id),user_id text NOT NULL REFERENCES users(id),turns jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS workspace_chats_held_by ON workspace_chats(workspace_id,user_id,updated_at DESC);
 
--- Migration 31 : le corps d'une ligne de database devient sa propre page.
+-- A pending suggestion is itself the organizer's inbox item. Removing its
+-- author from the invitation or changing the meeting time expires the action.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=31) THEN
+    ALTER TABLE workspace_notifications ADD COLUMN proposal_event_id uuid,
+      ADD COLUMN proposed_start timestamptz,
+      ADD FOREIGN KEY (workspace_id,proposal_event_id,actor_id)
+        REFERENCES calendar_participants(workspace_id,event_id,user_id) ON DELETE CASCADE;
+    CREATE UNIQUE INDEX calendar_pending_proposal
+      ON workspace_notifications(workspace_id,proposal_event_id,actor_id) WHERE proposal_event_id IS NOT NULL;
+    ALTER TABLE workspace_notifications DROP CONSTRAINT workspace_notifications_type_check;
+    ALTER TABLE workspace_notifications ADD CONSTRAINT workspace_notifications_type_check CHECK (
+      (type='calendar_proposal' AND proposal_event_id IS NOT NULL AND proposed_start IS NOT NULL AND actor_id IS NOT NULL
+       AND event_id IS NULL AND page_id IS NULL AND comment_id IS NULL)
+      OR (proposal_event_id IS NULL AND proposed_start IS NULL AND (
+        (type IN ('join_requested','join_approved','join_rejected') AND actor_id IS NOT NULL AND page_id IS NULL AND comment_id IS NULL AND event_id IS NULL)
+        OR (type IN ('comment_mention','comment_reply') AND page_id IS NOT NULL AND comment_id IS NOT NULL AND event_id IS NULL)
+        OR (type IN ('calendar_invitation','calendar_response','calendar_proposal_accepted','calendar_proposal_declined')
+            AND event_id IS NOT NULL AND page_id IS NULL AND comment_id IS NULL)
+      ))
+    );
+    INSERT INTO schema_migrations(version) VALUES(31);
+  END IF;
+END $$;
+CREATE OR REPLACE FUNCTION expire_calendar_proposals() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  DELETE FROM workspace_notifications WHERE workspace_id=NEW.workspace_id AND proposal_event_id=NEW.id;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER expire_calendar_proposals AFTER UPDATE OF starts_at,ends_at,all_day ON workspace_calendar_events
+  FOR EACH ROW WHEN ((OLD.starts_at,OLD.ends_at,OLD.all_day) IS DISTINCT FROM (NEW.starts_at,NEW.ends_at,NEW.all_day))
+  EXECUTE FUNCTION expire_calendar_proposals();
+
+-- Un rendez-vous appartient à son organisateur. Les événements antérieurs à la
+-- migration 21, et ceux dont le compte organisateur a disparu, n'en ont aucun :
+-- la reprise les rend à un administrateur de l'espace, choisi de façon stable.
+-- Sans administrateur, l'organisateur reste nul et l'espace garde la main.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=32) THEN
+    UPDATE workspace_calendar_events e SET organizer_id=(
+      SELECT min(m.user_id) FROM memberships m
+       WHERE m.workspace_id=e.workspace_id AND m.role='admin')
+     WHERE e.organizer_id IS NULL;
+    INSERT INTO schema_migrations(version) VALUES(32);
+  END IF;
+END $$;
+
+-- Migration 33 : le corps d'une ligne de database devient sa propre page.
 --
 -- Une ligne EST une page (modèle Notion) : son corps n'a rien à faire dans le
 -- document parent, qui le recharge et le remonte à chaque ouverture. Mesuré sur
@@ -580,7 +627,7 @@ DECLARE
   body_ids text[];
   new_page_id text;
 BEGIN
-  IF EXISTS (SELECT FROM schema_migrations WHERE version=31) THEN RETURN; END IF;
+  IF EXISTS (SELECT FROM schema_migrations WHERE version=33) THEN RETURN; END IF;
   -- Inerte tant que l'hôte ne sait pas monter une page de ligne. On ne marque
   -- PAS la version dans ce cas : le prochain démarrage, le réglage activé, la
   -- fera tourner pour de bon.
@@ -640,10 +687,10 @@ BEGIN
     END IF;
   END LOOP;
 
-  INSERT INTO schema_migrations(version) VALUES(31);
+  INSERT INTO schema_migrations(version) VALUES(33);
 END $$;
 
--- Migration 32 : le titre et l'emoji de la sidebar viennent du document.
+-- Migration 34 : le titre et l'emoji de la sidebar viennent du document.
 --
 -- Ils vivaient en deux exemplaires : `content.title`/`content.icon`, qui
 -- appartiennent au journal Yjs et que l'editeur ecrit, et `metadata.title`/
@@ -679,7 +726,7 @@ CREATE OR REPLACE TRIGGER derive_metadata_update BEFORE UPDATE OF content ON pag
   FOR EACH ROW WHEN (OLD.content IS DISTINCT FROM NEW.content)
   EXECUTE FUNCTION derive_page_metadata();
 DO $$ BEGIN
-  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=32) THEN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=34) THEN
     -- Rattrapage : les index deja divergents se recalent sur leur document.
     UPDATE pages SET metadata=jsonb_set(metadata,'{title}',content->'title')
       WHERE jsonb_typeof(content->'title')='string'
@@ -687,6 +734,6 @@ DO $$ BEGIN
     UPDATE pages SET metadata=jsonb_set(metadata,'{icon}',content->'icon')
       WHERE jsonb_typeof(content->'icon')='string'
         AND metadata->>'icon' IS DISTINCT FROM content->>'icon';
-    INSERT INTO schema_migrations(version) VALUES(32);
+    INSERT INTO schema_migrations(version) VALUES(34);
   END IF;
 END $$;
