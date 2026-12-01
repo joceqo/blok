@@ -2,7 +2,10 @@ import type { CloudClient } from './client';
 
 export interface WorkspaceNotification {
   id: string;
-  type: 'join_requested' | 'join_approved' | 'join_rejected' | 'comment_mention' | 'comment_reply' | 'calendar_invitation';
+  type: 'join_requested' | 'join_approved' | 'join_rejected' | 'comment_mention' | 'comment_reply' | 'calendar_invitation'
+    | 'calendar_proposal' | 'calendar_proposal_accepted' | 'calendar_proposal_declined';
+  proposalEventId?: string;
+  proposedStart?: string;
   eventTitle?: string;
   eventStart?: string;
   eventAllDay?: boolean;

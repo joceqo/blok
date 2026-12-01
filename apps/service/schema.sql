@@ -542,3 +542,36 @@ DO $$ BEGIN
 END $$;
 CREATE TABLE IF NOT EXISTS workspace_chats(id text PRIMARY KEY,workspace_id text NOT NULL REFERENCES workspaces(id),user_id text NOT NULL REFERENCES users(id),turns jsonb NOT NULL,updated_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS workspace_chats_held_by ON workspace_chats(workspace_id,user_id,updated_at DESC);
+
+-- A pending suggestion is itself the organizer's inbox item. Removing its
+-- author from the invitation or changing the meeting time expires the action.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=31) THEN
+    ALTER TABLE workspace_notifications ADD COLUMN proposal_event_id uuid,
+      ADD COLUMN proposed_start timestamptz,
+      ADD FOREIGN KEY (workspace_id,proposal_event_id,actor_id)
+        REFERENCES calendar_participants(workspace_id,event_id,user_id) ON DELETE CASCADE;
+    CREATE UNIQUE INDEX calendar_pending_proposal
+      ON workspace_notifications(workspace_id,proposal_event_id,actor_id) WHERE proposal_event_id IS NOT NULL;
+    ALTER TABLE workspace_notifications DROP CONSTRAINT workspace_notifications_type_check;
+    ALTER TABLE workspace_notifications ADD CONSTRAINT workspace_notifications_type_check CHECK (
+      (type='calendar_proposal' AND proposal_event_id IS NOT NULL AND proposed_start IS NOT NULL AND actor_id IS NOT NULL
+       AND event_id IS NULL AND page_id IS NULL AND comment_id IS NULL)
+      OR (proposal_event_id IS NULL AND proposed_start IS NULL AND (
+        (type IN ('join_requested','join_approved','join_rejected') AND actor_id IS NOT NULL AND page_id IS NULL AND comment_id IS NULL AND event_id IS NULL)
+        OR (type IN ('comment_mention','comment_reply') AND page_id IS NOT NULL AND comment_id IS NOT NULL AND event_id IS NULL)
+        OR (type IN ('calendar_invitation','calendar_response','calendar_proposal_accepted','calendar_proposal_declined')
+            AND event_id IS NOT NULL AND page_id IS NULL AND comment_id IS NULL)
+      ))
+    );
+    INSERT INTO schema_migrations(version) VALUES(31);
+  END IF;
+END $$;
+CREATE OR REPLACE FUNCTION expire_calendar_proposals() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  DELETE FROM workspace_notifications WHERE workspace_id=NEW.workspace_id AND proposal_event_id=NEW.id;
+  RETURN NEW;
+END $$;
+CREATE OR REPLACE TRIGGER expire_calendar_proposals AFTER UPDATE OF starts_at,ends_at,all_day ON workspace_calendar_events
+  FOR EACH ROW WHEN ((OLD.starts_at,OLD.ends_at,OLD.all_day) IS DISTINCT FROM (NEW.starts_at,NEW.ends_at,NEW.all_day))
+  EXECUTE FUNCTION expire_calendar_proposals();

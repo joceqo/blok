@@ -100,7 +100,7 @@ interface EventDetailPanelProps<
   /** Extra action buttons rendered in the header row (after the "..." menu). */
   headerActions?: React.ReactNode;
   /** Hosts that store title, time and all-day only supply their own remaining fields. */
-  basicFields?: { heading: string; titleLabel: string; allDayLabel: string };
+  basicFields?: { heading: string; titleLabel: string; allDayLabel: string; scheduleLocked?: boolean };
   /**
    * Set while `event` is a draft that isn't stored yet. Called with every
    * keystroke in the title, to preview it without saving; `onEventChange`
@@ -329,6 +329,7 @@ export function EventDetailPanel<
             ),
           )
       : onEventChange;
+  const changeSchedule = basicFields?.scheduleLocked ? undefined : handleClockEventChange;
 
   const titleRef = React.useRef<HTMLInputElement>(null);
   /** Shows a title as it is typed: on the draft, or on the stored event */
@@ -592,10 +593,10 @@ export function EventDetailPanel<
       <EventDetailGroup name="when">
         <EventDetailTime
           event={clockEvent}
-          onEventChange={handleClockEventChange}
+          onEventChange={changeSchedule}
         />
         {basicFields ? (
-          <EventDetailAllDay event={clockEvent} onEventChange={handleClockEventChange} label={basicFields.allDayLabel} />
+          <EventDetailAllDay event={clockEvent} onEventChange={changeSchedule} label={basicFields.allDayLabel} />
         ) : showOptionRows ? (
           <>
             <div

@@ -94,6 +94,10 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
   const hour12 = !!useSyncExternalStore(subscribeDisplayPreferences, getTimeFormatter).resolvedOptions()
     .hour12;
   const changed = useCallback(() => refresh((n) => n + 1), []);
+  useEffect(() => {
+    window.addEventListener('blok:calendar-changed', changed);
+    return () => window.removeEventListener('blok:calendar-changed', changed);
+  }, [changed]);
   const rangeChanged = useCallback((from: Date, to: Date) => {
     const a = from.toISOString(),
       b = to.toISOString();
@@ -230,9 +234,12 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
       false,
     );
   }
+  function canMove(event: CalendarEvent) {
+    return !event.scheduleLocked && !event.readOnly && !event.source && (ownerOf(event)?.canEdit ?? options.canEdit);
+  }
   async function move(next: CalendarEvent, original: CalendarEvent) {
     const owner = ownerOf(original);
-    if (original.readOnly || original.source || !(owner?.canEdit ?? options.canEdit)) return;
+    if (!canMove(original)) return;
     setMoveError('');
     try {
       await (owner?.store ?? options.store).save(next);
@@ -496,7 +503,7 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
         events={events}
         keyOf={keyOf}
         ownerOf={ownerOf}
-        canEdit={(e) => !e.readOnly && !e.source && (ownerOf(e)?.canEdit ?? options.canEdit)}
+        canEdit={canMove}
         canCreate={canCreate}
         hour12={hour12}
         loading={loading}

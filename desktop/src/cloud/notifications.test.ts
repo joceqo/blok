@@ -246,3 +246,20 @@ it('can retry a failed bulk acknowledgment, updates the badge and disables it on
     await vi.waitFor(() => expect(bulk().disabled).toBe(true));
   } finally { trigger.destroy(); }
 });
+
+it('accepts a suggested time from the organizer inbox', async () => {
+  const api = client();
+  const proposal = {...item,type:'calendar_proposal',proposalEventId:'event',eventTitle:'Revue',
+    eventStart:'2026-11-25T10:00:00Z',proposedStart:'2026-11-25T12:00:00Z'};
+  const request = vi.spyOn(api,'request').mockResolvedValueOnce({notifications:[proposal],unreadCount:1})
+    .mockResolvedValueOnce({ok:true}).mockResolvedValue({notifications:[],unreadCount:0});
+  const view = mountNotificationList(document.body,{client:api,slug:'atelier'});
+  try {
+    const accept = await vi.waitFor(()=>must([...document.querySelectorAll('button')].find(b=>b.textContent==='Accepter le créneau')));
+    expect(document.querySelector('[data-inbox-description]')?.textContent).toContain('propose un autre créneau pour Revue');
+    accept.click();
+    await vi.waitFor(()=>expect(document.querySelector('[data-inbox-row]')).toBeNull());
+    expect(request).toHaveBeenCalledWith('/api/workspaces/atelier/calendar/event/proposals/one',
+      expect.objectContaining({method:'POST',body:JSON.stringify({decision:'accept'})}));
+  } finally { view.destroy(); }
+});

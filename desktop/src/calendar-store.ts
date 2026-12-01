@@ -1,3 +1,4 @@
+import type { ParticipantResponse } from './calendarcn/components/calendar-types';
 import { CloudApiError, CloudClient } from './cloud/client';
 import { nativeSessionAdapter } from './native-session';
 import { readFile, writeFile } from './storage';
@@ -12,8 +13,12 @@ export interface CalendarEvent {
   pageId: string | null;
   participantIds?: string[];
   /** La réponse de chaque invité, servie par l'espace distant. */
-  participantResponses?: Record<string, string>;
+  participantResponses?: Record<string, ParticipantResponse>;
   readOnly?: boolean;
+  /** The current account can view the time but cannot reschedule this meeting. */
+  scheduleLocked?: boolean;
+  canPropose?: boolean;
+  proposedStart?: string;
   revision: number;
   source?: {id: string; label: string; color: string};
 }
@@ -25,7 +30,7 @@ export interface CalendarStore {
   remove(event: CalendarEvent): Promise<void>;
   /** Répondre à une invitation. Absent sans espace distant : il n'y a
    *  alors ni organisateur à prévenir ni service pour l'écrire. */
-  respond?(eventId: string, response: 'needs-action' | 'accepted' | 'declined' | 'tentative'): Promise<void>;
+  respond?(eventId: string, response: ParticipantResponse): Promise<void>;
 }
 
 function localDate(iso: string): string {

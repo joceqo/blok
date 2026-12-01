@@ -104,17 +104,17 @@ const RESPONSE_BADGES: Record<
 > = {
   accepted: {
     className: "bg-event-green-border text-event-foreground",
-    label: shellText("Accepted"),
+    label: "Accepted",
     icon: <Check className="size-[7px]" strokeWidth={4} />,
   },
   declined: {
     className: "bg-calendar-danger text-calendar-danger-foreground",
-    label: shellText("Declined"),
+    label: "Declined",
     icon: <X className="size-[7px]" strokeWidth={4} />,
   },
   tentative: {
     className: "bg-event-gray-border text-event-foreground",
-    label: shellText("Maybe"),
+    label: "Maybe",
     icon: <span className="text-[7px] leading-none font-bold">?</span>,
   },
 };
@@ -145,11 +145,6 @@ function getRoleLabel(participant: EventParticipant): string | null {
   return null;
 }
 
-/** First letter of a name or email, for the avatar */
-function getInitial(participant: { name?: string; email: string }): string {
-  return (participant.name ?? participant.email).trim().charAt(0).toUpperCase();
-}
-
 /** Whether the text matches a contact's name or email */
 function matchesContact(contact: EventContact, query: string): boolean {
   const q = query.toLowerCase();
@@ -172,15 +167,15 @@ function describeRoom(room: EventRoom): string | undefined {
  * Props for ParticipantAvatar
  */
 interface ParticipantAvatarProps {
-  participant: EventParticipant;
+  label: string;
+  response?: ParticipantResponse;
 }
 
 /**
  * A participant's avatar: their initial on a gray disc, with a badge for
  * their answer (Notion: 20px, green check when accepted)
  */
-function ParticipantAvatar({ participant }: ParticipantAvatarProps) {
-  const response = participant.response ?? "needs-action";
+export function ParticipantAvatar({ label, response = "needs-action" }: ParticipantAvatarProps) {
   const badge = response === "needs-action" ? null : RESPONSE_BADGES[response];
 
   return (
@@ -189,13 +184,14 @@ function ParticipantAvatar({ participant }: ParticipantAvatarProps) {
         <AvatarFallback
           className={cn(AVATAR_CLASS, "text-[10px] font-semibold")}
         >
-          {getInitial(participant)}
+          <span aria-hidden="true">{Array.from(label.trim())[0]?.toLocaleUpperCase()}</span>
         </AvatarFallback>
       </Avatar>
       {badge && (
         <span
           role="img"
-          aria-label={badge.label}
+          aria-label={shellText(badge.label)}
+          title={shellText(badge.label)}
           className={cn(
             "absolute -right-[3px] -bottom-[3px] flex size-[11px] items-center justify-center rounded-full ring-[1.5px] ring-background",
             badge.className,
@@ -305,7 +301,7 @@ function ParticipantRow({
       )}
     >
       <span className="flex w-5 shrink-0 items-center justify-center">
-        <ParticipantAvatar participant={participant} />
+        <ParticipantAvatar label={participant.name ?? participant.email} response={participant.response} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col leading-5">
         <span

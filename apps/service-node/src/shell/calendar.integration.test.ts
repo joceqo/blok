@@ -61,7 +61,7 @@ describe.skipIf(!url)('shared calendar on PostgreSQL', () => {
     const e = make(), write = (event: typeof e) => call('member','PUT','/'+event.id,event);
     const created = await write(e);
     expect(await created.json()).toEqual({event:{...e,revision:1}});
-    expect(await list('viewer')).toContainEqual({...e,revision:1});
+    expect(await list('viewer')).toContainEqual({...e,revision:1,scheduleLocked:true});
     const results = await Promise.all(['A','B'].map(title => write({...e,title,revision:1})));
     expect(results.map(r=>r.status).sort()).toEqual([200,409]);
     expect((await call('member','DELETE','/'+e.id+'?revision=1')).status).toBe(409);
@@ -78,6 +78,87 @@ describe.skipIf(!url)('shared calendar on PostgreSQL', () => {
     expect(events.map(item=>item.id)).not.toContain(before.id);
     expect(events.map(item=>item.id)).not.toContain(after.id);
     expect((await call('outside','GET',range)).status).toBe(403);
+  });
+
+  it('allows only the organizer to change the schedule, including duration and all-day status', async () => {
+    const event = {...make(), participantIds:['owner']};
+    const path = '/' + event.id;
+    expect((await call('member','PUT',path,event)).status).toBe(200);
+    const saved = {...event, revision:1};
+    for (const change of [
+      {start:'2026-03-29T20:30:00Z'}, {end:'2026-03-29T22:30:00Z'},
+      {allDay:true,start:'2026-03-29',end:'2026-03-30'},
+    ]) {
+      expect((await call('owner','PUT',path,{...saved,...change,scheduleLocked:false})).status).toBe(403);
+    }
+    expect((await list('owner')).find(item => item.id === event.id)).toMatchObject({revision:1,scheduleLocked:true});
+    expect((await call('owner','PUT',path,{...saved,title:'Ordre du jour'})).status).toBe(200);
+    expect((await call('member','PUT',path,{...saved,revision:2,end:'2026-03-29T22:30:00Z'})).status).toBe(200);
+    // An older event may have no surviving organizer. Editing its title cannot claim it.
+    await db.query('UPDATE workspace_calendar_events SET organizer_id=NULL WHERE id=$1', [event.id]);
+    expect((await call('member','PUT',path,{...saved,revision:3,end:'2026-03-29T22:30:00Z'})).status).toBe(200);
+    expect((await call('member','PUT',path,{...saved,revision:4})).status).toBe(403);
+    expect((await call('member','DELETE',path+'?revision=4')).status).toBe(200);
+  });
+
+  it('lets an invited viewer suggest a time and only the organizer decide it', async () => {
+    const event = {...make(), participantIds:['viewer']};
+    const path = '/' + event.id;
+    await call('owner','PUT',path,event);
+    const proposedStart = '2026-03-29T18:00:00.000Z';
+    const propose = (user:string, start = proposedStart) => call(user,'PUT',path+'/proposals',{revision:1,start});
+    const inbox = async (user:string) => (await (await app.request('/api/workspaces/alpha/notifications',
+      {headers:{Authorization:'Bearer '+user}})).json()).notifications;
+    const pending = async () => (await inbox('owner')).filter((item:{type:string}) => item.type === 'calendar_proposal');
+    const decide = (user:string,id:string,decision:string) => call(user,'POST',path+'/proposals/'+id,{decision});
+    expect((await propose('member')).status).toBe(404);
+    expect((await propose('viewer')).status).toBe(200);
+    expect((await propose('viewer')).status).toBe(200);
+    const [first] = await pending();
+    expect(await pending()).toHaveLength(1);
+    expect(first).toMatchObject({eventTitle:event.title,proposedStart});
+    expect((await list('viewer')).find(item=>item.id===event.id)).toMatchObject({start:event.start,revision:1,proposedStart});
+    expect((await decide('member',first.id,'accept')).status).toBe(404);
+    expect((await decide('owner',first.id,'decline')).status).toBe(200);
+    expect((await inbox('viewer')).some((n:{type:string})=>n.type==='calendar_proposal_declined')).toBe(true);
+    await propose('viewer');
+    const [old] = await pending();
+    const later = '2026-03-29T19:00:00.000Z';
+    await propose('viewer',later);
+    expect((await decide('owner',old.id,'accept')).status).toBe(404);
+    const [proposal] = await pending();
+    expect((await decide('owner',proposal.id,'accept')).status).toBe(200);
+    expect((await list('viewer')).find(item=>item.id===event.id)).toMatchObject({start:later,end:'2026-03-29T20:00:00.000Z',revision:2});
+    expect(await pending()).toHaveLength(0);
+    expect((await inbox('viewer')).some((n:{type:string})=>n.type==='calendar_proposal_accepted')).toBe(true);
+    await call('owner','DELETE',path+'?revision=2');
+  });
+
+  it('expires suggestions after a move or a revoked invitation and preserves all-day duration', async () => {
+    const event = {...make(),allDay:true,start:'2026-03-26',end:'2026-03-28',participantIds:['member']};
+    const path = '/' + event.id;
+    const save = (patch:Partial<typeof event>) => call('owner','PUT',path,{...event,...patch});
+    const propose = (revision:number) => call('member','PUT',path+'/proposals',{revision,start:'2026-03-29'});
+    const pending = async () => (await db.query('SELECT id FROM workspace_notifications WHERE proposal_event_id=$1',[event.id])).rows;
+    const accept = (id:string) => call('owner','POST',path+'/proposals/'+id,{decision:'accept'});
+    expect((await save({})).status).toBe(200);
+    expect((await propose(1)).status).toBe(200);
+    const [beforeMove] = await pending();
+    expect((await save({start:'2026-03-25',end:'2026-03-27',revision:1})).status).toBe(200);
+    expect((await accept(beforeMove.id)).status).toBe(404);
+    expect((await propose(1)).status).toBe(409);
+    expect((await propose(2)).status).toBe(200);
+    const [beforeRemoval] = await pending();
+    expect((await save({start:'2026-03-25',end:'2026-03-27',revision:2,participantIds:[]})).status).toBe(200);
+    expect((await accept(beforeRemoval.id)).status).toBe(404);
+    expect((await propose(3)).status).toBe(404);
+    expect((await save({revision:3})).status).toBe(200);
+    expect((await propose(4)).status).toBe(200);
+    const [valid] = await pending();
+    expect((await accept(valid.id)).status).toBe(200);
+    const {rows:[saved]} = await db.query('SELECT starts_at,ends_at,all_day,revision FROM workspace_calendar_events WHERE id=$1',[event.id]);
+    expect(saved).toMatchObject({starts_at:new Date('2026-03-29'),ends_at:new Date('2026-03-31'),all_day:true,revision:5});
+    await call('owner','DELETE',path+'?revision=5');
   });
 
   it('preserves the invitation when the linked page is inaccessible, revoked or purged', async () => {
@@ -115,7 +196,7 @@ describe.skipIf(!url)('shared calendar on PostgreSQL', () => {
     expect((await send('member',{...e,revision:1,pageId:null})).status).toBe(404);
     expect((await call('member','DELETE','/'+e.id+'?revision=1')).status).toBe(404);
     await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES('parent','member','view','owner')");
-    expect(await list('member')).toContainEqual({...e,revision:1});
+    expect(await list('member')).toContainEqual({...e,revision:1,scheduleLocked:true});
     await db.query("DELETE FROM page_shares WHERE user_id='member'");
     expect((await list('member')).some(item=>item.id===e.id)).toBe(false);
     await db.query("UPDATE pages SET trashed=true WHERE id='child'");

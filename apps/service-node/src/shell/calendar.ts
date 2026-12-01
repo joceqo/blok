@@ -64,12 +64,15 @@ export function calendarInput(id: string, raw: unknown) {
 }
 
 type Scope = Awaited<ReturnType<typeof readWorkspaceScope>>;
-type Row = { organizer_id:string | null; detached_private:boolean; participant_ids?: string[]; participant_responses?: Record<string,string> | null; id: string; title: string; starts_at: Date; ends_at: Date; all_day: boolean; page_id: string | null; revision: number };
+type Row = { organizer_available?:boolean; proposed_start?:Date | null; organizer_id:string | null; detached_private:boolean; participant_ids?: string[]; participant_responses?: Record<string,string> | null; id: string; title: string; starts_at: Date; ends_at: Date; all_day: boolean; page_id: string | null; revision: number };
 const columns = 'id,title,starts_at,ends_at,all_day,page_id,revision,organizer_id,detached_private';
 
-function eventData(row: Row) {
+function eventData(row: Row, userId: string) {
   const format = (date: Date) => row.all_day ? date.toISOString().slice(0, 10) : date.toISOString();
   return { id: row.id, title: row.title, start: format(row.starts_at), end: format(row.ends_at),
+    ...(row.organizer_id !== userId && {scheduleLocked:true}),
+    ...(row.organizer_available && row.organizer_id !== userId && row.participant_ids?.includes(userId) && {canPropose:true}),
+    ...(row.proposed_start && {proposedStart:format(row.proposed_start)}),
     ...(row.participant_ids?.length && {participantIds: row.participant_ids}),
     ...(row.participant_responses && {participantResponses: row.participant_responses}),
     allDay: row.all_day, pageId: row.page_id, revision: row.revision };
@@ -122,6 +125,56 @@ export function workspaceCalendar(pool: PgPool) {
     if (answered.notices.length) await deliverNotificationMails(pool, answered.workspace, answered.notices);
     return c.json({ok: true, response});
   });
+  router.put('/:id/proposals', bodyLimit({maxSize:512}), async c => {
+    const body = await c.req.json().catch(() => null);
+    const id = c.req.param('id');
+    if (!uuid.test(id) || !isRevision(body?.revision)) throw new WorkspaceError(400, 'Proposition invalide.');
+    await inTransaction(pool, async db => {
+      const scope = await readWorkspaceScope(db, sessionDigest(c) ?? '', c.req.param('slug')!, true);
+      const key = [scope.workspace_id,id,scope.user_id];
+      const {rows:[event]} = await db.query<Row>(`SELECT e.* FROM workspace_calendar_events e
+        JOIN calendar_participants p ON (p.workspace_id,p.event_id)=(e.workspace_id,e.id)
+        JOIN memberships m ON (m.workspace_id,m.user_id)=(e.workspace_id,e.organizer_id)
+        WHERE e.workspace_id=$1 AND e.id=$2 AND p.user_id=$3 AND e.organizer_id<>$3 AND m.role<>'viewer'`,key);
+      if (!event) throw notFound();
+      if (event.revision !== body.revision) throw conflict();
+      const start = timestamp(body.start,event.all_day);
+      if (start === event.starts_at.toISOString()) throw new WorkspaceError(400, 'Choisissez un autre créneau.');
+      // A replacement gets a new id so an older inbox cannot accept an unseen change.
+      await db.query(`DELETE FROM workspace_notifications WHERE workspace_id=$1 AND proposal_event_id=$2
+        AND actor_id=$3 AND proposed_start<>$4`,[...key,start]);
+      await db.query(`INSERT INTO workspace_notifications(workspace_id,proposal_event_id,actor_id,proposed_start,recipient_id,type)
+        VALUES($1,$2,$3,$4,$5,'calendar_proposal') ON CONFLICT DO NOTHING`,[...key,start,event.organizer_id]);
+    });
+    return c.json({ok:true});
+  });
+  router.post('/:id/proposals/:proposal', bodyLimit({maxSize:256}), async c => {
+    const body = await c.req.json().catch(() => null);
+    const id = c.req.param('id');
+    if (!uuid.test(id) || !['accept','decline'].includes(body?.decision)) throw new WorkspaceError(400, 'Décision invalide.');
+    await inTransaction(pool, async db => {
+      const scope = await readWorkspaceScope(db, sessionDigest(c) ?? '', c.req.param('slug')!, true);
+      const key = [scope.workspace_id,id];
+      const {rows:[proposal]} = await db.query<{actor_id:string; proposed_start:Date; page_id:string | null}>(
+        `SELECT n.actor_id,n.proposed_start,e.page_id FROM workspace_notifications n
+         JOIN workspace_calendar_events e ON (e.workspace_id,e.id)=(n.workspace_id,n.proposal_event_id)
+         WHERE n.workspace_id=$1 AND n.proposal_event_id=$2 AND n.id=$3 AND n.recipient_id=$4 AND e.organizer_id=$4`,
+        [...key,c.req.param('proposal'),scope.user_id]);
+      if (!proposal) throw notFound();
+      const accepted = body.decision === 'accept';
+      if (accepted) {
+        if (scope.role === 'viewer') throw new WorkspaceError(403, 'Ce calendrier est en lecture seule.');
+        if (proposal.page_id && !(await visiblePages(db,scope)).has(proposal.page_id)) throw notFound();
+        await db.query(`UPDATE workspace_calendar_events SET starts_at=$3, ends_at=(($3::timestamptz AT TIME ZONE 'UTC')+(ends_at-starts_at)) AT TIME ZONE 'UTC',
+          revision=revision+1 WHERE workspace_id=$1 AND id=$2`,[...key,proposal.proposed_start]);
+      } else {
+        await db.query('DELETE FROM workspace_notifications WHERE id=$1',[c.req.param('proposal')]);
+      }
+      await db.query(`INSERT INTO workspace_notifications(workspace_id,event_id,recipient_id,actor_id,type)
+        VALUES($1,$2,$3,$4,$5)`,[...key,proposal.actor_id,scope.user_id,accepted ? 'calendar_proposal_accepted' : 'calendar_proposal_declined']);
+    });
+    return c.json({ok:true});
+  });
   router.get('/invitees', async c => {
     const members = await inTransaction(pool, async db => {
       const scope = await readWorkspaceScope(db, sessionDigest(c) ?? '', c.req.param('slug')!, false);
@@ -137,19 +190,23 @@ export function workspaceCalendar(pool: PgPool) {
       const scope = await readWorkspaceScope(db, sessionDigest(c) ?? '', c.req.param('slug')!, false);
       const { from, to, fromDay, toDay } = calendarRange(c.req.query());
       const { rows } = await db.query<Row>(
-        `SELECT ${columns}, ARRAY(SELECT p.user_id FROM calendar_participants p
+        `SELECT ${columns}, EXISTS(SELECT FROM memberships m WHERE m.workspace_id=e.workspace_id
+           AND m.user_id=e.organizer_id AND m.role<>'viewer') AS organizer_available,
+         (SELECT n.proposed_start FROM workspace_notifications n WHERE n.workspace_id=e.workspace_id
+           AND n.proposal_event_id=e.id AND n.actor_id=$6) AS proposed_start,
+         ARRAY(SELECT p.user_id FROM calendar_participants p
            WHERE p.workspace_id=e.workspace_id AND p.event_id=e.id ORDER BY p.user_id) AS participant_ids,
          (SELECT jsonb_object_agg(p.user_id,p.response) FROM calendar_participants p
            WHERE p.workspace_id=e.workspace_id AND p.event_id=e.id) AS participant_responses
          FROM workspace_calendar_events e WHERE workspace_id=$1 AND
           ((NOT all_day AND starts_at<$3 AND ends_at>$2) OR (all_day AND starts_at<$5 AND ends_at>$4))
-         ORDER BY starts_at, ends_at, id`, [scope.workspace_id, from, to, fromDay, toDay]);
+         ORDER BY starts_at, ends_at, id`, [scope.workspace_id, from, to, fromDay, toDay, scope.user_id]);
       const visible = rows.some(event => event.page_id) ? await visiblePages(db, scope) : null;
       return rows.flatMap(event => {
-        if (!event.detached_private && (!event.page_id || visible?.has(event.page_id))) return [eventData(event)];
+        if (!event.detached_private && (!event.page_id || visible?.has(event.page_id))) return [eventData(event, scope.user_id)];
         const isOrganizer = event.organizer_id === scope.user_id;
         if ((isOrganizer && (event.detached_private || event.participant_ids?.length)) || event.participant_ids?.includes(scope.user_id)) {
-          return [{...eventData(event),pageId:null,readOnly:!!event.page_id || event.organizer_id !== scope.user_id}];
+          return [{...eventData(event, scope.user_id),pageId:null,readOnly:!!event.page_id || event.organizer_id !== scope.user_id}];
         }
         return [];
       });
@@ -171,8 +228,8 @@ export function workspaceCalendar(pool: PgPool) {
       if (!isRevision(revision) || (!write && revision === 0)) throw new WorkspaceError(400, 'Révision du calendrier invalide.');
       const key = [scope.workspace_id, id];
       // The workspace lock serializes this check with event writers and sharing changes.
-      const {rows: [current]} = await db.query<Pick<Row,'page_id'|'revision'|'detached_private'|'organizer_id'>>(
-        'SELECT page_id,revision,detached_private,organizer_id FROM workspace_calendar_events WHERE workspace_id=$1 AND id=$2', key);
+      const {rows: [current]} = await db.query<Pick<Row,'page_id'|'revision'|'detached_private'|'organizer_id'|'starts_at'|'ends_at'|'all_day'>>(
+        'SELECT page_id,revision,detached_private,organizer_id,starts_at,ends_at,all_day FROM workspace_calendar_events WHERE workspace_id=$1 AND id=$2', key);
       if (current?.detached_private && current.organizer_id !== scope.user_id) throw notFound();
       if (current?.page_id || input?.pageId) {
         const visible = await visiblePages(db, scope);
@@ -180,6 +237,10 @@ export function workspaceCalendar(pool: PgPool) {
       }
       if (!current && revision > 0) throw notFound();
       if (current && current.revision !== revision) throw conflict();
+      if (input && current && current.organizer_id !== scope.user_id &&
+          (current.starts_at.toISOString() !== input.start || current.ends_at.toISOString() !== input.end || current.all_day !== input.allDay)) {
+        throw new WorkspaceError(403, 'Seul l’organisateur peut modifier l’horaire de ce rendez-vous.');
+      }
       if (!input) {
         await db.query('DELETE FROM workspace_calendar_events WHERE workspace_id=$1 AND id=$2', key);
         return { result:{ok:true}, invited:undefined };
@@ -189,7 +250,7 @@ export function workspaceCalendar(pool: PgPool) {
          VALUES($1,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT(workspace_id,id) DO UPDATE SET title=excluded.title, starts_at=excluded.starts_at,
            ends_at=excluded.ends_at, all_day=excluded.all_day, page_id=excluded.page_id,
-           organizer_id=coalesce(workspace_calendar_events.organizer_id,excluded.organizer_id), revision=workspace_calendar_events.revision+1
+           revision=workspace_calendar_events.revision+1
          RETURNING ${columns}`, [...key, input.title, input.start, input.end, input.allDay, input.pageId,scope.user_id]);
       let invited: {workspace:string;notices:Notice[]} | undefined;
       if (input.participantIds !== undefined) {
@@ -209,7 +270,7 @@ export function workspaceCalendar(pool: PgPool) {
       }
       const participants = await db.query<{user_id:string}>(
         'SELECT user_id FROM calendar_participants WHERE workspace_id=$1 AND event_id=$2 ORDER BY user_id', key);
-      return { result:{event:eventData({...saved!, participant_ids:participants.rows.map(p => p.user_id)})}, invited };
+      return { result:{event:eventData({...saved!, participant_ids:participants.rows.map(p => p.user_id)}, scope.user_id)}, invited };
     });
     // Après le commit seulement : un e-mail ne doit pas annoncer une écriture annulée.
     if (invited?.notices.length) await deliverNotificationMails(pool, invited.workspace, invited.notices);
