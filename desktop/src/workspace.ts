@@ -90,10 +90,6 @@ const desktopTools = {
   audio: { class: Audio },
   video: { class: Video },
   table_of_contents: { class: TableOfContents },
-  // An agent can insert a page-link, and the core ships the tool — but it was never named
-  // here, so such a block rendered as "this block cannot be shown". Unlike `page`, it owns
-  // nothing and needs no backend: it only points at a page that already exists.
-  'page-link': { class: PageLink },
 };
 
 export interface Workspace {
@@ -747,6 +743,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
           },
         },
         page: { class: Page, config: { ...pageConfig } },
+        // Same config as `page`: without it config.open is undefined, the anchor keeps its
+        // default behaviour and clicking reloads the whole app instead of navigating in place.
+        // An agent can only insert this one — `page` needs a backend the MCP host does not have.
+        'page-link': { class: PageLink, config: { ...pageConfig } },
       },
       theme: readAppearance(),
       i18n: {locale: shellLocale()},
