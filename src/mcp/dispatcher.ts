@@ -1,3 +1,4 @@
+import { neighbourhoods, type ReadBlock } from './neighbourhood';
 import type { AgentApprover, AgentBatch } from '../../types/agent';
 import { failure } from '../shared/agent/errors';
 import type { ToolCall } from '../shared/agent/tool-call';
@@ -122,7 +123,17 @@ export const createToolDispatcher = (
 
   const runCall = async (session: HandleSession, call: ToolCall, options: CallOptions): Promise<ToolOutcome> => {
     if (call.name === 'blok_read') {
-      return ok({ ...await session.read(call.view) });
+      const view = await session.read(call.view);
+      // Asking for blocks BY ID is how an anchor is followed, and a block on its
+      // own is a sentence lifted out of its paragraph. Hand back the thread
+      // above it too: the page, the section, and the blocks on either side.
+      const ids = call.view?.ids;
+      const context = ids === undefined || ids.length === 0
+        ? undefined
+        : neighbourhoods(ids, (await session.read({ detail: 'outline', textLimit: 160 })).blocks as ReadBlock[],
+          view.page?.title);
+
+      return ok({ ...view, ...(context === undefined ? {} : { context }) });
     }
     if (call.name === 'blok_describe') {
       return ok({ ...session.describe(call.query) });

@@ -358,10 +358,27 @@ describe('createToolDispatcher', () => {
       handle, rootId: 'root', ids: ['p1'], depth: 2, detail: 'full', limit: 3, cursor: 'c:p1', textLimit: 40,
     });
 
-    expect(outcome).toEqual({ isError: false, structuredContent: view });
-    expect(session.read).toHaveBeenCalledExactlyOnceWith({
+    expect(outcome).toEqual({
+      isError: false,
+      // Asked by id, so the thread above each block comes back with it.
+      structuredContent: { ...view, context: { p1: { page: view.page?.title, at: 1, of: 1, chars: view.blocks[0]?.text?.length ?? 0 } } },
+    });
+    expect(session.read).toHaveBeenNthCalledWith(1, {
       rootId: 'root', ids: ['p1'], depth: 2, detail: 'full', limit: 3, cursor: 'c:p1', textLimit: 40,
     });
+    // The second read is the outline the neighbourhood is read from.
+    expect(session.read).toHaveBeenNthCalledWith(2, { detail: 'outline', textLimit: 160 });
+  });
+
+  it('ne cherche pas de voisinage quand aucun bloc n’est nommé', async () => {
+    const { session, dispatch } = fixture();
+    const handle = handleFrom(await invoke(dispatch, 'blok_open', { documentId: 'doc-1' }));
+    const outcome = await invoke(dispatch, 'blok_read', { handle, detail: 'outline' });
+
+    // A whole-page read already carries its own context; a second read would
+    // double the work for nothing.
+    expect(outcome).toEqual({ isError: false, structuredContent: view });
+    expect(session.read).toHaveBeenCalledExactlyOnceWith({ detail: 'outline' });
   });
 
   const queries: Array<{ tool?: string; command?: string }> = [{}, { tool: 'paragraph' }, { command: 'block.insert' }];
