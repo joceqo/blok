@@ -40,7 +40,9 @@ export default defineConfig({
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
   },
   test: {
-    maxWorkers: process.env.CI ? undefined : 2,
+    // 4, not 8: fsModuleCache below records a leak, and more workers multiply a leak before
+    // they divide the wall clock. Raise it once a full local suite holds at 4.
+    maxWorkers: process.env.CI ? undefined : 4,
     // Off: Vitest never prunes this cache, so it grows without bound.
     fsModuleCache: false,
     coverage: {

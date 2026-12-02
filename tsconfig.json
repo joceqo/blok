@@ -1,5 +1,10 @@
 {
   "compilerOptions" : {
+    // Without these every tsc rebuilds the whole 14k-file program: 81s cold against 12s warm,
+    // measured 2026-12-02. The cache sits beside ESLint's in node_modules/.cache, so git ignores
+    // it already and `rm -rf node_modules/.cache` resets both.
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.cache/blok-tsc/tsconfig.tsbuildinfo",
     "strict": true,
     "sourceMap": true,
     "target": "es2017",
