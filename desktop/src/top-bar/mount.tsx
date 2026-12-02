@@ -1,3 +1,4 @@
+import type {SyncState as SyncBadgeState} from '../sync-badge';
 import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
 import {TopBar} from './top-bar';
@@ -27,6 +28,7 @@ export function createPageToolbar(
     favorite: options.favorite === true,
     peers: [] as string[],
     activityRevision: 0,
+    sync: undefined as {state: SyncBadgeState; pending: number} | undefined,
   };
   // Les deux surfaces que la barre ouvre ailleurs : l'historique et le
   // partage. On garde de quoi les refermer en partant.
@@ -35,7 +37,7 @@ export function createPageToolbar(
   const draw = (sync = false): void => {
     const tree = <TopBar
       items={state.items} container={element} fullWidth={state.fullWidth}
-      activityRevision={state.activityRevision} favorite={state.favorite} peers={state.peers} options={options}
+      activityRevision={state.activityRevision} favorite={state.favorite} peers={state.peers} sync={state.sync} options={options}
       onFullWidthChange={value => { state.fullWidth = value; onFullWidthChange(value); draw(); }}
       onToggleSidebar={onToggleSidebar}
       onShare={onShare && (anchor => { open.sharing = onShare(anchor); })}
@@ -64,6 +66,11 @@ export function createPageToolbar(
     setIcon(value) { updateCurrent({icon: value}); },
     setFavorite(value) { state.favorite = value; draw(true); },
     setPeers(names) { state.peers = [...names]; draw(true); },
+    setSyncState(next, pending) {
+      if (state.sync?.state === next && state.sync.pending === pending) return;
+      state.sync = {state: next, pending};
+      draw(true);
+    },
     closeHistory() { open.history?.(); open.history = undefined; },
     destroy() {
       clearTimeout(activityTimer);

@@ -40,6 +40,63 @@ fn owned(server: &Value, exe: &Path, provider: &str) -> bool {
         && server.pointer("/transport/args") == Some(&json!(relaunch_args(provider)))
 }
 
+/// Claude Code has no `mcp list --json`. Its `mcp get <name>` prints a block
+/// and exits non-zero when the name is unknown; these two fields identify the
+/// registration as surely as the JSON transport does for Codex.
+fn owned_report(report: &str, exe: &Path, provider: &str) -> bool {
+    let field = |name: &str| {
+        report
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(name).map(str::trim))
+    };
+    field("Command:").is_some_and(|command| Path::new(command) == exe)
+        && field("Args:") == Some(relaunch_args(provider).join(" ").as_str())
+}
+
+/// Where the registration must live. Codex keeps a single global config, so it
+/// takes no scope. Claude Code defaults to the calling directory — for a
+/// relaunched app that is nowhere the user works from — so it is asked for the
+/// user scope, which every project sees.
+fn add_scope(provider: &str) -> &'static [&'static str] {
+    if provider == "codex" { &[] } else { &["--scope", "user"] }
+}
+
+/// Whether NAME is already registered with this client, and whether it is ours.
+/// `None` means absent. Each client is asked in the only dialect it speaks.
+fn registered(
+    provider: &str,
+    exe: &Path,
+    command: &impl Fn() -> std::process::Command,
+) -> Result<Option<bool>, String> {
+    if provider == "codex" {
+        let list = command()
+            .args(["mcp", "list", "--json"])
+            .output()
+            .map_err(|_| "Codex indisponible.")?;
+        if !list.status.success() {
+            return Err("Impossible de lire les connexions Codex.".into());
+        }
+        let servers: Vec<Value> =
+            serde_json::from_slice(&list.stdout).map_err(|_| "Configuration Codex illisible.")?;
+        return Ok(servers
+            .iter()
+            .find(|server| server["name"] == NAME)
+            .map(|server| owned(server, exe, provider)));
+    }
+    let report = command()
+        .args(["mcp", "get", NAME])
+        .output()
+        .map_err(|_| "Claude Code indisponible.")?;
+    if !report.status.success() {
+        return Ok(None);
+    }
+    Ok(Some(owned_report(
+        &String::from_utf8_lossy(&report.stdout),
+        exe,
+        provider,
+    )))
+}
+
 // Called only by a bundled Blok window and for the running embedded server's origin.
 pub(crate) fn connect(provider: String, origin: String, token: String) -> Result<Option<String>, String> {
     if token.len() != 43
@@ -64,18 +121,9 @@ fn configure(
     vault: &keyring::Entry,
     command: impl Fn() -> std::process::Command,
 ) -> Result<Option<String>, String> {
-    let list = command()
-        .args(["mcp", "list", "--json"])
-        .output()
-        .map_err(|_| "Codex indisponible.")?;
-    if !list.status.success() {
-        return Err("Impossible de lire les connexions Codex.".into());
-    }
-    let servers: Vec<Value> =
-        serde_json::from_slice(&list.stdout).map_err(|_| "Configuration Codex illisible.")?;
-    let existing = servers.iter().find(|s| s["name"] == NAME);
-    if existing.is_some_and(|server| !owned(server, exe, provider)) {
-        return Err("Le nom blok-local est déjà utilisé dans Codex.".into());
+    let existing = registered(provider, exe, &command)?;
+    if existing == Some(false) {
+        return Err(format!("Le nom {NAME} est déjà utilisé dans ce client."));
     }
 
     let old = match vault.get_password() {
@@ -85,13 +133,15 @@ fn configure(
     };
     if existing.is_none() {
         let add = command()
-            .args(["mcp", "add", NAME, "--"])
+            .args(["mcp", "add"])
+            .args(add_scope(provider))
+            .args([NAME, "--"])
             .arg(exe)
             .args(relaunch_args(provider))
             .output()
-            .map_err(|_| "Impossible de configurer Codex.")?;
+            .map_err(|_| "Client MCP indisponible.")?;
         if !add.status.success() {
-            return Err("Codex a refusé la connexion.".into());
+            return Err("Le client a refusé la connexion.".into());
         }
     }
     let old_id = old
@@ -101,7 +151,10 @@ fn configure(
         .map_err(|_| "Configuration invalide.")?;
     if vault.set_password(&value).is_err() {
         if existing.is_none() {
-            let _ = command().args(["mcp", "remove", NAME]).output();
+            let _ = command()
+                .args(["mcp", "remove", NAME])
+                .args(add_scope(provider))
+                .output();
         }
         return Err("Impossible d’enregistrer le jeton dans le trousseau.".into());
     }
@@ -267,6 +320,29 @@ mod tests {
         let claude = json!({"transport":{"command":exe,"args":relaunch_args("claude")}});
         assert!(owned(&codex, exe, "codex") && !owned(&codex, exe, "claude"));
         assert!(owned(&claude, exe, "claude") && !owned(&claude, exe, "codex"));
+    }
+
+    #[test]
+    fn reads_a_claude_registration_from_its_text_report() {
+        // Claude Code has no `mcp list --json`. Its `mcp get` prints a block,
+        // and that block is the only way to tell our registration from a
+        // stranger wearing the same name.
+        let exe = Path::new("/Applications/Blok.app/Contents/MacOS/blok-desktop");
+        let report = "blok-local:\n  Scope: User config\n  Status: Connected\n  Type: stdio\n  Command: /Applications/Blok.app/Contents/MacOS/blok-desktop\n  Args: --local-mcp-stdio claude\n  Environment:\n";
+        assert!(owned_report(report, exe, "claude"));
+        assert!(!owned_report(report, exe, "codex"));
+        assert!(!owned_report(report, Path::new("/elsewhere"), "claude"));
+        let http = "blok-local:\n  Type: http\n  URL: http://x/mcp\n";
+        assert!(!owned_report(http, exe, "claude"));
+    }
+
+    #[test]
+    fn registers_claude_for_every_project_and_leaves_codex_global() {
+        // Codex keeps one global config. Claude Code defaults to the calling
+        // directory, which for a relaunched app is nowhere the user will ever
+        // work from: without the user scope the connection exists nowhere.
+        assert!(add_scope("codex").is_empty());
+        assert_eq!(add_scope("claude"), ["--scope", "user"]);
     }
 
     // Run explicitly with the Codex CLI installed. All configuration is confined to a disposable profile.

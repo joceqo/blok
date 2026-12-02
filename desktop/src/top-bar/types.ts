@@ -1,3 +1,4 @@
+import type {SyncState as SyncBadgeState} from '../sync-badge';
 import type {PageActivity} from '../page-activity';
 export interface PageBreadcrumbItem {
   id: string;
@@ -24,6 +25,8 @@ export interface PageToolbar {
   setIcon(icon: string | undefined): void;
   setFavorite(favorite: boolean): void;
   setPeers(names: string[]): void;
+  /** L'état de synchronisation affiché dans la barre, et ce qui attend. */
+  setSyncState(state: SyncBadgeState, pending: number): void;
   refreshActivity(): void;
   closeHistory(): void;
   destroy(): void;

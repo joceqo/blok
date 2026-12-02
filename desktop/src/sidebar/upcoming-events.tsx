@@ -4,6 +4,7 @@ import { Button } from '../components';
 import type { CalendarEvent } from '../calendar-store';
 import { SidebarIcon } from './sidebar-icon';
 import { useNavigationLayout } from './navigation-layout';
+import { splitUpcoming, upcomingActionLabel } from './upcoming-split';
 
 export interface UpcomingCalendar {
   events: CalendarEvent[];
@@ -12,15 +13,14 @@ export interface UpcomingCalendar {
 }
 interface Props {
   load?: (signal: AbortSignal) => Promise<UpcomingCalendar>;
-  connect?: () => void;
   open: () => void;
 }
 const date = new Intl.DateTimeFormat(shellLocale(), { day: 'numeric', month: 'short' });
 const time = new Intl.DateTimeFormat(shellLocale(), { hour: '2-digit', minute: '2-digit' });
 const todayEmpty: UpcomingCalendar = { events: [], connected: false, unavailable: false };
 
-export const UpcomingEvents = ({ load, connect, open }: Props) => {
-  const limit = useNavigationLayout()?.limit('events') ?? 10;
+export const UpcomingEvents = ({ load, open }: Props) => {
+  const limit = useNavigationLayout()?.limit('events');
   const [calendar, setCalendar] = useState<UpcomingCalendar | null>(load ? null : todayEmpty);
   useEffect(() => {
     if (!load) return;
@@ -64,8 +64,7 @@ export const UpcomingEvents = ({ load, connect, open }: Props) => {
         />
       </div>
     );
-  const events = calendar.events.slice(0, limit || undefined);
-  const offerConnection = Boolean(connect && !calendar.connected && !calendar.unavailable);
+  const { shown: events, hidden } = splitUpcoming(calendar.events, limit);
   return (
     <>
       {events.length > 0 && (
@@ -74,11 +73,15 @@ export const UpcomingEvents = ({ load, connect, open }: Props) => {
             const start = new Date(event.allDay ? `${event.start}T00:00:00` : event.start);
             return (
               <li key={event.id}>
-                <span>{event.title}</span>
-                <time dateTime={event.start}>
-                  {date.format(start)}
-                  {!event.allDay && ` · ${time.format(start)}`}
-                </time>
+                {/* The whole row opens the calendar: a title you cannot click
+                    reads as a dead end. */}
+                <button type="button" onClick={open} title={event.title}>
+                  <span>{event.title}</span>
+                  <time dateTime={event.start}>
+                    {date.format(start)}
+                    {!event.allDay && ` · ${time.format(start)}`}
+                  </time>
+                </button>
               </li>
             );
           })}
@@ -95,14 +98,11 @@ export const UpcomingEvents = ({ load, connect, open }: Props) => {
       {calendar.connected && !events.length && !calendar.unavailable && (
         <p data-blok-sidebar-empty="">{shellText("Aucun événement à venir")}</p>
       )}
-      <Button
-        variant="plain"
-        type="button"
-        data-blok-sidebar-shortcut=""
-        onClick={offerConnection ? connect : open}
-      >
-        <SidebarIcon name={offerConnection ? 'plus' : 'calendar'} />
-        <span>{offerConnection ? shellText("Connecter votre calendrier") : shellText("Voir le calendrier")}</span>
+      {/* Plus d'invite « Connecter votre calendrier » ici : la barre latérale
+          montre ce qui vient, et la connexion se fait dans les réglages. */}
+      <Button variant="plain" type="button" data-blok-sidebar-shortcut="" onClick={open}>
+        <SidebarIcon name="calendar" />
+        <span>{upcomingActionLabel(hidden)}</span>
       </Button>
     </>
   );

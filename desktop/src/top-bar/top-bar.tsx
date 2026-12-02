@@ -1,6 +1,8 @@
 import {useEffect, useRef, useState} from 'react';
 import {Star} from 'lucide-react';
 import {Activity} from './activity';
+import {SyncState} from './sync-state';
+import type {SyncState as SyncBadgeState} from '../sync-badge';
 import {shellText} from '../shell-i18n';
 import {WORKSPACE_ROLES} from '../access-vocabulary';
 import {DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '../components';
@@ -120,11 +122,12 @@ export interface TopBarProps {
   onFullWidthChange(value: boolean): void;
   onToggleSidebar?: () => void;
   onShare?: (anchor: HTMLButtonElement) => (() => void) | void;
+  sync?: {state: SyncBadgeState; pending: number};
   onHistoryOpen(close: () => void): void;
   options: PageToolbarOptions;
 }
 
-export const TopBar = ({activityRevision = 0, items, container, fullWidth, favorite, peers, onFullWidthChange, onToggleSidebar, onShare, onHistoryOpen, options}: TopBarProps) => {
+export const TopBar = ({activityRevision = 0, items, container, fullWidth, favorite, peers, sync, onFullWidthChange, onToggleSidebar, onShare, onHistoryOpen, options}: TopBarProps) => {
   const share = useRef<HTMLButtonElement>(null);
   // Les surfaces sortent au niveau de la coquille : la barre est « sticky »
   // avec son propre z-index, donc un menu posé dedans ne peut pas passer
@@ -154,6 +157,7 @@ export const TopBar = ({activityRevision = 0, items, container, fullWidth, favor
       {options.readOnly && <span data-desktop-page-readonly="">{WORKSPACE_ROLES.viewer}</span>}
     </div>
     <div data-desktop-page-actions="">
+      {sync && <SyncState state={sync.state} pending={sync.pending}/>}
       {options.loadActivity && <Activity revision={activityRevision} load={options.loadActivity} container={surface}/>}
       {options.onHistory && <span data-desktop-page-peers="" hidden={!peers.length}
         title={label} aria-label={label}>{shown}</span>}

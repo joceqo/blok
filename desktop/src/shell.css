@@ -527,6 +527,13 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
   cursor: pointer;
 }
 [data-desktop-status]:empty { display: none; }
+/* La barre du haut porte l'état désormais : cet élément ne reste que pour
+   l'annonce aux lecteurs d'écran et comme point d'accroche des tests. */
+[data-desktop-status] { display: none; }
+[data-desktop-sync-badge] { position: relative; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: var(--blok-radius-control-sm, 4px); border: 1px solid var(--desktop-border); color: var(--desktop-muted); font-size: 12px; cursor: default; }
+[data-desktop-sync-badge][data-tone="warn"] { color: var(--desktop-ink); }
+[data-desktop-sync-badge][data-tone="alert"] { color: #ff9c91; border-color: #ff9c91; }
+[data-desktop-sync-hint] { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: max-content; max-width: 260px; padding: 8px 10px; border-radius: var(--blok-radius-surface, 10px); background: var(--desktop-strip); color: var(--desktop-ink); box-shadow: 0 8px 24px rgb(0 0 0 / 35%); white-space: normal; }
 [data-desktop-status][data-error] { color: #ff9c91; }
 
 /* The tab strip's own context menu. Without it a right-click fell through to

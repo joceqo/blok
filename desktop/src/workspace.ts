@@ -267,12 +267,32 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     mountedEditor: (pageId) => ws.currentId === pageId ? ws.editor : null,
     generation: () => ws.generation,
   });
+  /** The page the sync devtools panel is currently watching, in development. */
+  let devtoolsPage: string | undefined;
   const renderDocumentStatus = (): void => {
     if (ref.kind !== 'remote' || !ws.currentId || ws.manifestFailed) return;
     const notice = documentSyncStatus(ws.documentStatus, ws.pendingManifests > 0);
-    if (status.textContent !== notice.message) status.textContent = notice.message;
+    // The badge in the top bar carries this now. The element stays as the
+    // accessible announcement and as the hook the tests and the devtools read
+    // (`[data-sync-state]`), but it no longer prints a sentence on the page.
     status.setAttribute('data-sync-state', notice.state);
     status.toggleAttribute('data-error', notice.state === 'error' || notice.state === 'denied');
+    ws.pageToolbar?.setSyncState(notice.state, ws.pendingManifests);
+    // Vite resolves `import.meta.env.DEV` statically, so this whole block —
+    // the dynamic import included — is dropped from a production build.
+    if (import.meta.env.DEV && ws.currentId !== devtoolsPage) {
+      const page = (devtoolsPage = ws.currentId);
+      void import('./sync-devtools-panel').then(({ mountSyncDevtools }) => {
+        // Mounted once per page; the panel polls these callbacks twice a
+        // second, so the state stays live without re-rendering here.
+        mountSyncDevtools({
+          url: `${ref.server}/api/blok/sync/${page}`,
+          state: () => documentSyncStatus(ws.documentStatus, ws.pendingManifests > 0).state,
+          message: () => documentSyncStatus(ws.documentStatus, ws.pendingManifests > 0).message,
+          queued: () => ws.pendingManifests,
+        });
+      });
+    }
   };
   const saveManifest = (): void => {
     if (!ws.index) return;

@@ -193,7 +193,6 @@ const Sections = () => {
         >
           <UpcomingEvents
             load={options.upcomingEvents}
-            connect={options.onConnectCalendar}
             open={options.onCalendar}
           />
         </Section>

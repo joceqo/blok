@@ -371,10 +371,12 @@ function record(mode: 'push' | 'replace', href: string): void {
   if (!tab || !sameOrigin(href)) return;
   const next = mode === 'push' ? pushed(tab, href, window.scrollY) : replaced(tab, href);
   box.session = withTab(box.session, tab.id, next);
-  if (mode === 'push') window.scrollTo(0, 0);
   persist();
   paint();
   box.workspace?.onRoute();
+  // After the render, like addTab: a reset applied before the new page exists
+  // lands on the old document and leaves the new one wherever it mounted.
+  if (mode === 'push') topOfPage('navigation');
 }
 
 function step(delta: number): void {
@@ -430,12 +432,32 @@ function addTab(href: string, title: string, icon = ''): void {
   const tabs = box.session.tabs.map((item) => (saved && item.id === saved.id ? saved : item));
   box.session = { tabs: [...tabs, tab], activeId: tab.id };
   nativeReplace(href);
-  window.scrollTo(0, 0);
   if (document.title !== tab.title) document.title = tab.title;
   applyFavicon(tab.icon);
   persist();
   paint();
   box.workspace?.onRoute();
+  // After the render, not before. Resetting first applied the scroll to the
+  // document still on screen — the previous page, or nothing — and whatever
+  // the new page did as it mounted then stood. A tab on a page nobody had ever
+  // opened could land halfway down it.
+  topOfPage('onglet');
+}
+
+/**
+ * Put the reader at the top of the page that has just been rendered.
+ *
+ * `why` names the navigation, so the log reads as a sequence when a page opens
+ * somewhere other than its beginning.
+ */
+function topOfPage(why: string): void {
+  const before = window.scrollY;
+
+  window.scrollTo(0, 0);
+  if (import.meta.env.DEV && before !== 0) {
+    // eslint-disable-next-line no-console -- dev-only trace, stripped from the build.
+    console.debug('[blok:shell] %s — remonté en haut depuis %dpx', why, before);
+  }
 }
 
 function closeActive(): void {

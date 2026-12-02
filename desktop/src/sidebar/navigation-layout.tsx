@@ -3,6 +3,7 @@ import { Fragment, createContext, useContext, useRef, useState, type ReactNode }
 import type { SidebarMode } from '../sidebar-modes';
 import type { SidebarPreferences } from '../../../src/shell/sidebar-preferences';
 import type { SidebarOptions } from './sidebar-frame';
+import { defaultSort } from './section-defaults';
 
 export const navigationLabels = {
   newPage: shellText("Nouvelle page"),
@@ -25,6 +26,7 @@ export const pageSortLabels = {
   manual: shellText("Ordre manuel"),
 } as const;
 export type PageSort = keyof typeof pageSortLabels;
+
 type Placement = { sort?: PageSort; tab?: SidebarMode; hiddenIn?: SidebarMode[]; limit?: number };
 type Layout = { order: Partial<Record<SidebarMode, string[]>>; items: Record<string, Placement> };
 const defaults: Layout = { order: {}, items: {} };
@@ -144,7 +146,7 @@ function useLayout(
     customizeButton,
     prefs,
     pages,
-    sort: (id: string) => layout.items[id]?.sort ?? 'edited',
+    sort: (id: string) => layout.items[id]?.sort ?? defaultSort(id),
     limit: (id: string) => layout.items[id]?.limit ?? (id === 'recents' ? 5 : 10),
     customize: () => requestAnimationFrame(() => customizeButton.current?.click()),
   };

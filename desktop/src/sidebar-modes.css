@@ -127,3 +127,8 @@ fieldset[data-desktop-menu-group] {
 @media (hover: hover) {
   .sidebar-customize-row:not(:hover, :focus-within) .shell-dismiss-button { opacity: 0; }
 }
+
+/* Chaque événement ouvre le calendrier : la ligne entière est cliquable. */
+.sidebar-upcoming-list li > button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.sidebar-upcoming-list li > button:hover { color: var(--desktop-ink); }
+.sidebar-upcoming-list li > button > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

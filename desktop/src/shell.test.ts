@@ -10,6 +10,8 @@ import { BLOK_MARK_HREF, faviconHref } from './tab-identity';
 
 const flush = vi.fn<() => Promise<void>>();
 let routeCalls = 0;
+/** What happened, in order: the render of a page and every scroll it causes. */
+const order: string[] = [];
 let reportPageIcon: (id: string, icon: string) => void = () => undefined;
 
 vi.mock('./workspace', () => ({
@@ -25,7 +27,7 @@ vi.mock('./workspace', () => ({
       hasPage: (id: string) => id === 'linked' || id === 'original',
       start: async () => undefined,
       flush,
-      onRoute: () => { routeCalls++; },
+      onRoute: () => { routeCalls++; order.push('route'); },
       toggleSidebar: () => undefined,
       createPage: () => history.pushState(null, '', `/?page=${crypto.randomUUID()}`),
     };
@@ -134,9 +136,11 @@ function installScroll(): void {
   window.scrollTo = (x?: number | ScrollToOptions, y?: number) => {
     if (typeof x === 'object' && x) {
       scroll.y = x.top ?? scroll.y;
+      order.push('scroll:' + scroll.y);
       return;
     }
     scroll.y = typeof y === 'number' ? y : scroll.y;
+    order.push('scroll:' + scroll.y);
   };
 }
 
@@ -285,7 +289,44 @@ describe('desktop tab strip', () => {
     expect(root.style.getPropertyValue('--desktop-sidebar-width')).toBe('260px');
   });
 
+  /**
+   * A new tab opens at the top of its page.
+   *
+   * `addTab` reset the scroll before handing the route to the workspace, so the
+   * reset applied to the document that was still on screen — the previous page,
+   * or nothing at all. Whatever the new page did as it mounted then stood, and
+   * a page nobody had ever opened could appear halfway down.
+   */
+  it('remonte en haut APRÈS avoir rendu la page du nouvel onglet', () => {
+    const root = mount();
+
+    order.length = 0;
+    button(root, 'Nouvel onglet').click();
+
+    // The defect is the order, so that is what the first assertion reads.
+    const rendered = order.indexOf('route');
+    const resetToTop = order.lastIndexOf('scroll:0');
+
+    expect(rendered).toBeGreaterThanOrEqual(0);
+    expect(resetToTop).toBeGreaterThan(rendered);
+  });
+
+  /** The same order matters on an ordinary navigation, not only on a new tab. */
+  it('remonte en haut APRÈS avoir rendu la page d’une navigation', () => {
+    mount();
+
+    order.length = 0;
+    history.pushState(null, '', '/?page=suivante');
+
+    const rendered = order.indexOf('route');
+    const resetToTop = order.lastIndexOf('scroll:0');
+
+    expect(rendered).toBeGreaterThanOrEqual(0);
+    expect(resetToTop).toBeGreaterThan(rendered);
+  });
+
   it('gives each tab its own history and leaves the other tab alone', () => {
+
     const root = mount();
     history.pushState(null, '', '/?page=alpha');
     history.pushState(null, '', '/?page=beta');

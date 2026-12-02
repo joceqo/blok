@@ -737,3 +737,62 @@ DO $$ BEGIN
     INSERT INTO schema_migrations(version) VALUES(34);
   END IF;
 END $$;
+
+-- Migration 35 : l'emoji de la sidebar sort de l'objet que l'editeur ecrit.
+--
+-- La migration 34 lisait `content->'icon'` comme une chaine. L'editeur n'en
+-- ecrit jamais : `readPageFields` (src/components/modules/yjs/page-fields.ts)
+-- n'accepte qu'un objet — {"type":"emoji","value":"X"} ou
+-- {"type":"image","url":"..."} — et `exportPage` le recopie tel quel. La
+-- premiere branche ne se declenchait donc jamais, et le `ELSIF` en dessous
+-- retirait la cle a chaque ecriture : sur un espace reel, 4 pages portaient une
+-- icone dans leur document et 0 dans l'index.
+--
+-- L'index garde une chaine nue parce que c'est ce qui la dessine : la sidebar
+-- distingue un emoji d'une URL dans la meme chaine (isImageIcon,
+-- src/shell/page-icon.ts). Une forme inconnue ne donne rien, pour que le JSON
+-- ne s'affiche pas a la place du glyphe.
+--
+-- La conversion est une fonction, pas une condition recopiee : c'est en la
+-- repetant que la 34 a pu diverger entre son trigger et son rattrapage.
+CREATE OR REPLACE FUNCTION page_icon_string(icon jsonb) RETURNS jsonb
+  LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE
+    WHEN jsonb_typeof(icon) = 'string' THEN icon
+    WHEN icon->>'type' = 'emoji' AND jsonb_typeof(icon->'value') = 'string' THEN icon->'value'
+    WHEN icon->>'type' = 'image' AND jsonb_typeof(icon->'url') = 'string' THEN icon->'url'
+  END $$;
+CREATE OR REPLACE FUNCTION derive_page_metadata() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE drawn jsonb;
+BEGIN
+  IF jsonb_typeof(NEW.content) <> 'object' THEN RETURN NEW; END IF;
+  -- Un document sans titre ne vide pas l'index: il n'a rien a dire.
+  IF jsonb_typeof(NEW.content->'title') = 'string' THEN
+    NEW.metadata := jsonb_set(NEW.metadata,'{title}',NEW.content->'title');
+  END IF;
+  drawn := page_icon_string(NEW.content->'icon');
+  IF drawn IS NOT NULL THEN
+    NEW.metadata := jsonb_set(NEW.metadata,'{icon}',drawn);
+  ELSIF jsonb_typeof(NEW.content->'blocks') = 'array' THEN
+    -- Un emoji retire disparait de la cle: l'absence est l'information, et elle
+    -- ne vaut que pour un document complet (il a ses blocs). Le titre, lui,
+    -- n'est jamais efface ainsi: vider l'index ferait perdre le nom dans la
+    -- sidebar d'un document qui n'en porte simplement pas.
+    NEW.metadata := NEW.metadata - 'icon';
+  END IF;
+  RETURN NEW;
+END $$;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=35) THEN
+    -- Rattrapage : les icones que la 34 n'a jamais su lire entrent dans l'index.
+    UPDATE pages SET metadata=jsonb_set(metadata,'{icon}',page_icon_string(content->'icon'))
+      WHERE page_icon_string(content->'icon') IS NOT NULL
+        AND metadata->'icon' IS DISTINCT FROM page_icon_string(content->'icon');
+    -- Et celles qu'elle a laissees derriere un document qui n'en a plus sortent.
+    UPDATE pages SET metadata=metadata-'icon'
+      WHERE metadata ? 'icon'
+        AND page_icon_string(content->'icon') IS NULL
+        AND jsonb_typeof(content->'blocks')='array';
+    INSERT INTO schema_migrations(version) VALUES(35);
+  END IF;
+END $$;

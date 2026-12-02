@@ -55,6 +55,14 @@ function startupErrorNode(host: HTMLElement): HTMLElement {
 }
 
 async function boot(root: HTMLElement): Promise<void> {
+  // Before anything opens a connection: the sandbox works by replacing the
+  // global `WebSocket`, so a socket opened first would escape it. Awaited for
+  // that reason. Vite resolves `import.meta.env.DEV` statically, so this block
+  // and the module behind it leave the production bundle entirely.
+  if (import.meta.env.DEV) {
+    const { installSyncChaos } = await import('./sync-chaos');
+    installSyncChaos(globalThis, true);
+  }
   initializeDisplayPreferences();
   applyAppearance(root, readAppearance());
   const launchUrl = new URL(location.href);

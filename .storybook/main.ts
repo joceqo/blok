@@ -55,6 +55,13 @@ const config: StorybookConfig = {
         alias: {
           ...viteConfig.resolve?.alias,
           '@calendarcn-local': path.resolve(__dirname, '../desktop/src/calendarcn'),
+          // The desktop stories import the published subpaths. Without these,
+          // tsconfig's paths resolve them to `types/*.d.ts` and the bundler
+          // tries to bundle a declaration file: "Could not resolve './index'
+          // in types/view.d.ts". desktop/vite.config.mjs carries the same three.
+          '@bloklabs/core/full': path.resolve(__dirname, '../src/full.ts'),
+          '@bloklabs/core/view': path.resolve(__dirname, '../src/view/index.ts'),
+          '@bloklabs/core/tools': path.resolve(__dirname, '../src/tools/index.ts'),
           '@/types': path.resolve(__dirname, '../types'),
           '@blok/sidebar': path.resolve(__dirname, '../src/shell/sidebar.ts'),
           '@blok/page-table': path.resolve(__dirname, '../src/tools/database/page-table.ts'),
