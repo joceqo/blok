@@ -15,6 +15,16 @@ export interface ActivityVersion {
   actorKinds?: {id: string; kind: 'person' | 'agent'}[];
 }
 
+// An agent is not a workspace member, so names never holds it. Its name is not lost though:
+// defaultAgentActor builds the id as `agent:<principal>:<clientName>`, and safeClientName keeps
+// the client name free of ":" — so the last segment is the name presence shows. Without this the
+// panel said "Agent IA" while the top bar said "claude-code", for the same actor.
+const agentName = (actor: string): string => {
+  const name = actor.startsWith('agent:') ? actor.slice(actor.lastIndexOf(':') + 1) : '';
+
+  return name === '' ? shellText('Agent IA') : name;
+};
+
 export function pageActivity(metadata: ActivityMetadata | null, versions: ActivityVersion[], names: Map<string, string>): PageActivity {
   function entry(date: string | null | undefined, actor?: string | null): ActivityEntry | undefined {
     const at = date ? Date.parse(date) : NaN;
@@ -27,7 +37,7 @@ export function pageActivity(metadata: ActivityMetadata | null, versions: Activi
     if (!version.sequence || !version.savedAt || (edited && edited.at > version.savedAt)) continue;
     const actor = version.actors.length === 1 ? version.actors[0] : undefined;
     const agent = actor && version.actorKinds?.some(person => person.id === actor && person.kind === 'agent');
-    edited = {at: version.savedAt, name: agent ? shellText('Agent IA') : actor ? names.get(actor) : undefined};
+    edited = {at: version.savedAt, name: actor ? names.get(actor) ?? (agent ? agentName(actor) : undefined) : undefined};
   }
   return {created, edited};
 }
