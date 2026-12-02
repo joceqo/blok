@@ -863,6 +863,14 @@ describe('CI critical-path law', () => {
         name: 'Test service-node',
         run: 'cd apps/service-node && npm ci && npm test',
       },
+      {
+        name: 'Install the Node host dependencies',
+        run: 'npm ci --prefix packages/server/node --no-audit --no-fund',
+      },
+      {
+        name: 'Test Node conformance',
+        run: 'node scripts/test-server-conformance.mjs --target node --suite harness-contract --suite server-contract --suite protocol-v2-contract --suite routing-contract',
+      },
     ]);
 
     expect(build.name).toBe('Build');

@@ -1099,6 +1099,16 @@ export default defineConfig(
       // (ngc). eslint's typed parser can't resolve them, so keep them out here too.
       'packages/angular/src/**',
       'test/unit/angular/**',
+      // Three sub-projects with a package.json and a node_modules of their own.
+      // `workspaces` is `packages/*`, so the root install never reaches them and
+      // the typed parser resolves nothing inside: every import lands as `error`,
+      // and each access to it raises a no-unsafe-*. That was 18 607 of the
+      // 18 951 errors this config reported, none of them real. Each one lints
+      // against its own install — `yarn lint:apps`, `lint:desktop`,
+      // `lint:server-node` — exactly as Angular does just above.
+      'apps/**',
+      'desktop/**',
+      'packages/server/node/**',
       'dist',
       'public/assets/**',
       '**/public/assets/**',
