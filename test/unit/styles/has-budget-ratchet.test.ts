@@ -44,7 +44,7 @@ const BUDGET: Readonly<Record<string, number>> = {
   'ask-ai-icons.css': 1,
   'assistant.css': 6,
   'bookmark.css': 1,
-  'database.css': 109,
+  'database.css': 107,
   'embed.css': 3,
   'emoji-picker.css': 3,
   'field.css': 2,

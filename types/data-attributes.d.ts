@@ -224,6 +224,8 @@ export const DATA_ATTR: {
   /** Popover container wrapper */
   readonly popoverContainer: 'data-blok-popover-container';
   readonly conversionMenu: 'data-blok-conversion-menu';
+  /** On a popover card holding the link field, so link-picker.css reads a mark instead of `:has()`. */
+  readonly linkCard: 'data-blok-link-card';
   /** Popover items list */
   readonly popoverItems: 'data-blok-popover-items';
   /** An item's own scroll area inside the popover items: the popover scrollbar tracks it, and what sits above it stays put */
