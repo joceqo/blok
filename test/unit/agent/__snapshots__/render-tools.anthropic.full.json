@@ -991,12 +991,12 @@
                       "values": {
                         "type": "object",
                         "additionalProperties": true,
-                        "description": "Values keyed by property id, in the shapes schema describes."
+                        "description": "Values keyed by property id, in the shapes schema describes. A select, status or multiSelect takes an option id or its label, so a bulk write needs no schema read; an unknown label is refused with the labels it knows."
                       },
                       "group": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Id of an option in the property's config.options."
+                        "description": "An option of the property: its id, or its label as the table shows it."
                       },
                       "before": {
                         "type": "string",
@@ -1375,7 +1375,7 @@
                       "optionId": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Id of an option in the property's config.options."
+                        "description": "An option of the property: its id, or its label as the table shows it."
                       },
                       "rows": {
                         "enum": [
@@ -1709,17 +1709,17 @@
                       "optionId": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Id of an option in the property's config.options."
+                        "description": "An option of the property: its id, or its label as the table shows it."
                       },
                       "before": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Id of an option in the property's config.options."
+                        "description": "An option of the property: its id, or its label as the table shows it."
                       },
                       "after": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Id of an option in the property's config.options."
+                        "description": "An option of the property: its id, or its label as the table shows it."
                       },
                       "id": {
                         "type": "string",
@@ -1771,7 +1771,7 @@
                       "group": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Id of an option in the property's config.options."
+                        "description": "An option of the property: its id, or its label as the table shows it."
                       },
                       "before": {
                         "type": "string",
@@ -1972,7 +1972,7 @@
                       "optionId": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Id of an option in the property's config.options."
+                        "description": "An option of the property: its id, or its label as the table shows it."
                       },
                       "color": {
                         "type": "string",
@@ -2029,7 +2029,7 @@
                       "optionId": {
                         "type": "string",
                         "minLength": 1,
-                        "description": "Id of an option in the property's config.options."
+                        "description": "An option of the property: its id, or its label as the table shows it."
                       },
                       "label": {
                         "type": "string",
@@ -2349,7 +2349,7 @@
                       "values": {
                         "type": "object",
                         "additionalProperties": true,
-                        "description": "Values keyed by property id, in the shapes schema describes."
+                        "description": "Values keyed by property id, in the shapes schema describes. A select, status or multiSelect takes an option id or its label, so a bulk write needs no schema read; an unknown label is refused with the labels it knows."
                       },
                       "id": {
                         "type": "string",
@@ -2480,7 +2480,7 @@
                       "answers": {
                         "type": "object",
                         "additionalProperties": true,
-                        "description": "Values keyed by property id, in the shapes schema describes."
+                        "description": "Values keyed by property id, in the shapes schema describes. A select, status or multiSelect takes an option id or its label, so a bulk write needs no schema read; an unknown label is refused with the labels it knows."
                       },
                       "id": {
                         "type": "string",
