@@ -21,7 +21,7 @@ import { customEmojiStore } from './custom-emojis';
 import { createEmptyWorkspaceState } from './workspace-empty';
 import { mountRemoteAssets } from './remote-assets';
 import { Blok, allTools, type OutputData, type CollaborationStatusChangedPayload } from '@bloklabs/core/full';
-import { Audio, Bookmark, File, Video, Callout, Code, Database, DatabaseComment, DatabaseRow, Divider, Image, Page, Quote, Table, TableOfContents, Toggle, type PageConfig } from '@bloklabs/core/tools';
+import { Audio, Bookmark, File, Video, Callout, Code, Database, DatabaseComment, DatabaseRow, Divider, Image, Page, PageLink, Quote, Table, TableOfContents, Toggle, type PageConfig } from '@bloklabs/core/tools';
 import { createReactPageFrame } from './sidebar/sidebar-frame';
 import { createPageFrame, type PageFrame, type ShellPage, type SidebarAction } from '@blok/sidebar';
 import { type DesktopPage, type WorkspaceIndex } from './storage';
@@ -90,6 +90,10 @@ const desktopTools = {
   audio: { class: Audio },
   video: { class: Video },
   table_of_contents: { class: TableOfContents },
+  // An agent can insert a page-link, and the core ships the tool — but it was never named
+  // here, so such a block rendered as "this block cannot be shown". Unlike `page`, it owns
+  // nothing and needs no backend: it only points at a page that already exists.
+  'page-link': { class: PageLink },
 };
 
 export interface Workspace {
