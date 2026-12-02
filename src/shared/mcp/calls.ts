@@ -210,7 +210,8 @@ export const errorOutcome = (name: string, error: AgentError): ToolOutcome => ({
 });
 
 /** The answer for a batch a session ran. Sessions spread delivery last, so it stays last. */
-export const executeOutcome = (result: McpExecuteResult): ToolOutcome => ({ structuredContent: modelAnswer(result), isError: !result.ok });
+export const executeOutcome = (result: McpExecuteResult, options: { brief?: boolean } = {}): ToolOutcome =>
+  ({ structuredContent: modelAnswer(result, options), isError: !result.ok });
 
 /**
  * A query that matched nothing on the first page lists everything, so the model does not call again without query.

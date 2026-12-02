@@ -214,6 +214,26 @@ const withHandle = (options: RenderOptions, input: Schema): Schema => {
   };
 };
 
+const BRIEF_FIELD: Schema = {
+  type: 'boolean',
+  description: 'Answer with the ids only: no changed blocks and no data. For a bulk write; read back what you need.',
+};
+
+/**
+ * `brief` goes on the MCP server's blok_execute only. There a whole answer
+ * lands in the client's context, and a batch that touches hundreds of blocks
+ * buries it. The editor's own agent keeps the full answer, and the tool schema
+ * it sends on every call stays as small as it is.
+ */
+const withBrief = (options: RenderOptions, name: AgentToolName, input: Schema): Schema => {
+  if (options.format !== 'mcp' || options.handle !== true || name !== 'blok_execute') {
+    return input;
+  }
+  const properties = isSchema(input.properties) ? input.properties : {};
+
+  return { ...input, properties: { ...properties, brief: BRIEF_FIELD } };
+};
+
 const PAGE_FIELD: Schema = {
   type: 'string',
   minLength: 1,
@@ -243,7 +263,7 @@ const outputFor = (contract: AgentContract, name: AgentToolName): Schema => {
 
 const wrap = (contract: AgentContract, options: RenderOptions, name: AgentToolName, rawInput: Schema): RenderedTool => {
   const description = name === 'blok_execute' && options.schema === 'mixed' ? mixedExecuteDescription(contract) : DESCRIPTIONS[name];
-  const input = withPage(options, name, withHandle(options, rawInput));
+  const input = withPage(options, name, withHandle(options, withBrief(options, name, rawInput)));
   const strict = strictFor(options, name, input);
 
   if (name === 'blok_execute' && options.schema !== undefined && options.schema !== 'envelope') {

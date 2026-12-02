@@ -367,6 +367,8 @@ export interface CardDrawerOptions {
     start(rowId: string): void;
     /** ↑/↓ on the title move through the empty page's template picker. False when there is none. */
     move?(rowId: string, step: 1 | -1): boolean;
+    /** The row's body already lives in its child blocks, so a host that keeps row pages elsewhere must still show them. */
+    inBlocks?(rowId: string): boolean;
   };
   /** A page cover set (an image URL) or removed (null). */
   onCoverChange?: (rowId: string, cover: string | null) => void;
@@ -4634,7 +4636,10 @@ export class DatabaseCardDrawer {
       editorHolder.toggleAttribute('inert', true);
       return;
     }
-    if (this.rowPages === undefined && this.rowBody !== undefined) {
+    // A host that keeps row pages in its own documents still has rows the page
+    // migration never reached. Their body is their child blocks, where an agent
+    // writes it; the legacy editor below would hide it.
+    if (this.rowBody !== undefined && (this.rowPages === undefined || this.rowBody.inBlocks?.(row.id) === true)) {
       this.attachedBodyRowId = row.id;
       if (this.rowBody.attach(row.id, editorHolder)) {
         return;

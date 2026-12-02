@@ -907,7 +907,7 @@ const MERGED_VIEW_SETTINGS = new Set(['form']);
 const VIEW_CHANGES = {
   type: 'object',
   additionalProperties: false,
-  description: 'View keys to change, in the saved view shape. A key given replaces its whole value (form merges); null removes it (back to its default). Keys not given stay.',
+  description: 'View keys to change, in the saved view shape. A key given replaces its whole value (form merges); null removes it (back to its default). Keys not given stay. The keys listed here are every key it takes: a saved view key missing from them is refused. To show or hide a column send properties, the list of { id, visible } \u2014 visibleProperties is saved but follows it and is not settable; the layout type is database.setLayout; id, position, rowOrder and propertyOrder are the view\'s own.',
   properties: Object.fromEntries(Object.entries(VIEW_SETTING_ARGS)
     .filter(([key]) => !NOT_VIEW_SETTINGS.has(key))
     .map(([key, setting]) => [key, REQUIRED_VIEW_SETTINGS.has(key) || MERGED_VIEW_SETTINGS.has(key) ? setting : { anyOf: [setting, { type: 'null' }] }])),
@@ -933,11 +933,12 @@ const PAGE_LAYOUT_SETTINGS = Object.fromEntries(Object.entries(DATABASE_DATA.pro
 const PROPERTY_ID = { type: 'string', minLength: 1, description: 'Id of a property in schema.' };
 const DELETED_PROPERTY_ID = { type: 'string', minLength: 1, description: 'Id of a deleted property: a key of deletedProperties.' };
 
-const OPTION_ID = { type: 'string', minLength: 1, description: 'Id of an option in the property\'s config.options.' };
+const OPTION_ID = { type: 'string', minLength: 1, description: 'An option of the property: its id, or its label as the table shows it.' };
 
 const ROW_ID = { type: 'string', minLength: 1, description: 'Id of a database-row child block.' };
 
-const ROW_VALUES = { type: 'object', additionalProperties: true, description: 'Values keyed by property id, in the shapes schema describes.' };
+const ROW_VALUES = { type: 'object', additionalProperties: true, description: 'Values keyed by property id, in the shapes schema describes. '
+  + 'A select, status or multiSelect takes an option id or its label, so a bulk write needs no schema read; an unknown label is refused with the labels it knows.' };
 
 const COLOR = { type: 'string', enum: COLORS };
 
@@ -958,9 +959,9 @@ const closed = (properties: Record<string, unknown>, required: string[] = []): B
 export const DATABASE_ACTIONS: ToolActionDeclaration[] = [
   {
     name: 'create',
-    summary: 'Create a database with a Title and a Status property and one view.',
+    summary: 'Create a database with a Title property and one view. A board also gets the Status property it groups by; a table or a list gets no second property.',
     target: 'create',
-    args: closed({ title: { type: 'string' }, view: { enum: ['board', 'list', 'table'], description: 'The first view. Default board, grouped by Status.' } }),
+    args: closed({ title: { type: 'string' }, view: { enum: ['board', 'list', 'table'], description: 'The first view. Default board, grouped by the Status property it comes with.' } }),
     result: closed({ id: { type: 'string' }, childIds: { type: 'array', items: { type: 'string' } } }, ['id', 'childIds']),
     mirrors: [],
   },
@@ -1103,7 +1104,7 @@ export const DATABASE_ACTIONS: ToolActionDeclaration[] = [
   {
     name: 'addRow',
     summary: 'Add a row (a database-row child block), as the New button does. It goes last in every view, unless before or after names a row: then it goes there in the open view\'s order.',
-    guidance: 'The row starts from the default template: its values, icon, cover, reminders and page body. template names another template; null starts an empty page. values maps property ids to values and wins over the template, except an empty title. A status with a default option and a person property that defaults to Created by fill in when values leave them out. Values the open view\'s filters ask for fill in too (an equals filter, a person contains, a date the filter accepts), so the row shows there; values win over them, and they win over the template. group puts the row in a column of the open board view: an option id of the property it groups by. On a linked view (data.source) the row goes to the source database, with the source\'s properties and templates and this view\'s filters, as New in that view does; every row and template command on a linked view acts on the source\'s rows and templates. A source in another document is read-only here. page: for a view shown on a database\'s row pages (a tab of its page layout), the row whose page you add to; a "This page" relation filter then links the new row to it, both ways. Such a view with that filter needs page.',
+    guidance: 'The row starts from the default template: its values, icon, cover, reminders and page body. template names another template; null starts an empty page. values maps property ids to values and wins over the template, except an empty title. A status with a default option and a person property that defaults to Created by fill in when values leave them out. Values the open view\'s filters ask for fill in too (an equals filter, a person contains, a date the filter accepts), so the row shows there; values win over them, and they win over the template. group puts the row in a column of the open board view: an option id of the property it groups by. On a linked view (data.source) the row goes to the source database, with the source\'s properties and templates and this view\'s filters, as New in that view does; every row and template command on a linked view acts on the source\'s rows and templates. A source in another document is read-only here. page: for a view shown on a database\'s row pages (a tab of its page layout), the row whose page you add to; a "This page" relation filter then links the new row to it, both ways. Such a view with that filter needs page. The row page body is the row\'s child blocks: write it with markdown.insert or block.insert, parentId the rowId this returns. Where a row carries a pageId, its body is that separate document instead: open it with blok_open.',
     target: 'block',
     args: closed({
       values: ROW_VALUES, group: OPTION_ID, before: ROW_ID, after: ROW_ID, template: { anyOf: [{ type: 'string', minLength: 1 }, { type: 'null' }] },

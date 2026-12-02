@@ -405,6 +405,51 @@ describe('createToolDispatcher', () => {
     expect(session.execute).toHaveBeenCalledExactlyOnceWith(batch);
   });
 
+  it('leaves the changed blocks out of a brief answer, and never sends brief to the session', async () => {
+    const bulky: McpExecuteResult = {
+      ...savedResult,
+      blocks: [{ id: 'new-block', type: 'paragraph', depth: 0, text: 'Hello', data: { text: [{ text: 'Hello' }] } }],
+      moreBlocks: 27,
+    };
+    const { session, dispatch } = fixture(fakeSession({ execute: vi.fn(async () => bulky) }));
+    const handle = handleFrom(await invoke(dispatch, 'blok_open', { documentId: 'doc-1', write: true }));
+    const commands = [{ name: 'database.addRow', args: { id: 'db' } }];
+    const outcome = await invoke(dispatch, 'blok_execute', { handle, brief: true, commands });
+
+    expect(outcome.structuredContent).not.toHaveProperty('blocks');
+    expect(outcome.structuredContent).not.toHaveProperty('moreBlocks');
+    expect(outcome.structuredContent).toMatchObject({
+      ok: true,
+      results: [{ id: 'new-block' }],
+      refs: { created: 'new-block' },
+      changed: { created: ['new-block'] },
+    });
+    expect(session.execute).toHaveBeenCalledExactlyOnceWith({ commands });
+  });
+
+  it('shows the changed blocks when brief is not asked for', async () => {
+    const bulky: McpExecuteResult = {
+      ...savedResult,
+      blocks: [{ id: 'new-block', type: 'paragraph', depth: 0, text: 'Hello', data: { text: [{ text: 'Hello' }] } }],
+      moreBlocks: 27,
+    };
+    const { dispatch } = fixture(fakeSession({ execute: vi.fn(async () => bulky) }));
+    const handle = handleFrom(await invoke(dispatch, 'blok_open', { documentId: 'doc-1', write: true }));
+    const outcome = await invoke(dispatch, 'blok_execute', { handle, commands: [{ name: 'database.addRow', args: { id: 'db' } }] });
+
+    expect(outcome.structuredContent.blocks).toEqual(bulky.blocks);
+    expect(outcome.structuredContent.moreBlocks).toBe(27);
+  });
+
+  it.each([5, 'yes', null])('refuses brief %j, which is not a boolean', async brief => {
+    const { session, dispatch } = fixture();
+    const handle = handleFrom(await invoke(dispatch, 'blok_open', { documentId: 'doc-1', write: true }));
+    const outcome = await invoke(dispatch, 'blok_execute', { handle, brief, commands: [{ name: 'doc.read', args: {} }] });
+
+    expectFailure(outcome, 'INVALID_ARGS', true);
+    expect(session.execute).not.toHaveBeenCalled();
+  });
+
   it('hands the client\'s approver to the session', async () => {
     const { session, dispatch } = fixture();
     const handle = handleFrom(await invoke(dispatch, 'blok_open', { documentId: 'doc-1', write: true }));

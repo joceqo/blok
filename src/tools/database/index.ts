@@ -4633,6 +4633,25 @@ export class DatabaseTool implements BlockTool {
    * child blocks first. A read-only viewer cannot write, so for an unconverted
    * blob it gets false and the drawer shows the blob read-only.
    */
+  /**
+   * The row's body already lives in its child blocks: it has some, or a
+   * legacy blob was converted once. A host that keeps row pages in its own
+   * documents must still show such a body; the legacy editor would hide it.
+   */
+  private rowBodyInBlocks(rowId: string): boolean {
+    const children = this.api.blocks.getChildren(rowId)
+      .filter((child) => child.name !== 'database-row' && !isAnnotationBlock(child));
+
+    if (children.length > 0) {
+      return true;
+    }
+    const live: DatabaseRowData[] = [];
+
+    this.api.blocks.getById(rowId, { warnIfMissing: false })?.call('readData', { receive: (data: DatabaseRowData) => live.push(data) });
+
+    return live[0]?.bodyBlocks === true;
+  }
+
   private attachRowBody(rowId: string, host: HTMLElement, writable: () => boolean): boolean {
     const block = this.api.blocks.getById(rowId) ?? undefined;
     const row = this.rowOrTemplate(rowId);
@@ -11669,6 +11688,7 @@ export class DatabaseTool implements BlockTool {
             }
             this.mountRows();
           },
+          inBlocks: (rowId) => this.rowBodyInBlocks(rowId),
           start: (rowId) => this.api.blocks.getById(rowId)?.call('enter'),
           move: (rowId, step) => {
             const handled: boolean[] = [];

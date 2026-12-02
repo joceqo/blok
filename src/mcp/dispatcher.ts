@@ -142,7 +142,7 @@ export const createToolDispatcher = (
     const batch = call.batch as unknown as AgentBatch;
     const result = await (options.approve === undefined ? session.execute(batch) : session.execute(batch, { approve: options.approve }));
 
-    return executeOutcome(result);
+    return executeOutcome(result, { brief: call.brief === true });
   };
 
   const closeHandle = async (caller: Caller, handle: string): Promise<ToolOutcome> => {

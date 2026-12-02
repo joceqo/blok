@@ -39,7 +39,8 @@ const asToolError = (name: string, error: AgentError): AgentToolResult => ({
 
 const answered = (value: unknown): AgentToolResult => ({ content: JSON.stringify(value), isError: false });
 
-const batchAnswer = (result: AgentResult): AgentToolResult => ({ content: JSON.stringify(modelAnswer(result)), isError: !result.ok });
+const batchAnswer = (result: AgentResult, brief = false): AgentToolResult =>
+  ({ content: JSON.stringify(modelAnswer(result, { brief })), isError: !result.ok });
 
 /** Each turn's Discard undo. Kept off AgentTurn, so no tool call or host-built model loop reaches it. */
 const personUndos = new WeakMap<AgentTurn, () => Promise<AgentResult>>();
@@ -179,7 +180,7 @@ export function createAgentTurn(session: TurnSession, hooks: AgentTurnHooks): Ag
 
     return toolCall.name === 'blok_read'
       ? answered(await read(toolCall.view))
-      : batchAnswer(await execute(toolCall.batch));
+      : batchAnswer(await execute(toolCall.batch), toolCall.brief === true);
   };
 
   /** A read or batch on a sub-page's own document. It opens, runs and closes in the turn's queue. */
@@ -199,7 +200,7 @@ export function createAgentTurn(session: TurnSession, hooks: AgentTurnHooks): Ag
       try {
         return toolCall.name === 'blok_read'
           ? answered(await pageSession.read(toolCall.view))
-          : batchAnswer(await pageSession.execute(toolCall.batch, runOptions));
+          : batchAnswer(await pageSession.execute(toolCall.batch, runOptions), toolCall.brief === true);
       } finally {
         pageSession.close();
       }

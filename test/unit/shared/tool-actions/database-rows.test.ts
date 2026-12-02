@@ -11,7 +11,7 @@ import type { ToolActionImpl } from '../../../../types/tools/tool-description';
 import type { FakeDoc } from './fake-ctx';
 
 type Row = { properties: Record<string, unknown>; position: string; title?: string };
-type Property = { id: string; type: string; config?: { options: Array<{ id: string }> } };
+type Property = { id: string; type: string; config?: { options: Array<{ id: string; label: string }> } };
 
 const handler = (name: string): ToolActionImpl => {
   const found = DATABASE_ACTION_HANDLERS[name];
@@ -81,7 +81,9 @@ describe('database rows', () => {
     const { rowId } = run(doc, id, 'addRow', { group: done }) as { rowId: string };
 
     expect(rowOf(doc, rowId).properties[status.id]).toBe(done);
-    expect(() => run(doc, id, 'addRow', { group: 'nope' })).toThrow(/no option nope/);
+    expect(() => run(doc, id, 'addRow', { group: 'nope' })).toThrow(/no option "nope"/);
+    // A board column named the way a person reads it, not by its id.
+    expect(rowOf(doc, (run(doc, id, 'addRow', { group: 'Done' }) as { rowId: string }).rowId).properties[status.id]).toBe(done);
     const table = make({ view: 'table' });
 
     expect(() => run(table.doc, table.id, 'addRow', { group: done })).toThrow(FakeFailure);
@@ -106,6 +108,39 @@ describe('database rows', () => {
 
     expect(() => run(doc, id, 'setRowValues', { rowId: id, values: {} })).toThrow(/not a row of this database/);
     expect(() => run(doc, id, 'setRowValues', { rowId: 'nope', values: {} })).toThrow(FakeFailure);
+  });
+
+  it('takes an option by its label, so a bulk write needs no id lookup', () => {
+    const { doc, id, schema } = make();
+    const status = schema()[1];
+    const done = status.config?.options[2];
+
+    if (done === undefined) {
+      throw new Error('The default schema lost its Status options.');
+    }
+
+    const rowId = (run(doc, id, 'addRow', { values: { [status.id]: done.label } }) as { rowId: string }).rowId;
+
+    expect(rowOf(doc, rowId).properties[status.id]).toBe(done.id);
+
+    const other = status.config?.options[0];
+
+    run(doc, id, 'setRowValues', { rowId, values: { [status.id]: other?.label } });
+    expect(rowOf(doc, rowId).properties[status.id]).toBe(other?.id);
+  });
+
+  it('names the labels it knows when a label matches none', () => {
+    const { doc, id, schema } = make();
+    const status = schema()[1];
+    const labels = (status.config?.options ?? []).map(option => option.label);
+
+    expect(() => run(doc, id, 'addRow', { values: { [status.id]: 'Encours' } })).toThrow(FakeFailure);
+
+    try {
+      run(doc, id, 'addRow', { values: { [status.id]: 'Encours' } });
+    } catch (error) {
+      expect(String((error as { message?: string }).message)).toContain(labels[0]);
+    }
   });
 
   it('rows can change on a locked database', () => {

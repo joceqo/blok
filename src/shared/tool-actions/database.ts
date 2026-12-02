@@ -185,8 +185,10 @@ interface CreateArgs {
 const create: ToolActionImpl<CreateArgs, undefined, { id: string; childIds: string[] }> = {
   run: (ctx, args) => {
     const mint = (): string => ctx.newId();
-    const schema = createDefaultSchema(mint);
     const kind = args.view ?? 'board';
+    // Status is the column a board groups by. A table or a list groups by
+    // nothing, so it would land there as a column nobody asked for.
+    const schema = createDefaultSchema(mint, { status: kind === 'board' });
     const base = savedView(createDefaultView(kind, schema, mint));
     const view = kind === 'list' ? { ...base, name: DATABASE_DEFAULT_TEXT.viewTypeList } : base;
     const id = ctx.insert({
@@ -877,9 +879,9 @@ const VALUE_SHAPES: Partial<Record<PropertyType, { fits: (value: unknown, templa
   phone: { fits: isText, shape: 'a string' },
   number: { fits: value => typeof value === 'number' && Number.isFinite(value), shape: 'a number, or null' },
   checkbox: { fits: value => typeof value === 'boolean', shape: 'true or false' },
-  select: { fits: isText, shape: 'one option id, or null' },
-  status: { fits: isText, shape: 'one option id, or null' },
-  multiSelect: { fits: value => Array.isArray(value) && value.every(isText), shape: 'an array of option ids, or null' },
+  select: { fits: isText, shape: 'one option id or label, or null' },
+  status: { fits: isText, shape: 'one option id or label, or null' },
+  multiSelect: { fits: value => Array.isArray(value) && value.every(isText), shape: 'an array of option ids or labels, or null' },
   // A template's @today and @now fill in when a row is made from it.
   date: {
     fits: (value, template) => typeof value === 'string' && (parseDateValue(value) !== null || (template && (value === '@today' || value === '@now'))),
@@ -892,15 +894,52 @@ const VALUE_SHAPES: Partial<Record<PropertyType, { fits: (value: unknown, templa
   verification: { fits: value => isVerificationValue(value as PropertyValue), shape: '{ state: "verified" | "unverified" }, or null' },
 };
 
-/** The ids a value names that its property does not offer: options, or rows of the related database. */
-const missingIds = (ctx: ToolActionContext, databaseId: string, property: PropertyDefinition, value: unknown): { id: string; where: string } | undefined => {
-  if (OPTION_TYPES.has(property.type)) {
-    const known = new Set((property.config?.options ?? []).map(option => option.id));
-    // The shape check before this one made every entry a string.
-    const id = (Array.isArray(value) ? value as unknown[] : [value]).filter((each): each is string => typeof each === 'string').find(each => !known.has(each));
+/** Option labels as a person reads them, folded so case and stray spaces do not decide. */
+const foldLabel = (text: string): string => text.trim().toLocaleLowerCase();
 
-    return id === undefined ? undefined : { id, where: `Property ${property.id} has no option ${id}. Add it with database.addOption first.` };
+/** The options a message names back, so the next call needs no schema read. Long lists stop at ten. */
+const optionList = (property: PropertyDefinition): string => {
+  const options = property.config?.options ?? [];
+  const named = options.slice(0, 10).map(option => `"${option.label}" (${option.id})`).join(', ');
+
+  return options.length > 10 ? `${named}, and ${options.length - 10} more` : named;
+};
+
+/**
+ * The id of the option a value names: its id, or its label, which is what a
+ * person reading the table sees and what a bulk write has at hand. Without
+ * this, every write of a select cell needs a schema read to map label to id.
+ */
+const optionIdFor = (ctx: ToolActionContext, property: PropertyDefinition, named: string): string => {
+  const options = property.config?.options ?? [];
+
+  if (options.some(option => option.id === named)) {
+    return named;
   }
+  const exact = options.filter(option => option.label === named);
+  const matches = exact.length > 0 ? exact : options.filter(option => foldLabel(option.label) === foldLabel(named));
+  const first = matches[0];
+
+  if (matches.length > 1) {
+    return ctx.fail('PRECONDITION_FAILED', `Property ${property.id} has ${matches.length} options labelled "${named}": name the one you mean by its id.`);
+  }
+  if (first === undefined) {
+    return ctx.fail('PRECONDITION_FAILED', options.length === 0
+      ? `Property ${property.id} has no option "${named}": it has none at all. Add one with database.addOption.`
+      : `Property ${property.id} has no option "${named}". Its options are ${optionList(property)}. Add one with database.addOption.`);
+  }
+
+  return first.id;
+};
+
+/** Option values with every label turned into its id. The shape check before this made every entry a string. */
+const resolvedOptions = (ctx: ToolActionContext, property: PropertyDefinition, value: unknown): unknown =>
+  Array.isArray(value)
+    ? (value as unknown[]).map(each => (typeof each === 'string' ? optionIdFor(ctx, property, each) : each))
+    : optionIdFor(ctx, property, value as string);
+
+/** The ids a value names that its property does not offer: rows of the related database. */
+const missingIds = (ctx: ToolActionContext, databaseId: string, property: PropertyDefinition, value: unknown): { id: string; where: string } | undefined => {
   const target = property.relation?.targetDatabaseId ?? databaseId;
 
   if (property.type !== 'relation' || property.relation?.targetDocumentId !== undefined || schemaOf(ctx, target) === undefined) {
@@ -925,6 +964,9 @@ const checkedValue = (ctx: ToolActionContext, databaseId: string, property: Prop
   // A type from a newer Blok has no rule here: its value passes as given.
   if (rule !== undefined && !rule.fits(value, template)) {
     return ctx.fail('INVALID_ARGS', `Property ${property.id} is a ${property.type} property: its value is ${rule.shape}.`);
+  }
+  if (OPTION_TYPES.has(property.type)) {
+    return resolvedOptions(ctx, property, value);
   }
   const missing = missingIds(ctx, databaseId, property, value);
 
@@ -955,11 +997,9 @@ const groupValue = (ctx: ToolActionContext, state: DatabaseState, group: string 
   if (property === undefined || !OPTION_TYPES.has(property.type)) {
     return ctx.fail('PRECONDITION_FAILED', 'group needs the open view to be grouped by a select or status property. Set the value with values instead.');
   }
-  if (!(property.config?.options ?? []).some(option => option.id === group)) {
-    return ctx.fail('PRECONDITION_FAILED', `Property ${property.id} has no option ${group}.`);
-  }
+  const optionId = optionIdFor(ctx, property, group);
 
-  return { [property.id]: property.type === 'multiSelect' ? [group] : group };
+  return { [property.id]: property.type === 'multiSelect' ? [optionId] : optionId };
 };
 
 /** As the editor's createRowData (withEmptyLists): `[]` for every list property the row holds no value for. */

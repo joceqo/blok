@@ -4939,7 +4939,7 @@
                 "ok": false,
                 "error": {
                   "code": "INVALID_ARGS",
-                  "message": "blok_execute: unknown field \"zzz\"; accepted fields: commands, expectRevision",
+                  "message": "blok_execute: unknown field \"zzz\"; accepted fields: commands, expectRevision, brief",
                   "path": "/zzz",
                   "retryable": false
                 },

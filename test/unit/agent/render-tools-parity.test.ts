@@ -108,8 +108,11 @@ const withoutDeclaredDifferences = (tool: RenderedTool, skip: Set<string>): Reco
   const copy = isRecord(scrubbed) ? scrubbed : {};
   const properties = isRecord(copy.properties) ? copy.properties : {};
 
-  // The MCP surface adds the session `handle` (04); it is the one declared extra.
+  // The MCP surface adds the session `handle` (04), and on blok_execute the
+  // `brief` answer switch: an MCP client keeps every answer in its context,
+  // and the in-app schema travels on every model call, so it stays as it is.
   delete properties.handle;
+  delete properties.brief;
 
   if (Array.isArray(copy.required)) {
     copy.required = copy.required.filter((key) => key !== 'handle');
