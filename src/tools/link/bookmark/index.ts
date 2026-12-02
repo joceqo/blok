@@ -14,7 +14,7 @@ import type {
   ToolboxConfig,
   SanitizerConfig,
 } from '../../../../types';
-import { IconCopy, IconLink, IconLinkExternal } from '../../../components/icons';
+import { IconCopy20, IconLink20, IconLinkExternal20 } from '../../../components/icons';
 import { DATA_ATTR } from '../../../components/constants/data-attributes';
 import type { MenuConfig } from '../../../../types/tools/menu-config';
 import { deliverToRebuiltBlock } from '../../image/detached-upload';
@@ -132,7 +132,7 @@ export class Bookmark implements BlockTool {
 
   public static get toolbox(): ToolboxConfig {
     return {
-      icon: IconLink,
+      icon: IconLink20,
       titleKey: 'bookmark',
       searchTerms: ['bookmark', 'link', 'url', 'preview', 'card'],
       section: 'media',
@@ -205,7 +205,7 @@ export class Bookmark implements BlockTool {
 
     return [
       {
-        icon: IconLinkExternal,
+        icon: IconLinkExternal20,
         title: this.api.i18n.t('tools.embed.openOriginal'),
         name: 'bookmark-open-original',
         closeOnActivate: true,
@@ -214,7 +214,7 @@ export class Bookmark implements BlockTool {
         },
       },
       {
-        icon: IconCopy,
+        icon: IconCopy20,
         title: this.api.i18n.t('tools.link.copyUrl'),
         name: 'bookmark-copy-url',
         closeOnActivate: true,
@@ -516,31 +516,27 @@ export class Bookmark implements BlockTool {
   }
 
   /**
-   * The glow under the card and the blurred backdrop inside it, both drawn
-   * from one picture: the cover, or the favicon when there is no cover.
-   * CSS filters do the colouring, so a cross-origin picture needs no CORS.
+   * The blurred backdrop inside the card, drawn from the cover, or the
+   * favicon when there is no cover. CSS filters do the colouring, so a
+   * cross-origin picture needs no CORS.
    */
   private colourLayers(src: string | undefined): HTMLElement[] {
     if (!src) {
       return [];
     }
 
-    const layers = ['glow', 'wash'].map((name) => {
-      const layer = document.createElement('span');
+    const layer = document.createElement('span');
 
-      layer.classList.add(`blok-bookmark__${name}`);
-      layer.setAttribute('data-role', `bookmark-${name}`);
-      layer.setAttribute('aria-hidden', 'true');
+    layer.classList.add('blok-bookmark__wash');
+    layer.setAttribute('data-role', 'bookmark-wash');
+    layer.setAttribute('aria-hidden', 'true');
 
-      const image = this.decorativeImage(src);
+    const image = this.decorativeImage(src);
 
-      image.addEventListener('error', () => layers.forEach((each) => each.remove()), { once: true });
-      layer.appendChild(image);
+    image.addEventListener('error', () => layer.remove(), { once: true });
+    layer.appendChild(image);
 
-      return layer;
-    });
-
-    return layers;
+    return [layer];
   }
 
   private decorativeImage(src: string): HTMLImageElement {

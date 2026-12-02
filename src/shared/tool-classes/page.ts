@@ -39,10 +39,10 @@ export const PAGE_ICON_CLASSES: readonly string[] = [
   'text-[1.1em]',
   'leading-none',
   'text-text-secondary',
-  '[&>svg]:size-[1.125rem]',
+  '[&>svg]:size-5',
   '[&>img]:size-[1.125rem]',
   '[&>img]:object-cover',
-  '[&>img]:rounded-(--blok-radius-mark)',
+  '[&>img]:rounded-(--blok-radius-control-sm)',
 ];
 
 /**
@@ -64,7 +64,7 @@ export const PAGE_TITLE_CLASSES: readonly string[] = [
 export const PAGE_TITLE_MUTED_CLASSES: readonly string[] = ['text-text-secondary'];
 
 /**
- * The glyph shown when a page has no icon. Must equal `IconPage` in
+ * The glyph shown when a page has no icon. Must equal `IconPage20` in
  * `src/components/icons` (a test pins it). It is copied, not imported: the view
  * may only import pure modules from `src/shared` and `src/view`.
  */
@@ -75,7 +75,7 @@ export const PAGE_FALLBACK_ICON = `
 </svg>
 `;
 
-/** Must equal `IconLock` (a test pins it); copied for the same reason as above. */
+/** Must equal `IconLock20` (a test pins it); copied for the same reason as above. */
 export const PAGE_LOCK_ICON = `
 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
   <path d="M7 8V6.5a3 3 0 0 1 6 0V8" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
@@ -117,7 +117,7 @@ export const PAGE_REFERENCE_ICON_CLASSES: readonly string[] = [
   '[&>svg]:size-full',
   '[&>img]:size-full',
   '[&>img]:object-cover',
-  '[&>img]:rounded-(--blok-radius-mark)',
+  '[&>img]:rounded-(--blok-radius-control-sm)',
   // The badge corner is cut out of the glyph, not painted over it, so it
   // works on any background (callout, block color, selection, hover).
   '[&>svg:first-child]:[mask:var(--blok-page-reference-cut)]',

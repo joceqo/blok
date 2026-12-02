@@ -74,7 +74,8 @@ describe('advanced filter popover', () => {
 
     expect(declared(group, 'border')).toEqual(['none']);
     expect(declared(group, 'background-color')).toEqual(['var(--blok-database-column-bg)']);
-    expect(declared(group, 'border-radius')).toEqual(['var(--blok-radius-control)']);
+    // A 120px box takes the large corner.
+    expect(declared(group, 'border-radius')).toEqual(['var(--blok-radius-control-lg)']);
     expect(declared(group, 'padding')).toEqual(['var(--blok-space-2) var(--blok-space-2) var(--blok-space-1)']);
     expect(declared(group, 'gap')).toEqual(['var(--blok-space-2)']);
   });
@@ -181,8 +182,8 @@ describe('filter chip popover head', () => {
 });
 
 // notion-motion.md Round 24 §2 (r24-chev-path.raw): Notion's chip and rule chevron is an 8.64×4.86 glyph in an 8.6×14 box,
-// arms about 1.1px. Blok draws its shared stroked chevron (ink 9.25×5.25 units on a 20-unit canvas) at 18.69px, so its
-// ink is 8.64×4.91 with 1.17px arms. The box stays 8.6×14 and the drawing overflows it evenly.
+// arms about 1.1px. Blok draws its shared stroked chevron (ink 9.25×5.25 units on a 20-unit canvas) at 20px.
+// The box stays 8.6×14 and the drawing overflows it evenly.
 describe('database chip chevron', () => {
   it('sits in an 8.6×14 box with its drawing centred', () => {
     expect(declared('[data-blok-database-chip-chevron]', 'width')).toEqual(['8.6px']);
@@ -191,9 +192,9 @@ describe('database chip chevron', () => {
     expect(declared('[data-blok-database-chip-chevron]', 'align-items')).toEqual(['center']);
   });
 
-  it('draws the shared chevron at 18.69px so its ink is 8.64 wide', () => {
-    expect(declared('[data-blok-database-chip-chevron] svg', 'width')).toEqual(['18.69px']);
-    expect(declared('[data-blok-database-chip-chevron] svg', 'height')).toEqual(['18.69px']);
+  it('draws the shared chevron at 20px', () => {
+    expect(declared('[data-blok-database-chip-chevron] svg', 'width')).toEqual(['20px']);
+    expect(declared('[data-blok-database-chip-chevron] svg', 'height')).toEqual(['20px']);
     expect(declared('[data-blok-database-chip-chevron] svg', 'flex')).toEqual(['none']);
     // A chip's [&_svg]:max-h-full would squash it back to the 14px box.
     expect(declared('[data-blok-database-chip-chevron] svg', 'max-height')).toEqual(['none']);

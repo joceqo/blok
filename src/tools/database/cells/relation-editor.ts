@@ -1,4 +1,4 @@
-import { IconCross, IconDatabase, IconMinus, IconPlus } from '../../../components/icons';
+import { IconDatabase20, IconCross16, IconPlus16, IconMinus16 } from '../../../components/icons';
 import type { PropertyDefinition, PropertyValue, RelationValue } from '../types';
 import { relationIdsOf } from '../relation-values';
 import { pagePlaceholderIcon } from '../page-icon';
@@ -65,6 +65,8 @@ class RelationEditor implements CellEditorHandle {
     hint.textContent = ctx.i18n.t(property.relation?.limit === 1 ? 'tools.database.relationHintOne' : 'tools.database.relationHint');
     this.list.id = this.listId;
     this.list.setAttribute('role', 'listbox');
+    // The popover's thumb follows it and stays out of the card's rounded corners.
+    this.list.setAttribute('data-blok-popover-scroller', '');
     this.list.setAttribute('aria-multiselectable', property.relation?.limit === 1 ? 'false' : 'true');
     this.list.setAttribute('aria-label', property.name);
     // The row page keeps the plain search and hint; a table cell and a form name the database.
@@ -127,7 +129,7 @@ class RelationEditor implements CellEditorHandle {
 
       icon.setAttribute('data-blok-database-relation-scope-icon', '');
       icon.setAttribute('aria-hidden', 'true');
-      icon.innerHTML = IconDatabase;
+      icon.innerHTML = IconDatabase20;
       chip.append(before, icon, name, after);
     } else {
       chip.append(before, name, after);
@@ -145,7 +147,7 @@ class RelationEditor implements CellEditorHandle {
       clear.hidden = true;
       clear.setAttribute('data-blok-database-relation-clear', '');
       clear.setAttribute('aria-label', this.ctx.i18n.t('tools.database.searchClear'));
-      clear.innerHTML = IconCross;
+      clear.innerHTML = IconCross16;
       clear.addEventListener('click', () => {
         this.search.value = '';
         this.setQuery('');
@@ -288,12 +290,12 @@ class RelationEditor implements CellEditorHandle {
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', 'false');
     plus.setAttribute('aria-hidden', 'true');
-    plus.innerHTML = IconPlus;
+    plus.innerHTML = IconPlus16;
     query.setAttribute('data-blok-database-relation-create-query', '');
     query.textContent = this.query.trim();
     icon.setAttribute('data-blok-database-relation-scope-icon', '');
     icon.setAttribute('aria-hidden', 'true');
-    icon.innerHTML = IconDatabase;
+    icon.innerHTML = IconDatabase20;
     database.setAttribute('data-blok-database-relation-create-database', '');
     database.textContent = this.scope ?? '';
     label.setAttribute('data-blok-database-relation-create-label', '');
@@ -361,7 +363,7 @@ class RelationEditor implements CellEditorHandle {
 
         toggle.setAttribute('data-blok-database-relation-toggle', chosen ? 'remove' : 'add');
         toggle.setAttribute('aria-hidden', 'true');
-        toggle.innerHTML = chosen ? IconMinus : IconPlus;
+        toggle.innerHTML = chosen ? IconMinus16 : IconPlus16;
         row.appendChild(toggle);
       }
       if (candidate.id === this.activeId) {

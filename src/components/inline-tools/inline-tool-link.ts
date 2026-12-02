@@ -9,7 +9,7 @@ import type { BlokConfig } from '../../../types/configs/blok-config';
 import type { Blocks, Notifier, Toolbar, I18n, InlineToolbar, Tools } from '../../../types/api';
 import type { MenuConfig } from '../../../types/tools';
 import { DATA_ATTR, createSelector, INLINE_TOOLBAR_INTERFACE_VALUE } from '../constants';
-import { IconLink, IconGlobe, IconMail, IconTableOfContents, IconTrash, IconReturn, IconWarning, IconPage, IconTable, IconPhone } from '../icons';
+import { IconLink20, IconGlobe20, IconGlobe16, IconMail20, IconMail16, IconTableOfContents16, IconTrash20, IconReturn16, IconWarning16, IconPage16, IconTable16, IconPhone16 } from '../icons';
 import { SelectionUtils } from '../selection/index';
 import { log } from '../utils';
 import { PopoverItemType } from '../utils/popover';
@@ -26,20 +26,17 @@ import { pageIconNode } from '../../tools/page/icon-node';
 import { searchVisiblePages } from '../../tools/page/search-pages';
 import type { PageConfig, PageSearchResult } from '../../tools/page/types';
 
-// ps-0.5 and gap-2 put its 24px icon box and its text on the list rows' columns.
+// On the list rows' columns: the icon box on 12, the text on 40.
 // The suggestion row and the error that takes its place share this box, so
 // the card keeps its height when an address is refused.
-const TYPED_ROW_BOX = 'flex items-start gap-2 min-h-[46px] ps-0.5 pe-2 py-[5px]';
+const TYPED_ROW_BOX = 'flex items-start gap-(--blok-menu-icon-gap) min-h-[46px] px-(--blok-menu-plate-pad) py-[5px] mobile:gap-2 mobile:ps-0.5 mobile:pe-2';
 const SUGGESTION_ROW_BASE = `${TYPED_ROW_BOX} w-full mt-2 rounded-(--blok-radius-inner,var(--blok-radius-control)) text-left appearance-none border-0 font-[inherit] outline-hidden`;
 // Lit from the start: Enter adds this link.
 const SUGGESTION_ROW_VALID = `${SUGGESTION_ROW_BASE} cursor-pointer bg-item-hover-bg active:scale-[0.985]`;
 const SUGGESTION_ROW_INVALID = `${SUGGESTION_ROW_BASE} bg-transparent pointer-events-none`;
 
-/**
- * The leading sign sits in the 24px box the popover menus use for their item
- * icons. -mt-0.5 centres that box on the 20px first line, not on the row.
- */
-const TYPED_ROW_ICON = 'flex items-center justify-center size-6 shrink-0 -mt-0.5 [&_svg]:size-4';
+/** The leading sign sits in the menus' icon box, on the 20px first line. A phone keeps its 24px box. */
+const TYPED_ROW_ICON = 'flex items-center justify-center size-(--blok-menu-icon-box) shrink-0 [&_svg]:size-4 mobile:size-6 mobile:-mt-0.5';
 const SUGGESTION_ICON_CLASSES = `${TYPED_ROW_ICON} text-gray-text transition-opacity duration-150`;
 // The type of the Recents and Pages rows.
 const TYPED_ROW_TITLE = 'block text-sm leading-5 truncate';
@@ -50,7 +47,7 @@ const SUGGESTION_TYPE_TEXT = TYPED_ROW_META;
 /**
  * ⏎ affordance on the option row picked with the arrow keys.
  */
-const ENTER_HINT_CLASSES = 'items-center justify-center self-center size-5 shrink-0 text-gray-text [&_svg]:size-3.5';
+const ENTER_HINT_CLASSES = 'items-center justify-center self-center size-5 shrink-0 text-gray-text [&_svg]:size-4';
 
 const HEADING_LIMIT = 6;
 const PAGE_LIMIT = 6;
@@ -64,8 +61,8 @@ const HEADING_MAX_DEPTH = 2;
  * types its prefix into the field.
  */
 const LINK_KINDS = [
-  { icon: IconGlobe, titleKey: 'tools.link.webPage', prefix: 'https://' },
-  { icon: IconMail, titleKey: 'tools.link.emailAddress', prefix: 'mailto:' },
+  { icon: IconGlobe20, titleKey: 'tools.link.webPage', prefix: 'https://' },
+  { icon: IconMail20, titleKey: 'tools.link.emailAddress', prefix: 'mailto:' },
 ] as const;
 
 /** A search hit, with the mark a host puts on a full-page database. */
@@ -85,9 +82,8 @@ interface HeadingTarget {
 /**
  * Rows cascade in with the suggestion row's keyframes. Each row sets its own
  * animation-delay; motion-safe drops the whole cascade for reduced motion.
- * The row starts 4px in from the field's edge and ends at the field's end.
  */
-const OPTION_ROW_CLASSES = 'group flex items-start gap-2.5 w-full min-h-8 py-[5px] ps-1 pe-2 rounded-(--blok-radius-inner,var(--blok-radius-control)) cursor-pointer can-hover:hover:bg-item-hover-bg aria-selected:bg-item-hover-bg transition-colors motion-safe:animate-[blok-link-reveal_160ms_ease-out_both]';
+const OPTION_ROW_CLASSES = 'group flex items-start gap-(--blok-menu-icon-gap) w-full min-h-(--blok-menu-row) py-1 px-(--blok-menu-plate-pad) mobile:gap-2.5 mobile:min-h-8 mobile:py-[5px] mobile:ps-1 mobile:pe-2 rounded-(--blok-radius-inner,var(--blok-radius-control)) cursor-pointer can-hover:hover:bg-item-hover-bg aria-selected:bg-item-hover-bg transition-colors motion-safe:animate-[blok-link-reveal_160ms_ease-out_both]';
 // The title, with where it leads on a second line under it.
 const OPTION_TEXT_CLASSES = 'flex-1 min-w-0 flex flex-col';
 const OPTION_TITLE_CLASSES = 'min-w-0 text-sm leading-5 text-text-primary truncate';
@@ -95,10 +91,11 @@ const OPTION_META_CLASSES = 'min-w-0 text-xs leading-4 text-gray-text truncate';
 const OPTION_ICON_CLASSES = 'flex items-center justify-center size-5 shrink-0 text-gray-text [&_svg]:size-5';
 // A section that follows a visible one gets extra room above its label.
 const SECTION_CLASSES = 'w-0 min-w-full [[data-link-group]:not([hidden])~&]:pt-2';
-const SECTION_LABEL_CLASSES = 'px-1 pt-2 pb-1.5 text-xs leading-4 font-medium text-gray-text';
+const SECTION_LABEL_CLASSES = 'px-(--blok-menu-plate-pad) mobile:px-1 pt-2 pb-1.5 text-xs leading-4 font-medium text-gray-text';
 const PAGE_ICON_CLASSES = 'flex items-center justify-center size-5 shrink-0 text-base leading-none [&_img]:size-4 [&_img]:rounded-(--blok-radius-control-sm) [&_svg]:size-4 text-gray-text';
 // The sign's size and line weight live in link-picker.css.
-const RECENT_ICON_CLASSES = 'flex items-center justify-center size-5 shrink-0 text-gray-text';
+// Full primary ink: icons are never half-transparent.
+const RECENT_ICON_CLASSES = 'flex items-center justify-center size-5 shrink-0 text-text-primary';
 // The list fades over its top and bottom edge (link-picker.css). The
 // highlighted row stops short of each fade, and the list ends this far
 // under its last whole row.
@@ -359,7 +356,7 @@ export class LinkInlineTool implements InlineTool {
    */
   public render(): MenuConfig {
     return {
-      icon: IconLink,
+      icon: IconLink20,
       name: 'link',
       isActive: () => !!this.selection.findParentTag('A'),
       children: {
@@ -387,7 +384,7 @@ export class LinkInlineTool implements InlineTool {
   private createInput(): HTMLInputElement {
     const input = document.createElement('input');
 
-    input.placeholder = this.i18n.t('tools.link.addLink');
+    input.placeholder = this.fieldPlaceholder();
     input.enterKeyHint = 'done';
     input.className = this.INPUT_BASE_CLASSES;
     input.setAttribute('data-blok-field', 'text');
@@ -411,6 +408,14 @@ export class LinkInlineTool implements InlineTool {
     input.addEventListener('input', () => this.refreshForValue());
 
     return input;
+  }
+
+  /**
+   * What the field takes. It promises a page search only when the host can
+   * run one: without it the field searches this document's headings alone.
+   */
+  private fieldPlaceholder(): string {
+    return this.i18n.t(this.pageHost() !== null ? 'tools.link.addLinkOrPage' : 'tools.link.addLink');
   }
 
   /**
@@ -456,9 +461,10 @@ export class LinkInlineTool implements InlineTool {
     const label = document.createElement('div');
 
     label.className = twMerge(
-      // px-0.5 lines the caption up with the input's edge, not its text.
-      'hidden px-0.5 mb-1.5 text-xs font-normal tracking-[0.01em] text-gray-text',
-      topGap ? 'mt-3.5' : ''
+      // Lines the caption up with the input's edge, not its text.
+      'hidden px-(--blok-menu-plate-pad) mobile:px-0.5 mb-1.5 text-xs font-normal tracking-[0.01em] text-gray-text',
+      // The first caption sits on the card's 12px top edge, like a search field.
+      topGap ? 'mt-3.5' : 'mt-(--blok-menu-plate-pad) mobile:mt-0'
     );
     label.textContent = text;
     label.setAttribute('data-blok-testid', testid);
@@ -472,7 +478,7 @@ export class LinkInlineTool implements InlineTool {
   private createDivider(): HTMLElement {
     const divider = document.createElement('div');
 
-    divider.className = 'hidden mt-2.5 mb-1.5 h-px bg-link-input-border';
+    divider.className = 'hidden mt-2.5 mb-(--blok-menu-line-clear) mx-(--blok-menu-plate-pad) mobile:mb-1.5 mobile:mx-0 h-px bg-link-input-border';
     divider.setAttribute('data-blok-testid', 'inline-tool-link-divider');
 
     return divider;
@@ -487,13 +493,13 @@ export class LinkInlineTool implements InlineTool {
     const button = document.createElement('button');
 
     button.type = 'button';
-    button.className = 'hidden group/remove w-full flex items-center gap-2.5 px-2 py-1.5 rounded-(--blok-radius-inner,var(--blok-radius-control)) text-left text-sm font-medium text-text-primary cursor-pointer can-hover:hover:bg-red-500/10 can-hover:hover:text-red-500 focus-visible:bg-red-500/10 focus-visible:text-red-500 outline-hidden transition-colors appearance-none border-0 bg-transparent font-[inherit]';
+    button.className = 'hidden group/remove w-full flex items-center gap-(--blok-menu-icon-gap) min-h-(--blok-menu-row) px-(--blok-menu-plate-pad) py-1 mobile:gap-2.5 mobile:min-h-0 mobile:px-2 mobile:py-1.5 rounded-(--blok-radius-inner,var(--blok-radius-control)) text-left text-sm font-medium text-text-primary cursor-pointer can-hover:hover:bg-red-500/10 can-hover:hover:text-red-500 focus-visible:bg-red-500/10 focus-visible:text-red-500 outline-hidden transition-colors appearance-none border-0 bg-transparent font-[inherit]';
     button.setAttribute('data-blok-testid', 'inline-tool-remove-link');
 
     const iconEl = document.createElement('span');
 
-    iconEl.className = 'shrink-0 flex text-gray-text transition-colors can-hover:group-hover/remove:text-red-500 in-focus-visible:text-red-500 [&>svg]:size-5';
-    iconEl.innerHTML = IconTrash;
+    iconEl.className = 'shrink-0 flex items-center justify-center size-(--blok-menu-icon-box) mobile:size-auto text-gray-text transition-colors can-hover:group-hover/remove:text-red-500 in-focus-visible:text-red-500 [&>svg]:size-5';
+    iconEl.innerHTML = IconTrash20;
 
     const label = document.createElement('span');
 
@@ -535,7 +541,7 @@ export class LinkInlineTool implements InlineTool {
     iconEl.className = `${TYPED_ROW_ICON} text-[var(--blok-color-danger)]`;
     iconEl.setAttribute('aria-hidden', 'true');
     iconEl.setAttribute('data-link-error-icon', '');
-    iconEl.innerHTML = IconWarning;
+    iconEl.innerHTML = IconWarning16;
 
     const textEl = document.createElement('span');
 
@@ -720,7 +726,7 @@ export class LinkInlineTool implements InlineTool {
     options.hidden = true;
 
     // Positioned, so a row's offsetTop is measured from the list itself.
-    options.className = 'relative pt-2 pb-0.5';
+    options.className = 'relative pt-2 mobile:pb-0.5';
     options.setAttribute(DATA_ATTR.popoverScroller, '');
     options.addEventListener('scroll', () => this.markScrollEdges(), { passive: true });
     options.append(...[this.nodes.recent, this.nodes.pages, this.nodes.headings, this.nodes.kinds].filter((node) => node !== null));
@@ -759,7 +765,7 @@ export class LinkInlineTool implements InlineTool {
     const list = document.createElement('div');
 
     list.id = `${id}-list`;
-    list.className = 'flex flex-col';
+    list.className = 'flex flex-col gap-(--blok-menu-row-gap) mobile:gap-0';
     section.append(list);
 
     return { section, list };
@@ -811,7 +817,7 @@ export class LinkInlineTool implements InlineTool {
     enterHint.className = `hidden group-aria-selected:flex ${ENTER_HINT_CLASSES}`;
     enterHint.setAttribute('aria-hidden', 'true');
     enterHint.setAttribute('data-link-option-enter-hint', '');
-    enterHint.innerHTML = IconReturn;
+    enterHint.innerHTML = IconReturn16;
 
     row.append(...(leading ? [leading] : []), textEl, enterHint);
     // Keep the saved selection and the field's focus while the row takes the click.
@@ -967,7 +973,7 @@ export class LinkInlineTool implements InlineTool {
       icon.className = PAGE_ICON_CLASSES;
       icon.setAttribute('aria-hidden', 'true');
       icon.setAttribute('data-link-page-icon', '');
-      icon.append(pageIconNode(hit.icon, hit.kind === 'database' ? IconTable : IconPage));
+      icon.append(pageIconNode(hit.icon, hit.kind === 'database' ? IconTable16 : IconPage16));
 
       const row = this.createOptionRow(
         'page',
@@ -1124,7 +1130,7 @@ export class LinkInlineTool implements InlineTool {
     const namesOnlySite = entry.title !== undefined && squash(entry.title) === squash(brand);
     const title = namesOnlySite && path !== '' ? path : entry.title ?? site;
     const meta = entry.title !== undefined ? site : path;
-    const icon = this.createIcon(IconLink, RECENT_ICON_CLASSES);
+    const icon = this.createIcon(IconLink20, RECENT_ICON_CLASSES);
 
     icon.setAttribute('data-link-recent-icon', '');
 
@@ -1548,20 +1554,20 @@ export class LinkInlineTool implements InlineTool {
    */
   private getLinkTypeInfo(url: string): { icon: string; label: string } {
     if (url.startsWith('mailto:')) {
-      return { icon: IconMail, label: this.i18n.t('tools.link.emailAddress') };
+      return { icon: IconMail16, label: this.i18n.t('tools.link.emailAddress') };
     }
     if (url.startsWith('#')) {
-      return { icon: IconTableOfContents, label: this.i18n.t('tools.link.jumpToSection') };
+      return { icon: IconTableOfContents16, label: this.i18n.t('tools.link.jumpToSection') };
     }
 
     if (/^tel:/i.test(url)) {
-      return { icon: IconPhone, label: this.i18n.t('tools.link.phoneNumber') };
+      return { icon: IconPhone16, label: this.i18n.t('tools.link.phoneNumber') };
     }
 
     // tel:, sms:, ftp: and the like lead to no web page.
     const isWeb = !/^\w+:/.test(url) || /^https?:/i.test(url) || this.isHostWithPort(url);
 
-    return { icon: IconGlobe, label: this.i18n.t(isWeb ? 'tools.link.webPage' : 'tools.link.webLink') };
+    return { icon: IconGlobe16, label: this.i18n.t(isWeb ? 'tools.link.webPage' : 'tools.link.webLink') };
   }
 
   /**
@@ -1636,6 +1642,8 @@ export class LinkInlineTool implements InlineTool {
      * hidden — the selected text already serves as the link text.
      */
     this.setEditAffordancesVisible(hasAnchor, anchorTag?.textContent ?? '');
+    // The page tool may have been set up after the field was built.
+    this.nodes.input.placeholder = this.fieldPlaceholder();
 
     // Edit mode uses the labeled Page/Title fields, not the create-mode
     // suggestion chip — keep it hidden even though the URL is prefilled.

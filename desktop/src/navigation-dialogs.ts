@@ -1,7 +1,7 @@
 import {shellText} from './shell-i18n';
 import { createNavigationDialog } from './navigation-modal';
 import type { ShellPage } from '@blok/sidebar';
-import { IconFile } from '../../src/components/icons';
+import { IconFile20 } from '../../src/components/icons';
 import { renderPageIcon } from '../../src/shell/page-icon';
 import { wrapSearchField } from './components/dom';
 import './navigation-dialogs.css';
@@ -16,7 +16,7 @@ function icon(value?: string): HTMLElement {
   const element = node('span', 'data-navigation-icon');
   element.setAttribute('aria-hidden', 'true');
   if (value) renderPageIcon(element, value);
-  else element.innerHTML = IconFile;
+  else element.innerHTML = IconFile20;
   return element;
 }
 

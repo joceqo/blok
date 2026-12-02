@@ -1,7 +1,7 @@
 import {shellText, shellLocale} from './shell-i18n';
 import { openModalDialog } from '@blok/modal-dialog';
 import { historyChangeDetails } from './history-change-details';
-import { IconCross } from '../../src/components/icons';
+import { IconCross20 } from '../../src/components/icons';
 import { blocksToHtml } from '@bloklabs/core/view';
 import './page-history.css';
 
@@ -93,7 +93,7 @@ export function openPageHistory(options: HistoryOptions): () => void {
   closeButton.type = 'button';
   closeButton.setAttribute('data-navigation-close', '');
   closeButton.setAttribute('aria-label', shellText("Fermer"));
-  closeButton.innerHTML = IconCross;
+  closeButton.innerHTML = IconCross20;
   const heading = document.createElement('h2');
   heading.setAttribute('data-navigation-heading', '');
   heading.textContent = 'Historique de ' + options.title;

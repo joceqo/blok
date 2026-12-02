@@ -1,5 +1,5 @@
 import { DATA_ATTR } from '../../components/constants/data-attributes';
-import { IconArrowDiagonal, IconCalendar, IconChevronRight, IconPage, IconPlus, IconTable } from '../../components/icons';
+import { IconArrowDiagonal20, IconCalendar20, IconChevronRight20, IconPage20, IconPlus20, IconTable20 } from '../../components/icons';
 import { PopoverDesktop } from '../../components/utils/popover';
 import { prefersReducedMotion } from '../../components/utils/reduced-motion';
 import { PopoverItemType } from '../../components/utils/popover/components/popover-item';
@@ -45,8 +45,8 @@ const toVisiblePage = (value: unknown): PickerPage | null => {
 const COLLAPSED_ROWS = 6;
 
 /** Only the active row is filled: the pointer moves it, so a hover fill would shade a second row. */
-const ROW_FILL_CLASSES = 'mx-1 cursor-pointer rounded-(--blok-radius-inner,var(--blok-radius-control)) aria-selected:bg-item-focus-bg';
-const ROW_CLASSES = `${ROW_FILL_CLASSES} flex items-start gap-2 px-2 py-1.5 text-sm text-text-primary`;
+const ROW_FILL_CLASSES = 'mt-px first:mt-0 cursor-pointer rounded-(--blok-radius-inner,var(--blok-radius-control)) aria-selected:bg-item-focus-bg';
+const ROW_CLASSES = `${ROW_FILL_CLASSES} flex items-start gap-2 px-2 py-1 text-sm text-text-primary`;
 
 /** Stands in for the query while a label template is split around it. */
 const QUERY_MARK = '\u0000';
@@ -67,6 +67,8 @@ export interface PagePickerOptions {
    * text. Each typed query starts a search and reaches `onQuery`; answer it with `setResults`.
    */
   searchField?: { placeholder: string; onQuery: (query: string) => void };
+  /** Without `searchField`: the label over the pages. "Link to page" when left out. */
+  heading?: string;
   /** Adds the "New page" section under the pages. Not with `searchField`. */
   newPage?: PagePickerNewPage;
   /** An inline date action offered for @today, without a separate search field. */
@@ -140,8 +142,8 @@ const skeletonRow = (): HTMLElement => {
 
   row.setAttribute(DATA_ATTR.testid, 'page-picker-skeleton');
   row.setAttribute('aria-hidden', 'true');
-  row.className = 'flex items-center gap-2 px-3 py-1.5';
-  square.className = 'size-5 flex-none rounded-(--blok-radius-mark) bg-(--blok-skeleton-bar)';
+  row.className = 'flex items-center gap-2 px-2 py-1';
+  square.className = 'size-5 flex-none rounded-(--blok-radius-control-sm) bg-(--blok-skeleton-bar)';
   bars.className = 'flex flex-col gap-1.5';
   long.className = 'h-2.5 w-36 rounded-full bg-(--blok-skeleton-bar)';
   short.className = 'h-2 w-16 rounded-full bg-(--blok-skeleton-bar)';
@@ -180,6 +182,7 @@ export class PagePicker {
   private today: PagePickerOptions['today'] | null = null;
   /** Section headers show only in the inline menu, not under a search field. */
   private sectioned = false;
+  private heading: string | null = null;
   private sections: PagePickerOptions['sections'] | null = null;
   private highlightIdle = true;
   private showAll = false;
@@ -248,6 +251,7 @@ export class PagePicker {
     this.onActiveRow = options.onActiveRow ?? null;
     this.beforePick = options.beforePick ?? null;
     this.sectioned = options.searchField === undefined;
+    this.heading = options.heading ?? null;
     this.sections = options.searchField === undefined ? null : options.sections ?? null;
     this.highlightIdle = options.highlightIdle ?? true;
     this.showAll = options.showAll ?? false;
@@ -443,6 +447,7 @@ export class PagePicker {
     this.holding = false;
     this.newPage = null;
     this.today = null;
+    this.heading = null;
     this.sections = null;
     this.highlightIdle = true;
     this.showAll = false;
@@ -568,6 +573,8 @@ export class PagePicker {
     const input = search.getInput();
 
     input.setAttribute(DATA_ATTR.testid, 'page-picker-search-input');
+    // Styled in popover-animation.css.
+    search.getElement().setAttribute('data-blok-page-picker-search', '');
     search.on(SearchInputEvent.Search, ({ query }) => {
       this.startSearch(query);
       field.onQuery(query);
@@ -611,7 +618,7 @@ export class PagePicker {
     };
 
     if (this.sectioned && (visible.length > 0 || this.loading)) {
-      rows.push(this.buildHeader('link', this.t('toolNames.pageLink')));
+      rows.push(this.buildHeader('link', this.heading ?? this.t('toolNames.pageLink')));
     }
     if (this.sections !== null && this.sections !== undefined && (visible.length > 0 || this.loading)) {
       rows.push(this.buildHeader('link', this.query === '' ? this.sections.idle : this.sections.query));
@@ -635,7 +642,7 @@ export class PagePicker {
     if (this.today !== null && ('today'.startsWith(this.query.toLocaleLowerCase()) ||
       this.today.label.toLocaleLowerCase().startsWith(this.query.toLocaleLowerCase()))) {
       rows.push(this.buildHeader('date', this.today.heading));
-      add({ key: 'date:today', element: this.buildActionOption('page-picker-today', IconCalendar, this.today.label),
+      add({ key: 'date:today', element: this.buildActionOption('page-picker-today', IconCalendar20, this.today.label),
         run: () => this.today?.onPick() });
     }
     this.appendTree(rows, add);
@@ -673,7 +680,7 @@ export class PagePicker {
 
       separator.setAttribute('role', 'presentation');
       separator.setAttribute(DATA_ATTR.testid, 'page-picker-separator');
-      separator.className = 'py-1.5 px-2';
+      separator.className = 'py-1 px-2';
       line.className = 'h-px w-full bg-popover-border/60';
       separator.append(line);
       rows.push(separator);
@@ -681,13 +688,13 @@ export class PagePicker {
     rows.push(this.buildHeader('new', this.t('tools.page.mentionNewSection')));
     add({
       key: 'new:sub-page',
-      element: this.buildActionOption('page-picker-new-sub-page', IconPlus,
+      element: this.buildActionOption('page-picker-new-sub-page', IconPlus20,
         query === '' ? this.t('tools.page.mentionAddSubPage') : this.t('tools.page.mentionNewSubPage', { query: QUERY_MARK })),
       run: () => newPage.onSubPage(query),
     });
     add({
       key: 'new:page-in',
-      element: this.buildActionOption('page-picker-new-page-in', IconArrowDiagonal,
+      element: this.buildActionOption('page-picker-new-page-in', IconArrowDiagonal20,
         query === '' ? this.t('tools.page.mentionAddPageIn') : this.t('tools.page.mentionNewPageIn', { query: QUERY_MARK })),
       run: () => newPage.onPageIn(query),
     });
@@ -793,7 +800,7 @@ export class PagePicker {
 
     header.setAttribute('role', 'presentation');
     header.setAttribute('data-blok-page-picker-section', name);
-    header.className = 'flex items-center gap-1.5 px-3 pt-2 pb-1 text-xs font-medium text-menu-section-label cursor-default select-none';
+    header.className = 'flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs font-medium text-menu-section-label cursor-default select-none';
     header.textContent = text;
     if (name === 'link' && this.loading) {
       const spinner = document.createElement('span');
@@ -836,7 +843,7 @@ export class PagePicker {
   }
 
   private buildPageOption(result: PickerPage): HTMLElement {
-    const { option, body } = this.buildRow('page-picker-option', pageIconNode(result.icon, result.kind === 'database' ? IconTable : IconPage));
+    const { option, body } = this.buildRow('page-picker-option', pageIconNode(result.icon, result.kind === 'database' ? IconTable20 : IconPage20));
     const line = document.createElement('div');
     const title = document.createElement('span');
 
@@ -884,7 +891,7 @@ export class PagePicker {
 
     option.setAttribute('data-blok-page-picker-expanded', String(open));
     // A trusted constant from the icon module, not user input.
-    glyph.innerHTML = IconChevronRight.trim();
+    glyph.innerHTML = IconChevronRight20.trim();
     chevron.type = 'button';
     // Out of the Tab order: Tab in the search field closes the picker.
     chevron.tabIndex = -1;
@@ -956,7 +963,7 @@ export class PagePicker {
 
     option.setAttribute('role', 'option');
     option.setAttribute(DATA_ATTR.testid, 'page-picker-more');
-    option.className = `${ROW_FILL_CLASSES} block px-2 py-1.5 text-sm leading-5 text-text-secondary`;
+    option.className = `${ROW_FILL_CLASSES} block px-2 py-1 text-sm leading-5 text-text-secondary`;
     option.textContent = this.t('tools.page.moreResults', { count });
     this.listenToPointer(option);
 

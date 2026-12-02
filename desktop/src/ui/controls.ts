@@ -1,5 +1,5 @@
 import {PopoverDesktop} from '@blok/popover';
-import {IconCheck, IconChevronDown} from '../../../src/components/icons';
+import {IconCheck20, IconChevronDown20} from '../../../src/components/icons';
 import './controls.css';
 
 export interface ChoiceOption<T extends string> {value: T; label: string; description?: string; disabled?: boolean}
@@ -25,7 +25,7 @@ export function createChoice<T extends string>(options: ChoiceOptions<T>): Choic
   element.type = 'button'; element.setAttribute('data-desktop-choice','');
   element.setAttribute('aria-label',options.label); element.setAttribute('aria-haspopup','menu'); element.setAttribute('aria-expanded','false');
   const text = document.createElement('span'); text.setAttribute('data-desktop-choice-label','');
-  const arrow = document.createElement('span'); arrow.innerHTML = IconChevronDown; arrow.setAttribute('aria-hidden','true');
+  const arrow = document.createElement('span'); arrow.innerHTML = IconChevronDown20; arrow.setAttribute('aria-hidden','true');
   element.append(text,arrow);
   const id = `desktop-choice-${crypto.randomUUID()}`;
   text.id=`${id}-value`; element.setAttribute('aria-describedby',text.id);
@@ -48,7 +48,7 @@ export function createChoice<T extends string>(options: ChoiceOptions<T>): Choic
       autoFocusFirstItem:searchable, searchable, messages:{search:"Rechercher…"}, flippable:true,
       items:options.options.map((option)=>({
         name:option.value, title:option.label, description:option.description, toggle:id, isActive:()=>option.value === state.value,
-        isDisabled:option.disabled, trailingIcon:option.value === state.value ? IconCheck : undefined, closeOnActivate:true,
+        isDisabled:option.disabled, trailingIcon:option.value === state.value ? IconCheck20 : undefined, closeOnActivate:true,
         onActivate:()=>{ if(option.disabled) return; state.value=option.value;render();options.onChange(state.value); },
       })),
     });

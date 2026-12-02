@@ -6,7 +6,7 @@ import {CloudApiError, type CloudClient, type CloudRole} from './client';
 import {PAGE_LEVELS, PAGE_RIGHTS_CUMULATIVE, pageLevelOptions} from '../access-vocabulary';
 import type {PageLevel} from '../page-access';
 import {registerLayer} from '../../../src/components/utils/dismissable-layer';
-import {IconLock, IconPeople} from '../../../src/components/icons';
+import {IconLock20, IconPeople20} from '../../../src/components/icons';
 
 export interface PageShareEntry { userId:string; email:string; level:PageLevel; from?:string }
 type Visibility = 'inherit' | 'private' | 'workspace';
@@ -113,7 +113,7 @@ function GeneralAccess({sheet,busy,save}:{sheet:PageAccessSheet;busy:boolean;sav
   return <>
     <h3 data-cloud-share-heading="">{shellText("Accès général")}</h3>
     <div data-cloud-share-visibility="">
-      <span aria-hidden="true" data-cloud-share-visibility-icon="" dangerouslySetInnerHTML={{__html:sheet.effectiveVisibility==='workspace'?IconPeople:IconLock}}/>
+      <span aria-hidden="true" data-cloud-share-visibility-icon="" dangerouslySetInnerHTML={{__html:sheet.effectiveVisibility==='workspace'?IconPeople20:IconLock20}}/>
       <div>
         {editable ? <select aria-label={shellText("Accès général")} data-cloud-share-select="" value={value} disabled={busy}
           onChange={e=>setValue(e.currentTarget.value as Visibility)}>

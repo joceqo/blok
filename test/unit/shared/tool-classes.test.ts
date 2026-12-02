@@ -242,16 +242,21 @@ describe('shared tool classes', () => {
       expect(tool.PAGE_TITLE_MUTED_CLASSES).toBe(PAGE_TITLE_MUTED_CLASSES.join(' '));
     });
 
-    it('falls back to the same drawing as the editor\'s IconPage', async () => {
-      const { IconPage } = await import('../../../src/components/icons');
-
-      expect(PAGE_FALLBACK_ICON).toBe(IconPage);
+    it('shows a drawn page icon at 20 px, never a size in between', () => {
+      expect(PAGE_ICON_CLASSES).toContain('[&>svg]:size-5');
+      expect(PAGE_ICON_CLASSES.filter((name) => name.startsWith('[&>svg]:size-'))).toHaveLength(1);
     });
 
-    it('draws a locked page with the same lock as the editor\'s IconLock', async () => {
-      const { IconLock } = await import('../../../src/components/icons');
+    it('falls back to the same drawing as the editor\'s IconPage20', async () => {
+      const { IconPage20 } = await import('../../../src/components/icons');
 
-      expect(PAGE_LOCK_ICON).toBe(IconLock);
+      expect(PAGE_FALLBACK_ICON).toBe(IconPage20);
+    });
+
+    it('draws a locked page with the same lock as the editor\'s IconLock20', async () => {
+      const { IconLock20 } = await import('../../../src/components/icons');
+
+      expect(PAGE_LOCK_ICON).toBe(IconLock20);
     });
 
     it('keeps a missing page muted in the editor, not link blue', async () => {

@@ -4,7 +4,7 @@ import { EmojiPicker } from '../callout/emoji-picker';
 import { chooseLanding, playLanding } from '../callout/emoji-landing';
 import { isPageCover } from '../../shared/page-cover';
 import { readIcon } from '../page/page-values';
-import { IconCalendar, IconChevronUpDown, IconDotsHorizontal, IconLock, IconMenu, IconPlus, IconTrash } from '../../components/icons';
+import { IconChevronUpDown20, IconMenu20, IconPlus20, IconTrash20, IconCalendar16, IconDotsHorizontal16, IconLock16, IconChevronUpDown16 } from '../../components/icons';
 import { formatBytes } from '../../components/utils/format-bytes';
 import { getUserOS } from '../../components/utils/browser';
 import { prefersReducedMotion } from '../../components/utils/reduced-motion';
@@ -504,7 +504,7 @@ export class DatabaseFormView implements DatabaseViewRenderer {
 
     bar.setAttribute('data-blok-database-form-access', '');
     icon.setAttribute('aria-hidden', 'true');
-    icon.innerHTML = IconLock;
+    icon.innerHTML = IconLock16;
     text.textContent = accessLine(this.options.i18n, this.options.view.form, this.options.share?.host?.workspaceName);
     change.type = 'button';
     change.setAttribute('data-blok-testid', 'database-form-access-change');
@@ -672,7 +672,7 @@ export class DatabaseFormView implements DatabaseViewRenderer {
       menu.setAttribute('aria-label', i18n.t('tools.database.formEditQuestion'));
       // The CSS keeps the hover-only chip shown while its menu is open.
       menu.setAttribute('aria-expanded', 'false');
-      menu.innerHTML = IconDotsHorizontal;
+      menu.innerHTML = IconDotsHorizontal16;
       menu.addEventListener('click', () => this.openQuestionMenu(property, menu));
       header.append(name.input, menu);
       wrapper.append(header, name.error);
@@ -886,7 +886,7 @@ export class DatabaseFormView implements DatabaseViewRenderer {
     add.type = 'button';
     add.setAttribute('data-blok-database-form-add-option', '');
     add.setAttribute('data-blok-testid', 'database-form-add-option');
-    add.innerHTML = IconPlus;
+    add.innerHTML = IconPlus20;
     label.textContent = this.options.i18n.t('tools.database.formAddOption');
     add.appendChild(label);
     add.addEventListener('click', () => {
@@ -925,8 +925,8 @@ export class DatabaseFormView implements DatabaseViewRenderer {
 
       return button;
     };
-    const handle = control('data-blok-database-form-option-handle', IconMenu, 'blockSettings.dragToMove');
-    const remove = control('data-blok-database-form-option-delete', IconTrash, 'tools.database.formDeleteOption');
+    const handle = control('data-blok-database-form-option-handle', IconMenu20, 'blockSettings.dragToMove');
+    const remove = control('data-blok-database-form-option-delete', IconTrash20, 'tools.database.formDeleteOption');
 
     row.setAttribute('data-blok-database-form-option', '');
     row.appendChild(handle);
@@ -961,7 +961,7 @@ export class DatabaseFormView implements DatabaseViewRenderer {
     const hint = document.createElement('div');
 
     hint.setAttribute('data-blok-database-form-dropdown-hint', '');
-    hint.append(this.options.i18n.t('tools.database.formDropdownHint'), this.dropdownChevron());
+    hint.append(this.options.i18n.t('tools.database.formDropdownHint'), this.dropdownChevron(true));
 
     return hint;
   }
@@ -1081,13 +1081,13 @@ export class DatabaseFormView implements DatabaseViewRenderer {
     field.replaceChildren(shown, ...chevron);
   }
 
-  /** research/12 §4: Notion's Dropdown question box ends in an up/down chevron. */
-  private dropdownChevron(): HTMLSpanElement {
+  /** research/12 §4: Notion's Dropdown question box ends in an up/down chevron. The builder hint's slot is 16px. */
+  private dropdownChevron(small = false): HTMLSpanElement {
     const chevron = document.createElement('span');
 
     chevron.setAttribute('data-blok-database-form-dropdown-chevron', '');
     chevron.setAttribute('aria-hidden', 'true');
-    chevron.innerHTML = IconChevronUpDown;
+    chevron.innerHTML = small ? IconChevronUpDown16 : IconChevronUpDown20;
 
     return chevron;
   }
@@ -1098,7 +1098,7 @@ export class DatabaseFormView implements DatabaseViewRenderer {
 
     glyph.setAttribute('data-blok-database-form-date-glyph', '');
     glyph.setAttribute('aria-hidden', 'true');
-    glyph.innerHTML = IconCalendar;
+    glyph.innerHTML = IconCalendar16;
 
     return glyph;
   }
@@ -1236,7 +1236,7 @@ export class DatabaseFormView implements DatabaseViewRenderer {
     const box = document.createElement('span');
 
     box.setAttribute('data-blok-database-form-insert-box', '');
-    box.innerHTML = IconPlus;
+    box.innerHTML = IconPlus20;
     add.appendChild(box);
     add.addEventListener('click', () => {
       const slot = document.createElement('div');
@@ -1262,7 +1262,7 @@ export class DatabaseFormView implements DatabaseViewRenderer {
     add.setAttribute('data-blok-database-form-add', '');
     add.setAttribute('data-blok-testid', 'database-form-add-question');
     add.setAttribute('aria-label', label);
-    add.innerHTML = IconPlus;
+    add.innerHTML = IconPlus20;
     onHover(add, label);
     add.addEventListener('click', () => {
       const slot = document.createElement('div');

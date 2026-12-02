@@ -1,5 +1,5 @@
 import { nanoid } from 'nanoid';
-import { IconCross, IconDotsHorizontal, IconMenu, IconPlus } from '../../../components/icons';
+import { IconMenu20, IconPlus20, IconCross16, IconDotsHorizontal16 } from '../../../components/icons';
 import { safeHref } from '../../../components/utils/sanitize-url';
 import { promoteToTopLayer, removeFromTopLayer } from '../../../components/utils/top-layer';
 import { startReorderDrag } from '../database-panel';
@@ -217,7 +217,7 @@ class FilesEditor implements CellEditorHandle {
     add.setAttribute('role', 'button');
     add.tabIndex = -1;
     icon.setAttribute('aria-hidden', 'true');
-    icon.innerHTML = IconPlus;
+    icon.innerHTML = IconPlus20;
     label.textContent = this.t('tools.database.filesAdd');
     add.append(icon, label);
     add.addEventListener('click', () => {
@@ -449,7 +449,7 @@ class FilesEditor implements CellEditorHandle {
     grip.tabIndex = -1;
     grip.setAttribute('data-blok-database-file-grip', '');
     grip.setAttribute('aria-label', this.t('tools.database.dragOption'));
-    grip.innerHTML = IconMenu;
+    grip.innerHTML = IconMenu20;
     grip.addEventListener('pointerdown', (event) => {
       startReorderDrag(event, this.list, id, (_, beforeId) => moveTo(beforeId), '[data-blok-database-file-row]');
     });
@@ -482,7 +482,7 @@ class FilesEditor implements CellEditorHandle {
         remove.setAttribute('data-blok-database-file-menu', '');
         remove.setAttribute('aria-label', this.t('tools.database.fileMoreActions'));
         remove.setAttribute('aria-haspopup', 'menu');
-        remove.innerHTML = IconDotsHorizontal;
+        remove.innerHTML = IconDotsHorizontal16;
         remove.addEventListener('click', () => this.openFileMenu(file, remove));
         row.setAttribute('data-item-id', file.id);
         // notion-spec-2 §19.17: the ⋮⋮ grip and the page glyph lead each file row in the table box.
@@ -492,7 +492,7 @@ class FilesEditor implements CellEditorHandle {
       }
       remove.setAttribute('data-blok-database-file-remove', '');
       remove.setAttribute('aria-label', this.t('tools.database.removeOption').replace('{option}', file.name));
-      remove.innerHTML = IconCross;
+      remove.innerHTML = IconCross16;
       remove.addEventListener('click', () => this.setFiles(this.files.filter((f) => f.id !== file.id)));
       row.append(name, remove);
 

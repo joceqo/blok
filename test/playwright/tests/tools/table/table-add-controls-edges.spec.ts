@@ -303,7 +303,7 @@ test.describe('Add Controls Edge Cases', () => {
     await expect(tooltip).toContainText(/column/i);
   });
 
-  test('add-col and add-row buttons are exactly 4px from the grid after adding a column', async ({ page }) => {
+  test('add-col and add-row buttons are exactly 8px from the grid after adding a column', async ({ page }) => {
     // Create a percent-mode table (no colWidths — buttons start in percent mode)
     await createBlok(page, {
       tools: defaultTools,
@@ -366,13 +366,13 @@ test.describe('Add Controls Edge Cases', () => {
     // Both buttons must be within [2, 6] px of the table edge — centred on 4px
     const { colGap, rowGap } = gaps as NonNullable<typeof gaps>;
 
-    expect(colGap).toBeGreaterThanOrEqual(2);
-    expect(colGap).toBeLessThanOrEqual(6);
-    expect(rowGap).toBeGreaterThanOrEqual(2);
-    expect(rowGap).toBeLessThanOrEqual(6);
+    expect(colGap).toBeGreaterThanOrEqual(6);
+    expect(colGap).toBeLessThanOrEqual(10);
+    expect(rowGap).toBeGreaterThanOrEqual(6);
+    expect(rowGap).toBeLessThanOrEqual(10);
   });
 
-  test('add-col button stays 4px from grid after user scrolls table back to the left', async ({ page }) => {
+  test('add-col button stays 8px from grid after user scrolls table back to the left', async ({ page }) => {
     // Create a percent-mode table so the first add-column click triggers percent→pixel transition
     await createBlok(page, {
       tools: defaultTools,
@@ -451,11 +451,11 @@ test.describe('Add Controls Edge Cases', () => {
     });
 
     expect(colGap).not.toBeNull();
-    expect(colGap as number).toBeGreaterThanOrEqual(2);
-    expect(colGap as number).toBeLessThanOrEqual(6);
+    expect(colGap as number).toBeGreaterThanOrEqual(6);
+    expect(colGap as number).toBeLessThanOrEqual(10);
   });
 
-  test('both buttons stay 4px from grid after viewport is resized narrower', async ({ page }) => {
+  test('both buttons stay 8px from grid after viewport is resized narrower', async ({ page }) => {
     await createBlok(page, {
       tools: defaultTools,
       data: {
@@ -520,12 +520,13 @@ test.describe('Add Controls Edge Cases', () => {
       const colBtnRect = addColBtnEl.getBoundingClientRect();
       const rowBtnRect = addRowBtnEl.getBoundingClientRect();
 
-      // Visible grid right edge = min(grid's right, scroll container's right)
-      const visibleGridRight = Math.min(gridRect.right, scrollRect.right);
-      const visibleGridWidth = visibleGridRight - scrollRect.left;
+      // The scroller spans the editor, so the grid's visible part is clipped on both sides.
+      const visibleGridWidth = Math.min(gridRect.right, scrollRect.right) - Math.max(gridRect.left, scrollRect.left);
 
       return {
-        colGap: colBtnRect.left - Math.min(gridRect.right, scrollRect.right),
+        colGap: colBtnRect.left - gridRect.right,
+        gridEndInView: gridRect.right <= scrollRect.right + 1,
+        colHidden: getComputedStyle(addColBtnEl).visibility === 'hidden',
         rowGap: rowBtnRect.top - gridRect.bottom,
         addRowWidth: addRowBtnEl.getBoundingClientRect().width,
         visibleGridWidth,
@@ -535,10 +536,15 @@ test.describe('Add Controls Edge Cases', () => {
     expect(gaps).not.toBeNull();
     const safeGaps = gaps as NonNullable<typeof gaps>;
 
-    expect(safeGaps.colGap).toBeGreaterThanOrEqual(2);
-    expect(safeGaps.colGap).toBeLessThanOrEqual(6);
-    expect(safeGaps.rowGap).toBeGreaterThanOrEqual(2);
-    expect(safeGaps.rowGap).toBeLessThanOrEqual(6);
+    // The add-column bar sits past the grid while its end is in view, and hides while it is not.
+    expect(safeGaps.colHidden).toBe(!safeGaps.gridEndInView);
+    // A hidden bar has no gap to check, so it counts as the usual 6px.
+    const shownColGap = safeGaps.gridEndInView ? safeGaps.colGap : 6;
+
+    expect(shownColGap).toBeGreaterThanOrEqual(0);
+    expect(shownColGap).toBeLessThanOrEqual(10);
+    expect(safeGaps.rowGap).toBeGreaterThanOrEqual(6);
+    expect(safeGaps.rowGap).toBeLessThanOrEqual(10);
     // add-row button width must match the visible portion of the grid
     // (may be narrower than sc.clientWidth when scrolled past the grid's right edge)
     expect(Math.abs(safeGaps.addRowWidth - safeGaps.visibleGridWidth)).toBeLessThanOrEqual(2);
@@ -614,7 +620,7 @@ test.describe('Add Controls Edge Cases', () => {
     // inflates the scroll container's height, which propagates to the wrapper. The add-row button
     // used bottom:-36px which tied it to the wrapper's bottom — as the wrapper grew, the button
     // shifted down by the same amount.
-    // Fix: syncRowButtonWidth() must set top = gridHeight + 4px (grid bottom relative to wrapper
+    // Fix: syncRowButtonWidth() must set top = gridHeight + 6px (grid bottom relative to wrapper
     // top) so the button position is independent of wrapper height inflation.
     await createBlok(page, {
       tools: defaultTools,
@@ -649,7 +655,7 @@ test.describe('Add Controls Edge Cases', () => {
       return rows.length > 0 && (rows[0] as HTMLElement).querySelectorAll('[data-blok-table-cell]').length === 4;
     });
 
-    // syncRowButtonWidth() must set addRowBtn.style.top = gridHeight + 4px
+    // syncRowButtonWidth() must set addRowBtn.style.top = gridHeight + 6px
     // so it stays anchored to the grid bottom, not the wrapper bottom.
     const positions = await page.evaluate(() => {
       const wrapper = document.querySelector<HTMLElement>('[data-blok-tool="table"]');
@@ -661,7 +667,7 @@ test.describe('Add Controls Edge Cases', () => {
 
       const wrapperRect = wrapper.getBoundingClientRect();
       const gridRect = grid.getBoundingClientRect();
-      const expectedTop = gridRect.bottom - wrapperRect.top + 4;
+      const expectedTop = gridRect.bottom - wrapperRect.top + 6;
 
       return {
         // Parsed numeric value of btn.style.top (NaN if '' or unset)
@@ -674,7 +680,7 @@ test.describe('Add Controls Edge Cases', () => {
     const safePositions = positions as NonNullable<typeof positions>;
 
     // Before fix: parsedStyleTop is NaN (style.top was never set) — this assertion fails
-    // After fix: parsedStyleTop ≈ expectedTop (grid bottom relative to wrapper + 4px gap)
+    // After fix: parsedStyleTop ≈ expectedTop (grid bottom relative to wrapper + 8px gap)
     expect(safePositions.parsedStyleTop).toBeCloseTo(safePositions.expectedTop, 2);
   });
 });

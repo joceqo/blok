@@ -2,7 +2,7 @@ import {shellText} from './shell-i18n';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { IconBuilding, IconClock, IconEmojiStar, IconFilter, IconLock, IconPeople, IconSearch, IconSidebarRight, IconSliders, IconTable, IconChevronDown } from '../../src/components/icons';
+import { IconBuilding20, IconClock20, IconEmojiStar20, IconFilter20, IconLock20, IconPeople20, IconSearch20, IconSidebarRight20, IconSliders20, IconTable20, IconChevronDown20 } from '../../src/components/icons';
 import { libraryTable } from './library-table';
 import { normalize } from './page-search-results';
 import { sectionNames } from './page-section';
@@ -11,11 +11,11 @@ import type { DesktopPage } from './storage';
 import './workspace-library.css';
 
 const views = {
-  teamspaces: {label: shellText("Espaces d’équipe"), icon: IconBuilding, empty: shellText("Aucune page dans les espaces d’équipe.")},
-  recents: {label: shellText("Récents"), icon: IconClock, empty: shellText("Les pages que vous consultez apparaîtront ici.")},
-  favorites: {label: shellText("Favoris"), icon: IconEmojiStar, empty: shellText("Les pages ajoutées à vos favoris apparaîtront ici.")},
-  private: {label: shellText("Privé"), icon: IconLock, empty: shellText("Aucune page privée.")},
-  shared: {label: shellText("Partagé"), icon: IconPeople, empty: shellText("Aucune page partagée.")},
+  teamspaces: {label: shellText("Espaces d’équipe"), icon: IconBuilding20, empty: shellText("Aucune page dans les espaces d’équipe.")},
+  recents: {label: shellText("Récents"), icon: IconClock20, empty: shellText("Les pages que vous consultez apparaîtront ici.")},
+  favorites: {label: shellText("Favoris"), icon: IconEmojiStar20, empty: shellText("Les pages ajoutées à vos favoris apparaîtront ici.")},
+  private: {label: shellText("Privé"), icon: IconLock20, empty: shellText("Aucune page privée.")},
+  shared: {label: shellText("Partagé"), icon: IconPeople20, empty: shellText("Aucune page partagée.")},
 } satisfies Record<LibraryView, {label: string; icon: string; empty: string}>;
 
 export type {LibraryView} from './library-route';
@@ -124,7 +124,7 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
   return <section className="workspace-library" aria-label={shellText("Bibliothèque")}>
     <header className="library-titlebar">
       {options.onToggleSidebar && <button type="button" data-desktop-sidebar-toggle="" aria-label={shellText("Afficher ou masquer la barre latérale")}
-        title={shellText("Afficher ou masquer la barre latérale")} onClick={options.onToggleSidebar}><Glyph icon={IconSidebarRight}/></button>}
+        title={shellText("Afficher ou masquer la barre latérale")} onClick={options.onToggleSidebar}><Glyph icon={IconSidebarRight20}/></button>}
       <h1 ref={heading} tabIndex={-1}>{shellText("Bibliothèque")}</h1>
       {create && <button type="button" className="library-create" onClick={create}>{teamspaces ? shellText("Nouvel espace d’équipe") : shellText("Nouvelle page")}</button>}
     </header>
@@ -134,8 +134,8 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
         {tabs.map(id => <button key={id} type="button" aria-current={id === view ? 'page' : undefined}
           onClick={() => { setTool(null); options.onViewChange(id); }}><Glyph icon={views[id].icon}/>{views[id].label}</button>)}
       </nav>
-      <label className="library-view-picker"><Glyph icon={IconTable}/>
-        <span>{views[view].label}</span><Glyph icon={IconChevronDown}/>
+      <label className="library-view-picker"><Glyph icon={IconTable20}/>
+        <span>{views[view].label}</span><Glyph icon={IconChevronDown20}/>
         <select aria-label={shellText("Vue de la bibliothèque")} value={view} onChange={event => options.onViewChange(event.currentTarget.value as LibraryView)}>
           {tabs.map(id => <option value={id} key={id}>{views[id].label}</option>)}
         </select>
@@ -144,11 +144,11 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setTool(null);
       }}>
         <button type="button" aria-label={shellText("Filtrer")} title={shellText("Filtrer")} aria-expanded={tool === 'filter'} aria-controls={tool === 'filter' ? toolId : undefined}
-          data-applied={rootsOnly || undefined} onClick={e => {trigger.current = e.currentTarget; setTool(tool === 'filter' ? null : 'filter');}}><Glyph icon={IconFilter}/></button>
+          data-applied={rootsOnly || undefined} onClick={e => {trigger.current = e.currentTarget; setTool(tool === 'filter' ? null : 'filter');}}><Glyph icon={IconFilter20}/></button>
         <button type="button" aria-label={shellText("Rechercher une page dans cette vue")} title={shellText("Rechercher")} aria-expanded={searchOpen}
-          onClick={() => {setTool(null); setSearchOpen(!searchOpen); setQuery('');}}><Glyph icon={IconSearch}/></button>
+          onClick={() => {setTool(null); setSearchOpen(!searchOpen); setQuery('');}}><Glyph icon={IconSearch20}/></button>
         <button type="button" aria-label={shellText("Options d’affichage")} title={shellText("Options d’affichage")} aria-expanded={tool === 'display'} aria-controls={tool === 'display' ? toolId : undefined}
-          onClick={e => {trigger.current = e.currentTarget; setTool(tool === 'display' ? null : 'display');}}><Glyph icon={IconSliders}/></button>
+          onClick={e => {trigger.current = e.currentTarget; setTool(tool === 'display' ? null : 'display');}}><Glyph icon={IconSliders20}/></button>
         {tool && <div className="library-menu" id={toolId}>
           {tool === 'filter' ? <label><input ref={checkbox} type="checkbox" checked={rootsOnly} onChange={e => setRootsOnly(e.target.checked)}/>{shellText("Pages de premier niveau")}</label>
             : <><label><input ref={checkbox} type="checkbox" checked={locationVisible} onChange={e => setLocationVisible(e.target.checked)}/>{shellText("Afficher l’emplacement")}</label>
@@ -158,7 +158,7 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
         </div>}
       </div>
     </div>
-    {searchOpen && <div className="library-search"><Glyph icon={IconSearch}/><input ref={search} type="search" placeholder={shellText("Rechercher dans cette vue…")}
+    {searchOpen && <div className="library-search"><Glyph icon={IconSearch20}/><input ref={search} type="search" placeholder={shellText("Rechercher dans cette vue…")}
       aria-label={shellText("Rechercher dans cette vue")} value={query} onChange={e => setQuery(e.target.value)}
       onKeyDown={e => { if (e.key === 'Escape') {e.preventDefault(); setSearchOpen(false); setQuery(''); tools.current?.querySelector<HTMLButtonElement>('[title="Rechercher"]')?.focus();} }}/></div>}
     <div ref={tableHost} data-library-grid="" data-blok-interface=""/>

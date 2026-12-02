@@ -1,7 +1,7 @@
 /**
  * Table menu sizes (feel/findings-table T11-T27). jsdom has no CSS, so these read the source.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -41,16 +41,6 @@ describe('column header menu (T11)', () => {
 describe('column header menu dividers and name row', () => {
   const LIST = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-column-menu'] > [data-blok-popover-container] > [data-blok-popover-items]";
 
-  // Notion: x 390-585 in a 378-597 box, 12px in from each side; the list pads 4, the divider 8.
-  it('insets each divider 12px from the box sides', () => {
-    expect(declared(`${LIST} > [data-blok-popover-item-separator]`, 'padding-inline')).toEqual(['var(--blok-space-2)']);
-  });
-
-  // Notion: AI Autofill 347 to Filter 384 and Wrap content 558 to Insert left 595, one 29px row plus 8.
-  it('takes 8px for a divider: 3 above, the 1px line, 4 below', () => {
-    expect(declared(`${LIST} > [data-blok-popover-item-separator]`, 'padding-block')).toEqual(['var(--blok-space-0-75) var(--blok-space-1)']);
-  });
-
   // Notion: the first row's cap top sits at box top + 55; with no divider Blok's sat at + 50.
   it('keeps 4px under the name field before the first row', () => {
     expect(declared(`${LIST} > [data-blok-item-name='name']`, 'margin-block-end')).toEqual(['var(--blok-space-1)']);
@@ -80,12 +70,11 @@ describe('column header menu name row (Round 35)', () => {
 });
 
 // notion-motion.md Round 35 (r35-tabmenu.raw): "Source" ends at 624.9, "New database" starts at 632.9 and ends at 725,
-// a 16 chevron at 731-747, the row ending at 755: the row fits the 220 menu.
+// then a 16 chevron 6 after it, so the row fits the 220 menu.
 describe('view tab menu Source row (Round 35)', () => {
   const ROW = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-column-menu'] [data-blok-item-name='database-view-source']";
 
-  it('sets the source name 8px after "Source", then a 16px chevron 6px after it, 8px from the row end', () => {
-    expect(declared(ROW, 'padding-inline-end')).toEqual(['var(--blok-space-2)']);
+  it('sets the source name 8px after "Source", then a 16px chevron 6px after it', () => {
     expect(declared(`${ROW} [data-blok-popover-item-value]`, 'padding-inline-start')).toEqual(['var(--blok-space-2)']);
     expect(declared(`${ROW} [data-blok-popover-item-icon-chevron-right]`, 'margin-inline')).toEqual(['var(--blok-space-1-5) 0']);
     expect(declared(`${ROW} [data-blok-popover-item-icon-chevron-right]`, 'width')).toEqual(['16px']);
@@ -94,14 +83,12 @@ describe('view tab menu Source row (Round 35)', () => {
   });
 });
 
-// notion-motion.md Round 35 (r35-tabmenu.raw): Display as ends in a 16x16 chevron at 731-747, the row ending at 755.
+// notion-motion.md Round 35 (r35-tabmenu.raw): Display as ends in a 16x16 chevron.
 describe('view tab menu Display as row (Round 35)', () => {
   const ROW = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-column-menu'] [data-blok-item-name='database-tab-display']";
 
-  it('ends in a 16px chevron 8px from the row end', () => {
-    expect(declared(ROW, 'padding-inline-end')).toEqual(['var(--blok-space-2)']);
+  it('ends in a 16px chevron', () => {
     expect(declared(`${ROW} [data-blok-popover-item-icon-chevron-right]`, 'width')).toEqual(['16px']);
-    expect(declared(`${ROW} [data-blok-popover-item-icon-chevron-right]`, 'margin-inline-end')).toEqual(['0']);
     expect(declared(`${ROW} [data-blok-popover-item-icon-chevron-right] svg`, 'width')).toEqual(['16px']);
     expect(declared(`${ROW} [data-blok-popover-item-icon-chevron-right] svg`, 'height')).toEqual(['16px']);
   });
@@ -121,7 +108,7 @@ describe('add property menu (T12)', () => {
     expect(declared('[data-blok-database-property-type-body]', 'overflow-y')).toEqual(['auto']);
   });
 
-  // notion-motion.md Round 26 §5: a 14px "?" in rgb(142, 139, 134) at the row's end, hidden until the row is hovered,
+  // notion-motion.md Round 26 §5: a 16px "?" in rgb(142, 139, 134) at the row's end, hidden until the row is hovered,
   // then fading in over 200ms ease-in-out.
   it('shows a type row\'s "?" at its end only on row hover', () => {
     const help = '[data-blok-database-property-type-help]';
@@ -130,54 +117,53 @@ describe('add property menu (T12)', () => {
     expect(declared(help, 'opacity')).toEqual(['0']);
     expect(declared(help, 'transition')).toEqual(['opacity 200ms ease-in-out']);
     expect(declared(help, 'color')).toEqual(['var(--blok-database-peek-label-icon)']);
-    expect(declared(`${help} svg`, 'width')).toEqual(['14px']);
+    expect(declared(`${help} svg`, 'width')).toEqual(['16px']);
     expect(declared(`[data-blok-database-property-type-option]:hover > ${help}`, 'opacity')).toEqual(['1']);
   });
 
-  // notion-motion.md Round 28 §3 (r28-addprop.raw, r28-idtip.png): across a rule the cell pitch is 48, not 34. The line is
-  // rgb(240,239,237) on white, 4 in from the cells, 7 under the row above and 8 over the next. The 2px row gap counts twice.
-  // notion-motion.md Round 28 §3: the box is 808–1207 (its ring at 807 and 1208, r28-idtip.png), the cells start at 816 and
-  // the "?" of both columns sit at 986 and 1178 (r28-addprop.raw): 8 in and 192-wide cells. The AI rows line up with them.
-  it('insets the grid\'s body 8 from the box, so its cells are 192 wide', () => {
+  // Menu geometry: the cells are plates 4 in from the box (only the box pads), like every menu's rows.
+  it('lets only the box pad the grid, so its cells start 4 in', () => {
     expect(declared("[data-blok-database-property-type-layout='grid'] [data-blok-database-property-type-body]", 'padding-inline'))
-      .toEqual(['var(--blok-space-1)']);
+      .toEqual([]);
+    expect(declared('[data-blok-database-property-type-popover]', 'padding')).toEqual(['var(--blok-space-1)']);
   });
 
-  it('draws the grid\'s rules full width, 1px, with the 16px break Notion has', () => {
+  // Menu geometry: a line runs 12 to 12 and keeps 4 clear of the rows; the 1px row gap counts on each side.
+  it('draws the grid\'s rules across both columns, 1px, 12 to 12 and 4 clear of the rows', () => {
     const rule = '[data-blok-database-property-type-rule]';
 
     expect(declared(rule, 'grid-column')).toEqual(['1 / -1']);
     expect(declared(rule, 'height')).toEqual(['1px']);
-    expect(declared(rule, 'margin')).toEqual(['var(--blok-space-1-25) var(--blok-space-1) var(--blok-space-1-5)']);
+    expect(declared(rule, 'margin')).toEqual(['calc(var(--blok-menu-line-clear) - var(--blok-menu-row-gap)) var(--blok-menu-plate-pad)']);
     expect(declared(rule, 'background-color')).toEqual(['var(--blok-database-table-border)']);
   });
 
   it('has 28px rows of 14px text with 20px glyphs and a sentence-case label', () => {
-    expect(declared('[data-blok-database-property-type-option]', 'min-height')).toEqual(['28px']);
+    expect(declared('[data-blok-database-property-type-option]', 'min-height')).toEqual(['var(--blok-menu-row)']);
     expect(declared('[data-blok-database-property-type-option]', 'font-size')).toEqual(['14px']);
     expect(declared('[data-blok-database-property-type-option-icon] svg', 'width')).toEqual(['20px']);
     expect(declared('[data-blok-database-property-type-heading]', 'text-transform')).toEqual([]);
     expect(declared('[data-blok-database-property-type-heading]', 'font-size')).toEqual(['12px']);
   });
 
-  // notion-motion.md Round 102 §2 Row 44 (r102-n-row44-picker.raw, r44-tp-add-head.raw): the AI rows are 28 tall at a 30 pitch,
-  // and the "Basic" tag is 11/500 on a 14.3 line with 2px 4px padding (36.9x18.3). Its ink stays Blok's AA gray.
-  it('spaces the AI Autofill rows 30 apart and sets the Basic tag 11/500', () => {
+  // Menu geometry: the AI rows are plates 1px apart. notion-motion.md Round 102 §2 Row 44: the "Basic" tag is 11/500
+  // on a 14.3 line with 2px 4px padding (36.9x18.3). Its ink stays Blok's AA gray.
+  it('spaces the AI Autofill rows 1px apart and sets the Basic tag 11/500', () => {
     expect(declared('[data-blok-database-property-autofill-option] + [data-blok-database-property-autofill-option]', 'margin-block-start'))
-      .toEqual(['var(--blok-space-0-5)']);
+      .toEqual(['var(--blok-menu-row-gap)']);
     expect(declared('[data-blok-database-property-autofill-tag]', 'font-size')).toEqual(['11px']);
     expect(declared('[data-blok-database-property-autofill-tag]', 'font-weight')).toEqual(['500']);
     expect(declared('[data-blok-database-property-autofill-tag]', 'line-height')).toEqual(['1.3']);
     expect(declared('[data-blok-database-property-autofill-tag]', 'padding')).toEqual(['var(--blok-space-0-5) var(--blok-space-1)']);
   });
 
-  // research/08 line 203, 267: the table header "+" menu is 400 wide, a two-column grid of 32px items.
-  it('draws the header "+" grid 400 wide in two columns of 32px items', () => {
+  // research/08 line 203, 267: the table header "+" menu is 400 wide, a two-column grid. Its items are 28 like every row.
+  it('draws the header "+" grid 400 wide in two columns of 28px items', () => {
     const GRID = "[data-blok-database-property-type-layout='grid']";
 
     expect(declared(GRID, 'width')).toEqual(['400px']);
     expect(declared(`${GRID} [data-blok-database-property-type-grid]`, 'grid-template-columns')).toEqual(['repeat(2, minmax(0, 1fr))']);
-    expect(declared(`${GRID} [data-blok-database-property-type-option]`, 'min-height')).toEqual(['32px']);
+    expect(declared(`${GRID} [data-blok-database-property-type-option]`, 'min-height')).toEqual([]);
   });
 
   // notion-motion.md Round 86 §1 #10: Insert left/right opens the same 389x362.5 dialog as the "+", whose painted
@@ -192,9 +178,9 @@ describe('add property menu (T12)', () => {
       .toEqual(['var(--blok-space-1) var(--blok-space-2) var(--blok-space-2-5)']);
   });
 
-  // notion-spec-2 §19.11: the type cells are 32 tall at a 34px pitch, so 2px apart.
-  it('sets the header "+" type cells 2px apart', () => {
-    expect(declared("[data-blok-database-property-type-layout='grid'] [data-blok-database-property-type-grid]", 'row-gap')).toEqual(['var(--blok-space-0-5)']);
+  // Menu geometry: plates sit 1px apart.
+  it('sets the header "+" type cells 1px apart', () => {
+    expect(declared("[data-blok-database-property-type-layout='grid'] [data-blok-database-property-type-grid]", 'row-gap')).toEqual(['var(--blok-menu-row-gap)']);
   });
 
   // notion-spec-2 §19.11: the header "+" name box is a white 378x28 box over the "+"; its last 34px fade.
@@ -246,48 +232,14 @@ describe('add property menu (T12)', () => {
 });
 
 describe('row menu (T15)', () => {
-  const ROW = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-row-menu']";
-
-  it('has 29px rows, as Notion', () => {
-    expect(declared(`${ROW} [data-blok-popover-item]`, 'height')).toEqual(['29px']);
-  });
-
   it('ends with a 12px gray "Last edited" footer', () => {
     expect(declared('[data-blok-database-row-menu-footer]', 'font-size')).toEqual(['12px']);
     expect(declared('[data-blok-database-row-menu-footer]', 'color')).toEqual(['var(--blok-database-ink-secondary)']);
   });
 });
 
-// notion-motion.md Round 35 (r35-rowmenu.raw, r35-cardmenu.raw, r35-peekmenu.raw): the row and card menus and the
-// peek's ⋯ menu share one inner layout. Only their own list: a submenu is a popover of its own.
+// notion-motion.md Round 35 (r35-rowmenu.raw, r35-cardmenu.raw): the card menu's "Page" label and the row menu's footer.
 describe('row, card and peek ⋯ menus (Round 35)', () => {
-  // notion-motion.md Round 36 §6 (r36-peekmenu-x.raw): every peek ⋯ row has its icon at +12 and its text at +40,
-  // as the card menu: a 20px icon box and 8 to the text, from the row at +4 and its 8px padding.
-  it('puts the peek ⋯ menu icon at +12 and its text at +40, as the card menu', () => {
-    const icon = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-page-actions-menu'] [data-blok-popover-item-icon]";
-
-    expect(declared(icon, 'width')).toEqual(['20px']);
-    expect(declared(icon, 'margin-inline-end')).toEqual(['var(--blok-space-2)']);
-  });
-
-  const MENUS = ['blok-database-card-menu', 'blok-database-page-actions-menu'].map((name) => `[data-blok-popover][data-blok-popover-custom-class~='${name}'] > [data-blok-popover-container]`);
-
-  // Notion: the field 241 wide in a 265 box, 12 from its top and sides; the first row (peek) 12 under it.
-  // Blok's list pads 4 on each side and on top.
-  it('keeps 12px around the search field', () => {
-    for (const menu of MENUS) {
-      expect(declared(`${menu} > [data-blok-field='search']`, 'margin')).toEqual(['var(--blok-space-3) var(--blok-space-2) var(--blok-space-2)']);
-    }
-  });
-
-  // Notion: Edit property 275.3 to Open in 312.3, one 29px row plus 8; the line 4 under the row, 12 in from the sides.
-  it('takes 8px for a divider: 3 above, the 1px line, 4 below, inset 12 from the box', () => {
-    for (const menu of MENUS) {
-      expect(declared(`${menu} > [data-blok-popover-items] > [data-blok-popover-item-separator]`, 'padding-block')).toEqual(['var(--blok-space-0-75) var(--blok-space-1)']);
-      expect(declared(`${menu} > [data-blok-popover-items] > [data-blok-popover-item-separator]`, 'padding-inline')).toEqual(['var(--blok-space-2)']);
-    }
-  });
-
   // Notion: "Page" (12px/14.4) starts 18.2 under the field, and the first row 41.9 under it.
   it('sets the "Page" label 18px under the field and its first row 41px under it', () => {
     const heading = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-card-menu'] [data-blok-database-row-menu-heading]";
@@ -296,10 +248,10 @@ describe('row, card and peek ⋯ menus (Round 35)', () => {
     expect(declared(heading, 'line-height')).toEqual(['14.4px']);
   });
 
-  // Notion: "Last edited" 12 under the line in 500, then the 16px avatar and name 4 under it, then the time and
-  // the count 2 apart; the box ends 12 under the last line.
+  // Notion: "Last edited" in 500, then the 16px avatar and name 4 under it, then the time and the count 2 apart.
+  // The text starts on the menu's content edge.
   it('lays out the footer as Notion: "Last edited", the person, the time, the count', () => {
-    expect(declared('[data-blok-database-row-menu-footer]', 'padding')).toEqual(['var(--blok-space-2)']);
+    expect(declared('[data-blok-database-row-menu-footer]', 'padding')).toEqual(['var(--blok-space-2) var(--blok-menu-plate-pad)']);
     expect(declared('[data-blok-database-row-menu-footer-label]', 'font-weight')).toEqual(['500']);
     expect(declared('[data-blok-database-row-menu-footer-person]', 'margin-block-start')).toEqual(['var(--blok-space-1)']);
     expect(declared('[data-blok-database-row-menu-footer-person]', 'gap')).toEqual(['var(--blok-space-1)']);
@@ -336,19 +288,20 @@ describe('selection bar (T13)', () => {
     expect(declared('[data-blok-database-view-bar][data-blok-database-selecting] > :not([data-blok-database-table-selection-bar])', 'visibility')).toEqual([]);
   });
 
-  // notion-motion.md Round 27 §3 "Row gutter and selection": gap 0, radius 5, Trash 28x32 with a 20 glyph, ⋯ 30x32.
-  it('draws the bar with abutting segments, a 5px radius, a 28-wide Trash with a 20px glyph and a 30-wide ⋯', () => {
+  // Corner rules: a bar is not a card, so its 32px height gives 6. Trash 28x32 with a 20 glyph, ⋯ 30x32.
+  it('draws the bar with abutting segments, the 6px control radius, a 28-wide Trash with a 20px glyph and a 30-wide ⋯', () => {
     for (const bar of ['[data-blok-database-table-selection-bar]', '[data-blok-database-table-selection-bar-leaving]']) {
       expect(declared(bar, 'gap')).toEqual(['0']);
-      expect(declared(bar, 'border-radius')).toEqual(['var(--blok-radius-selection-bar)']);
+      expect(declared(bar, 'border-radius')).toEqual(['var(--blok-radius-control)']);
       expect(declared(`${bar} [data-blok-database-table-selection-delete]`, 'width')).toEqual(['28px']);
       expect(declared(`${bar} [data-blok-database-table-selection-delete] svg`, 'width')).toEqual(['20px']);
       expect(declared(`${bar} [data-blok-database-table-selection-delete] svg`, 'height')).toEqual(['20px']);
       expect(declared(`${bar} [data-blok-database-table-selection-more]`, 'width')).toEqual(['30px']);
-      expect(declared(`${bar} [data-blok-database-table-selection-more]`, 'border-start-end-radius')).toEqual(['var(--blok-radius-selection-bar)']);
-      expect(declared(`${bar} [data-blok-database-table-selection-more]`, 'border-end-end-radius')).toEqual(['var(--blok-radius-selection-bar)']);
+      expect(declared(`${bar} [data-blok-database-table-selection-more]`, 'border-start-end-radius')).toEqual(['var(--blok-radius-control)']);
+      expect(declared(`${bar} [data-blok-database-table-selection-more]`, 'border-end-end-radius')).toEqual(['var(--blok-radius-control)']);
     }
-    expect(colors).toMatch(/--blok-radius-selection-bar: 0\.3125rem;/);
+    expect(colors).toMatch(/--blok-radius-surface: var\(--blok-radius-10\);/);
+    expect(colors).not.toContain('--blok-radius-selection-bar');
   });
 
   it('still hides the whole toolbar under the uncapped board and list bar', () => {
@@ -373,23 +326,12 @@ describe('row page property menu (research parity row 9)', () => {
     expect(declared(`${HEADER} [data-blok-popover-item-title]`, 'font-size')).toEqual(['14px']);
   });
 
-  it('has 8px separators and no gap under the last row: Notion\'s 197px menu', () => {
-    expect(declared(`${ROW_PAGE} [data-blok-popover-item-separator]`, 'padding-block')).toEqual(['var(--blok-space-0-75) var(--blok-space-1)']);
-    expect(declared(`${ROW_PAGE} [data-blok-popover-item]:last-child`, 'margin-block-end')).toEqual(['0']);
-  });
-
-  // notion-spec-2 §1: "Type › Number": 14/16.8 value, 6px to the chevron, chevron 8px from the row end.
+  // notion-spec-2 §1: "Type › Number": 14/16.8 value, 6px to the chevron.
   // Notion's value ink rgb(161,158,153) fails AA, so the value keeps Blok's secondary ink.
-  it('shows a row\'s value at 14px, 6px before its chevron, with the chevron 8px from the row end', () => {
+  it('shows a row\'s value at 14px, 6px before its chevron', () => {
     expect(declared(`${HEADER} [data-blok-popover-item-value]`, 'font-size')).toEqual(['14px']);
     expect(declared(`${HEADER} [data-blok-popover-item-value]`, 'line-height')).toEqual(['1.2']);
     expect(declared(`${ROW_PAGE} [data-blok-popover-item-value] + [data-blok-popover-item-icon-chevron-right]`, 'margin-inline-start')).toEqual(['var(--blok-space-1-5)']);
-    expect(declared(`${ROW_PAGE} [data-blok-popover-item]:has(> [data-blok-popover-item-value])`, 'padding-inline-end')).toEqual(['var(--blok-space-2)']);
-  });
-
-  // notion-spec-2 §9: the Edit formula row has no value, but its chevron also ends 8px from the row end.
-  it('ends the Edit formula chevron 8px from the row end, as the value rows', () => {
-    expect(declared(`${ROW_PAGE} [data-blok-popover-item][data-blok-item-name="editFormula"]`, 'padding-inline-end')).toEqual(['var(--blok-space-2)']);
   });
 
   // notion-spec-2 §2: the note wraps inside Notion's 290 panel instead of widening it (Blok drew 303).
@@ -401,23 +343,18 @@ describe('row page property menu (research parity row 9)', () => {
   // The column header's Edit property submenu: a nested popover carries no class of its own.
   const SUB = `${HEADER} [data-blok-popover][data-blok-nested]`;
 
-  // notion-spec-2 §1: the Edit property panel's rows sit 8px in from its edge (body padding 8px); other menus keep 4.
-  it('pads the Edit property panel 8px, as Notion', () => {
-    expect(declared(`${PANEL} [data-blok-popover-container]`, 'padding-inline')).toEqual(['var(--blok-space-2)']);
-    expect(declared(`${PANEL} [data-blok-popover-items]`, 'padding-block')).toEqual(['var(--blok-space-2)']);
-    // Keeps Show as at the panel's x + 20 and the tiles at x + 28 (§2).
+  it('pads Show as 12px on the Edit property panel', () => {
     expect(declared(`${PANEL} [data-blok-database-show-as]`, 'padding-inline')).toEqual(['var(--blok-space-3)']);
   });
 
-  // notion-spec-2 §2: the note sits 30px in from the panel (items start 8px in), 12px under the tiles, 12/18.
-  // §9: in the header submenu it sits 18px in (items start 4px in).
-  it('insets the all-views note as Notion, on the panel and in the header submenu', () => {
+  // notion-spec-2 §2: the note sits 12px under the tiles, 12/18, its text on the menu's content edge.
+  it('insets the all-views note, on the panel and in the header submenu', () => {
     const note = (menu: string): string => `${menu} [data-blok-database-property-menu-note]`;
 
-    expect(declared(note(ROW_PAGE), 'padding')).toEqual(['var(--blok-space-3) calc(var(--blok-space-5) + var(--blok-space-0-5)) 0']);
+    expect(declared(note(ROW_PAGE), 'padding')).toEqual(['var(--blok-space-3) var(--blok-menu-plate-pad) 0']);
     // notion-motion.md Round 113 §1 #9: Notion's 12 above is a margin, and 6 + 4 + 4 sit under the text.
-    // Box 264 wide at the text's x; the menu's own 4 is the last of the three.
-    expect(declared(note(SUB), 'margin')).toEqual(['var(--blok-space-3) var(--blok-space-3-5) var(--blok-space-1)']);
+    // The menu's own 4 is the last of the three.
+    expect(declared(note(SUB), 'margin')).toEqual(['var(--blok-space-3) var(--blok-menu-plate-pad) var(--blok-space-1)']);
     expect(declared(note(SUB), 'padding')).toEqual(['0 0 var(--blok-space-1-5)']);
     expect(declared(note(ROW_PAGE), 'line-height')).toEqual(['18px']);
     expect(declared(note(SUB), 'line-height')).toEqual(['18px']);
@@ -528,23 +465,14 @@ describe('database submenus (notion-spec-2 §11)', () => {
   });
 });
 
-// notion-spec-2 §11: Notion's reset menu is 56 tall. Its row: the u-turn glyph at x+8 and 1px down,
-// the title and sub-line 14/20 regular at x+36 from y+8. Notion's sub-line ink fails AA; Blok keeps its own.
+// notion-spec-2 §11: the reset row is the u-turn glyph, then the title over a sub-line, 14/20 regular.
+// Notion's sub-line ink fails AA; Blok keeps its own.
 describe('layout reset row (notion-spec-2 §11)', () => {
   const RESET = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-layout-reset-menu']";
 
-  it('top-aligns the glyph and pads the row to 48', () => {
+  it('top-aligns the glyph with the title', () => {
     expect(declared(`${RESET} [data-blok-popover-item]`, 'align-items')).toEqual(['flex-start']);
-    expect(declared(`${RESET} [data-blok-popover-item]`, 'padding')).toEqual(['var(--blok-space-0-25) var(--blok-space-1) var(--blok-space-1)']);
     expect(declared(`${RESET} [data-blok-popover-item-title]`, 'margin-block-start')).toEqual(['var(--blok-space-0-75)']);
-    // No row gap under it: the menu is 4 + 48 + 4.
-    expect(declared(`${RESET} [data-blok-popover-item]`, 'margin-block-end')).toEqual(['0']);
-  });
-
-  it('draws the glyph in a 20px slot, 8px before the text', () => {
-    expect(declared(`${RESET} [data-blok-popover-item-icon]`, 'inline-size')).toEqual(['20px']);
-    expect(declared(`${RESET} [data-blok-popover-item-icon]`, 'block-size')).toEqual(['20px']);
-    expect(declared(`${RESET} [data-blok-popover-item-icon]`, 'margin-inline-end')).toEqual(['var(--blok-space-2)']);
   });
 
   // Notion's glyph ink is its strong glyph grey, rgb(56,56,54).
@@ -560,46 +488,11 @@ describe('layout reset row (notion-spec-2 §11)', () => {
   });
 });
 
-// notion-spec-2 §12: Notion's Color list is 296 tall: padding 8px 0 and ten full-width 28px rows, no gap.
-// A row pads 8px, a 20px swatch slot, then the name 8px on: the swatches line up with the button's.
 describe('Color list (notion-spec-2 §12)', () => {
-  const LIST = `${HEADER} [data-blok-popover][data-blok-nested]:has(> [data-blok-popover-container] [data-blok-item-name='color-default'])`;
   const COLOR = `${HEADER} [data-blok-popover-item][data-blok-item-name="color"]`;
 
-  it('has Notion\'s 296px box: full-width rows, 8px above and below', () => {
-    expect(declared(`${LIST} [data-blok-popover-container]`, 'padding-inline')).toEqual(['0']);
-    expect(declared(`${LIST} [data-blok-popover-items]`, 'padding-block')).toEqual(['var(--blok-space-2)']);
-    expect(declared(`${LIST} [data-blok-popover-item]`, 'margin-block-end')).toEqual(['0']);
-    expect(declared(`${LIST} [data-blok-popover-item]`, 'padding-inline')).toEqual(['var(--blok-space-2)']);
-  });
-
-  it('draws each swatch in a 20px slot, 8px before the name', () => {
-    expect(declared(`${LIST} [data-blok-popover-item-icon]`, 'inline-size')).toEqual(['20px']);
-    expect(declared(`${LIST} [data-blok-popover-item-icon]`, 'block-size')).toEqual(['20px']);
-    expect(declared(`${LIST} [data-blok-popover-item-icon]`, 'margin-inline-end')).toEqual(['var(--blok-space-2)']);
-  });
-
-  // The button's swatch sits in a 20px slot too, so the list's swatches line up with it.
   it('gives the button\'s swatch the same 20px slot', () => {
     expect(declared(`${COLOR} [data-blok-popover-item-value] > [data-blok-database-option-swatch]`, 'margin-inline')).toEqual(['var(--blok-space-0-25)']);
-  });
-});
-
-// notion-motion.md Round 9 "Edit property from a column header" (r9-header-menu-select.raw, r9-editprop-flyout.raw):
-// in the column menu and its Edit property flyout the 20px icon sits 8px into the row, the text 36px in.
-describe('column menu row icon', () => {
-  it('draws the icon 20px wide with 8px after it', () => {
-    const COLUMN = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-column-menu'] [data-blok-popover-item-icon]";
-
-    expect(declared(COLUMN, 'width')).toEqual(['20px']);
-    expect(declared(COLUMN, 'margin-inline-end')).toEqual(['var(--blok-space-2)']);
-  });
-});
-
-// notion-motion.md Round 11: every calculation menu is 200x123: four 28px rows on a 29 pitch, 4px padding.
-describe('calculation menu', () => {
-  it('drops the last row\'s 1px gap, so four rows make 123', () => {
-    expect(declared("[data-blok-popover][data-blok-popover-custom-class~='blok-database-calc-menu'] [data-blok-popover-item]:last-child", 'margin-block-end')).toEqual(['0']);
   });
 });
 
@@ -628,11 +521,11 @@ describe('calculation Count list 99+ row', () => {
     expect(declared('[data-blok-item-name="database-calc-cap-counts"]', 'max-height')).toEqual(['none']);
   });
 
-  // notion-motion.md Round 16 §9: 8px in on every side; title 14/16.8, the 12/16.8 hint 6px under it,
-  // and the 30x18 switch 8px from the row's right, top-aligned with the title.
+  // notion-motion.md Round 16 §9: 8px above and below; title 14/16.8, the 12/16.8 hint 6px under it,
+  // and the 30x18 switch top-aligned with the title.
   it('lays the 99+ row out as Notion\'s: title, switch on its line, hint under', () => {
     for (const name of ['database-calc-cap-counts', 'database-group-calc-cap-counts']) {
-      expect(declared(`${CALC} [data-blok-item-name='${name}']`, 'padding')).toEqual(['var(--blok-space-2)']);
+      expect(declared(`${CALC} [data-blok-item-name='${name}']`, 'padding-block')).toEqual(['var(--blok-space-2)']);
     }
     expect(declared('[data-blok-database-calc-cap]', 'display')).toEqual(['grid']);
     expect(declared('[data-blok-database-calc-cap]', 'grid-template-columns')).toEqual(['188px 30px']);
@@ -655,11 +548,6 @@ describe('calculation Count list 99+ row', () => {
     expect(declared(`${CALC} [data-blok-item-name^='database-load-limit-'][data-blok-popover-item-active]:not(:hover, [data-blok-focused='true'])`, 'background-color')).toEqual(['transparent']);
     expect(declared(`${ON} [data-blok-database-switch-track]`, 'background-color')).toEqual(['var(--blok-database-switch-on-bg)']);
     expect(declared(`${ON} [data-blok-database-switch-track] > span`, 'transform')).toEqual(['translateX(12px)']);
-  });
-
-  it('makes the divider under it 8 tall, 12px in from the box sides', () => {
-    expect(declared(`${CALC} [data-blok-popover-item-separator]`, 'padding-block')).toEqual(['var(--blok-space-0-75) var(--blok-space-1)']);
-    expect(declared(`${CALC} [data-blok-popover-item-separator]`, 'padding-inline')).toEqual(['var(--blok-space-2)']);
   });
 });
 
@@ -713,12 +601,12 @@ describe('"+ New group" and group rename name popover', () => {
     expect(declared('[data-blok-database-layout-section-rename][data-blok-database-group-name-field]', 'gap')).toEqual(['0']);
   });
 
-  it('draws Done 24px tall, 6px in, with a 12x16 return mark', () => {
+  it('draws Done 24px tall, 6px in, with a 16x16 return mark', () => {
     const done = '[data-blok-database-layout-section-done][data-blok-database-new-group-done]';
 
     expect(declared(done, 'block-size')).toEqual(['24px']);
     expect(declared(done, 'padding-inline')).toEqual(['var(--blok-space-1-5)']);
-    expect(declared('[data-blok-database-new-group-enter] svg', 'width')).toEqual(['12px']);
+    expect(declared('[data-blok-database-new-group-enter] svg', 'width')).toEqual(['16px']);
     expect(declared('[data-blok-database-new-group-enter] svg', 'height')).toEqual(['16px']);
     expect(declared('[data-blok-database-group-name-field] input', 'line-height')).toEqual(['21px']);
   });
@@ -754,9 +642,10 @@ describe('row ⋮⋮ and card ⋯ menu motion (Round 36)', () => {
 describe('header "+" type picker (Round 44)', () => {
   const GRID = "[data-blok-database-property-type-layout='grid']";
 
-  // "AI Autofill" and "Select type" text at popover x + 19: the box pads 4, the body 4, the label 11.
-  it('starts its section labels 19 in from the box', () => {
-    expect(declared(`${GRID} [data-blok-database-property-type-heading]`, 'padding-inline')).toEqual(['var(--blok-space-2-75)']);
+  // Menu geometry: "AI Autofill" and "Select type" start on the 12 content edge: the box pads 4, the label 8.
+  it('starts its section labels on the 12 content edge', () => {
+    expect(declared(`${GRID} [data-blok-database-property-type-heading]`, 'padding-inline')).toEqual([]);
+    expect(declared('[data-blok-database-property-type-heading]', 'padding')).toEqual(['var(--blok-space-1-5) var(--blok-menu-plate-pad) var(--blok-space-1)']);
   });
 
   // The 20px search button ends at 130.9 and the first cell starts at 138.9.
@@ -783,15 +672,15 @@ describe('Change type list and the property menu glyph (Round 44)', () => {
       .toEqual(['var(--blok-database-peek-glyph-strong)']);
   });
 
-  // "Change icon" 28×28 holds a 16.8 type glyph.
-  it('draws the type glyph in the name row\'s icon box at 16.8', () => {
-    expect(declared('[data-blok-database-property-menu-icon] svg', 'width')).toEqual(['16.8px']);
-    expect(declared('[data-blok-database-property-menu-icon] svg', 'height')).toEqual(['16.8px']);
+  // "Change icon" 28×28 holds a 16 type glyph.
+  it('draws the type glyph in the name row\'s icon box at 16', () => {
+    expect(declared('[data-blok-database-property-menu-icon] svg', 'width')).toEqual(['16px']);
+    expect(declared('[data-blok-database-property-menu-icon] svg', 'height')).toEqual(['16px']);
   });
 });
 
 // notion-motion.md Round 44 §3 (r44-tp-add-head.raw): the header "+" name box is 378×28, padding 2/4; "Select icon" is a
-// 24 box at +4 holding a 19.2 gray emoji glyph, and the field starts at +32.
+// 24 box at +4 holding a 20 gray emoji glyph, and the field starts at +32.
 describe('header "+" Select icon (Round 44)', () => {
   const HEAD = '[data-blok-database-property-type-name-over-anchor] > [data-blok-database-property-type-header]';
   const ICON = '[data-blok-database-property-type-icon-button]';
@@ -809,12 +698,12 @@ describe('header "+" Select icon (Round 44)', () => {
     expect(declared(SLOT, 'background-color')).toEqual(['var(--blok-database-table-header-hover-bg)']);
   });
 
-  it('draws Select icon as a 24 borderless box with a 19.2 glyph in the type icon gray', () => {
+  it('draws Select icon as a 24 borderless box with a 20 glyph in the type icon gray', () => {
     expect(declared(ICON, 'width')).toEqual(['24px']);
     expect(declared(ICON, 'height')).toEqual(['24px']);
     expect(declared(ICON, 'border')).toEqual(['none']);
     expect(declared(ICON, 'color')).toEqual(['var(--blok-database-type-icon)']);
-    expect(declared(`${ICON} svg`, 'width')).toEqual(['19.2px']);
+    expect(declared(`${ICON} svg`, 'width')).toEqual(['20px']);
   });
 });
 
@@ -828,80 +717,18 @@ describe('toolbar chip divider', () => {
 });
 
 // notion-motion.md Round 65 §1: the database block's ⋮⋮ menu has 28px rows, on a desktop only.
+// The database ⋮⋮ menu is every block's menu: no stylesheet may give it a look of its own.
 describe('database block menu', () => {
-  const ITEMS = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-block-menu'][data-blok-testid='block-tunes-popover'] > [data-blok-popover-container] > [data-blok-popover-items]:not([data-blok-hidden])";
-  const ROW = `${ITEMS} > [data-blok-popover-item]:not([data-blok-hidden])`;
-  const desktop = database.match(/@media \(min-width: 651px\) \{((?:[^{}]*\{[^{}]*\})*?[^{}]*?\[data-blok-popover-custom-class~='blok-database-block-menu'\](?:[^{}]*\{[^{}]*\})*?)\s*\}/)?.[1] ?? '';
-  const rule = (selector: string): string => {
-    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  it('has no stylesheet rules of its own', () => {
+    const styles = resolve(__dirname, '../../../src/styles');
+    const sheets = readdirSync(styles).filter((name) => name.endsWith('.css'));
 
-    return desktop.match(new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^{}]*)\\}`))?.[1] ?? '';
-  };
-
-  it('has 28px rows 29 apart, as Notion', () => {
-    expect(rule(ROW)).toContain('min-height: 28px');
-    expect(rule(ROW)).toContain('padding-block: 0');
-    expect(rule(ROW)).toContain('margin-block-end: var(--blok-space-0-25)');
-  });
-
-  it('adds no gap before a separator, so a group starts 37 after the last row, as Notion', () => {
-    expect(rule(`${ROW}:has(+ [data-blok-popover-item-separator])`)).toContain('margin-block-end: 0');
-  });
-
-  it('leaves a phone its 44px touch rows: every block-menu rule sits in the desktop query', () => {
-    const count = (css: string): number => css.split("[data-blok-popover-custom-class~='blok-database-block-menu']").length - 1;
-
-    expect(count(desktop)).toBe(7);
-    expect(count(database)).toBe(count(desktop));
-  });
-
-  // notion-motion.md Round 67 §1: Duplicate's submenu is 275 wide with 28px rows, and fades in over 200ms with no scale.
-  const SUB = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-block-menu'][data-blok-testid='block-tunes-popover'] > [data-blok-popover][data-blok-nested='true'] > [data-blok-popover-container]";
-
-  it('gives Duplicate\'s submenu Notion\'s 275px width', () => {
-    expect(rule(SUB)).toContain('width: 275px');
-  });
-
-  it('fades Duplicate\'s submenu in over 200ms ease, with no scale', () => {
-    expect(rule(SUB)).toContain('transition: opacity 200ms ease');
-    expect(rule(SUB)).toContain('transform: none');
-  });
-
-  it('gives Duplicate\'s submenu 28px rows 29 apart', () => {
-    const subRow = `${SUB} > [data-blok-popover-items] > [data-blok-popover-item]`;
-
-    expect(rule(subRow)).toContain('min-height: 28px');
-    expect(rule(subRow)).toContain('padding-block: 0');
-    // 4 + 28 + 1 + 28 + 4 = Notion's 65.
-    expect(rule(`${subRow}:last-child`)).toContain('margin-block-end: 0');
-  });
-
-  // notion-motion.md Round 67 §1: Notion's Move to Trash row shows no shortcut, and its hover fill is the neutral one.
-  const TRASH = `${ITEMS} > [data-blok-item-name='delete']`;
-
-  it('hides the Move to Trash row\'s Del label', () => {
-    expect(rule(`${TRASH} [data-blok-popover-item-secondary-title]`)).toContain('display: none');
-  });
-
-  it('fills a hovered Move to Trash row with the neutral hover token, never red', () => {
-    expect(rule(TRASH)).toContain('--blok-item-destructive-hover-bg: var(--blok-database-popover-hover)');
+    expect(sheets.filter((name) => readFileSync(resolve(styles, name), 'utf8').includes('blok-database-block-menu'))).toEqual([]);
   });
 });
 
-// notion-motion.md Round 69 §1 (r69-n-lockpop.raw): the Unlock menu is 181.5x65. Rows pad 0 8, a 20px icon
-// at +8 and the text 8 after it at +36; the box pads 4, rows 1 apart, no gap under the last one.
 describe('the Unlock menu (Round 69)', () => {
   const LOCK = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-lock-menu']";
-
-  it('has a 20px icon and 8 to the text, as the card menu', () => {
-    expect(declared(`${LOCK} [data-blok-popover-item-icon]`, 'width')).toEqual(['20px']);
-    expect(declared(`${LOCK} [data-blok-popover-item-icon]`, 'margin-inline-end')).toEqual(['var(--blok-space-2)']);
-  });
-
-  it('pads its rows 0 8, with no gap under the last row', () => {
-    expect(declared(`${LOCK} [data-blok-popover-item]`, 'padding-inline')).toEqual(['var(--blok-space-2)']);
-    expect(declared(`${LOCK} [data-blok-popover-item]:last-child`, 'margin-block-end')).toEqual(['0']);
-  });
 
   // Round 70 §2 (r70-n-lockpop.raw): its first row is filled color(srgb .129 .106 .090 / .051). Dark is unmeasured.
   it('fills the keyboard row with Notion\'s lighter tint, and keeps the dark default', () => {
@@ -914,9 +741,8 @@ describe('the Unlock menu (Round 69)', () => {
 describe('card menu search field (Round 81)', () => {
   const FIELD = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-card-menu'] > [data-blok-popover-container] > [data-blok-field='search']";
 
-  it('puts the 14px text 18 in: no search glyph, 5px padding inside the 1px border', () => {
+  it('draws a 14px placeholder with no search glyph', () => {
     expect(declared(`${FIELD}::before`, 'display')).toEqual(['none']);
-    expect(declared(FIELD, 'padding-inline')).toEqual(['var(--blok-space-1-25)']);
     expect(declared(FIELD, 'font-size')).toEqual(['14px']);
   });
 
@@ -938,13 +764,8 @@ describe('header menu name field text (Round 81)', () => {
 describe('Calculate menu chevrons (Round 81)', () => {
   const CALC = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-calc-menu']";
 
-  it('ends a group row 8px after its chevron', () => {
-    expect(declared(`${CALC} [data-blok-popover-item][data-blok-has-children]`, 'padding-inline-end')).toEqual(['var(--blok-space-2)']);
-  });
-
   it('draws the chevron 16px in a 16px slot, in the header icon grey', () => {
     expect(declared(`${CALC} [data-blok-popover-item-icon-chevron-right]`, 'width')).toEqual(['16px']);
-    expect(declared(`${CALC} [data-blok-popover-item-icon-chevron-right]`, 'margin-inline-end')).toEqual(['0']);
     expect(declared(`${CALC} [data-blok-popover-item-icon-chevron-right]`, 'color')).toEqual(['var(--blok-database-table-header-icon)']);
     expect(declared(`${CALC} [data-blok-popover-item-icon-chevron-right] svg`, 'width')).toEqual(['16px']);
     expect(declared(`${CALC} [data-blok-popover-item-icon-chevron-right] svg`, 'height')).toEqual(['16px']);
@@ -966,13 +787,8 @@ describe('card menu glyph ink (Round 81)', () => {
 describe('card menu chevrons (Round 82)', () => {
   const CARD = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-card-menu']";
 
-  it('ends a group row 8px after its chevron', () => {
-    expect(declared(`${CARD} [data-blok-popover-item][data-blok-has-children]`, 'padding-inline-end')).toEqual(['var(--blok-space-2)']);
-  });
-
   it('draws the chevron 16px in a 16px slot, in the header icon grey', () => {
     expect(declared(`${CARD} [data-blok-popover-item-icon-chevron-right]`, 'width')).toEqual(['16px']);
-    expect(declared(`${CARD} [data-blok-popover-item-icon-chevron-right]`, 'margin-inline-end')).toEqual(['0']);
     expect(declared(`${CARD} [data-blok-popover-item-icon-chevron-right]`, 'color')).toEqual(['var(--blok-database-table-header-icon)']);
     expect(declared(`${CARD} [data-blok-popover-item-icon-chevron-right] svg`, 'width')).toEqual(['16px']);
     expect(declared(`${CARD} [data-blok-popover-item-icon-chevron-right] svg`, 'height')).toEqual(['16px']);
@@ -1022,7 +838,7 @@ describe('database menu row with keyboard focus (Round 115)', () => {
   // The list scrolls with no side padding, so it would clip the ring's sides. It widens into the card's 4px padding
   // while a row holds focus; the rows stay put.
   it('lets the list show the ring\'s sides', () => {
-    const LIST = ":root:not([data-blok-modality=\"pointer\"]) [data-blok-popover][data-blok-popover-custom-class*='blok-database-'] [data-blok-popover-items]:not([data-blok-popover-custom-class~='blok-database-add-view-menu'] *):has(> [data-blok-popover-item][data-blok-focused='true']:focus-visible)";
+    const LIST = ":root:not([data-blok-modality=\"pointer\"]) [data-blok-popover][data-blok-popover-custom-class*='blok-database-'] [data-blok-popover-items]:has(> [data-blok-popover-item][data-blok-focused='true']:focus-visible)";
 
     expect(declared(LIST, 'margin-inline')).toEqual(['calc(-1 * var(--blok-space-1))']);
     expect(declared(LIST, 'padding-inline')).toEqual(['var(--blok-space-1)']);

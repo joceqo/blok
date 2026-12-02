@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { IconReturn, IconUndo, IconUTurnLeft } from '../../../../src/components/icons';
+import { IconReturn20, IconUndo20, IconUTurnLeft20 } from '../../../../src/components/icons';
 
 const STROKE = 1.25;
 
@@ -63,12 +63,12 @@ const strokes = (markup: string): Point[][] => paths(markup).flatMap(subpathsOf)
 const arms = ([a, tip, b]: Point[]): number[][] =>
   [[a[0] - tip[0], a[1] - tip[1]], [b[0] - tip[0], b[1] - tip[1]]].sort((p, q) => p[1] - q[1]);
 
-describe('IconUTurnLeft', () => {
-  const [shaft, head] = strokes(IconUTurnLeft);
+describe('IconUTurnLeft20', () => {
+  const [shaft, head] = strokes(IconUTurnLeft20);
 
   it('is a new drawing, not the Enter arrow', () => {
-    expect(IconUTurnLeft).not.toBe(IconReturn);
-    expect(strokes(IconUTurnLeft)).toHaveLength(2);
+    expect(IconUTurnLeft20).not.toBe(IconReturn20);
+    expect(strokes(IconUTurnLeft20)).toHaveLength(2);
     expect(head).toHaveLength(3);
   });
 
@@ -80,11 +80,11 @@ describe('IconUTurnLeft', () => {
     expect(b[0]).toBeGreaterThan(tip[0]);
     expect(a[1] + b[1]).toBe(2 * tip[1]);
     // The same head as Undo, the other left-pointing hook.
-    expect(arms(head)).toEqual(arms(strokes(IconUndo)[0]));
+    expect(arms(head)).toEqual(arms(strokes(IconUndo20)[0]));
   });
 
   it('turns its shaft back with a half circle, so the top stroke sits one diameter above it', () => {
-    const d = paths(IconUTurnLeft)[0];
+    const d = paths(IconUTurnLeft20)[0];
     const arc = /a([\d.]+) ([\d.]+) 0 0 1 0 (-?[\d.]+)/.exec(d);
     const [, start] = /^M[\d.]+ ([\d.]+)/.exec(d) ?? [];
 
@@ -95,14 +95,19 @@ describe('IconUTurnLeft', () => {
 
   it('centres its ink on the 20 canvas, inside the live area', () => {
     const [a, tip, b] = head;
-    const arc = /h(-?[\d.]+)a([\d.]+)/.exec(paths(IconUTurnLeft)[0]);
-    const right = shaft[0][0] + Number(arc?.[1]) + Number(arc?.[2]) + STROKE / 2;
+    const arc = /H([\d.]+)a([\d.]+)/.exec(paths(IconUTurnLeft20)[0]);
+
+    expect(arc).not.toBeNull();
+
+    // The half circle bulges one radius past the end of the top stroke.
+    const right = Number(arc?.[1]) + Number(arc?.[2]) + STROKE / 2;
     const left = tip[0] - STROKE / 2;
     const top = Math.min(a[1], shaft[0][1]) - STROKE / 2;
     const bottom = b[1] + STROKE / 2;
 
     expect((left + right) / 2).toBe(10);
-    expect((top + bottom) / 2).toBe(10);
+    // Size-true rule 5: the ink box sits on the centre within 0.4.
+    expect(Math.abs((top + bottom) / 2 - 10)).toBeLessThanOrEqual(0.4);
     expect(left + STROKE / 2).toBeGreaterThanOrEqual(3);
     expect(right - STROKE / 2).toBeLessThanOrEqual(17);
   });

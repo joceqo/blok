@@ -362,7 +362,7 @@ export class TableRowColDrag {
     const style = this.dropIndicator.style;
 
     style.position = 'absolute';
-    style.backgroundColor = '#3b82f6';
+    style.backgroundColor = 'var(--blok-table-accent)';
     style.borderRadius = 'var(--blok-radius-pill)';
     style.zIndex = '5';
     style.pointerEvents = 'none';
@@ -503,6 +503,8 @@ export class TableRowColDrag {
 
     // Cells lay out and align by the ghost's dir, like the grid's.
     syncPortalDirection(ghost, { source: this.grid });
+    // Body-mounted, it would take the page font and wrap its text unlike the row.
+    style.fontFamily = getComputedStyle(this.grid).fontFamily;
     document.body.appendChild(ghost);
 
     if (sourceRect) {

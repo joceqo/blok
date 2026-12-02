@@ -1,7 +1,7 @@
 import {shellText} from '../shell-i18n';
 import { openModalDialog, type ModalDialogHandle } from '@blok/modal-dialog';
 import { PopoverDesktop } from '@blok/popover';
-import { IconPeople, IconDotsHorizontal, IconTrash } from '../../../src/components/icons';
+import { IconPeople20, IconDotsHorizontal20, IconTrash20 } from '../../../src/components/icons';
 import { MEMBERS_ROLES_INTRO, roleOptions, WORKSPACE_ROLES } from '../access-vocabulary';
 import type { CloudClient, CloudRole } from './client';
 import './workspace-settings.css';
@@ -179,7 +179,7 @@ export function mountWorkspaceMembers(container: HTMLElement, options: Workspace
 
   function memberMenu(member: Member): HTMLButtonElement {
     const trigger = action('', () => open());
-    trigger.innerHTML = IconDotsHorizontal;
+    trigger.innerHTML = IconDotsHorizontal20;
     trigger.setAttribute('data-cloud-member-menu', '');
     trigger.setAttribute('aria-label', shellText("Actions pour {v0}", {v0: member.email}));
     trigger.setAttribute('aria-haspopup', 'menu');
@@ -195,7 +195,7 @@ export function mountWorkspaceMembers(container: HTMLElement, options: Workspace
         items: [{
           name: 'remove',
           title: shellText("Retirer de l’espace"),
-          icon: IconTrash,
+          icon: IconTrash20,
           isDestructive: true,
           closeOnActivate: true,
           onActivate: () => { void mutate(`/members/${encodeURIComponent(member.id)}`, 'DELETE'); },
@@ -394,7 +394,7 @@ export function openWorkspaceInvitation(options: WorkspaceInvitationOptions): { 
   overlay.setAttribute('data-cloud-invitation', '');
   const surface = el('section', undefined, 'data-cloud-invite-dialog');
   const icon = el('div', undefined, 'data-cloud-invite-icon');
-  icon.innerHTML = IconPeople;
+  icon.innerHTML = IconPeople20;
   const title = el('h2', shellText("Ajouter des membres"));
   const intro = el(
     'p',

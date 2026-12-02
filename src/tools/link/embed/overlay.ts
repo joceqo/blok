@@ -1,12 +1,14 @@
 import {
-  IconCaption,
-  IconAlignCenter,
-  IconAlignLeft,
-  IconAlignRight,
-  IconLinkExternal,
-  IconDotsHorizontal,
+  IconCaption16,
+  IconAlignCenter16,
+  IconAlignLeft16,
+  IconAlignRight16,
+  IconLinkExternal16,
+  IconDotsHorizontal16,
 } from '../../../components/icons';
+import { DATA_ATTR } from '../../../components/constants/data-attributes';
 import { registerLayer } from '../../../components/utils/dismissable-layer';
+import { onHover as tooltipOnHover } from '../../../components/utils/tooltip';
 import { setSafeLinkHref } from '../registry';
 
 export type EmbedAlignment = 'left' | 'center' | 'right';
@@ -26,9 +28,9 @@ export interface EmbedOverlayOptions {
 }
 
 const ALIGN_ICON: Record<EmbedAlignment, string> = {
-  left: IconAlignLeft,
-  center: IconAlignCenter,
-  right: IconAlignRight,
+  left: IconAlignLeft16,
+  center: IconAlignCenter16,
+  right: IconAlignRight16,
 };
 
 const ALIGN_ARIA_KEY: Record<EmbedAlignment, string> = {
@@ -56,7 +58,7 @@ export function renderEmbedOverlay(opts: EmbedOverlayOptions): HTMLElement {
   appendIconButton(root, {
     action: 'caption-toggle',
     label: opts.i18n.t('tools.image.toggleCaption'),
-    icon: IconCaption,
+    icon: IconCaption16,
     pressed: opts.captionVisible,
     onClick: opts.onToggleCaption,
   });
@@ -123,8 +125,13 @@ function appendOpenOriginal(root: HTMLElement, opts: EmbedOverlayOptions): void 
   setSafeLinkHref(anchor, opts.source);
   anchor.target = '_blank';
   anchor.rel = 'noreferrer nofollow';
-  anchor.setAttribute('aria-label', opts.i18n.t('tools.embed.openOriginal'));
-  anchor.innerHTML = IconLinkExternal;
+  const label = opts.i18n.t('tools.embed.openOriginal');
+
+  anchor.setAttribute('aria-label', label);
+  // Without it, the editor's link card (URL, copy, Edit) opens on this button.
+  anchor.setAttribute(DATA_ATTR.linkOwner, '');
+  tooltipOnHover(anchor, label);
+  anchor.innerHTML = IconLinkExternal16;
   anchor.addEventListener('click', (event) => event.stopPropagation());
   root.appendChild(anchor);
 }
@@ -143,7 +150,7 @@ function appendMoreButton(root: HTMLElement, opts: EmbedOverlayOptions): void {
   trigger.setAttribute('aria-label', opts.i18n.t('tools.image.moreOptions'));
   trigger.setAttribute('aria-haspopup', 'menu');
   trigger.setAttribute('aria-expanded', 'false');
-  trigger.innerHTML = IconDotsHorizontal;
+  trigger.innerHTML = IconDotsHorizontal16;
   root.appendChild(trigger);
 }
 

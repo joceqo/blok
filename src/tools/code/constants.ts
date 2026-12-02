@@ -137,7 +137,7 @@ export const LANGUAGE_DOT_STYLES = 'hidden size-2 shrink-0 rounded-full shadow-[
 const FILENAME_TEXT_STYLES = 'min-w-0 max-w-64 truncate px-1.5 py-0.5 font-mono text-xs text-text-primary';
 export const FILENAME_BUTTON_STYLES = [
   FILENAME_TEXT_STYLES,
-  'text-start select-none rounded-(--blok-radius-inner,var(--blok-radius-control)) cursor-text bg-transparent border-0 transition-colors can-hover:hover:bg-item-hover-bg',
+  'text-start select-none rounded-(--blok-radius-control-sm) cursor-text bg-transparent border-0 transition-colors can-hover:hover:bg-item-hover-bg',
   'data-[empty=true]:text-gray-text',
 ].join(' ');
 export const FILENAME_LABEL_STYLES = FILENAME_TEXT_STYLES;

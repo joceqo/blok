@@ -1,6 +1,6 @@
 import {useLayoutEffect, useRef} from 'react';
 import {renderPageIcon} from '../../../src/shell/page-icon';
-import {IconPage} from '../../../src/components/icons';
+import {IconPage20} from '../../../src/components/icons';
 
 /**
  * Une icône de la famille Blok Line, telle qu'elle est dessinée une seule
@@ -39,6 +39,6 @@ export const PageMark = ({icon, attribute}: {icon?: string; attribute: string}) 
   }, [icon]);
 
   return <span ref={host} {...{[attribute]: ''}} aria-hidden="true">
-    {icon ? null : <Glyph svg={IconPage}/>}
+    {icon ? null : <Glyph svg={IconPage20}/>}
   </span>;
 };

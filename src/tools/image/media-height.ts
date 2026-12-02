@@ -1,6 +1,6 @@
 /**
  * The figure also holds the caption row, so figure-relative CSS would wrap the caption too.
- * The ring, dots, readout and alt pill are placed from this height instead.
+ * The grips and the alt tag are placed from this height instead.
  */
 export function syncMediaHeight(figure: HTMLElement): void {
   const media = figure.querySelector<HTMLElement>('.blok-image-crop') ?? figure.querySelector<HTMLElement>('img');

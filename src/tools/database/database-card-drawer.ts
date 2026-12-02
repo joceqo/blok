@@ -10,7 +10,7 @@ import type { DateDisplayChange } from './cells/date-format';
 import { isReadOnlyType, readPropertyValue } from './property-values';
 import { cellText } from './database-table-clipboard';
 import { rowCellContext } from './reminders';
-import { IconArrowDiagonal, IconCheck, IconCopy, IconDownload, IconEmojiSmile, IconImage, IconMenu, IconMessage, IconPlus, IconChevronDown, IconChevronLeft, IconChevronRight, IconDotsHorizontal, IconEmojiStar, IconStarFilled, IconLink, IconPageEmpty, IconPageLayout, IconPlayerTheater, IconSidebarRight, IconSplitView, IconChevronDoubleRight, IconExpandDiagonal, IconPeekCenter, IconPeekFull, IconPeekSide, IconSliders } from '../../components/icons';
+import { IconArrowDiagonal20, IconCheck20, IconChevronDown20, IconChevronLeft20, IconChevronRight20, IconDotsHorizontal20, IconEmojiStar20, IconStarFilled20, IconLink20, IconPageLayout20, IconPlayerTheater20, IconSidebarRight20, IconChevronDoubleRight20, IconExpandDiagonal20, IconPeekCenter20, IconPeekFull20, IconPeekSide20, IconSliders20, IconChevronDown16, IconChevronRight16, IconDownload16, IconEmojiSmile16, IconImage16, IconMenu16, IconPlus16, IconSplitView16, IconPageLayout16, IconArrowDiagonal16, IconPageEmpty16, IconCopy16, IconMessage16 } from '../../components/icons';
 import { PopoverDesktop } from '../../components/utils/popover';
 import { PopoverRegistry } from '../../components/utils/popover/popover-registry';
 import { getTabbables } from '../../components/utils/modal-dialog';
@@ -95,10 +95,10 @@ const PEEK_RESIZE_STEP = 16;
 const PEEK_WIDTH_KEY = 'blok:database-peek-width';
 /** Notion's pin arrows scroll 400px per click (research/09 §4). */
 const PIN_SCROLL_STEP = 400;
-const PEEK_MODE_ICONS: Record<OpenPagesIn, string> = { side: IconPeekSide, center: IconPeekCenter, full: IconPeekFull };
+const PEEK_MODE_ICONS: Record<OpenPagesIn, string> = { side: IconPeekSide20, center: IconPeekCenter20, full: IconPeekFull20 };
 /** One peek per page: opening one closes the other database's. */
 const openPeek: { drawer: DatabaseCardDrawer | null } = { drawer: null };
-/** The drawer whose inset a page shows; a peek still sliding out must not undo a newer one's. */
+/** The drawer whose marks a page shows; a peek still sliding out must not undo a newer one's. */
 const peekHostOwners = new WeakMap<HTMLElement, DatabaseCardDrawer>();
 
 /**
@@ -634,8 +634,6 @@ export class DatabaseCardDrawer {
   /** The side peek's width, with the panel's 280px while it widens the peek. */
   private peekWidth = PEEK_WIDTH;
   private peekWidened = false;
-  /** Ends a page widening after the switch to a center peek (widenPeekHost). */
-  private hostWiden: (() => void) | null = null;
   /** Folds of this session. Local storage holds them across reloads when it can (plan Q3). */
   private readonly collapsedSections = new Set<string>();
   private readonly databaseId: string | undefined;
@@ -1243,7 +1241,7 @@ export class DatabaseCardDrawer {
         if (this.exitingDrawer !== drawer) return;
         this.finishExit();
 
-        // A drawer opened meanwhile owns the inset now.
+        // A drawer opened meanwhile owns the page now.
         if (this.drawer === null) {
           this.releasePeekHost();
         }
@@ -1343,8 +1341,6 @@ export class DatabaseCardDrawer {
       if (typeof handle.setPointerCapture === 'function') {
         handle.setPointerCapture(event.pointerId);
       }
-      // The page beside the peek follows the pointer at once, not over its 200ms ease.
-      this.peekHost?.setAttribute('data-blok-database-peek-resizing', '');
       const press = { moved: false };
       const onMove = (move: PointerEvent): void => {
         const rect = drawer.getBoundingClientRect();
@@ -1357,7 +1353,6 @@ export class DatabaseCardDrawer {
         handle.removeEventListener('pointermove', onMove);
         handle.removeEventListener('pointerup', onEnd);
         handle.removeEventListener('pointercancel', onEnd);
-        this.peekHost?.removeAttribute('data-blok-database-peek-resizing');
         // research/35 §12: only a press with no pointer move closes; any move, even 0px, resized.
         if (end.type === 'pointerup' && !press.moved) {
           this.close();
@@ -1455,7 +1450,6 @@ export class DatabaseCardDrawer {
 
   /** Mark the host while the side peek overlays it, without changing the document width. */
   private narrowPeekHost(): void {
-    this.cancelHostWiden();
     const host = this.findPeekHost?.() ?? null;
 
     if (host === null) {
@@ -1508,7 +1502,6 @@ export class DatabaseCardDrawer {
   }
 
   private releasePeekHost(): void {
-    this.cancelHostWiden();
     if (this.peekHost !== null && peekHostOwners.get(this.peekHost) !== this) {
       this.peekHost = null;
 
@@ -1568,7 +1561,7 @@ export class DatabaseCardDrawer {
         download.setAttribute('aria-label', this.label('tools.database.downloadCover'));
         onHover(download, this.label('tools.image.download'), { placement: 'top', gap: 6 });
         // A trusted constant from the icon module.
-        download.innerHTML = IconDownload;
+        download.innerHTML = IconDownload16;
         download.addEventListener('click', () => void downloadImage(src));
         controls.append(change, ...(this.onCoverPositionChange === undefined ? [] : [this.repositionButton(row, cover, img, controls)]), download);
         cover.appendChild(controls);
@@ -1598,7 +1591,7 @@ export class DatabaseCardDrawer {
 
       add.type = 'button';
       add.setAttribute('data-blok-database-drawer-add-icon', '');
-      add.innerHTML = IconEmojiSmile;
+      add.innerHTML = IconEmojiSmile16;
       add.append(this.label('tools.database.addIcon'));
       add.addEventListener('click', () => this.addRandomIcon(row.id, add));
       head.appendChild(add);
@@ -1608,7 +1601,7 @@ export class DatabaseCardDrawer {
 
       add.type = 'button';
       add.setAttribute('data-blok-database-drawer-add-cover', '');
-      add.innerHTML = IconImage;
+      add.innerHTML = IconImage16;
       add.append(this.label('tools.database.addCover'));
       add.addEventListener('click', () => this.openCover(row.id, add));
       head.appendChild(add);
@@ -1616,7 +1609,7 @@ export class DatabaseCardDrawer {
     if (this.customizable) {
       const customize = this.textButton('data-blok-database-drawer-customize', 'tools.database.layoutCustomize', () => this.startCustomizing());
 
-      customize.insertAdjacentHTML('afterbegin', IconPageLayout);
+      customize.insertAdjacentHTML('afterbegin', IconPageLayout16);
       head.appendChild(customize);
     }
     this.orderPageHead(head);
@@ -1662,7 +1655,7 @@ export class DatabaseCardDrawer {
     button.setAttribute('aria-haspopup', 'true');
     button.setAttribute('aria-expanded', 'false');
     icon.setAttribute('data-blok-database-backlinks-icon', '');
-    icon.append(iconNode(IconArrowDiagonal));
+    icon.append(iconNode(IconArrowDiagonal16));
     button.append(icon, this.backlinksLabel(mentionCount(items)));
     button.addEventListener('click', () => this.openBacklinks(button, rowId));
 
@@ -1794,9 +1787,9 @@ export class DatabaseCardDrawer {
 
     icon.setAttribute('data-blok-database-backlink-icon', '');
     arrow.setAttribute('data-blok-database-backlinks-icon', '');
-    arrow.append(iconNode(IconArrowDiagonal));
+    arrow.append(iconNode(IconArrowDiagonal16));
     if (item.icon === undefined) {
-      page.append(iconNode(IconPageEmpty));
+      page.append(iconNode(IconPageEmpty16));
     } else {
       renderPageIcon(page, item.icon);
     }
@@ -2027,7 +2020,7 @@ export class DatabaseCardDrawer {
     toggle.setAttribute('data-blok-database-drawer-props-toggle', '');
     toggle.disabled = this.draft !== null;
     toggle.setAttribute('aria-expanded', String(this.draft !== null || !this.propsCollapsed));
-    toggle.innerHTML = IconChevronDown;
+    toggle.innerHTML = IconChevronDown16;
     toggle.append(this.label('tools.database.propertiesSection'));
     toggle.addEventListener('click', () => {
       this.propsCollapsed = !this.propsCollapsed;
@@ -2073,21 +2066,21 @@ export class DatabaseCardDrawer {
     };
 
     return [
-      hinted(button('data-blok-database-peek-expand', 'tools.database.peekExpand', IconExpandDiagonal, () => this.expand()), 'tools.database.peekExpand'),
+      hinted(button('data-blok-database-peek-expand', 'tools.database.peekExpand', IconExpandDiagonal20, () => this.expand()), 'tools.database.peekExpand'),
       separator(),
       // Notion's hints on mode and previous are unmeasured, so they have none. Next reads "Next page ⌃⇧J".
-      button('data-blok-database-peek-mode', 'tools.database.settingsOpenPagesIn', IconPeekSide, (el) => this.openModeMenu(el)),
+      button('data-blok-database-peek-mode', 'tools.database.settingsOpenPagesIn', IconPeekSide20, (el) => this.openModeMenu(el)),
       separator(),
-      button('data-blok-database-peek-prev', 'tools.database.peekPrevious', IconChevronDown, () => this.step(-1)),
-      this.shortcutHinted(button('data-blok-database-peek-next', 'tools.database.peekNext', IconChevronDown, () => this.step(1)), 'tools.database.peekNext', 'J'),
+      button('data-blok-database-peek-prev', 'tools.database.peekPrevious', IconChevronDown20, () => this.step(-1)),
+      this.shortcutHinted(button('data-blok-database-peek-next', 'tools.database.peekNext', IconChevronDown20, () => this.step(1)), 'tools.database.peekNext', 'J'),
       this.buildCrumbs(),
-      hinted(button('data-blok-database-peek-copy-link', 'tools.database.tableCopyLink', IconLink, () => this.copyLink()), 'tools.database.tableCopyLink'),
+      hinted(button('data-blok-database-peek-copy-link', 'tools.database.tableCopyLink', IconLink20, () => this.copyLink()), 'tools.database.tableCopyLink'),
       // research/10 §10: shown only while the layout uses the details panel (syncPageInfo).
-      button('data-blok-database-peek-page-info', 'tools.database.layoutPageInfo', IconSidebarRight, () => this.setDetailsOpen(!this.detailsOpen)),
+      button('data-blok-database-peek-page-info', 'tools.database.layoutPageInfo', IconSidebarRight20, () => this.setDetailsOpen(!this.detailsOpen)),
       // research/21 §5: Favorite is a star right before "•••", not an item in its menu.
       this.favoriteButton(button),
       // research/09 §1b: "•••" ends the bar, in a peek too (side peek: 30-row-page-actions-menu.png).
-      hinted(button('data-blok-database-peek-actions', 'tools.database.peekActionsHint', IconDotsHorizontal, (el) => this.openActionsMenu(el)), 'tools.database.peekActionsHint'),
+      hinted(button('data-blok-database-peek-actions', 'tools.database.peekActionsHint', IconDotsHorizontal20, (el) => this.openActionsMenu(el)), 'tools.database.peekActionsHint'),
     ];
   }
 
@@ -2158,7 +2151,7 @@ export class DatabaseCardDrawer {
   }
 
   private favoriteButton(button: (attr: string, labelKey: string, icon: string, onClick: (el: HTMLButtonElement) => void) => HTMLButtonElement): HTMLButtonElement {
-    const el = button('data-blok-database-peek-favorite', 'tools.database.peekFavorite', IconEmojiStar, () => {
+    const el = button('data-blok-database-peek-favorite', 'tools.database.peekFavorite', IconEmojiStar20, () => {
       const rowId = this.currentRowId;
 
       if (rowId !== null) this.favorite?.(rowId)?.onToggle();
@@ -2181,7 +2174,7 @@ export class DatabaseCardDrawer {
     button?.setAttribute('aria-pressed', String(on));
     if (button === null || button === undefined) return;
     // research/22 §14: a filled star and the "Remove" hint once favorited.
-    button.innerHTML = on ? IconStarFilled : IconEmojiStar;
+    button.innerHTML = on ? IconStarFilled20 : IconEmojiStar20;
     onHover(button, this.label(on ? 'tools.database.peekUnfavoriteHint' : 'tools.database.peekFavoriteHint'));
   }
 
@@ -2285,7 +2278,7 @@ export class DatabaseCardDrawer {
       type: PopoverItemType.Default,
       title: this.label(`tools.database.openPages${({ side: 'Side', center: 'Center', full: 'Full' } as const)[mode]}`),
       icon: PEEK_MODE_ICONS[mode],
-      ...(mode === this.mode ? { trailingIcon: IconCheck } : {}),
+      ...(mode === this.mode ? { trailingIcon: IconCheck20 } : {}),
       closeOnActivate: true,
       // A full page goes to the host's page when it has one, as the expand button does.
       onActivate: () => (mode === 'full' ? this.expand() : this.switchMode(mode)),
@@ -2295,7 +2288,7 @@ export class DatabaseCardDrawer {
       type: PopoverItemType.Default,
       name: 'row-page-mode-new-tab',
       title: this.label('tools.database.openPagesNewTab'),
-      icon: IconArrowDiagonal,
+      icon: IconArrowDiagonal20,
       closeOnActivate: true,
       onActivate: () => {
         const href = safeHref(link);
@@ -2321,7 +2314,7 @@ export class DatabaseCardDrawer {
           type: PopoverItemType.Default,
           name: 'row-page-edit-view-default',
           title: this.label('tools.database.peekEditViewDefault'),
-          icon: IconSliders,
+          icon: IconSliders20,
           closeOnActivate: true,
           onActivate: () => editDefault(anchor),
         },
@@ -2369,7 +2362,7 @@ export class DatabaseCardDrawer {
           type: PopoverItemType.Default as const,
           name: 'row-tab-customize-layout',
           title: this.label('tools.database.layoutCustomize'),
-          icon: IconPageLayout,
+          icon: IconPageLayout20,
           closeOnActivate: true,
           onActivate: () => this.startCustomizing(),
         }] : []),
@@ -2377,7 +2370,7 @@ export class DatabaseCardDrawer {
           type: PopoverItemType.Default as const,
           name: 'row-tab-copy-link-to-view',
           title: this.label('tools.database.layoutCopyLinkToView'),
-          icon: IconLink,
+          icon: IconLink20,
           closeOnActivate: true,
           onActivate: () => copyLink(rowId, tabId),
         }] : []),
@@ -2451,7 +2444,7 @@ export class DatabaseCardDrawer {
         type: PopoverItemType.Default as const,
         name: 'row-page-customize-layout',
         title: this.label('tools.database.layoutCustomize'),
-        icon: IconPageLayout,
+        icon: IconPageLayout20,
         closeOnActivate: true,
         onActivate: () => this.startCustomizing(),
       }] : []),
@@ -2477,7 +2470,7 @@ export class DatabaseCardDrawer {
     return {
       type: PopoverItemType.Html,
       name: toggle.name,
-      element: createHeadingToggle({ icon: IconPlayerTheater, label: this.label('tools.database.layoutFullWidth'), isActive: this.pageFullWidth(row), onToggle: toggle.onActivate }),
+      element: createHeadingToggle({ icon: IconPlayerTheater20, label: this.label('tools.database.layoutFullWidth'), isActive: this.pageFullWidth(row), onToggle: toggle.onActivate }),
     };
   }
 
@@ -2557,13 +2550,12 @@ export class DatabaseCardDrawer {
     if (mode === 'side' && drawer.hasAttribute('data-open')) {
       this.narrowPeekHost();
     }
-    // A full page widens like a centre peek; with no host marked, this releases at once.
-    if (mode !== 'side') this.widenPeekHost();
+    if (mode !== 'side') this.releasePeekHost();
 
     const close = drawer.querySelector<HTMLElement>('[data-blok-database-drawer-close]');
 
     if (close !== null) {
-      close.innerHTML = mode === 'full' ? IconChevronLeft : IconChevronDoubleRight;
+      close.innerHTML = mode === 'full' ? IconChevronLeft20 : IconChevronDoubleRight20;
       close.setAttribute('aria-label', this.label(mode === 'full' ? 'tools.database.peekBack' : 'tools.database.close'));
       // Notion's center peek has no close button: Escape and the backdrop close it (R18).
       close.hidden = mode === 'center';
@@ -2718,7 +2710,7 @@ export class DatabaseCardDrawer {
         button.setAttribute('aria-haspopup', 'menu');
         button.addEventListener('click', () => this.templateRepeatOpen?.(button));
         // No whitespace text in the icon: the button's text is its label alone.
-        button.append(document.createElement('span'), Object.assign(document.createElement('span'), { innerHTML: IconChevronDown.replace(/>\s+</g, '><').trim() }));
+        button.append(document.createElement('span'), Object.assign(document.createElement('span'), { innerHTML: IconChevronDown16.replace(/>\s+</g, '><').trim() }));
         button.lastElementChild?.setAttribute('data-blok-database-template-repeat-chevron', '');
         el.append(button);
       }
@@ -2871,7 +2863,7 @@ export class DatabaseCardDrawer {
 
       addBtn.setAttribute('data-blok-database-drawer-add-prop', '');
       // R13: a plus glyph replaces the "+ " every locale's label starts with; the builder still shows the label as is.
-      addBtn.innerHTML = IconPlus;
+      addBtn.innerHTML = IconPlus16;
       addBtn.append(this.t('tools.database.addProperty').replace(/^\+\s*/, ''));
       addBtn.addEventListener('click', () => this.openAddProperty(addBtn, null));
       propsSection.appendChild(addBtn);
@@ -2993,7 +2985,7 @@ export class DatabaseCardDrawer {
 
       label.setAttribute('data-blok-database-drawer-section-name', '');
       label.textContent = name;
-      header.innerHTML = IconChevronDown;
+      header.innerHTML = IconChevronDown16;
       header.appendChild(label);
     } else {
       const toggle = document.createElement('button');
@@ -3002,7 +2994,7 @@ export class DatabaseCardDrawer {
       toggle.setAttribute('data-blok-database-drawer-section-toggle', '');
       toggle.setAttribute('data-section-id', id);
       toggle.setAttribute('aria-expanded', String(!collapsed));
-      toggle.innerHTML = IconChevronDown;
+      toggle.innerHTML = IconChevronDown16;
       toggle.append(name);
       toggle.addEventListener('click', () => {
         const open = body.hidden;
@@ -3243,7 +3235,7 @@ export class DatabaseCardDrawer {
 
     backlinks.setAttribute('data-blok-database-layout-backlinks', '');
     icon.setAttribute('data-blok-database-backlinks-icon', '');
-    icon.append(iconNode(IconArrowDiagonal));
+    icon.append(iconNode(IconArrowDiagonal16));
     backlinks.append(icon, this.backlinksLabel(this.placeholder === null ? mentionCount(this.backlinks?.(row.id) ?? []) : 0));
     heading.unshift(backlinks);
     title.setAttribute('data-blok-database-layout-canvas-title', '');
@@ -3618,9 +3610,9 @@ export class DatabaseCardDrawer {
     };
 
     wrap.append(
-      this.iconButton('data-blok-database-drawer-pins-back', 'tools.database.layoutPinsBack', IconChevronLeft, () => scrollPins(-1)),
+      this.iconButton('data-blok-database-drawer-pins-back', 'tools.database.layoutPinsBack', IconChevronLeft20, () => scrollPins(-1)),
       scroller,
-      this.iconButton('data-blok-database-drawer-pins-forward', 'tools.database.layoutPinsForward', IconChevronRight, () => scrollPins(1))
+      this.iconButton('data-blok-database-drawer-pins-forward', 'tools.database.layoutPinsForward', IconChevronRight20, () => scrollPins(1))
     );
 
     return wrap;
@@ -3742,7 +3734,11 @@ export class DatabaseCardDrawer {
 
       item.setAttribute(place === 'heading' ? 'data-blok-database-drawer-pin' : 'data-blok-database-drawer-module', '');
       // The builder reads a pin's id here: a pin may have no label.
-      if (place === 'heading') item.setAttribute('data-property-id', def.id);
+      if (place === 'heading') {
+        item.setAttribute('data-property-id', def.id);
+        // A pin's glyph slot is 16px, a row's is 20px.
+        item.querySelectorAll('[data-blok-database-drawer-prop-icon]').forEach((icon) => icon.replaceWith(this.propertyIcon(def, true)));
+      }
       list.appendChild(item);
     }
 
@@ -3775,7 +3771,7 @@ export class DatabaseCardDrawer {
 
     text.setAttribute('data-blok-database-drawer-details-label', '');
     text.textContent = this.detailsLabel(this.draft === null && this.detailsOpen);
-    toggle.innerHTML = IconSplitView;
+    toggle.innerHTML = IconSplitView16;
     toggle.append(text);
     panel.setAttribute('data-blok-database-drawer-details', '');
     panel.id = `blok-database-details-${nanoid()}`;
@@ -3804,7 +3800,7 @@ export class DatabaseCardDrawer {
     close.type = 'button';
     close.setAttribute('data-blok-database-drawer-details-close', '');
     close.setAttribute('aria-label', this.label('tools.database.layoutClosePanel'));
-    close.innerHTML = IconChevronRight + IconChevronRight;
+    close.innerHTML = IconChevronRight16 + IconChevronRight16;
     // Focus would fall to the body with the panel hidden.
     close.addEventListener('click', () => {
       this.setDetailsOpen(false);
@@ -4036,7 +4032,7 @@ export class DatabaseCardDrawer {
 
       if (def === undefined) continue;
       if (label.textContent !== def.name) label.textContent = def.name;
-      if (icon?.hasAttribute('data-blok-database-drawer-prop-icon') === true) icon.replaceWith(this.propertyIcon(def));
+      if (icon?.hasAttribute('data-blok-database-drawer-prop-icon') === true) icon.replaceWith(this.propertyIcon(def, icon.closest('[data-blok-database-drawer-pin]') !== null));
     }
     const row = this.currentRow;
 
@@ -4114,10 +4110,10 @@ export class DatabaseCardDrawer {
   /** research/22 §3: a filled url, email or phone value's Comment and Copy to Clipboard, as in the table. */
   private createLinkActions(def: PropertyDefinition): HTMLElement {
     const actions = document.createElement('span');
-    const entries: Array<[action: string, key: string, icon: string]> = COMMENT_ONLY_TYPES.has(def.type) ? [] : [['copy', 'tools.database.cellCopy', IconCopy]];
+    const entries: Array<[action: string, key: string, icon: string]> = COMMENT_ONLY_TYPES.has(def.type) ? [] : [['copy', 'tools.database.cellCopy', IconCopy16]];
 
     if (this.onCommentProperty !== undefined && !COPY_ONLY_TYPES.has(def.type)) {
-      entries.unshift(['comment', 'tools.database.tableComment', IconMessage]);
+      entries.unshift(['comment', 'tools.database.tableComment', IconMessage16]);
     }
     actions.setAttribute('data-blok-database-drawer-prop-actions', '');
     for (const [action, key, icon] of entries) {
@@ -4159,7 +4155,7 @@ export class DatabaseCardDrawer {
     );
   }
 
-  private propertyIcon(def: PropertyDefinition): HTMLElement {
+  private propertyIcon(def: PropertyDefinition, small = false): HTMLElement {
     const icon = document.createElement('span');
 
     icon.setAttribute('data-blok-database-drawer-prop-icon', '');
@@ -4167,7 +4163,7 @@ export class DatabaseCardDrawer {
     if (def.icon !== undefined && def.icon !== '') {
       icon.textContent = def.icon;
     } else {
-      icon.innerHTML = propertyTypeMeta(def.type).icon;
+      icon.innerHTML = small ? propertyTypeMeta(def.type).icon16 : propertyTypeMeta(def.type).icon;
     }
 
     return icon;
@@ -4438,7 +4434,7 @@ export class DatabaseCardDrawer {
 
     handle.setAttribute('data-blok-database-drawer-prop-handle', '');
     handle.setAttribute('aria-hidden', 'true');
-    handle.innerHTML = IconMenu;
+    handle.innerHTML = IconMenu16;
     handle.addEventListener('pointerdown', (event) => {
       dragged.value = false;
       this.startPropertyDrag(event, id, row, () => {

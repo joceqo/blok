@@ -56,8 +56,25 @@ describe('table card look', () => {
     expect(body).toMatch(new RegExp(`${property}:\\s*${escape(value)};`));
   });
 
-  it('sets heading text in the muted heading ink', () => {
-    expect(ruleBody('[data-blok-table-heading-col]')).toMatch(/color:\s*var\(--blok-text-secondary\)/);
+  it('sets heading text in the cell ink at medium weight', () => {
+    const body = ruleBody('[data-blok-table-heading-col]');
+
+    expect(body).toMatch(/color:\s*var\(--blok-table-text\)/);
+    expect(body).toMatch(/font-weight:\s*500/);
+  });
+
+  it('sets cell text in the warm near-black ink', () => {
+    expect(ruleBody('[data-blok-table-cell]')).toMatch(/color:\s*var\(--blok-table-text\)/);
+    expect(colors).toMatch(/--blok-table-text:\s*#2c2c2b;/);
+  });
+
+  // An empty paragraph is one 21px line, so a plain row is 1 + 6 + 21 + 7 = 35px.
+  it('keeps an empty cell paragraph one line tall', () => {
+    expect(ruleBody('[data-blok-table-cell-blocks] .blok-block')).toMatch(/min-h-\[1\.5em\]/);
+  });
+
+  it('draws square corners', () => {
+    expect(colors).toMatch(/--blok-radius-table:\s*var\(--blok-radius-0\);/);
   });
 
   // The heading row is set apart by its fill alone; its bottom line is a plain grid line.
@@ -77,8 +94,117 @@ describe('table card look', () => {
     expect(colors).not.toMatch(/--blok-table-(?:heading-text|heading-divider|row-hover-bg):/);
   });
 
-  it('keeps the existing border value, so host overrides still apply', () => {
-    expect(colors).toMatch(/--blok-table-border:\s*#d1d5db;/);
+  it('draws grid lines in the warm light gray', () => {
+    expect(colors).toMatch(/--blok-table-border:\s*#e6e5e3;/);
+  });
+
+  describe('toolbox preview matches the real table', () => {
+    const heading = "[data-blok-interface='block-preview'] [data-blok-preview='table'] [data-cell='heading']";
+
+    it('sets the heading in the cell ink at medium weight, with no darker line under it', () => {
+      const body = ruleBody(heading);
+
+      expect(body).toMatch(/color:\s*var\(--blok-table-text\)/);
+      expect(body).toMatch(/font-weight:\s*500/);
+      expect(body).not.toMatch(/border-bottom-color/);
+    });
+
+    it('sets body cells in the cell ink', () => {
+      expect(ruleBody("[data-blok-interface='block-preview'] [data-blok-preview='table'] [data-cell]")).toMatch(/color:\s*var\(--blok-table-text\)/);
+    });
+  });
+
+  // The add-column bar is 16px wide and sits 6px past the grid; its hit area is 32px.
+  it('keeps the full-screen end room for the add-column bar and its 6px gap', () => {
+    expect(ruleBody('[data-blok-table-fullscreen] [data-blok-table-scroll]')).toMatch(/padding-inline-end:\s*calc\(var\(--_blok-table-pill-room\) \+ 38px\)/);
+  });
+
+  // Measured from the reference column menu (2.17x capture): 265 wide, 29px row pitch,
+  // 14px regular labels 41px in, a 244x30 search field with no glyph.
+  // The reference grows a line holding an emoji by 0.5px at its bottom; nothing above moves.
+  it('adds half a pixel under a cell block that shows an emoji', () => {
+    expect(ruleBody('[data-blok-table-cell-blocks] > [data-blok-element] > [data-blok-element-content][data-blok-table-emoji-line]')).toMatch(/padding-bottom:\s*var\(--_blok-table-emoji-line-extra\)/);
+    expect(ruleBody('[data-blok-table-cell]')).toMatch(/--_blok-table-emoji-line-extra:\s*0\.5px/);
+  });
+
+  // Chrome paints a row starting on half a pixel half a pixel low; these rules put it back.
+  it('paints a half-pixel row and the line above it where the layout put them', () => {
+    expect(ruleBody('[data-blok-table-row-half] > [data-blok-table-cell] > [data-blok-table-cell-blocks]')).toMatch(/transform:\s*translateY\(calc\(-1 \* var\(--_blok-table-emoji-line-extra\)\)\)/);
+    const line = ruleBody('[data-blok-table-row]:has(+ [data-blok-table-row-half]) > [data-blok-table-cell]') ?? '';
+
+    expect(line).toMatch(/border-bottom-color:\s*transparent\s*!important/);
+    expect(line).toMatch(/background-origin:\s*border-box/);
+  });
+
+  describe('table menus', () => {
+    const MENU = "[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu']";
+
+    it('is 265px wide', () => {
+      expect(ruleBody(`${MENU} [data-blok-popover-container]`)).toMatch(/width:\s*265px/);
+    });
+
+    it('keeps regular 14px labels in the table ink and takes its spacing from the shared menu geometry', () => {
+      expect(ruleBody(MENU) ?? '').not.toMatch(/--_blok-table-menu-/);
+      expect(ruleBody(`${MENU} :is([data-blok-popover-item-title], [data-blok-table-heading-toggle] > span)`)).toMatch(/font-size:\s*14px[\s\S]*font-weight:\s*400[\s\S]*color:\s*var\(--blok-table-text\)/);
+    });
+
+    it('gives the Header column switch row the menu row geometry', () => {
+      const row = ruleBody(`${MENU} [data-blok-table-heading-toggle]`) ?? '';
+
+      expect(row).toMatch(/min-height:\s*var\(--blok-menu-row\)/);
+      expect(row).toMatch(/padding-inline:\s*var\(--blok-menu-plate-pad\)/);
+      expect(ruleBody(`${MENU} [data-blok-table-heading-toggle] > div:first-child`)).toMatch(/margin-inline-end:\s*var\(--blok-menu-icon-gap\)/);
+    });
+
+    it('keeps a 12px muted shortcut', () => {
+      expect(ruleBody(`${MENU} [data-blok-popover-item-secondary-title]`)).toMatch(/font-size:\s*12px/);
+    });
+
+    it('draws the search field with no glyph', () => {
+      expect(ruleBody(`${MENU} [data-blok-field='search']::before`)).toMatch(/display:\s*none/);
+    });
+  });
+
+  describe('add bars', () => {
+    it.each([
+      ['--blok-table-add-pill-border', '#ededeb'],
+      ['--blok-table-add-pill-bg-hover', '#f7f7f7'],
+    ])('the light theme sets %s to %s', (token, value) => {
+      expect(colors).toMatch(new RegExp(`${escape(token)}:\\s*${value};`));
+    });
+
+    it('paints the bars from the tokens in every theme', () => {
+      const bar = ':is([data-blok-table-add-row], [data-blok-table-add-col]) .border-gray-300';
+
+      expect(ruleBody(bar)).toMatch(/border-color:\s*var\(--blok-table-add-pill-border\)/);
+      expect(ruleBody(`:is([data-blok-table-add-row], [data-blok-table-add-col]):hover .border-gray-300`)).toMatch(/background-color:\s*var\(--blok-table-add-pill-bg-hover\)/);
+    });
+  });
+
+  describe('handles', () => {
+    it.each([
+      ['--blok-table-grip-bg', '#ada9a3'],
+      ['--blok-table-grip-hover-bg', '#ffffff'],
+      ['--blok-table-grip-hover-border', '#e6e5e3'],
+      ['--blok-table-grip-dot', '#ada9a3'],
+      ['--blok-table-grip-outline', '#ffffff'],
+      ['--blok-table-accent', '#2883de'],
+    ])('the light theme sets %s to %s', (token, value) => {
+      expect(colors).toMatch(new RegExp(`${escape(token)}:\\s*${value};`));
+    });
+
+    it('the dark theme keeps the old blue for selections', () => {
+      expect(colors.match(/--blok-table-accent:\s*#3b82f6;/g)).toHaveLength(2);
+    });
+
+    it('paints idle, hovered and active grips from the tokens in every theme', () => {
+      expect(ruleBody('[data-blok-table-grip]:not(.bg-gray-200):not(.bg-blue-500)')).toMatch(/background-color:\s*var\(--blok-table-grip-bg\)/);
+      expect(ruleBody('[data-blok-table-grip].bg-gray-200')).toMatch(/background-color:\s*var\(--blok-table-grip-hover-bg\)/);
+      expect(ruleBody('[data-blok-table-grip].bg-gray-200')).toMatch(/box-shadow:\s*inset 0 0 0 1px var\(--blok-table-grip-hover-border\)/);
+      expect(ruleBody('[data-blok-table-grip]:not(.bg-blue-500) svg')).toMatch(/color:\s*var\(--blok-table-grip-dot\)/);
+      expect(ruleBody('[data-blok-table-grip].bg-blue-500')).toMatch(/background-color:\s*var\(--blok-table-accent\)/);
+      expect(ruleBody('[data-blok-table-selection-pill]')).toMatch(/background-color:\s*var\(--blok-table-accent\)/);
+    });
   });
 
   it('fills the heading row with the warm light gray', () => {

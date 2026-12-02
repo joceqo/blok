@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DatabasePanel, panelReorderList, panelRow, panelSwitch } from '../../../../src/tools/database/database-panel';
 import type { PanelPage } from '../../../../src/tools/database/database-panel';
-import { IconArrowLeftSmall } from '../../../../src/components/icons';
+import { IconArrowLeftSmall16 } from '../../../../src/components/icons';
 import { HINT_DELAY, destroy as destroyTooltip, onHover } from '../../../../src/components/utils/tooltip';
 
 const byTestId = (id: string): HTMLElement | null => document.querySelector(`[data-blok-testid="${id}"]`);
@@ -59,6 +59,12 @@ describe('DatabasePanel', () => {
       destroyTooltip();
       vi.useRealTimers();
     }
+  });
+
+  it('hands its scrolling to the popover thumb, which stays out of the rounded corners', () => {
+    open({ build: () => [] });
+
+    expect(document.querySelector('[data-blok-database-panel]')?.hasAttribute('data-blok-popover-scroller')).toBe(true);
   });
 
   it('pages forward on a row and back on Escape, then closes', () => {
@@ -242,7 +248,7 @@ describe('DatabasePanel', () => {
 
       const html = (svg: string): string => Object.assign(document.createElement('span'), { innerHTML: svg }).innerHTML;
 
-      expect(header?.querySelector('[data-blok-database-panel-back]')?.innerHTML).toBe(html(IconArrowLeftSmall));
+      expect(header?.querySelector('[data-blok-database-panel-back]')?.innerHTML).toBe(html(IconArrowLeftSmall16));
       byTestId('database-panel-close')?.click();
       expect(onClose).toHaveBeenCalledTimes(1);
     });

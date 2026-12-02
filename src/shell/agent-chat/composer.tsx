@@ -5,7 +5,7 @@ import { ArrowUp, ChevronDown, Plus, Square, X } from 'lucide';
 import { Icon } from './icon';
 import { PopoverDesktop } from '../../components/utils/popover';
 import { PopoverEvent } from '../../../types/utils/popover/popover-event';
-import { IconCheck, IconGlobe, IconLibrary, IconPaperclip } from '../../components/icons';
+import { IconCheck20, IconGlobe20, IconLibrary20, IconPaperclip20 } from '../../components/icons';
 
 import { fileAccept, readAttachments, type ChatAttachment } from './attachments';
 import { AttachmentPreview } from './attachment-preview';
@@ -150,11 +150,11 @@ export const createChatComposer = (options: ChatComposerOptions): ChatComposerHa
       trigger:button, class:'blok-chat-add-menu', searchable:false, autoFocusFirstItem:false,
       width:'min(266px, calc(100vw - 24px))',
       items:[
-        {name:'files', title:'Ajouter des photos et des fichiers', icon:IconPaperclip, closeOnActivate:true,
+        {name:'files', title:'Ajouter des photos et des fichiers', icon:IconPaperclip20, closeOnActivate:true,
           onActivate:() => picker.current?.click()},
-        ...(skills.length ? [{name:'skills', title:'Skills', icon:IconLibrary, chevron:true, closeOnActivate:true,
+        ...(skills.length ? [{name:'skills', title:'Skills', icon:IconLibrary20, chevron:true, closeOnActivate:true,
           onActivate:() => queueMicrotask(openSkills)}] : []),
-        ...(canSearch ? [{name:'web', title:'Recherche web', icon:IconGlobe, toggle:true,
+        ...(canSearch ? [{name:'web', title:'Recherche web', icon:IconGlobe20, toggle:true,
           isActive:() => !!tools.web, trailingIcon:'<span aria-hidden="true" data-chat-web-switch="' + (tools.web ? 'on' : 'off') + '"></span>',
           closeOnActivate:true, onActivate:() => { tools = {...tools, web:!tools.web}; render(); }}] : []),
       ],
@@ -173,7 +173,7 @@ export const createChatComposer = (options: ChatComposerOptions): ChatComposerHa
       width:'min(340px, calc(100vw - 24px))',
       items:approvals.map(({id, label, description}) => ({
         name:id, title:label, description, toggle:labelId, isDisabled:id === 'skip',
-        isActive:() => picked === id, trailingIcon:picked === id ? IconCheck : undefined,
+        isActive:() => picked === id, trailingIcon:picked === id ? IconCheck20 : undefined,
         closeOnActivate:true, onActivate:() => { if (id !== 'skip') approval.write(id); },
       })),
     });
@@ -188,7 +188,7 @@ export const createChatComposer = (options: ChatComposerOptions): ChatComposerHa
       trigger: button, class:'blok-chat-provider-menu', searchable,
       messages:{search:'Rechercher un modèle…'}, width:'auto', minWidth:'240px', autoFocusFirstItem:searchable,
       items:providers.map(item => ({name:item.id, title:item.label, toggle:labelId,
-        isActive:() => selected === item.id, trailingIcon:selected === item.id ? IconCheck : undefined,
+        isActive:() => selected === item.id, trailingIcon:selected === item.id ? IconCheck20 : undefined,
         closeOnActivate:true, onActivate:() => { selected = item.id; options.onProviderChange?.(item.id); render(); },
       })),
     });

@@ -1,6 +1,6 @@
 import type { PopoverItemParams } from '@/types/utils/popover/popover-item';
 import { PopoverItemType } from '@/types/utils/popover/popover-item-type';
-import { IconCheck } from '../../components/icons';
+import { IconCheck20 } from '../../components/icons';
 import type { LanguageLogo } from './language-logos';
 import type { DrawnLogo } from './language-logos-own';
 
@@ -222,7 +222,7 @@ const BADGE_STYLES = [
 ].join(' ');
 
 /** Laid out like the TS logo: a square with bold letters in its bottom-right corner. */
-const MONOGRAM_STYLES = 'inline-flex size-[18px] items-end justify-end rounded-(--blok-radius-mark) pr-[1.5px] pb-px font-sans text-[8.5px] font-bold leading-none tracking-[-0.02em]';
+const MONOGRAM_STYLES = 'inline-flex size-[18px] items-end justify-end rounded-(--blok-radius-control-sm) pr-[1.5px] pb-px font-sans text-[8.5px] font-bold leading-none tracking-[-0.02em]';
 
 const AA = 4.5;
 
@@ -319,9 +319,12 @@ function sectionHeader(label: string): PopoverItemParams {
   const element = document.createElement('div');
   const name = document.createElement('span');
 
-  element.className = 'ps-2 pe-3 pt-1.5 pb-1.5 bg-popover-bg text-xs font-medium text-menu-section-label cursor-default';
+  // The plate's padding puts the label on the menu's content edge, over the logos' boxes.
+  element.className = 'px-(--blok-menu-plate-pad) mobile:ps-2.25 mobile:pe-3 pt-1.5 pb-1.5 bg-popover-bg text-xs font-medium text-menu-section-label cursor-default';
   element.setAttribute('role', 'presentation');
   element.setAttribute('data-blok-testid', 'code-language-section');
+  // Stylesheets key the picker's search field off this.
+  element.setAttribute('data-blok-code-language-section', '');
   name.setAttribute('data-label', '');
   name.textContent = label;
   element.append(name);
@@ -350,7 +353,7 @@ export function buildLanguagePickerItems(options: LanguagePickerOptions): Popove
     name: id,
     icon: languageBadge(id, { theme, logos }),
     secondaryLabel: id === detectedId && id !== selectedId ? t(AUTO_DETECTED_KEY) : undefined,
-    trailingIcon: id === selectedId ? IconCheck : undefined,
+    trailingIcon: id === selectedId ? IconCheck20 : undefined,
     // One shared toggle group makes the rows a radio group, so assistive tech hears which is chosen.
     toggle: 'language',
     isActive: id === selectedId,

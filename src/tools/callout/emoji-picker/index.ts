@@ -33,18 +33,18 @@ const CATEGORY_I18N_KEYS: Readonly<Record<string, string>> = {
   flags: EMOJI_CATEGORY_FLAGS_KEY,
 };
 import {
-  IconCross,
-  IconTrash,
-  IconEmojiDice,
-  IconEmojiNavSparkles,
-  IconEmojiNavSmile,
-  IconEmojiNavCat,
-  IconEmojiNavBurger,
-  IconEmojiNavBall,
-  IconEmojiNavCar,
-  IconEmojiNavBulb,
-  IconEmojiNavHeart,
-  IconEmojiNavFlag,
+  IconCross16,
+  IconTrash20,
+  IconEmojiDice20,
+  IconEmojiNavSparkles20,
+  IconEmojiNavSmile20,
+  IconEmojiNavCat20,
+  IconEmojiNavBurger20,
+  IconEmojiNavBall20,
+  IconEmojiNavCar20,
+  IconEmojiNavBulb20,
+  IconEmojiNavHeart20,
+  IconEmojiNavFlag20,
 } from '../../../components/icons';
 
 interface I18n {
@@ -99,15 +99,15 @@ const UNCAPPED_RESULTS = Number.POSITIVE_INFINITY;
 const INLINE_FLAT_MAX = 30;
 /** Icon and short chip label for each emoji category (display order). */
 const CATEGORY_NAV: ReadonlyArray<readonly [id: string, icon: string, chipKey?: string]> = [
-  ['callout', IconEmojiNavSparkles],
-  ['people', IconEmojiNavSmile, EMOJI_CHIP_PEOPLE_KEY],
-  ['nature', IconEmojiNavCat, EMOJI_CHIP_NATURE_KEY],
-  ['foods', IconEmojiNavBurger, EMOJI_CHIP_FOOD_KEY],
-  ['activity', IconEmojiNavBall],
-  ['places', IconEmojiNavCar, EMOJI_CHIP_TRAVEL_KEY],
-  ['objects', IconEmojiNavBulb],
-  ['symbols', IconEmojiNavHeart],
-  ['flags', IconEmojiNavFlag],
+  ['callout', IconEmojiNavSparkles20],
+  ['people', IconEmojiNavSmile20, EMOJI_CHIP_PEOPLE_KEY],
+  ['nature', IconEmojiNavCat20, EMOJI_CHIP_NATURE_KEY],
+  ['foods', IconEmojiNavBurger20, EMOJI_CHIP_FOOD_KEY],
+  ['activity', IconEmojiNavBall20],
+  ['places', IconEmojiNavCar20, EMOJI_CHIP_TRAVEL_KEY],
+  ['objects', IconEmojiNavBulb20],
+  ['symbols', IconEmojiNavHeart20],
+  ['flags', IconEmojiNavFlag20],
 ];
 
 const RECENT_STORAGE_KEY = 'blok-emoji-recent';
@@ -195,7 +195,7 @@ function saveSkinTone(index: number): void {
 }
 
 /** Dice SVG for the random button. */
-const ICON_DICE = IconEmojiDice;
+const ICON_DICE = IconEmojiDice20;
 
 export { prefetchEmojiPickerData };
 
@@ -647,7 +647,7 @@ export class EmojiPicker {
     clearSearch.hidden = true;
     clearSearch.setAttribute('data-emoji-picker-clear', '');
     clearSearch.setAttribute('aria-label', this.i18n.t('tools.callout.clearEmojiSearch'));
-    clearSearch.innerHTML = IconCross;
+    clearSearch.innerHTML = IconCross16;
     clearSearch.addEventListener('click', () => {
       this.setQuery('');
       input.focus();
@@ -713,7 +713,7 @@ export class EmojiPicker {
       'theme-dark:hover:bg-neutral-800 theme-dark:hover:text-neutral-300',
       'transition-colors duration-100 cursor-pointer',
     ].join(' ');
-    removeBtn.innerHTML = IconTrash;
+    removeBtn.innerHTML = IconTrash20;
     this._removeButton = removeBtn;
     removeBtn.addEventListener('click', () => {
       this.onRemove();
@@ -911,7 +911,7 @@ export class EmojiPicker {
     this._stageGlyph = glyph;
 
     if (glyph === '') {
-      glyphEl.innerHTML = IconEmojiNavSmile;
+      glyphEl.innerHTML = IconEmojiNavSmile20;
     } else if (/^(https?:|data:image\/|\/files\/)/i.test(glyph) && safeImageSrc(glyph)) {
       const image = document.createElement('img');
       image.src = glyph;

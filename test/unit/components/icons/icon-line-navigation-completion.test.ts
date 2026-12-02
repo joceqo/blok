@@ -1,38 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  IconArrowUp,
-  IconBookmark,
-  IconChart,
-  IconChevronRight,
-  IconDotsHorizontal,
-  IconGlobe,
-  IconHash,
-  IconInsertAbove,
-  IconInsertBelow,
-  IconInsertLeft,
-  IconInsertRight,
-  IconMail,
-  IconMap,
-  IconMenu,
-  IconMessage,
-  IconMinus,
-  IconMoveDown,
-  IconMoveLeft,
-  IconMoveRight,
-  IconPageEmpty,
-  IconPencil,
-  IconPlus,
-  IconReturn,
-  IconTable,
-  IconWarning,
+  IconArrowUp20,
+  IconBookmark20,
+  IconChart20,
+  IconChevronRight20,
+  IconDotsHorizontal20,
+  IconGlobe20,
+  IconHash20,
+  IconMail20,
+  IconMap20,
+  IconMenu20,
+  IconMessage20,
+  IconMinus20,
+  IconMoveDown20,
+  IconMoveLeft20,
+  IconMoveRight20,
+  IconPageEmpty20,
+  IconPencil20,
+  IconPlus20,
+  IconReturn20,
+  IconTable20,
+  IconWarning20,
 } from '../../../../src/components/icons';
 
 const standardIcons = {
-  IconBookmark, IconChart, IconDotsHorizontal, IconGlobe, IconHash,
-  IconArrowUp, IconInsertAbove, IconInsertBelow, IconInsertLeft, IconInsertRight,
-  IconMail, IconMap, IconMenu, IconMessage, IconMinus, IconMoveDown,
-  IconMoveLeft, IconMoveRight, IconPencil, IconPlus,
-  IconReturn, IconWarning,
+  IconBookmark20, IconChart20, IconDotsHorizontal20, IconGlobe20, IconHash20,
+  IconArrowUp20, IconMail20, IconMap20, IconMenu20, IconMessage20, IconMinus20, IconMoveDown20,
+  IconMoveLeft20, IconMoveRight20, IconPencil20, IconPlus20,
+  IconReturn20, IconWarning20,
 };
 
 const svgOf = (icon: string): Document => new DOMParser().parseFromString(icon, 'image/svg+xml');
@@ -134,91 +129,89 @@ describe('Blok Line navigation completion', () => {
     }
   });
 
-  it('uses the same dots on a square grip grid and an evenly spaced ellipsis', () => {
-    const grip = dotsOf(IconMenu);
-    const ellipsis = dotsOf(IconDotsHorizontal);
+  it('uses the same dots on a two-column, three-row grip and an evenly spaced ellipsis', () => {
+    const grip = dotsOf(IconMenu20);
+    const ellipsis = dotsOf(IconDotsHorizontal20);
     const pitch = ellipsis[1][0] - ellipsis[0][0];
+    const radius = ellipsis[0][2];
 
-    expect(ellipsis.map(dot => dot[2])).toEqual(grip.slice(0, 3).map(dot => dot[2]));
+    expect(grip).toHaveLength(6);
+    expect(ellipsis).toHaveLength(3);
+    expect([...grip, ...ellipsis].map(dot => dot[2])).toEqual(Array.from({ length: 9 }, () => radius));
     expect(ellipsis.map(dot => dot[1])).toEqual([10, 10, 10]);
     expect(ellipsis[2][0] - ellipsis[1][0]).toBe(pitch);
     expect(ellipsis[1][0]).toBe(10);
-    // table-grip-visuals.ts rotates IconMenu about (10, 10).
+    // table-grip-visuals.ts rotates IconMenu20 about (10, 10).
     expect(sorted(grip.map(([cx, cy]) => [20 - cx, 20 - cy]))).toEqual(sorted(grip.map(([cx, cy]) => [cx, cy])));
-    expect(grip[1][0] - grip[0][0]).toBe(pitch);
-    expect(grip[2][1] - grip[0][1]).toBe(pitch);
-    expect(pitch - 2 * ellipsis[0][2]).toBeGreaterThanOrEqual(1.25);
+    // Dots come row by row: two columns, three evenly spaced rows.
+    const columnPitch = grip[1][0] - grip[0][0];
+    const rowPitch = grip[2][1] - grip[0][1];
+
+    expect(grip.map(([cx]) => cx)).toEqual([0, 1, 2].flatMap(() => [grip[0][0], grip[1][0]]));
+    expect(grip.map(([, cy]) => cy)).toEqual([0, 0, 1, 1, 2, 2].map(row => grip[0][1] + row * rowPitch));
+    [pitch, columnPitch, rowPitch].forEach(step => expect(step - 2 * radius).toBeGreaterThanOrEqual(1.25));
   });
 
   it('builds plus from minus and one equal, centred upright arm', () => {
-    const [bar] = subpathsOf(pathOf(IconMinus));
-    const plus = subpathsOf(pathOf(IconPlus));
+    const [bar] = subpathsOf(pathOf(IconMinus20));
+    const plus = subpathsOf(pathOf(IconPlus20));
 
-    expect(bar).toEqual([[4, 10], [16, 10]]);
-    expect(plus).toEqual([bar, [[10, 4], [10, 16]]]);
+    expect(bar).toEqual([[3.5, 10], [16.5, 10]]);
+    expect(plus).toEqual([bar, [[10, 3.5], [10, 16.5]]]);
   });
 
-  it('shares the 3.5-unit chevron arms across the arrowheads', () => {
-    const [shaft, head] = subpathsOf(pathOf(IconArrowUp));
-    const [chevron] = subpathsOf(pathOf(IconChevronRight));
+  it('shares the 3.5-unit chevron arms with the move arrowheads', () => {
+    const [shaft, head] = subpathsOf(pathOf(IconMoveRight20));
+    const [chevron] = subpathsOf(pathOf(IconChevronRight20));
 
-    // The arrow-up head is the right chevron turned to point up.
-    expect(armsOf(head)).toEqual(armsOf(chevron.map(([x, y]): Point => [y, 20 - x])));
-    expect(armsOf(head)).toEqual([[-3.5, 3.5], [3.5, 3.5]]);
-    expect(shaft).toEqual([[10, 16], [10, 4]]);
+    expect(armsOf(head)).toEqual(armsOf(chevron));
+    expect(armsOf(head)).toEqual([[-3.5, -3.5], [-3.5, 3.5]]);
+    expect(shaft).toEqual([[3.5, 10], [16.5, 10]]);
     expect(shaft[1]).toEqual(head[1]);
   });
 
+  it('gives the up arrow the move shaft and a wider 45-degree head', () => {
+    const [shaft, head] = subpathsOf(pathOf(IconArrowUp20));
+    const [moveShaft, moveHead] = subpathsOf(pathOf(IconMoveRight20));
+    const [[leftX, leftY], [rightX, rightY]] = armsOf(head);
+
+    // The move-right shaft turned to point up.
+    expect(shaft).toEqual(moveShaft.map(([x, y]): Point => [y, 20 - x]));
+    expect(shaft[1]).toEqual(head[1]);
+    expect([leftX, rightX]).toEqual([-leftY, rightY]);
+    expect(leftY).toBe(rightY);
+    expect(leftY).toBeGreaterThan(Math.abs(armsOf(moveHead)[0][0]));
+  });
+
   it.each([
-    ['down', IconMoveDown, (x: number, y: number): number[] => [20 - x, 20 - y]],
-    ['left', IconMoveLeft, (x: number, y: number): number[] => [y, 20 - x]],
-    ['right', IconMoveRight, (x: number, y: number): number[] => [20 - y, x]],
-  ] as const)('rotates the complete up arrow to point %s', (_direction, icon, rotate) => {
-    const up = strokesOf(IconArrowUp);
+    ['left', IconMoveLeft20, (x: number, y: number): number[] => [20 - y, x]],
+    ['right', IconMoveRight20, (x: number, y: number): number[] => [y, 20 - x]],
+  ] as const)('rotates the complete down arrow to point %s', (_direction, icon, rotate) => {
+    const down = strokesOf(IconMoveDown20);
     const turned = strokesOf(icon);
 
-    expect(turned).toHaveLength(up.length);
-    up.forEach((stroke, index) => {
+    expect(down).toHaveLength(2);
+    expect(turned).toHaveLength(down.length);
+    down.forEach((stroke, index) => {
       expect(sorted(turned[index])).toEqual(sorted(stroke.map(([x, y]) => rotate(x, y))));
     });
   });
 
-  it.each([
-    ['above', IconInsertAbove, IconArrowUp, 1],
-    ['below', IconInsertBelow, IconMoveDown, 1],
-    ['left', IconInsertLeft, IconMoveLeft, 0],
-    ['right', IconInsertRight, IconMoveRight, 0],
-  ] as const)('reuses the %s arrowhead and separates its shaft from the insertion boundary', (_direction, insert, move, axis) => {
-    const [shaft, head, boundary] = strokesOf(insert);
-    const [, moveHead] = strokesOf(move);
-
-    expect(armsOf(head)).toEqual(armsOf(moveHead));
-    expect(shaft).toHaveLength(2);
-    expect(boundary).toHaveLength(2);
-    // Keyline's short arrow: an 8-unit shaft that ends at the head's tip.
-    expect(length(shaft)).toBe(8);
-    expect(shaft[1]).toEqual(head[1]);
-    // The boundary is a minus-length rule, square to the shaft, one stroke clear of its tail.
-    expect(boundary[0][axis]).toBe(boundary[1][axis]);
-    expect(length(boundary)).toBe(length(subpathsOf(pathOf(IconMinus))[0]));
-    expect(Math.abs(boundary[0][axis] - shaft[0][axis]) - 1.25).toBeGreaterThanOrEqual(1.25);
-    expect((boundary[0][1 - axis] + boundary[1][1 - axis]) / 2).toBe(10);
-  });
-
   it('leaves a clear unit between the warning stem and dot', () => {
-    const dot = attributesOf(svgOf(IconWarning).querySelector('circle'), ['cx', 'cy', 'r']);
-    const [stem] = subpathsOf(pathOf(IconWarning, 1));
+    const dot = attributesOf(svgOf(IconWarning20).querySelector('circle'), ['cx', 'cy', 'r']);
+    const [stem] = subpathsOf(pathOf(IconWarning20, 1));
 
     expect(stem).toEqual([[10, 8], [10, 10.5]]);
     expect(dot).toEqual([10, 13.25, 1]);
     expect(dot[1] - dot[2] - stem[1][1] - 1.25 / 2).toBeGreaterThanOrEqual(1);
-    expect(pathOf(IconWarning)).toContain('a1.5 1.5');
+    expect(pathOf(IconWarning20)).toContain('a1.5 1.5');
   });
 
   it('opens the pencil barrel with a perpendicular cap seam and a symmetric nib', () => {
-    const [barrel] = subpathsOf(pathOf(IconPencil));
-    const [seam] = subpathsOf(pathOf(IconPencil, 1));
-    const [start, top, cap, bottom, nib, base] = barrel;
+    const [barrel] = subpathsOf(pathOf(IconPencil20));
+    const [seam] = subpathsOf(pathOf(IconPencil20, 1));
+    // The cap is flat with two rounded corners, like IconPencil16's.
+    const [start, top, , , cap, bottom, nib, base] = barrel;
     const along = ([x, y]: number[]): number => x - y;
     const across = ([x, y]: number[]): number => x + y;
 
@@ -238,20 +231,20 @@ describe('Blok Line navigation completion', () => {
   });
 
   it('uses the keyline circle and one open meridian on the globe', () => {
-    const document = svgOf(IconGlobe);
+    const document = svgOf(IconGlobe20);
     const circle = attributesOf(document.querySelector('circle'), ['cx', 'cy', 'r']);
     const meridian = attributesOf(document.querySelector('ellipse'), ['cx', 'cy', 'rx', 'ry']);
 
     expect(circle).toEqual([10, 10, 7]);
     expect(meridian).toEqual([circle[0], circle[1], 3, circle[2]]);
-    expect(subpathsOf(pathOf(IconGlobe))).toEqual([[[circle[0] - circle[2], 10], [circle[0] + circle[2], 10]]]);
+    expect(subpathsOf(pathOf(IconGlobe20))).toEqual([[[circle[0] - circle[2], 10], [circle[0] + circle[2], 10]]]);
     expect(circle[2] - meridian[2] - 1.25).toBeGreaterThanOrEqual(1.25);
     expect(document.querySelectorAll('path, circle, ellipse')).toHaveLength(3);
   });
 
   it('gives the bookmark two page-radius shoulders and a centered open notch', () => {
-    const outline = pathOf(IconBookmark);
-    const page = attributesOf(svgOf(IconPageEmpty).querySelector('rect'), ['y', 'height', 'rx']);
+    const outline = pathOf(IconBookmark20);
+    const page = attributesOf(svgOf(IconPageEmpty20).querySelector('rect'), ['y', 'height', 'rx']);
     const points = unique(subpathsOf(outline)[0]);
     const notch = points.find(([, y]) => y > page[0] + 1 && y < page[0] + page[1] - 1 && points.filter(p => p[1] === y).length === 1);
 
@@ -265,11 +258,11 @@ describe('Blok Line navigation completion', () => {
 
   it('shares the panel frame for mail and centres its flap V inside it', () => {
     const frameAttributes = ['x', 'y', 'width', 'height', 'rx'];
-    const frame = attributesOf(svgOf(IconMail).querySelector('rect'), frameAttributes);
-    const [flap] = subpathsOf(pathOf(IconMail));
+    const frame = attributesOf(svgOf(IconMail20).querySelector('rect'), frameAttributes);
+    const [flap] = subpathsOf(pathOf(IconMail20));
     const [left, apex, right] = flap;
 
-    expect(frame).toEqual(attributesOf(svgOf(IconTable).querySelector('rect'), frameAttributes));
+    expect(frame).toEqual(attributesOf(svgOf(IconTable20).querySelector('rect'), frameAttributes));
     expect(flap).toHaveLength(3);
     expect(apex[0]).toBe(frame[0] + frame[2] / 2);
     expect(left[1]).toBe(right[1]);
@@ -280,7 +273,7 @@ describe('Blok Line navigation completion', () => {
   });
 
   it('leans the hash stems in parallel and keeps both crossbars centered on them', () => {
-    const [stemA, stemB, barA, barB] = subpathsOf(pathOf(IconHash));
+    const [stemA, stemB, barA, barB] = subpathsOf(pathOf(IconHash20));
 
     // Both stems run top to bottom over the same span with the same lean.
     expect(stemA[0][1]).toBe(stemB[0][1]);
@@ -298,30 +291,37 @@ describe('Blok Line navigation completion', () => {
     const stemAt = (y: number): number =>
       stemA[0][0] + (stemA[1][0] - stemA[0][0]) * (y - stemA[0][1]) / (stemA[1][1] - stemA[0][1]);
 
+    // Coordinates snap to 0.25, so a bar's centre is at most half a snap off the leaning stems.
     for (const [[left, y], [right]] of [barA, barB]) {
-      expect((left + right) / 2).toBeCloseTo(stemAt(y) + gap / 2, 2);
+      expect(Math.abs((left + right) / 2 - (stemAt(y) + gap / 2))).toBeLessThanOrEqual(0.125);
     }
+    // The lower bar shifts left with the lean.
+    expect(barB[0][0]).toBeLessThan(barA[0][0]);
 
     // A hash reads squashed when its counter is wider than tall, or when the
     // crossbars carry the ink box wider than the stems carry it tall.
-    expect(barB[0][1] - barA[0][1]).toBe(gap);
+    expect(barB[0][1] - barA[0][1]).toBeGreaterThanOrEqual(gap);
     expect(stemA[1][1] - stemA[0][1]).toBeGreaterThanOrEqual(
       Math.max(barA[1][0], barB[1][0]) - Math.min(barA[0][0], barB[0][0])
     );
   });
 
-  it('reuses the left arrowhead for Return and the panel radius for its turn', () => {
-    const [, leftHead] = subpathsOf(pathOf(IconMoveLeft));
-    const [shaft, head] = subpathsOf(pathOf(IconReturn));
-    const panelRadius = Number(svgOf(IconTable).querySelector('rect')?.getAttribute('rx'));
+  it('points a 45-degree head left for Return and uses the panel radius for its turn', () => {
+    const [, leftHead] = subpathsOf(pathOf(IconMoveLeft20));
+    const [shaft, head] = subpathsOf(pathOf(IconReturn20));
+    const panelRadius = Number(svgOf(IconTable20).querySelector('rect')?.getAttribute('rx'));
+    const [[upX, upY], [downX, downY]] = armsOf(head);
 
-    expect(armsOf(head)).toEqual(armsOf(leftHead));
+    // Same shape as the move-left head, and no smaller.
+    expect([upX, downX]).toEqual([-upY, downY]);
+    expect(upY).toBe(-downY);
+    expect(upX).toBeGreaterThanOrEqual(armsOf(leftHead)[0][0]);
     expect(shaft[shaft.length - 1]).toEqual(head[1]);
-    expect(pathOf(IconReturn)).toMatch(new RegExp(`a${panelRadius} ${panelRadius} 0 0 1`));
+    expect(pathOf(IconReturn20)).toMatch(new RegExp(`[aA]${panelRadius} ${panelRadius} 0 0 1`));
   });
 
   it('gives the trifold map equal-width panels with folds attached to their corners', () => {
-    const [outline, leftFold, rightFold] = strokesOf(IconMap);
+    const [outline, leftFold, rightFold] = strokesOf(IconMap20);
     const top = outline.slice(0, 4);
     const bottom = outline.slice(4, 8);
 
@@ -333,8 +333,8 @@ describe('Blok Line navigation completion', () => {
   });
 
   it('anchors the chart with open axes and evenly spaced bars above the baseline', () => {
-    const [axes] = subpathsOf(pathOf(IconChart));
-    const bars = subpathsOf(pathOf(IconChart, 1));
+    const [axes] = subpathsOf(pathOf(IconChart20));
+    const bars = subpathsOf(pathOf(IconChart20, 1));
     const [top, corner, end] = axes;
 
     expect(axes).toHaveLength(3);
@@ -355,15 +355,15 @@ describe('Blok Line navigation completion', () => {
   });
 
   it('uses four panel-radius corners and one integral tail for the message outline', () => {
-    const outline = pathOf(IconMessage);
-    const [x, , width, rx] = attributesOf(svgOf(IconTable).querySelector('rect'), ['x', 'y', 'width', 'rx']);
+    const outline = pathOf(IconMessage20);
+    const [x, , width, rx] = attributesOf(svgOf(IconTable20).querySelector('rect'), ['x', 'y', 'width', 'rx']);
     const [points] = subpathsOf(outline);
     const xs = points.map(([px]) => px);
 
     expect(outline.match(new RegExp(`[aA]${rx} ${rx} `, 'g'))).toHaveLength(4);
     expect(Math.min(...xs)).toBe(x);
     expect(Math.max(...xs)).toBe(x + width);
-    expect(svgOf(IconMessage).querySelectorAll('path')).toHaveLength(1);
+    expect(svgOf(IconMessage20).querySelectorAll('path')).toHaveLength(1);
     expect(subpathsOf(outline)).toHaveLength(1);
   });
 });

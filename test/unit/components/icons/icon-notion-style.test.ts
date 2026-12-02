@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
-  IconHeading, IconH1, IconH2, IconH3, IconH4, IconH5, IconH6,
-  IconToggleH1, IconToggleH2, IconToggleH3, IconToggleH4, IconToggleH5, IconToggleH6,
-  IconToggleList, IconListNumbered,
+  IconH120, IconH220, IconH320, IconH420, IconH520, IconH620,
+  IconToggleH120, IconToggleH220, IconToggleH320, IconToggleH420, IconToggleH520, IconToggleH620,
+  IconToggleList20, IconListNumbered20,
 } from '../../../../src/components/icons';
 
 type Point = { x: number; y: number };
@@ -145,7 +145,7 @@ const parseSvg = (icon: string): SVGSVGElement => {
 };
 
 const paths = (icon: string): SVGPathElement[] => Array.from(parseSvg(icon).querySelectorAll('path'));
-const rows = 'M9 6.5h7.5M9 13.5h7.5';
+const rows = 'M10 5.75h6.5M10 14.25h6.5';
 // Keyline: neighbouring features sit at least 1 unit of clear space apart.
 const CLEAR = 1;
 
@@ -159,7 +159,7 @@ describe('heading, list and toggle icon structure', () => {
   });
 
   it.each(Object.entries({
-    IconH1, IconH2, IconH3, IconH4, IconH5, IconH6,
+    IconH120, IconH220, IconH320, IconH420, IconH520, IconH620,
   }))('%s has one main glyph and one digit, both stroked', (_name, icon) => {
     const all = paths(icon);
 
@@ -173,7 +173,7 @@ describe('heading, list and toggle icon structure', () => {
   });
 
   it.each(Object.entries({
-    IconToggleH1, IconToggleH2, IconToggleH3, IconToggleH4, IconToggleH5, IconToggleH6,
+    IconToggleH120, IconToggleH220, IconToggleH320, IconToggleH420, IconToggleH520, IconToggleH620,
   }))('%s is a solid triangle, then a stroked H and digit, like Notion', (_name, icon) => {
     const [triangle, ...glyphs] = paths(icon);
 
@@ -188,44 +188,36 @@ describe('heading, list and toggle icon structure', () => {
     }
   });
 
-  it('IconHeading has a single stroked H glyph', () => {
-    const all = paths(IconHeading);
-
-    expect(all).toHaveLength(1);
-    expect(all[0]?.getAttribute('stroke')).toBe('currentColor');
-    expect(all[0]?.getAttribute('fill')).toBeNull();
-  });
-
   it('toggle list keeps a solid disclosure triangle beside each of its two rows', () => {
-    const triangles = paths(IconToggleList).filter((path) => path.getAttribute('fill') === 'currentColor');
-    const rules = paths(IconToggleList).find((path) => path.getAttribute('fill') === null);
+    const triangles = paths(IconToggleList20).filter((path) => path.getAttribute('fill') === 'currentColor');
+    const rules = paths(IconToggleList20).find((path) => path.getAttribute('fill') === null);
 
     expect(triangles).toHaveLength(2);
-    expect(rules?.getAttribute('d')).toBe('M10 6.5h6.5M10 13.5h6.5');
+    expect(rules?.getAttribute('d')).toBe('M10 5.75h6.5M10 14.25h6.5');
 
     for (const [index, triangle] of triangles.entries()) {
       const box = boxOf(inkOf(triangle.getAttribute('d') ?? ''));
 
       expect(triangle.getAttribute('stroke-linejoin')).toBe('round');
       expect(triangle.getAttribute('d')?.match(/[zZ]/g)).toHaveLength(1);
-      expect((box.top + box.bottom) / 2).toBe([6.5, 13.5][index]);
+      expect((box.top + box.bottom) / 2).toBe([5.75, 14.25][index]);
     }
   });
 
   it('numbered list renders two stroked digits without font dependencies or solid fills', () => {
-    const svg = parseSvg(IconListNumbered);
-    const digit = paths(IconListNumbered)[1];
+    const svg = parseSvg(IconListNumbered20);
+    const digit = paths(IconListNumbered20)[1];
 
     expect(svg.querySelectorAll('text')).toHaveLength(0);
-    expect(paths(IconListNumbered)).toHaveLength(2);
+    expect(paths(IconListNumbered20)).toHaveLength(2);
     expect(digit?.getAttribute('stroke')).toBe('currentColor');
     expect(digit?.getAttribute('fill')).not.toBe('currentColor');
     expect(digit?.getAttribute('d')?.match(/M/g)).toHaveLength(2);
-    expect(paths(IconListNumbered)[0]?.getAttribute('d')).toBe(rows);
+    expect(paths(IconListNumbered20)[0]?.getAttribute('d')).toBe(rows);
   });
 
   it('leaves at least one unit of clear space between the numbered markers', () => {
-    const marker = paths(IconListNumbered)[1];
+    const marker = paths(IconListNumbered20)[1];
     const digits = (marker?.getAttribute('d') ?? '').split(/(?=M)/);
     const stroke = Number(marker?.getAttribute('stroke-width'));
 

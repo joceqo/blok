@@ -1,4 +1,5 @@
-import { IconArrowDiagonal, IconCross, IconTable, IconTemplates } from '../../components/icons';
+import { ScrollThumb } from '../../components/utils/scroll-thumb';
+import { IconCross16, IconArrowDiagonal16, IconTable16, IconTemplates16 } from '../../components/icons';
 import { openModalDialog } from '../../components/utils/modal-dialog';
 
 export interface GalleryTemplate {
@@ -126,7 +127,7 @@ export const openTemplateGallery = (options: TemplateGalleryOptions): { close: (
   backdrop.setAttribute('data-blok-popover', '');
   surface.setAttribute('data-blok-testid', 'database-template-gallery');
   close.type = 'button';
-  close.innerHTML = IconCross;
+  close.innerHTML = IconCross16;
   close.setAttribute('aria-label', t('tools.database.close'));
   close.setAttribute('data-blok-testid', 'database-template-gallery-close');
   search.type = 'text';
@@ -149,7 +150,7 @@ export const openTemplateGallery = (options: TemplateGalleryOptions): { close: (
 
   empty.type = 'button';
   empty.setAttribute('data-blok-testid', 'database-template-gallery-empty');
-  empty.append(glyph(IconTable), el('span', 'data-blok-database-tpl-gallery-empty-label', t('tools.database.starterEmptyDatabase')));
+  empty.append(glyph(IconTable16), el('span', 'data-blok-database-tpl-gallery-empty-label', t('tools.database.starterEmptyDatabase')));
   empty.addEventListener('click', () => finish(options.onEmpty));
 
   const section = (label: string, icon?: string): HTMLElement => {
@@ -160,7 +161,7 @@ export const openTemplateGallery = (options: TemplateGalleryOptions): { close: (
 
     return node;
   };
-  const sourceLabel = section(t('tools.database.layoutExistingDataSources'), IconArrowDiagonal);
+  const sourceLabel = section(t('tools.database.layoutExistingDataSources'), IconArrowDiagonal16);
   const sourceGrid = el('div', 'data-blok-database-tpl-gallery-grid');
   const sourceCards = options.sources.map((source) => {
     const card = el('button', 'data-blok-database-tpl-gallery-card');
@@ -172,7 +173,7 @@ export const openTemplateGallery = (options: TemplateGalleryOptions): { close: (
     card.append(
       el('span', 'data-blok-database-tpl-gallery-card-title', title),
       el('span', 'data-blok-database-tpl-gallery-card-text', source.parent),
-      thumbnail(title, IconTable, [], [])
+      thumbnail(title, IconTable16, [], [])
     );
     card.addEventListener('click', () => finish(() => options.onSource(source.id)));
 
@@ -187,7 +188,7 @@ export const openTemplateGallery = (options: TemplateGalleryOptions): { close: (
     draw();
   });
 
-  const templateLabel = section(t('tools.database.templateMenuLabel'), IconTemplates);
+  const templateLabel = section(t('tools.database.templateMenuLabel'), IconTemplates16);
   const templateGrid = el('div', 'data-blok-database-tpl-gallery-grid');
   const templateCards = options.templates.map((item) => {
     const card = el('button', 'data-blok-database-tpl-gallery-card');
@@ -249,6 +250,8 @@ export const openTemplateGallery = (options: TemplateGalleryOptions): { close: (
   close.addEventListener('click', () => finish());
   body.appendChild(column);
   surface.append(header, body);
+  // The native bar would run into the surface's round bottom corner.
+  new ScrollThumb({ host: surface, scroller: body });
   backdrop.appendChild(surface);
   draw();
 

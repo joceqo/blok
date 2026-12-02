@@ -68,7 +68,7 @@ const ruleBody = (source: string, selector: string): string => {
 
 const squash = (value: string): string => value.replace(/\s+/g, ' ');
 
-const ROLE = '--blok-radius-(dialog|surface|block|field|control-lg|control|control-sm|mark|pill|notch)';
+const ROLE = '--blok-radius-(dialog|surface|inline-card|block|field|control-lg|control|control-sm|mark|pill|notch)';
 const ALLOWED_CLASS = new RegExp(`^rounded-(\\(${ROLE}\\)|\\(--blok-radius-inner,var\\(${ROLE}\\)\\)|full|none)$`);
 const ALLOWED_CSS = new RegExp(`^(var\\(${ROLE}\\)|var\\(--blok-radius-inner, var\\(${ROLE}\\)\\)|0|50%|inherit)$`);
 
@@ -96,33 +96,41 @@ describe('popover card', () => {
     expect(popoverCss.items).not.toMatch(/\bp[tb]-1\.5\b/);
   });
 
-  it('inline toolbar card pads 8px at the sides, 6px top and bottom, and rounds its children like the other menus\' rows', () => {
+  it('inline toolbar card is the 14px inline-card role, pads 8px at the sides, 6px top and bottom, and rounds its rows 14 − 8', () => {
     expect(popoverInlineCss.popoverContainerOpened.split(' ')).toEqual(
       expect.arrayContaining(['px-(--blok-space-2)', 'pt-(--blok-space-1-5)', 'pb-(--blok-space-1-5)'])
     );
 
     const body = squash(ruleBody(popoverAnimation, '[data-blok-popover-inline] > [data-blok-popover-container]'));
 
-    // Surface minus the padding would floor rows at 4px.
-    // Control is the 6px the 4px-padded menus get, so every card's rows match.
-    expect(body).toContain('--blok-radius-inner: var(--blok-radius-control);');
+    expect(body).toContain('border-radius: var(--blok-radius-inline-card);');
+    expect(body).toContain(`${inner('inline-card', '--blok-space-2')};`);
   });
 
-  it('block settings, convert and dense menus publish the inner radius for their smallest corner gap', () => {
-    const selector = ':is([data-blok-testid=\'block-tunes-popover\'] > [data-blok-popover-container], [data-blok-popover-dense] > [data-blok-popover-container], [data-blok-popover-container][data-blok-conversion-menu])';
-    const body = squash(ruleBody(popoverAnimation, selector));
+  it('every menu pads its plates 4px from the card and publishes the inner radius for that gap', () => {
+    const body = squash(ruleBody(popoverAnimation, '[data-blok-popover-container]:not([data-blok-popover-inline] > *)'));
 
-    // Same 4px inset as the default card, so rows stay at 6 (10 − 4).
-    expect(body).toContain('padding-inline: var(--blok-space-1);');
-    expect(body).toContain(`${inner('surface', '--blok-space-1')};`);
-    // The rows take the inner radius from the shared item class, not a second rule.
-    expect(body).not.toContain('border-radius');
+    expect(body).toContain('padding-inline: var(--blok-menu-plate-inset);');
+    expect(body).toContain(`${inner('surface', '--blok-menu-plate-inset')};`);
   });
 
-  it('the search field at a card corner follows the card', () => {
+  it('the block menu is a normal surface card: it sets no card, inner or search-field radius of its own', () => {
+    const selector = "[data-blok-popover][data-blok-testid='block-tunes-popover'] > [data-blok-popover-container][data-blok-testid='popover-container'],";
+    const found = popoverAnimation.indexOf(selector);
+    const open = popoverAnimation.indexOf('{', found);
+    const body = squash(popoverAnimation.slice(open, blockEnd(popoverAnimation, open)));
+
+    expect(found).toBeGreaterThan(-1);
+    expect(body).not.toMatch(/border-radius\s*:/);
+    expect(body).not.toContain('--blok-radius-inner');
+    expect(body).not.toContain('--blok-radius-dialog');
+  });
+
+  it('the search field at a card corner keeps the field role, not the card inner radius', () => {
     const body = squash(ruleBody(popoverAnimation, '[data-blok-popover-container] > [data-blok-field]'));
 
-    expect(body).toContain('border-radius: var(--blok-radius-inner, var(--blok-radius-field));');
+    expect(body).toContain('border-radius: var(--blok-radius-field);');
+    expect(body).not.toContain('--blok-radius-inner');
   });
 });
 
@@ -157,7 +165,7 @@ describe('field and slash search', () => {
       'rounded-(--blok-radius-control)',
       'rounded-(--blok-radius-control)',
     ]);
-    expect(squash(ruleBody(slashSearch, '[data-blok-popover-scrollbar]'))).toContain('border-radius: var(--blok-radius-pill);');
+    expect(squash(ruleBody(slashSearch, '[data-blok-scroll-thumb]'))).toContain('border-radius: var(--blok-radius-pill);');
   });
 });
 
@@ -190,8 +198,8 @@ describe('popover family sources use only radius roles', () => {
     }
   );
 
-  it('the tooltip is a control and the link hover card is a surface', () => {
-    expect(roundedTokens(readSource('src/components/utils/tooltip.ts'))).toEqual(['rounded-(--blok-radius-control)']);
+  it('the tooltip and the link hover card are surfaces', () => {
+    expect(roundedTokens(readSource('src/components/utils/tooltip.ts'))).toEqual(['rounded-(--blok-radius-surface)']);
     expect(roundedTokens(readSource('src/components/utils/link-hover-card.ts'))).toEqual([
       INNER_ITEM,
       'rounded-(--blok-radius-surface)',

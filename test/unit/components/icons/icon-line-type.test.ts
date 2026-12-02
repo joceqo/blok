@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  IconBold, IconItalic, IconUnderline, IconClearFormat, IconStrikethrough,
-  IconHeading, IconH1, IconH2, IconH3, IconH4, IconH5, IconH6,
-  IconToggleH1, IconToggleH2, IconToggleH3, IconToggleH4, IconToggleH5, IconToggleH6,
-  IconListBulleted, IconListNumbered, IconListChecklist, IconToggleList,
-  IconQuote, IconTextSizeSmall, IconTextSizeLarge, IconSuperscript, IconSubscript,
+  IconBold20, IconItalic20, IconUnderline20, IconClearFormat20, IconStrikethrough20,
+  IconH120, IconH220, IconH320, IconH420, IconH520, IconH620,
+  IconToggleH120, IconToggleH220, IconToggleH320, IconToggleH420, IconToggleH520, IconToggleH620,
+  IconListBulleted20, IconListNumbered20, IconListChecklist20, IconToggleList20,
+  IconQuote20, IconTextSizeSmall20, IconTextSizeLarge20, IconSuperscript20, IconSubscript20,
 } from '../../../../src/components/icons';
 
 type Point = { x: number; y: number };
@@ -137,9 +137,12 @@ const boxOf = (points: Point[]): Box => {
 
 // Keyline coordinates snap to 0.25, so a scaled copy may miss by up to one step.
 const SNAP = 0.25;
-const CAP = 4.5;
-const BASELINE = 15.5;
-const H = 'M3.5 4.5v11M10 4.5v11M3.5 10h6.5';
+const CAP = 4;
+const BASELINE = 16;
+// Lone letters fill the box; the heading H and the digits keep the shorter band.
+const LETTER_CAP = 3.5;
+const LETTER_BASELINE = 16.5;
+const H = 'M3.5 4v12M9.5 4v12M3.5 10h6';
 
 const pathsOf = (icon: string): SVGPathElement[] =>
   Array.from(new DOMParser().parseFromString(icon, 'image/svg+xml').querySelectorAll('path'));
@@ -160,8 +163,8 @@ const rulesOf = (icon: string): string => {
   return rules?.getAttribute('d') ?? '';
 };
 
-const headings = [IconH1, IconH2, IconH3, IconH4, IconH5, IconH6];
-const toggles = [IconToggleH1, IconToggleH2, IconToggleH3, IconToggleH4, IconToggleH5, IconToggleH6];
+const headings = [IconH120, IconH220, IconH320, IconH420, IconH520, IconH620];
+const toggles = [IconToggleH120, IconToggleH220, IconToggleH320, IconToggleH420, IconToggleH520, IconToggleH620];
 
 describe('Blok Line type family', () => {
   beforeEach(() => {
@@ -173,17 +176,17 @@ describe('Blok Line type family', () => {
   });
 
   it('uses the Keyline B with one spine and a middle bar drawn once', () => {
-    const d = pathOf(IconBold);
+    const d = pathOf(IconBold20);
 
-    expect(d).toBe('M6 10h5a2.75 2.75 0 0 1 0 5.5H6V4.5h4.5a2.75 2.75 0 0 1 0 5.5');
+    expect(d).toBe('M6 9.5h4.5a3.5 3.5 0 0 1 0 7H6V3.5h4a3 3 0 0 1 0 6');
     expect(d.match(/[vV]/g)).toHaveLength(1);
     expect(d).not.toMatch(/[zZ]/);
   });
 
   it('draws all six heading levels on the one Keyline H with the house digit weight', () => {
-    expect(pathOf(IconH1, 1)).toBe('M13.25 10.75 15 9.5v6');
-    expect(pathOf(IconH2, 1)).toBe('M12.75 11a1.6 1.6 0 0 1 3.2.1c0 .75-.5 1.2-1.1 1.75L12.75 15.5h3.5');
-    expect(pathOf(IconH3, 1)).toBe('M12.75 9.5h3.25l-1.75 2.5a1.75 1.75 0 1 1-1.5 2.75');
+    expect(pathOf(IconH120, 1)).toBe('M13.5 11l2.75-2.25V16');
+    expect(pathOf(IconH220, 1)).toBe('M12.75 10.75a2 2 0 0 1 4 0c0 .75-.5 1.5-1.25 2l-2.75 3.25h4.25');
+    expect(pathOf(IconH320, 1)).toBe('M12.75 8.75h3.75l-2 3.25a2 2 0 1 1-1.75 3');
 
     for (const icon of headings) {
       expect(pathOf(icon)).toBe(H);
@@ -195,73 +198,75 @@ describe('Blok Line type family', () => {
     for (const icon of toggles) {
       const h = boxOf(inkOf(pathOf(icon, 1)));
 
-      expect(pathOf(icon)).toBe(pathOf(IconToggleH1));
-      expect(pathOf(icon, 1)).toBe(pathOf(IconToggleH1, 1));
+      expect(pathOf(icon)).toBe(pathOf(IconToggleH120));
+      expect(pathOf(icon, 1)).toBe(pathOf(IconToggleH120, 1));
       expect([h.top, h.bottom]).toStrictEqual([CAP, BASELINE]);
       expect(pathsOf(icon).at(-1)?.getAttribute('stroke-width')).toBe('1.25');
     }
   });
 
-  it('uses the same cap and baseline for inline letters and the plain heading', () => {
-    expect(pathOf(IconItalic)).toBe('M8.5 4.5h6M5.5 15.5h6M12 4.5l-4 11');
-    expect(pathOf(IconHeading)).toBe('M6.75 4.5v11M13.25 4.5v11M6.75 10h6.5');
+  it('uses the same cap and baseline for every inline letter', () => {
+    expect(pathOf(IconItalic20)).toBe('M8.75 3.5h6M5.25 16.5h6M11.75 3.5l-3.5 13');
 
-    for (const icon of [IconBold, IconItalic, IconUnderline, IconClearFormat, IconHeading]) {
+    for (const icon of [IconBold20, IconItalic20, IconUnderline20, IconClearFormat20]) {
       const box = boxOf(pathsOf(icon).flatMap(path => inkOf(path.getAttribute('d') ?? '')));
 
-      expect([box.top, box.bottom]).toStrictEqual([CAP, BASELINE]);
+      expect([box.top, box.bottom]).toStrictEqual([LETTER_CAP, LETTER_BASELINE]);
     }
   });
 
   it('keeps the S on the letterform cap and baseline around its centered strike', () => {
-    const all = pathsOf(IconStrikethrough);
+    const all = pathsOf(IconStrikethrough20);
 
     expect(all).toHaveLength(3);
-    expect(pathOf(IconStrikethrough)).toBe('M4 10h12');
-    expect(boxOf(inkOf(pathOf(IconStrikethrough, 1))).top).toBeCloseTo(CAP, 10);
-    expect(boxOf(inkOf(pathOf(IconStrikethrough, 2))).bottom).toBeCloseTo(BASELINE, 10);
+    expect(pathOf(IconStrikethrough20)).toBe('M3.5 10h13');
+    expect(boxOf(inkOf(pathOf(IconStrikethrough20, 1))).top).toBeCloseTo(LETTER_CAP, 10);
+    expect(boxOf(inkOf(pathOf(IconStrikethrough20, 2))).bottom).toBeCloseTo(LETTER_BASELINE, 10);
   });
 
   it.each([
-    ['bulleted', IconListBulleted],
-    ['checklist', IconListChecklist],
-  ])('%s list shares three evenly spaced rows', (_name, icon) => {
-    expect(rulesOf(icon)).toBe('M9 5h7.5M9 10h7.5M9 15h7.5');
-  });
-
-  it.each([
-    ['numbered', IconListNumbered, 9],
-    ['toggle', IconToggleList, 10],
-  ])('%s list shares the two numbered-list rows', (_name, icon, left) => {
+    ['bulleted', IconListBulleted20],
+    ['checklist', IconListChecklist20],
+    ['numbered', IconListNumbered20],
+    ['toggle', IconToggleList20],
+  ])('%s list shares the same two rows as its 16', (_name, icon) => {
     const points = inkOf(rulesOf(icon));
 
-    expect(points.map(p => p.y)).toStrictEqual([6.5, 6.5, 13.5, 13.5]);
-    expect(points.map(p => p.x)).toStrictEqual([left, 16.5, left, 16.5]);
+    expect(points.map(p => p.y)).toStrictEqual([5.75, 5.75, 14.25, 14.25]);
+    expect(points.map(p => p.x)).toStrictEqual([10, 16.5, 10, 16.5]);
   });
 
   it('uses the two Keyline numbered markers at the house weight', () => {
-    expect(pathOf(IconListNumbered, 1)).toBe('M3.75 5.25l1.25-.75v4M3.5 12a1.25 1.25 0 0 1 2.5.1c0 .6-.4.95-.85 1.4L3.5 15h2.75');
-    expect(pathsOf(IconListNumbered)[1]?.getAttribute('stroke-width')).toBe('1.25');
+    expect(pathOf(IconListNumbered20, 1)).toBe('M3.75 4.5l1.5-.75V8M3.5 13.5a1.5 1.5 0 0 1 3 0c0 .625-.5 1-1 1.5L3.5 16.25h3');
+    expect(pathsOf(IconListNumbered20)[1]?.getAttribute('stroke-width')).toBe('1.25');
   });
 
-  it('centers the three bullets beside their rows without crowding the text', () => {
-    const doc = new DOMParser().parseFromString(IconListBulleted, 'image/svg+xml');
+  it('centers the two bullets beside their rows without crowding the text', () => {
+    const doc = new DOMParser().parseFromString(IconListBulleted20, 'image/svg+xml');
     const bullets = Array.from(doc.querySelectorAll('circle'));
+    const rows = inkOf(rulesOf(IconListBulleted20));
 
-    expect(bullets).toHaveLength(3);
-    expect(bullets.map((bullet) => Number(bullet.getAttribute('cy')))).toEqual([5, 10, 15]);
+    expect(bullets).toHaveLength(2);
+    expect(bullets.map((bullet) => Number(bullet.getAttribute('cy')))).toEqual([rows[0].y, rows[2].y]);
 
     for (const bullet of bullets) {
       const right = Number(bullet.getAttribute('cx')) + Number(bullet.getAttribute('r'));
 
-      expect(9 - 0.625 - right).toBeGreaterThanOrEqual(2);
+      expect(rows[0].x - 0.625 - right).toBeGreaterThanOrEqual(2);
     }
   });
 
-  it('keeps the approved tapered quotation marks, the second one moved sideways', () => {
-    const [first, second] = [pathOf(IconQuote), pathOf(IconQuote, 1)];
+  it('keeps each checklist tick a clear unit before its row', () => {
+    const ticks = inkOf(pathOf(IconListChecklist20, 1));
+    const rows = inkOf(rulesOf(IconListChecklist20));
 
-    expect(first).toBe('M4.5 11.5C4.5 8.6 5.9 6.9 8.4 6.3A.6 .6 0 0 1 8.65 7.45C7.1 7.85 6.2 8.55 5.85 9.75A2.25 2.25 0 1 1 4.5 11.5Z');
+    expect(rows[0].x - 0.625 - (Math.max(...ticks.map(p => p.x)) + 0.625)).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps the approved tapered quotation marks, the second one moved sideways', () => {
+    const [first, second] = [pathOf(IconQuote20), pathOf(IconQuote20, 1)];
+
+    expect(first).toBe('M3.25 11.75C3.25 8 5 5.75 8.25 5A.75 .75 0 0 1 8.5 6.5C6.75 7 5.5 8 5 9.5A3 3 0 1 1 3.25 11.75Z');
     const a = inkOf(first);
     const b = inkOf(second);
     const shift = b[0].x - a[0].x;
@@ -275,18 +280,21 @@ describe('Blok Line type family', () => {
   });
 
   it('draws superscript and subscript numerals at the same weight as the letter', () => {
-    for (const icon of [IconSuperscript, IconSubscript]) {
+    for (const icon of [IconSuperscript20, IconSubscript20]) {
       expect(pathsOf(icon)[0]?.getAttribute('stroke-width')).toBe('1.25');
       expect(pathsOf(icon)[1]?.getAttribute('stroke-width')).toBe('1.25');
     }
   });
 
-  it('makes text size choices scaled versions of the same A', () => {
-    const large = inkOf(pathOf(IconTextSizeLarge));
-    const small = inkOf(pathOf(IconTextSizeSmall));
+  it('makes text size choices scaled versions of the same A, both centred on the canvas', () => {
+    const large = inkOf(pathOf(IconTextSizeLarge20));
+    const small = inkOf(pathOf(IconTextSizeSmall20));
     const scale = (boxOf(small).bottom - boxOf(small).top) / (boxOf(large).bottom - boxOf(large).top);
 
-    expect([boxOf(large).top, boxOf(large).bottom]).toStrictEqual([CAP, BASELINE]);
+    for (const box of [boxOf(large), boxOf(small)]) {
+      expect((box.top + box.bottom) / 2).toBe(10);
+      expect((box.left + box.right) / 2).toBe(10);
+    }
     expect(scale).toBeLessThan(1);
     expect(small).toHaveLength(large.length);
 

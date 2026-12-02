@@ -40,11 +40,10 @@ describe('database chart and feed styles', () => {
     expect(fallback).toBe(light);
   });
 
-  it('uses the measured feed card: 692 wide, 16px padding, 12px radius, two-layer shadow, 26px title', () => {
+  it('uses the measured feed card: 692 wide, 16px padding, block radius, two-layer shadow, 26px title', () => {
     expect(ruleBody('[data-blok-database-feed-card]')).toMatch(/max-inline-size:\s*692px/);
     expect(ruleBody('[data-blok-database-feed-card]')).toContain('padding: var(--blok-space-4)');
-    // Measured 12px: the dialog role is the 12px step of the radius scale.
-    expect(ruleBody('[data-blok-database-feed-card]')).toContain('border-radius: var(--blok-radius-dialog)');
+    expect(ruleBody('[data-blok-database-feed-card]')).toContain('border-radius: var(--blok-radius-block)');
     expect(ruleBody('[data-blok-database-feed-card]')).toContain('box-shadow: var(--blok-database-feed-card-shadow)');
     expect(css).toMatch(/--blok-database-feed-card-shadow:\s*rgba\(0, 0, 0, 0\.02\) 0 12px 32px, rgba\(0, 0, 0, 0\.05\) 0 0 0 1px/);
     expect(ruleBody('[data-blok-database-feed-title]')).toMatch(/font-size:\s*26px/);
@@ -250,7 +249,7 @@ describe('database chart and feed styles', () => {
     expect(chip).toContain('color: var(--blok-tooltip-font)');
     expect(chip).toContain('box-shadow: var(--blok-database-feed-see-more-shadow)');
     expect(css).toMatch(/--blok-database-feed-see-more-shadow:\s*rgba\(0, 0, 0, 0\.08\) 0 4px 12px -2px, rgba\(255, 255, 255, 0\.05\) 0 0 0 1px inset;/);
-    expect(ruleBody('[data-blok-database-feed-see-more] svg')).toContain('inline-size: 12px');
+    expect(ruleBody('[data-blok-database-feed-see-more] svg')).toContain('inline-size: 16px');
   });
 
   // notion-motion.md Round 47 §C: with no byline the chip and composer keep an 8 inset (card x + 24).

@@ -152,6 +152,8 @@ test('the column header\'s Decimal places is 250x210 too', async ({ page }) => {
   await openPanel(page);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  // The peek's menu fades out; until it is gone its Edit property row doubles the header menu's.
+  await expect(page.getByRole('menuitem', { name: 'Edit property' })).toHaveCount(0);
   await page.getByRole('columnheader', { name: 'Total' }).getByRole('button', { name: 'Total' }).click();
   await page.getByRole('menuitem', { name: 'Edit property' }).hover();
   await page.getByTestId('popover').locator('[data-blok-item-name="decimals"]').click();
@@ -233,7 +235,7 @@ test('a list flips above its row when less than 12px would be left under it', as
   expect(list.y + list.height).toBe(moved.y);
 });
 
-// §17.2: Notion's search input is 244x20, 18px in and 16px down; the rows start 52 down. 258 tall with 7 properties.
+// §17.2: Notion's search input is 244x20, 18px in and 16px down. The rows start 48 down: menu geometry 12 + 28 + 4 + 4.
 test('Target property\'s search field has Notion\'s size, so the list is Notion\'s height', async ({ page }) => {
   await openPanel(page);
   await page.locator('[data-blok-item-name="rollupProperty"]').click();
@@ -243,11 +245,11 @@ test('Target property\'s search field has Notion\'s size, so the list is Notion\
   const count = await page.locator('[data-blok-item-name^="rollupProperty-"]').count();
 
   expect({ x: (input?.x ?? 0) - list.x, y: (input?.y ?? 0) - list.y, width: input?.width, height: input?.height }).toEqual({ x: 18, y: 16, width: 244, height: 20 });
-  expect(first.y - list.y).toBe(52);
-  expect(list.height).toBe(52 + count * 29 - 1 + 4);
+  expect(first.y - list.y).toBe(48);
+  expect(list.height).toBe(48 + count * 29 - 1 + 4);
 });
 
-// notion-motion.md Round 83 §4: "Filter formats…" 14px, 156x20 at +18,+16; the first row 52 down.
+// notion-motion.md Round 83 §4: "Filter formats…" 14px, 156x20 at +18,+16. The first row is 48 down (menu geometry).
 test('Number format\'s search field is Notion\'s "Filter formats…" field', async ({ page }) => {
   await openPanel(page);
   await page.locator('[data-blok-item-name="numberFormat"]').click();
@@ -259,11 +261,10 @@ test('Number format\'s search field is Notion\'s "Filter formats…" field', asy
   await expect(field).toHaveAttribute('placeholder', 'Filter formats…');
   await expect(field).toHaveCSS('font-size', '14px');
   expect({ x: (input?.x ?? 0) - list.x, y: (input?.y ?? 0) - list.y, width: input?.width, height: input?.height }).toEqual({ x: 18, y: 16, width: 156, height: 20 });
-  expect(first.y - list.y).toBe(52);
+  expect(first.y - list.y).toBe(48);
 });
 
-// notion-motion.md Round 83 §4: Escape closes the list and leaves focus on the Number format row.
-// Blok's menus keep DOM focus on the list and mark the row with their keyboard cursor.
+// notion-motion.md Round 83 §4, R94 §1 #6: Escape closes the list and puts DOM focus on the Number format row.
 test('Escape on Number format puts focus back on its row', async ({ page }) => {
   await openPanel(page);
   const row = page.locator('[data-blok-item-name="numberFormat"]');
@@ -273,7 +274,7 @@ test('Escape on Number format puts focus back on its row', async ({ page }) => {
   await page.keyboard.press('Escape');
 
   await expect(page.locator('[data-blok-item-name^="format-"]')).toHaveCount(0);
-  await expect(page.locator('[data-blok-popover-items]:has([data-blok-item-name="numberFormat"])')).toBeFocused();
+  await expect(row).toBeFocused();
   await expect(row).toHaveAttribute('data-blok-focused', 'true');
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('[data-blok-item-name="decimals"]')).toHaveAttribute('data-blok-focused', 'true');
@@ -285,6 +286,8 @@ test('picking a currency keeps the Edit property flyout 300 wide and focused on 
   await openPanel(page);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  // The peek's menu fades out; until it is gone its Edit property row doubles the header menu's.
+  await expect(page.getByRole('menuitem', { name: 'Edit property' })).toHaveCount(0);
   await page.getByRole('columnheader', { name: 'Amount' }).getByRole('button', { name: 'Amount' }).click();
   await page.getByRole('menuitem', { name: 'Edit property' }).hover();
   const row = page.getByTestId('popover').locator('[data-blok-item-name="numberFormat"]');
@@ -296,7 +299,7 @@ test('picking a currency keeps the Edit property flyout 300 wide and focused on 
   await expect(page.locator('[data-blok-item-name^="format-"]')).toHaveCount(0);
   await expect(row).toContainText('Australian dollar');
   await expect(row).not.toContainText('(AUD)');
-  await expect(page.locator('[data-blok-popover-items]:has([data-blok-item-name="numberFormat"])')).toBeFocused();
+  await expect(row).toBeFocused();
   await expect(row).toHaveAttribute('data-blok-focused', 'true');
   expect((await listBox(page, 'numberFormat')).width).toBe(300);
   await page.keyboard.press('ArrowDown');
@@ -309,6 +312,8 @@ test('the longest Number format label keeps the Edit property flyout 300 wide', 
   await openPanel(page);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  // The peek's menu fades out; until it is gone its Edit property row doubles the header menu's.
+  await expect(page.getByRole('menuitem', { name: 'Edit property' })).toHaveCount(0);
   await page.getByRole('columnheader', { name: 'Amount' }).getByRole('button', { name: 'Amount' }).click();
   await page.getByRole('menuitem', { name: 'Edit property' }).hover();
   const row = page.getByTestId('popover').locator('[data-blok-item-name="numberFormat"]');
@@ -334,6 +339,8 @@ test('the Edit property flyout\'s Show as tiles are 8 apart', async ({ page }) =
   await openPanel(page);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
+  // The peek's menu fades out; until it is gone its Edit property row doubles the header menu's.
+  await expect(page.getByRole('menuitem', { name: 'Edit property' })).toHaveCount(0);
   await page.getByRole('columnheader', { name: 'Amount' }).getByRole('button', { name: 'Amount' }).click();
   await page.getByRole('menuitem', { name: 'Edit property' }).hover();
   await listBox(page, 'numberFormat');

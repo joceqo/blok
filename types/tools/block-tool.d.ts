@@ -18,8 +18,17 @@ export interface ToolboxPickContext {
   api: API;
   /** The block input "/" was typed in. Anchor a picker to it. */
   anchor: HTMLElement;
-  /** Aborts when the editor goes away. Settle the promise then. */
+  /** Aborts when the editor goes away, or the user leaves `search`. Settle the promise then. */
   signal: AbortSignal;
+  /**
+   * Lets the user type a search in the block, as with "/". The "/query" is
+   * removed and an otherwise empty block shows `placeholder`. Each change of
+   * the typed text reaches `onQuery`. The typed text is removed on a pick and
+   * stays as the block's text on a cancel. Keys still go to the block, so
+   * listen for the ones your picker needs. Missing when the block has no text
+   * field: show your own search field then.
+   */
+  search?: (placeholder: string, onQuery: (query: string) => void) => void;
 }
 
 /**
@@ -561,14 +570,12 @@ export interface BlockToolConstructable extends BaseToolConstructable {
    * CSS radius of the rounded frame this Tool draws at its outer edge, for
    * example `'var(--blok-radius-block)'`.
    *
-   * Core writes it on the block's content wrapper as `--blok-radius-frame`, and
-   * the block selection fill takes its radius from it, so the fill follows the
-   * frame's corners instead of a square behind them. A content wrapper does not
-   * inherit its parent's value, so nested blocks keep their own fill.
+   * Core writes it on the block's content wrapper as `--blok-radius-frame`, for
+   * the Tool's own styles to read. A content wrapper does not inherit its
+   * parent's value, so nested blocks keep their own.
    *
-   * Give the radius of the frame where it meets the content wrapper edge. If
-   * the frame is inset from the Tool's root, add that inset. Leave unset for a
-   * square block: the fill then uses `--blok-radius-control`.
+   * The block selection fill does not read it: every selected block gets the
+   * same flat `--blok-radius-selection` corner (4px), whatever its frame.
    *
    * @example
    * class Card {

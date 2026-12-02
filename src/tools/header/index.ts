@@ -21,7 +21,7 @@ import type {
 } from '../../../types';
 import type { MenuConfig } from '../../../types/tools/menu-config';
 import { DATA_ATTR } from '../../components/constants';
-import { IconH1, IconH2, IconH3, IconH4, IconH5, IconH6, IconToggleH1, IconToggleH2, IconToggleH3, IconToggleH4, IconToggleH5, IconToggleH6 } from '../../components/icons';
+import { IconH120, IconH220, IconH320, IconH420, IconH520, IconH620, IconToggleH120, IconToggleH220, IconToggleH320, IconToggleH420, IconToggleH520, IconToggleH620 } from '../../components/icons';
 import { findOwn } from '../../components/utils/own-element';
 import { getPlaceholderClasses, setupPlaceholder } from '../../components/utils/placeholder';
 import { twMerge } from '../../components/utils/tw';
@@ -41,12 +41,12 @@ import { overrideStatic } from '../../components/utils/override-static';
  * with the plain heading levels (H1-H6) everywhere they are offered.
  */
 const TOGGLE_HEADING_ICONS: Record<number, string> = {
-  1: IconToggleH1,
-  2: IconToggleH2,
-  3: IconToggleH3,
-  4: IconToggleH4,
-  5: IconToggleH5,
-  6: IconToggleH6,
+  1: IconToggleH120,
+  2: IconToggleH220,
+  3: IconToggleH320,
+  4: IconToggleH420,
+  5: IconToggleH520,
+  6: IconToggleH620,
 };
 
 /**
@@ -188,12 +188,12 @@ const defaultLevels = (): Array<{
   icon: string;
   styles: string;
 }> => [
-  { number: 1, tag: 'H1', nameKey: 'tools.header.heading1', name: `Heading ${1}`, icon: IconH1, styles: HEADER_LEVEL_CLASSES[1].join(' ') },
-  { number: 2, tag: 'H2', nameKey: 'tools.header.heading2', name: `Heading ${2}`, icon: IconH2, styles: HEADER_LEVEL_CLASSES[2].join(' ') },
-  { number: 3, tag: 'H3', nameKey: 'tools.header.heading3', name: `Heading ${3}`, icon: IconH3, styles: HEADER_LEVEL_CLASSES[3].join(' ') },
-  { number: 4, tag: 'H4', nameKey: 'tools.header.heading4', name: `Heading ${4}`, icon: IconH4, styles: HEADER_LEVEL_CLASSES[4].join(' ') },
-  { number: 5, tag: 'H5', nameKey: 'tools.header.heading5', name: `Heading ${5}`, icon: IconH5, styles: HEADER_LEVEL_CLASSES[5].join(' ') },
-  { number: 6, tag: 'H6', nameKey: 'tools.header.heading6', name: `Heading ${6}`, icon: IconH6, styles: HEADER_LEVEL_CLASSES[6].join(' ') },
+  { number: 1, tag: 'H1', nameKey: 'tools.header.heading1', name: `Heading ${1}`, icon: IconH120, styles: HEADER_LEVEL_CLASSES[1].join(' ') },
+  { number: 2, tag: 'H2', nameKey: 'tools.header.heading2', name: `Heading ${2}`, icon: IconH220, styles: HEADER_LEVEL_CLASSES[2].join(' ') },
+  { number: 3, tag: 'H3', nameKey: 'tools.header.heading3', name: `Heading ${3}`, icon: IconH320, styles: HEADER_LEVEL_CLASSES[3].join(' ') },
+  { number: 4, tag: 'H4', nameKey: 'tools.header.heading4', name: `Heading ${4}`, icon: IconH420, styles: HEADER_LEVEL_CLASSES[4].join(' ') },
+  { number: 5, tag: 'H5', nameKey: 'tools.header.heading5', name: `Heading ${5}`, icon: IconH520, styles: HEADER_LEVEL_CLASSES[5].join(' ') },
+  { number: 6, tag: 'H6', nameKey: 'tools.header.heading6', name: `Heading ${6}`, icon: IconH620, styles: HEADER_LEVEL_CLASSES[6].join(' ') },
 ];
 
 /**
@@ -991,11 +991,14 @@ export class Header implements BlockTool {
    * @returns The arrow element
    */
   private buildArrow(): HTMLElement {
-    const arrow = buildArrow(this._isOpen, () => this.toggleOpen(), { tooltip: createArrowTooltip() }, {
+    const textSizeClass = this.currentLevel.styles.match(/\btext-(?:xs|sm|base|lg|xl|\dxl)\b/)?.[0] ?? '';
+    // Chevron step nearest to the heading text: xl is 20 px, anything larger is 24 px.
+    const largeIconSize = textSizeClass === 'text-xl' ? 20 : 24;
+    const iconSize = /^text-(?:xl|\dxl)$/.test(textSizeClass) ? largeIconSize : 16;
+    const arrow = buildArrow(this._isOpen, () => this.toggleOpen(), { tooltip: createArrowTooltip(), iconSize }, {
       collapse: this.api.i18n.t('tools.toggle.ariaLabelCollapse'),
       expand: this.api.i18n.t('tools.toggle.ariaLabelExpand'),
     });
-    const textSizeClass = this.currentLevel.styles.match(/\btext-(?:xs|sm|base|lg|xl|\dxl)\b/)?.[0] ?? '';
 
     arrow.className = twMerge(arrow.className, 'absolute start-0 top-[calc(var(--blok-block-padding-top,7px)_+_0.65em)] -translate-y-1/2 mt-0', textSizeClass);
 

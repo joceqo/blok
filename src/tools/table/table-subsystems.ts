@@ -20,6 +20,8 @@ import {
   withPlainPageReferences,
 } from './table-cell-clipboard';
 import type { CellColorMode } from './table-cell-color-picker';
+import { TableEmojiLines } from './table-emoji-lines';
+import { TableRowSnap } from './table-row-snap';
 import { TableCellSelection } from './table-cell-selection';
 import type { CellMark, FillDirection, SelectionRange } from './table-cell-selection';
 import type { TableGrid } from './table-core';
@@ -47,7 +49,6 @@ import type { RowColAction } from './table-row-col-controls';
 import { TableScrollHaze } from './table-scroll-haze';
 import { scrollToInlineEnd } from './table-direction';
 import type { CellPlacement, ClipboardBlockData, TableCellsClipboard } from './types';
-import { movePlacementWithMotion } from './table-cell-placement-motion';
 import { BLOK_MIME_TYPE } from '../../components/modules/paste/constants';
 import { preprocessPastedHtml } from '../../components/modules/paste/preprocess-pasted-html';
 import { findOwn } from '../../components/utils/own-element';
@@ -160,6 +161,8 @@ export class TableSubsystems {
   private scrollHaze: TableScrollHaze | null = null;
   private gridPasteCleanup: (() => void) | null = null;
   private directionObserver: MutationObserver | null = null;
+  private emojiLines: TableEmojiLines | null = null;
+  private rowSnap: TableRowSnap | null = null;
   private pendingHighlight: PendingHighlight | null = null;
   /** Whether a drag's undo transaction is open (see {@link closeDragTransaction}). */
   private dragTransactionOpen = false;
@@ -204,6 +207,7 @@ export class TableSubsystems {
     this.initGridPasteListener(gridEl);
     this.initScrollHaze();
     this.observeDirection(gridEl);
+    this.watchEmojiLines(gridEl);
   }
 
   /**
@@ -213,6 +217,14 @@ export class TableSubsystems {
   public initScrollHazeOnly(gridEl: HTMLElement): void {
     this.initScrollHaze();
     this.observeDirection(gridEl);
+    this.watchEmojiLines(gridEl);
+  }
+
+  private watchEmojiLines(gridEl: HTMLElement): void {
+    this.emojiLines?.destroy();
+    this.emojiLines = new TableEmojiLines(gridEl);
+    this.rowSnap?.destroy();
+    this.rowSnap = new TableRowSnap(gridEl);
   }
 
   /**
@@ -239,6 +251,10 @@ export class TableSubsystems {
     this.gridPasteCleanup = null;
     this.directionObserver?.disconnect();
     this.directionObserver = null;
+    this.emojiLines?.destroy();
+    this.emojiLines = null;
+    this.rowSnap?.destroy();
+    this.rowSnap = null;
   }
 
   /**
@@ -1375,27 +1391,6 @@ export class TableSubsystems {
     clipboardData.setData('text/plain', buildClipboardPlainText(payload));
   }
 
-  private handleCellCopyViaButton(cells: HTMLElement[]): void {
-    const payload = this.buildCellClipboardPayload(cells);
-
-    if (payload === null) {
-      return;
-    }
-
-    const html = buildClipboardHtml(payload, getElementDirection(this.host.gridElement));
-    const plainText = buildClipboardPlainText(payload);
-
-    const htmlBlob = new Blob([html], { type: 'text/html' });
-    const textBlob = new Blob([plainText], { type: 'text/plain' });
-
-    void navigator.clipboard.write([
-      new ClipboardItem({
-        'text/html': htmlBlob,
-        'text/plain': textBlob,
-      }),
-    ]);
-  }
-
   /**
    * Toggle an inline mark across every block of every selected cell.
    *
@@ -1529,37 +1524,6 @@ export class TableSubsystems {
         }
       }
     });
-  }
-
-  private handleCellPlacementChange(cells: HTMLElement[], placement: CellPlacement): void {
-    const gridEl = this.host.gridElement;
-
-    if (!gridEl) {
-      return;
-    }
-
-    const containers = cells
-      .map(cell => cell.querySelector<HTMLElement>(`[${CELL_BLOCKS_ATTR}]`))
-      .filter((container): container is HTMLElement => container !== null);
-
-    // Only a user's pick glides; load, paste and undo apply placement instantly.
-    movePlacementWithMotion(containers, () => {
-      this.host.runTransactedStructuralOp(() => {
-        for (const cell of cells) {
-          const coord = getCellPosition(gridEl, cell);
-
-          if (!coord) {
-            continue;
-          }
-
-          this.applyCellPlacement(cell, coord.row, coord.col, placement === 'top-left' ? undefined : placement);
-        }
-      });
-    });
-
-    // The placement attribute sits on a mutation-free container, so no DOM
-    // record reports this change; dispatchChange is exempt from that scoring.
-    this.dispatchTableChange();
   }
 
   private dispatchTableChange(): void {
@@ -1725,17 +1689,8 @@ export class TableSubsystems {
       onCut: (cells, clipboardData) => {
         this.handleCellCopy(cells, clipboardData);
       },
-      onCopyViaButton: (cells) => {
-        this.handleCellCopyViaButton(cells);
-      },
       onColorChange: (cells, color, mode) => {
         this.handleCellColorChange(cells, color, mode);
-      },
-      onPlacementChange: (cells, placement) => {
-        this.handleCellPlacementChange(cells, placement);
-      },
-      getCellPlacement: (row, col) => {
-        return this.host.model.getCellPlacement(row, col);
       },
       getCellColor: (row, col) => {
         return this.host.model.getCellColor(row, col);
@@ -1759,15 +1714,15 @@ export class TableSubsystems {
       isMergedCell: (row, col) => {
         return this.host.model.isMergedCell(row, col);
       },
-      onSplitCell: (row, col) => {
+      onSplitCell: (range) => {
+        // One transaction, so unmerging several merges is one undo step.
         this.host.runTransactedStructuralOp(() => {
-          this.host.model.splitCell(row, col);
-          this.host.rebuildTableBody();
+          this.splitMergesInRegion(range.minRow, range.minCol, range.maxRow - range.minRow + 1, range.maxCol - range.minCol + 1);
           // Splitting frees the rows/columns again — refresh so their grips
           // become draggable.
           this.rowColControls?.refresh();
         });
-        this.focusCellAfterMenuAction(row, col);
+        this.focusCellAfterMenuAction(range.minRow, range.minCol);
       },
       getCellSpan: (row, col) => {
         return this.host.model.getCellSpan(row, col);

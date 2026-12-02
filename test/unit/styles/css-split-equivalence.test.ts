@@ -2129,6 +2129,14 @@ describe('main.css split — cascade-preserving equivalence', () => {
     const DATABASE_R329_BYTES = 401;
     // Lane r330: Round 115 the ring 2px outside a focused database menu row, and its list room. Net database.css growth against origin/main.
     const DATABASE_R330_BYTES = 1285;
+    // video.css: the frame clips instead of hiding overflow, so nothing can scroll the picture. Measured growth.
+    const VIDEO_FRAME_CLIP_BYTES = 103;
+    // tables.css + database.css: wide tables and databases scroll across the whole editor (measured growth).
+    const WIDE_BLOCK_BLEED_BYTES = 2_612;
+    // tables.css + colors.css + block-preview + main.css: tables take the reference look — cell box, grips, add bars, table menus, emoji lines, Chromium half-pixel rows (measured growth since 5cab89f5).
+    const TABLE_REFERENCE_LOOK_BYTES = 4_414;
+    // database.css + popover-animation.css + link-picker.css + video.css: menus line up on glyph ink (measured growth).
+    const MENU_INK_ALIGNMENT_BYTES = 7_658;
     // file.css: the object on a file card — pages, editor tab, filmstrip, record, folder, punch card (measured file.css growth).
     const FILE_CARD_OBJECT_BYTES = 27_626;
     // Fork additions against ffe3c76d3: custom emojis, cover gallery, date mentions
@@ -2138,6 +2146,8 @@ describe('main.css split — cascade-preserving equivalence', () => {
     const EMOJI_FILTER_KEYS_HIGHLIGHT_BYTES = 190;
     // emoji-picker.css: no hover fill on a filterKeys picker's cells, whose one highlight follows the pointer (measured growth).
     const EMOJI_FILTER_KEYS_HOVER_BYTES = 39;
+    // Every stylesheet that sizes icons: icons sit on 16, 20 or 24px, and a 24px icon keeps a 1.25px line (measured growth).
+    const ICON_SIZE_TRUE_BYTES = 4_169;
     const CEILING = Math.floor(PRE_SPLIT_BYTES * 1.4805) + 1_162 + 2_854 + 9_383 + 3_437 + 952
       + CONVERSION_TYPOGRAPHY_PICKER_BYTES + REMOTE_SELECTION_SHADE_BYTES + EQUATION_EDITING_CHIP_BYTES + INLINE_MENU_MOTION_BYTES
       + SLASH_PILL_SPAN_BYTES
@@ -2804,6 +2814,7 @@ describe('main.css split — cascade-preserving equivalence', () => {
       + TOC_NO_SCROLL_ANCHOR_BYTES
       + EMOJI_FILTER_KEYS_HIGHLIGHT_BYTES
       + EMOJI_FILTER_KEYS_HOVER_BYTES
+      + ICON_SIZE_TRUE_BYTES
       + BLOCK_MENU_QUIET_BYTES
       + LINK_PICKER_SHELF_BYTES
       + FIELD_FOCUS_RING_BYTES
@@ -2824,7 +2835,11 @@ describe('main.css split — cascade-preserving equivalence', () => {
       + DATABASE_R322_BYTES
       + DATABASE_R325_BYTES
       + DATABASE_R329_BYTES
-      + DATABASE_R330_BYTES;
+      + DATABASE_R330_BYTES
+      + VIDEO_FRAME_CLIP_BYTES
+      + WIDE_BLOCK_BLEED_BYTES
+      + TABLE_REFERENCE_LOOK_BYTES
+      + MENU_INK_ALIGNMENT_BYTES;
     const counted = new Set<string>();
     // A lazy entry holds no rules of its own, only the import of the sheet it loads.
     const actual = lazyEntries().reduce(

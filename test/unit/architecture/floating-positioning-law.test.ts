@@ -127,8 +127,9 @@ const ROOT_MOUNT_CLASSIFICATIONS: Record<string, string> = {
 const MANUAL_POSITION_CLASSIFICATIONS: Record<string, string> = {
   'tools/file/code-view.ts': 'The hover band and minimap window are positioned inside their own scroll box, from that box\'s own lines and scroll offset; nothing floats over other content.',
   'tools/file/pptx/renderer/TextRenderer.ts': 'Measures pptx text and bullet boxes to fit text to its shape; the rects size slide content, they never place a floating element.',
+  'tools/image/darkroom/dial.ts': 'Reads its own track rect to turn a pointer into a value; the thumb and fill are placed inside that track in percent. Nothing floats.',
   'tools/image/darkroom/markup-editor.ts': 'Markup selection box and text editor convert the camera plane rect into offsets local to the stage overlay they live in; refresh() re-places them on every camera paint and stage resize.',
-  'tools/image/index.ts': 'Snap guides are placed at container percentages inside the block root; the container width is read only for the readout px, not to position a floating root.',
+  'tools/image/alt-popover.ts': 'The alt field takes the place of its tag: same inline-start and bottom edge, sized from the picture. The shared engine only places beside an anchor, never over it. A position tracker re-places it on scroll and resize.',
   'tools/image/tone-sampler.ts': 'Reads control and picture rects only to find which pixels sit under each control; it positions nothing.',
   'tools/database/database-card-drawer.ts': 'The side peek handle\'s hint anchor converts the pointer y into an offset local to the handle it lives in; it is placed again on every pointer move and never mounts on body.',
   'tools/database/database-board-view.ts': 'The drag box is a fixed, pointer-events-none rectangle in client coordinates; it is re-placed from the pointer on every move and removed on pointerup. Card rects are read only to pick cards under it.',
@@ -143,8 +144,6 @@ const MANUAL_POSITION_CLASSIFICATIONS: Record<string, string> = {
   'components/modules/rectangleSelection.ts': 'Selection rectangle converts pointer coordinates into its measured local overlay container.',
   'components/modules/toolbar/inline/toolbar-ghost.ts': 'Fading copy of the inline toolbar, placed once at the toolbar\'s measured spot beside its wrapper and removed within 400ms; it never tracks movement.',
   'components/modules/toolbar/index.ts': 'Editor-owned toolbar wrapper uses locally resolved offsets supplied by the toolbar positioner.',
-  'components/modules/toolbar/move-wire.ts': 'The Move to wire is an svg inside the picker popover, so it scrolls with it. It turns the block, panel and row rects into svg-local path points on each row change, spring frame and window resize, and is removed when the picker closes.',
-  'components/modules/toolbar/move-flight.ts': 'Not a floating surface: it reads a moved block\'s height once to fold the holder to zero in place, then puts the inline styles back.',
   'components/modules/toolbar/positioning.ts': 'Toolbar geometry is converted into offsets local to the editor-owned wrapper.',
   'components/utils/link-hover-card.ts': 'Fixed top-layer hover card continuously tracks its live anchor and viewport bounds.',
   'components/utils/notifier/draw.ts': 'Toast exit ghosts subtract the card rect from each part rect and write offsets inside the card; they fade out and are removed.',
@@ -205,6 +204,8 @@ const DYNAMIC_STYLE_ACCESS_CLASSIFICATIONS: Record<string, string> = {
   'components/modules/assistant/live-preview.ts': 'Copies the anchor holder\'s font-size, font-family and color, and the rewritten field\'s type and padding properties, onto its wrapper-local preview box.',
   'tools/file/docx/props.ts': 'Applies the Word preview\'s run and paragraph CSS maps; keys come from fixed property tables, never from the document, and no key is a position or offset.',
   'tools/file/docx/table.ts': 'Writes per-edge border and padding properties on Word preview table cells from a fixed side list; values are validated lengths and hex colours.',
+  'tools/table/table-bleed.ts': 'Writes two named custom properties, how far the editor runs past the table on each side; tables.css turns them into the scroller\'s margins and padding, never a coordinate.',
+  'tools/table/table-selection-tint.ts': 'Writes four named custom properties, the selection tint\'s insets inside its own block\'s content box; main.css reads them on the selection layer, which is not a floating element.',
   'tools/database/copy-ghost-radius.ts': 'Copies the board and column custom properties a drag ghost names (preview height, group tint/ring/accent) from its source onto the ghost; none set coordinates.',
 };
 
@@ -215,7 +216,6 @@ const SHARED_POSITION_CALL_CLASSIFICATIONS: Record<string, string> = {
   'tools/audio/cover-picker.ts': 'Uses shared absolute anchored placement and continuous position tracking.',
   'components/modules/pageTitle/cover-control.ts': 'Uses shared absolute anchored placement and continuous position tracking.',
   'tools/database/database-property-type-popover.ts': 'Uses shared fixed anchored placement and continuous position tracking.',
-  'tools/image/alt-popover.ts': 'Uses shared fixed anchored placement and continuous position tracking.',
   'tools/image/darkroom/markup-panel.ts': 'Shape picker uses shared fixed placement above its rail button and a position tracker while open.',
   'tools/page/hover-preview.ts': 'Uses shared fixed anchored placement and continuous position tracking.',
   'tools/table/table-operations.ts': 'Uses the shared pure resolver for a locally-contained table operation surface.',
@@ -224,6 +224,7 @@ const SHARED_POSITION_CALL_CLASSIFICATIONS: Record<string, string> = {
 const CAPTURE_SCROLL_CLASSIFICATIONS: Record<string, string> = {
   'components/ui/toolbox-preview.ts': 'Capture-phase scroll listener re-places the toolbox hover card when the menu list scrolls and closes it on any other scroll.',
   'components/utils/tooltip.ts': 'Capture-phase scroll listener intentionally dismisses the snapshot tooltip.',
+  'components/utils/scroll-thumb.ts': 'Capture-phase listener catches its own scroll area (scroll does not bubble, and a part inside it may be the one scrolling) and moves the thumb inside its host card; it places no floating surface.',
   'tools/file/preview-scroll-haze.ts': 'Capture-phase listener refreshes local file-preview scroll haze state.',
   'tools/table-of-contents/index.ts': 'Capture-phase listener marks which heading is being read as any scroller moves; the thumb sits at the row offset inside the nav, never at viewport coordinates.',
   'tools/database/database-filter-chip.ts': 'Capture-phase scroll listener dismisses the once-placed "Invalid date" message.',
@@ -245,7 +246,7 @@ const ROOT_SURFACE_CONTRACTS: Record<string, SurfaceContract> = {
   'tools/database/database-property-type-popover.ts': 'shared',
   'tools/database/database-filter-chip.ts': 'dismiss-on-scroll',
   'tools/database/database-comment-mention-menu.ts': 'dismiss-on-scroll',
-  'tools/image/alt-popover.ts': 'shared',
+  'tools/image/alt-popover.ts': 'tracked-manual',
   'tools/page/hover-preview.ts': 'shared',
 };
 
@@ -288,6 +289,7 @@ const TRACKED_VIRTUAL_POSITION_CLASSIFICATIONS: Record<string, string> = {
   'tools/database/database-table-menus.ts': 'openMenu passes the caller\'s point and its live element through to the popover.',
   'tools/database/index.ts': 'A board or gallery card\'s ⋯ menu opens at the click point: the point tracks the card.',
   'tools/link/paste-menu/controller.ts': 'Link-end rectangles track the inserted link block holder while open.',
+  'tools/table/table-cell-selection.ts': 'The cell menu opens with its corner on the pill centre: the point tracks the grid.',
   'tools/page/page-picker.ts': 'The `at` option passes the caller\'s corner and its live element through: the database Move to picker tracks the row it opened from.',
 };
 

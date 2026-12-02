@@ -148,7 +148,7 @@ import { relatedTabSources, thisPageFilter } from './layout-tab-relations';
 import { DatabaseKeyboard } from './database-keyboard';
 import { DatabaseTabBar, VIEW_ICONS } from './database-tab-bar';
 import { foldTitleRow } from './database-view-bar-fold';
-import { IconArrowDiagonal, IconCalendar, IconReplace, IconCreditCard, IconCurrency, IconDatabase, IconDatabaseInline, IconDatabaseLinked, IconFolderQuestion, IconFanDeck, IconPackage, IconPaintBrush, IconTicket, IconEmojiFlag, IconEmojiLightbulb, IconEmojiSmile, IconFileDoc, IconMap, IconMessage, IconTrash, IconCheck, IconChevronRight, IconDownload, IconImage, IconForm, IconViewForm, IconMergeCells, IconLock, IconPencil, IconExpandDiagonal, IconPageLayout, IconReturn, IconTable, IconTimeline, IconUpload, IconWand, IconInfo } from '../../components/icons';
+import { IconArrowDiagonal20, IconCalendar20, IconReplace20, IconCreditCard20, IconCurrency20, IconDatabase20, IconDatabaseInline20, IconDatabaseLinked20, IconFolderQuestion20, IconFanDeck20, IconPackage20, IconPaintBrush20, IconTicket20, IconEmojiFlag20, IconEmojiLightbulb20, IconEmojiSmile20, IconFileDoc20, IconMap20, IconMessage20, IconTrash20, IconCheck20, IconChevronRight20, IconDownload20, IconImage20, IconForm20, IconViewForm20, IconMergeCells20, IconLock20, IconPencil20, IconExpandDiagonal20, IconPageLayout20, IconTable20, IconTimeline20, IconUpload20, IconWand20, IconInfo20, IconReturn16, IconTrash16, IconCheck16, IconTimeline16, IconWand16, IconFileDoc16, IconEmojiLightbulb16, IconCalendar16, IconEmojiFlag16, IconMessage16, IconEmojiSmile16, IconMap16, IconDatabase16, IconTicket16, IconCurrency16, IconCreditCard16, IconPaintBrush16, IconPackage16, IconFanDeck16 } from '../../components/icons';
 import { PopoverDesktop } from '../../components/utils/popover';
 import type { PopoverDesktopParams } from '../../components/utils/popover/popover-desktop';
 import { PopoverItemType } from '../../components/utils/popover/components/popover-item';
@@ -343,13 +343,19 @@ const INTERACTION_END_EVENTS = ['focusout', 'pointerup', 'pointercancel', 'keyup
 const INITIAL_VIEW_KEY = 'initialView';
 
 /**
- * Template glyphs, after Notion's (research/33 §3.13). `feed` and `comment` both draw IconMessage,
+ * Template glyphs, after Notion's (research/33 §3.13). `feed` and `comment` both draw IconMessage20,
  * Blok's Feed view glyph. `database` stays for icons saved before a glyph existed.
  */
 const ICON_GLYPHS: Record<DatabaseIcon['glyph'], string> = {
-  check: IconCheck, timeline: IconTimeline, wand: IconWand, doc: IconFileDoc, idea: IconEmojiLightbulb, calendar: IconCalendar, flag: IconEmojiFlag,
-  comment: IconMessage, person: IconEmojiSmile, map: IconMap, database: IconDatabase,
-  ticket: IconTicket, feed: IconMessage, currency: IconCurrency, card: IconCreditCard, paintBrush: IconPaintBrush, package: IconPackage, fanDeck: IconFanDeck,
+  check: IconCheck20, timeline: IconTimeline20, wand: IconWand20, doc: IconFileDoc20, idea: IconEmojiLightbulb20, calendar: IconCalendar20, flag: IconEmojiFlag20,
+  comment: IconMessage20, person: IconEmojiSmile20, map: IconMap20, database: IconDatabase20,
+  ticket: IconTicket20, feed: IconMessage20, currency: IconCurrency20, card: IconCreditCard20, paintBrush: IconPaintBrush20, package: IconPackage20, fanDeck: IconFanDeck20,
+};
+/** The same glyphs drawn for the 16px slot before the title. */
+const ICON_GLYPHS_16: Record<DatabaseIcon['glyph'], string> = {
+  check: IconCheck16, timeline: IconTimeline16, wand: IconWand16, doc: IconFileDoc16, idea: IconEmojiLightbulb16, calendar: IconCalendar16, flag: IconEmojiFlag16,
+  comment: IconMessage16, person: IconEmojiSmile16, map: IconMap16, database: IconDatabase16,
+  ticket: IconTicket16, feed: IconMessage16, currency: IconCurrency16, card: IconCreditCard16, paintBrush: IconPaintBrush16, package: IconPackage16, fanDeck: IconFanDeck16,
 };
 const ICON_COLORS: ReadonlySet<string> = new Set<DatabaseIcon['color']>(['green', 'blue', 'gray', 'red', 'orange', 'yellow', 'purple', 'pink']);
 
@@ -693,11 +699,11 @@ export class DatabaseTool implements BlockTool {
   }
 
   /**
-   * notion-motion.md Round 65 §1: Notion's database block menu is 265 wide with 28px rows.
    * Round 66 §1: Move to Trash sits beside Duplicate, and no toast follows.
+   * No class or width: the menu keeps every block's look.
    */
-  public static get blockMenu(): { class: string; minWidth: string; trash: true; trashToast: false } {
-    return { class: 'blok-database-block-menu', minWidth: '265px', trash: true, trashToast: false };
+  public static get blockMenu(): { trash: true; trashToast: false } {
+    return { trash: true, trashToast: false };
   }
 
   /** Deleting a database deletes its rows, sources and comments. Promoting them would drop rows into the parent. */
@@ -1405,7 +1411,7 @@ export class DatabaseTool implements BlockTool {
     pill.append(t('tools.database.viewTypeTable'));
     glyph.setAttribute('data-blok-database-source-picker-glyph', '');
     glyph.setAttribute('aria-hidden', 'true');
-    glyph.innerHTML = IconFolderQuestion;
+    glyph.innerHTML = IconFolderQuestion20;
     caption.setAttribute('data-blok-database-source-picker-caption', '');
     caption.textContent = t('tools.database.csvNewTable');
     button.type = 'button';
@@ -1639,7 +1645,7 @@ export class DatabaseTool implements BlockTool {
         id: starter.id,
         name: t(starter.nameKey),
         description: t(starter.descriptionKey),
-        icon: ICON_GLYPHS[starter.glyph],
+        icon: ICON_GLYPHS_16[starter.glyph],
         tint: starter.tint,
         columns: starter.thumbnail.columns.map((key) => t(key)),
         // A status pill carries Notion's dot (findings-creation N07).
@@ -1946,7 +1952,7 @@ export class DatabaseTool implements BlockTool {
     label.setAttribute('data-blok-database-linked-title', '');
     label.setAttribute('data-database-id', target);
     arrow.setAttribute('data-blok-database-linked-arrow', '');
-    arrow.innerHTML = IconArrowDiagonal;
+    arrow.innerHTML = IconArrowDiagonal20;
     label.append(arrow, name);
     if (label instanceof HTMLAnchorElement) {
       // No href: the source is a block of this page, reached by scrolling.
@@ -2028,7 +2034,7 @@ export class DatabaseTool implements BlockTool {
       const name = document.createElement('span');
 
       arrow.setAttribute('data-blok-database-linked-arrow', '');
-      arrow.innerHTML = IconArrowDiagonal;
+      arrow.innerHTML = IconArrowDiagonal20;
       name.setAttribute('data-blok-database-source-name', '');
       el.replaceChildren(arrow, name);
     }
@@ -2470,9 +2476,9 @@ export class DatabaseTool implements BlockTool {
       view({ name: 'mapView', titleKey: 'mapView', layout: 'map', searchTerms: ['map view', 'map', 'place', 'location', 'database', 'view'], render: renderMapViewPreview, descriptionKey: 'toolbox.preview.mapView' }),
       // No "New database" panel (§3): the form opens on its builder.
       // research/28:43: the "/" Form entry draws inlineBlockDouble, not the Form tab's glyph.
-      view({ name: 'databaseForm', icon: IconViewForm, titleKey: 'tools.database.viewTypeForm', layout: 'form', searchTerms: ['form', 'survey', 'database'], render: renderFormPreview, descriptionKey: 'toolbox.preview.form' }),
+      view({ name: 'databaseForm', icon: IconViewForm20, titleKey: 'tools.database.viewTypeForm', layout: 'form', searchTerms: ['form', 'survey', 'database'], render: renderFormPreview, descriptionKey: 'toolbox.preview.form' }),
       {
-        icon: IconDatabaseInline,
+        icon: IconDatabaseInline20,
         titleKey: 'databaseInline',
         name: 'database',
         searchTerms: ['database', 'inline', 'database inline'],
@@ -2481,7 +2487,7 @@ export class DatabaseTool implements BlockTool {
         data: { [INITIAL_VIEW_KEY]: 'table' },
       },
       {
-        icon: IconDatabaseLinked,
+        icon: IconDatabaseLinked20,
         titleKey: 'linkedDatabase',
         name: 'linkedDatabase',
         searchTerms: ['linked', 'linked view', 'database', 'view'],
@@ -2644,7 +2650,7 @@ export class DatabaseTool implements BlockTool {
     return [{
       name: 'database-description',
       label: this.api.i18n.t(shown ? 'tools.database.hideDescription' : 'tools.database.addDescription'),
-      icon: IconInfo,
+      icon: IconInfo20,
       onActivate: () => {
         if (this.readOnly) {
           return;
@@ -2755,7 +2761,7 @@ export class DatabaseTool implements BlockTool {
     if (emoji !== '') {
       el.textContent = emoji;
     } else if (icon !== undefined) {
-      el.innerHTML = ICON_GLYPHS[icon.glyph];
+      el.innerHTML = ICON_GLYPHS_16[icon.glyph];
     }
     if (el.nextElementSibling !== this.titleElement) this.titleRowElement.insertBefore(el, this.titleElement);
     this.iconElement = el;
@@ -2906,14 +2912,14 @@ export class DatabaseTool implements BlockTool {
     // A locked database's menu has no Turn into page, Edit icon, Lock or Rename (notion-motion.md Round 67 §1).
     const locked = this.isLocked();
     const turnIntoPage: MenuConfigItem[] = locked || this.linked || databasePageHost(this.api) === null ? [] : [{
-      icon: IconReplace,
+      icon: IconReplace20,
       title: t('turnIntoPage'),
       name: 'database-turn-into-page',
       closeOnActivate: true,
       onActivate: (): void => void this.turnIntoPage(),
     }];
     const editIcon: MenuConfigItem[] = locked || !this.titleEditable() || this.sourceTitlesHidden ? [] : [{
-      icon: IconEmojiSmile,
+      icon: IconEmojiSmile20,
       title: this.api.i18n.t('tools.database.tableEditIcon'),
       name: 'database-edit-icon',
       closeOnActivate: true,
@@ -2921,14 +2927,14 @@ export class DatabaseTool implements BlockTool {
     }];
     // No closeOnActivate: core keeps the menu open and the block selected, as for a switch.
     const lock: MenuConfigItem[] = locked || this.structureDenied ? [] : [{
-      icon: IconLock,
+      icon: IconLock20,
       title: t(this.linked ? 'settingsLockViews' : 'settingsLockDatabase'),
       name: 'database-lock',
       isActive: (): boolean => this.structureLocked(),
       onActivate: (): void => this.setDatabaseLocked(!this.structureLocked()),
     }];
     const rename: MenuConfigItem[] = locked || !this.titleEditable() || this.sourceTitlesHidden ? [] : [{
-      icon: IconPencil,
+      icon: IconPencil20,
       title: t('renameView'),
       name: 'database-rename',
       closeOnActivate: true,
@@ -2937,7 +2943,7 @@ export class DatabaseTool implements BlockTool {
     // Hidden, not disabled: Notion's menu has no disabled row (Round 64 §4). A lock set
     // from this open menu leaves the row, so the click checks again.
     const merge: MenuConfigItem[] = this.structureLocked() ? [] : [{
-      icon: IconMergeCells,
+      icon: IconMergeCells20,
       title: t('csvMerge'),
       name: 'database-merge-csv',
       closeOnActivate: true,
@@ -2947,7 +2953,7 @@ export class DatabaseTool implements BlockTool {
     }];
     const open = this.fullPageOpener();
     const openAsPage: MenuConfigItem[] = open === undefined ? [] : [{
-      icon: IconExpandDiagonal,
+      icon: IconExpandDiagonal20,
       title: t('openAsPage'),
       name: 'database-open-as-page',
       closeOnActivate: true,
@@ -2957,7 +2963,7 @@ export class DatabaseTool implements BlockTool {
     // Same link as a row's New tab: a `#<id>?full` hash opens the full page on load.
     // A host that opens full pages itself gives no link.
     const openInNewTab: MenuConfigItem[] = open === undefined || this.config.openFullPage !== undefined ? [] : [{
-      icon: IconArrowDiagonal,
+      icon: IconArrowDiagonal20,
       title: this.api.i18n.t('tools.file.previewOpenInNewTab'),
       name: 'database-open-in-new-tab',
       closeOnActivate: true,
@@ -5578,7 +5584,7 @@ export class DatabaseTool implements BlockTool {
       role: 'dialog',
       primary: true,
       dismissAs: true,
-      art: [IconTable, IconChevronRight, IconForm],
+      art: [IconTable20, IconChevronRight20, IconForm20],
       directionSource: this.element,
       signal: abort.signal,
     }).then((create) => {
@@ -5685,7 +5691,7 @@ export class DatabaseTool implements BlockTool {
       cancelLabel: t('tools.database.layoutCancel'),
       destructive: true,
       filled: true,
-      art: [IconTrash],
+      art: [IconTrash20],
       closeLabel: t('tools.database.close'),
       largeTitle: true,
       directionSource: this.element,
@@ -5978,7 +5984,7 @@ export class DatabaseTool implements BlockTool {
       missing.setAttribute('data-blok-database-source-missing', '');
       missing.setAttribute('role', 'status');
       icon.setAttribute('data-blok-database-source-missing-icon', '');
-      icon.innerHTML = IconTrash;
+      icon.innerHTML = IconTrash16;
       text.textContent = this.api.i18n.t('tools.database.linkedSourceMissing');
       missing.append(icon, text);
 
@@ -7114,7 +7120,7 @@ export class DatabaseTool implements BlockTool {
     return {
       testId: 'database-settings-customize-layout',
       label: this.api.i18n.t('tools.database.layoutCustomizePage'),
-      icon: IconPageLayout,
+      icon: IconPageLayout20,
       onClick: () => {
         const first = this.viewRowOrder()[0];
 
@@ -7140,7 +7146,7 @@ export class DatabaseTool implements BlockTool {
       actions.push({
         testId: 'database-settings-chart-save',
         label: t('chartSaveAs'),
-        icon: IconImage,
+        icon: IconImage20,
         page: () => chartExportPage({
           t,
           copy: (background) => this.copyChart(background),
@@ -7148,15 +7154,15 @@ export class DatabaseTool implements BlockTool {
         }),
       });
     }
-    actions.push({ testId: 'database-settings-csv-export', label: t('csvExport'), icon: IconDownload, moreSettings: true, onClick: () => this.downloadCsv() });
+    actions.push({ testId: 'database-settings-csv-export', label: t('csvExport'), icon: IconDownload20, moreSettings: true, onClick: () => this.downloadCsv() });
     if (!this.readOnly) {
       actions.push(
         // A new database goes beside the block on the page, never inside a holder as a stray source.
-        { testId: 'database-settings-csv-import', label: t('csvImport'), icon: IconUpload, moreSettings: true, onClick: () => this.openCsvImport((file, targets, settings) => this.viewOwner().importCsv(file.text, file.name, targets, settings)) },
+        { testId: 'database-settings-csv-import', label: t('csvImport'), icon: IconUpload20, moreSettings: true, onClick: () => this.openCsvImport((file, targets, settings) => this.viewOwner().importCsv(file.text, file.name, targets, settings)) },
         {
           testId: 'database-settings-csv-merge',
           label: t('csvMerge'),
-          icon: IconMergeCells,
+          icon: IconMergeCells20,
           moreSettings: true,
           disabled: this.structureLocked(),
           onClick: () => this.openCsvMerge(),
@@ -11395,7 +11401,7 @@ export class DatabaseTool implements BlockTool {
     // notion-motion.md Round 16 §3: a 12x16 "↵" after the label.
     enter.setAttribute('data-blok-database-new-group-enter', '');
     enter.setAttribute('aria-hidden', 'true');
-    enter.innerHTML = IconReturn;
+    enter.innerHTML = IconReturn16;
     done.appendChild(enter);
     done.addEventListener('click', submit);
     wrap.append(input, done);

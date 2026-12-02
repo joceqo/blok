@@ -135,27 +135,9 @@ describe('Blok Line media completion', () => {
     vi.restoreAllMocks();
   });
 
-  it('crop is two rounded L rails, a half turn apart, crossing near each corner', () => {
-    const paths = Array.from(svgOf(Icons.IconCrop).querySelectorAll('path'));
-    const [first, second] = subpathsOf(paths[0]);
-    const corners = segmentsOf(paths[0].getAttribute('d') ?? '').filter(({ cmd }) => cmd === 'A');
-
-    expect(paths).toHaveLength(1);
-    expect(corners.map(({ arc }) => arc?.rx)).toEqual([1, 1]);
-    expect([...second].reverse()).toEqual(first.map(([x, y]) => [20 - x, 20 - y]));
-    // The first rail's stem crosses the second rail's bar and runs a full stroke past it.
-    const [[stemX, stemTop]] = first;
-    const [[barStart, barY], [barEnd]] = second;
-
-    expect(stemX).toBeGreaterThan(barStart);
-    expect(stemX).toBeLessThan(barEnd);
-    expect(barY - stemTop).toBeGreaterThanOrEqual(2 * STROKE);
-    expect(stemX - barStart).toBeGreaterThanOrEqual(2 * STROKE);
-  });
-
-  it('reverses four equal fullscreen corners without adding diagonal shafts', () => {
-    const [expandedPath] = Array.from(svgOf(Icons.IconExpandFullscreen).querySelectorAll('path'));
-    const [contractedPath] = Array.from(svgOf(Icons.IconCollapseFullscreen).querySelectorAll('path'));
+  it('turns four equal fullscreen corners inside out without adding diagonal shafts', () => {
+    const [expandedPath] = Array.from(svgOf(Icons.IconExpandFullscreen20).querySelectorAll('path'));
+    const [contractedPath] = Array.from(svgOf(Icons.IconCollapseFullscreen20).querySelectorAll('path'));
     const expanded = subpathsOf(expandedPath);
     const contracted = subpathsOf(contractedPath);
     const boxOf = (points: Point[]): number[] => {
@@ -167,33 +149,40 @@ describe('Blok Line media completion', () => {
 
     expect(expanded).toHaveLength(4);
     expect(contracted).toHaveLength(4);
-    // Outward corners turn on the frame radius; inward ones are sharp.
-    segmentsOf(expandedPath.getAttribute('d') ?? '').filter(({ cmd }) => cmd === 'A')
-      .forEach(({ arc }) => expect(arc?.rx).toBe(2.5));
+    // Outward and inward corners both turn on the frame radius.
     [expandedPath, contractedPath].forEach((path) => {
+      const bends = segmentsOf(path.getAttribute('d') ?? '').filter(({ cmd }) => cmd === 'A');
+
+      expect(bends).toHaveLength(4);
+      bends.forEach(({ arc }) => expect(arc?.rx).toBe(2.5));
       segmentsOf(path.getAttribute('d') ?? '').filter(({ cmd }) => cmd === 'L').forEach(({ from, points: [[x, y]] }) => {
         expect(x === from[0] || y === from[1]).toBe(true);
       });
     });
     expanded.forEach((corner, index) => {
       const box = boxOf(corner);
-      const inner: Point = [
-        Math.abs(box[0] - 10) < Math.abs(box[2] - 10) ? box[0] : box[2],
-        Math.abs(box[1] - 10) < Math.abs(box[3] - 10) ? box[1] : box[3],
-      ];
+      const nearCentre = box[0] + box[2] < 20 ? box[2] : box[0];
+      const nearMiddle = box[1] + box[3] < 20 ? box[3] : box[1];
+      const inner: Point = [nearCentre, nearMiddle];
+      const outer: Point = [box[0] + box[2] - nearCentre, box[1] + box[3] - nearMiddle];
       const reverse = contracted[index];
+      // Both legs of a corner run along the edges that meet at `at`.
+      const legsMeetAt = (points: Point[], at: Point): boolean =>
+        points.every(([x, y]) => x === at[0] || y === at[1]);
 
       expect(box[2] - box[0]).toBe(box[3] - box[1]);
       expect(boxOf(reverse)).toEqual(box);
-      expect(reverse).toHaveLength(3);
-      expect(reverse[1]).toEqual(inner);
-      expect(new Set([reverse[0], reverse[2]].map(String))).toEqual(new Set([corner[0], corner[corner.length - 1]].map(String)));
+      expect(corner).toHaveLength(4);
+      expect(reverse).toHaveLength(4);
+      expect(legsMeetAt(corner, outer)).toBe(true);
+      expect(legsMeetAt(reverse, inner)).toBe(true);
+      expect(new Set([reverse[0], reverse[3]].map(String))).toEqual(new Set([corner[0], corner[3]].map(String)));
     });
   });
 
   it('mirrors filled seek triangles with a Keyline gap between them', () => {
-    const forward = Array.from(svgOf(Icons.IconPlayerForward).querySelectorAll('path'));
-    const backward = Array.from(svgOf(Icons.IconPlayerBackward).querySelectorAll('path'));
+    const forward = Array.from(svgOf(Icons.IconPlayerForward20).querySelectorAll('path'));
+    const backward = Array.from(svgOf(Icons.IconPlayerBackward20).querySelectorAll('path'));
 
     expect(forward).toHaveLength(2);
     expect(backward).toHaveLength(2);
@@ -212,8 +201,8 @@ describe('Blok Line media completion', () => {
   });
 
   it('paints the pause bars like the play triangle: filled and stroked, equal and centred', () => {
-    const play = svgOf(Icons.IconPlayerPlay).querySelector('path');
-    const bars = Array.from(svgOf(Icons.IconPlayerPause).querySelectorAll('path'));
+    const play = svgOf(Icons.IconPlayerPlay20).querySelector('path');
+    const bars = Array.from(svgOf(Icons.IconPlayerPause20).querySelectorAll('path'));
     const paint = (element: Element | null): (string | null)[] =>
       ['fill', 'stroke', 'stroke-width', 'stroke-linejoin'].map((name) => element?.getAttribute(name) ?? null);
 
@@ -238,8 +227,8 @@ describe('Blok Line media completion', () => {
   });
 
   it('shares a closed speaker cone with space before either sound or mute marks', () => {
-    const audible = Array.from(svgOf(Icons.IconPlayerVolume).querySelectorAll('path'));
-    const muted = Array.from(svgOf(Icons.IconPlayerVolumeMute).querySelectorAll('path'));
+    const audible = Array.from(svgOf(Icons.IconPlayerVolume20).querySelectorAll('path'));
+    const muted = Array.from(svgOf(Icons.IconPlayerVolumeMute20).querySelectorAll('path'));
     const speaker = audible[0].getAttribute('d') ?? '';
     const mouth = numbers(audible[0])[0];
     const stroke = Number(audible[0].getAttribute('stroke-width'));
@@ -252,47 +241,43 @@ describe('Blok Line media completion', () => {
     }
   });
 
-  it('splits the speed dial into equal segments around the needle hub, sized like the image accent', () => {
-    const speed = svgOf(Icons.IconPlayerSpeed);
+  it('draws the speed dial as one open gauge arc and a needle from its centre, like the 16', () => {
+    const speed = svgOf(Icons.IconPlayerSpeed20);
     const [dial, needle] = Array.from(speed.querySelectorAll('path'));
-    const hub = speed.querySelector('circle');
-    const imageAccent = svgOf(Icons.IconImage).querySelector('circle');
 
-    if (dial === undefined || needle === undefined || hub === null) {
+    if (dial === undefined || needle === undefined) {
       throw new Error('Missing speed dial');
     }
-    expect(hub.getAttribute('r')).toBe(imageAccent?.getAttribute('r'));
+    expect(speed.querySelectorAll('path')).toHaveLength(2);
+    expect(speed.querySelector('circle')).toBeNull();
 
-    const center: Point = [Number(hub.getAttribute('cx')), Number(hub.getAttribute('cy'))];
-    const arcs = segmentsOf(dial.getAttribute('d') ?? '').filter(({ cmd }) => cmd === 'A');
-    const radius = arcs[0].arc?.rx ?? 0;
-    const angle = ([x, y]: Point): number => Math.atan2(y - center[1], x - center[0]);
-    const sweeps = arcs.map(({ from, points: [to], arc }) => {
-      expect(arc?.rx).toBe(radius);
-      expect(Math.hypot(from[0] - center[0], from[1] - center[1])).toBeCloseTo(radius, 1);
-      expect(Math.hypot(to[0] - center[0], to[1] - center[1])).toBeCloseTo(radius, 1);
+    const segments = segmentsOf(dial.getAttribute('d') ?? '');
+    const [arc] = segments.filter(({ cmd }) => cmd === 'A');
+    const radius = arc.arc?.rx ?? 0;
+    const [from, to] = [arc.from, arc.points[0]];
 
-      return [angle(from), angle(to)];
-    });
-    const lengths = sweeps.map(([from, to]) => (to - from + 2 * Math.PI) % (2 * Math.PI));
-    const gaps = sweeps.slice(1).map(([from], index) => (from - sweeps[index][1] + 2 * Math.PI) % (2 * Math.PI));
+    expect(segments.map(({ cmd }) => cmd).join('')).toBe('MA');
+    // One large arc over the top, open at the bottom, its ends mirrored about x 10.
+    expect(arc.arc?.large).toBe(1);
+    expect(to[1]).toBe(from[1]);
+    expect(from[0] + to[0]).toBe(20);
+    const center: Point = [10, from[1] - Math.sqrt(radius * radius - (10 - from[0]) ** 2)];
+    // The dial opens at the bottom, so centre the visible arc, not the circle.
+    expect((center[1] - radius + from[1]) / 2).toBeCloseTo(10, 1);
+
     const [[needleStart, needleTip]] = subpathsOf(needle);
 
-    expect(arcs).toHaveLength(3);
-    // Arc ends are rounded to two decimals, so equal sweeps differ by about half a degree.
-    lengths.forEach(length => expect(length).toBeCloseTo(lengths[0], 1));
-    expect(gaps[0]).toBeCloseTo(gaps[1], 2);
-    expect(2 * radius * Math.sin(gaps[0] / 2) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    expect(arcs[0].from[0] + arcs[2].points[0][0]).toBeCloseTo(20, 5);
-    // The dial opens at the bottom, so centre the visible arc, not the hub.
-    expect((center[1] - radius + arcs[0].from[1]) / 2).toBeCloseTo(10, 1);
-    expect(needleStart).toEqual(center);
+    // The needle leans up and right at 45 degrees from beside the dial centre.
+    expect(needleTip[0] - needleStart[0]).toBe(needleStart[1] - needleTip[1]);
+    expect(Math.hypot(needleStart[0] - center[0], needleStart[1] - center[1])).toBeLessThanOrEqual(0.5);
     // The needle tip stays a full stroke inside the dial.
     expect(radius - Math.hypot(needleTip[0] - center[0], needleTip[1] - center[1]) - STROKE).toBeGreaterThanOrEqual(STROKE);
+    // The gap at the bottom stays wide open below the needle.
+    expect(to[0] - from[0] - STROKE).toBeGreaterThanOrEqual(CLEAR);
   });
 
   it('draws the loop as a racetrack whose arrowheads chase each other with a clear gap', () => {
-    const paths = Array.from(svgOf(Icons.IconPlayerLoop).querySelectorAll('path'));
+    const paths = Array.from(svgOf(Icons.IconPlayerLoop20).querySelectorAll('path'));
     const [[track, head], [secondTrack, secondHead]] = paths.map((path) => subpathsOf(path));
     const [bend] = segmentsOf(paths[0].getAttribute('d') ?? '').filter(({ cmd }) => cmd === 'A');
     const half = ([x, y]: Point): Point => [20 - x, 20 - y];
@@ -317,7 +302,7 @@ describe('Blok Line media completion', () => {
   });
 
   it('keeps music noteheads equal outlined rings and both stems parallel to the beam spacing', () => {
-    const svg = svgOf(Icons.IconMusic);
+    const svg = svgOf(Icons.IconMusic20);
     const heads = Array.from(svg.querySelectorAll('circle'));
     const beam = svg.querySelector('path');
 
@@ -340,11 +325,9 @@ describe('Blok Line media completion', () => {
     });
   });
 
-  it('closes the cloud and centres the failure cross inside it, clear of every edge', () => {
-    const svg = svgOf(Icons.IconUploadFailed);
+  it('closes the cloud and keeps the failure cross inside it, clear of every edge', () => {
+    const svg = svgOf(Icons.IconUploadFailed20);
     const [cloud, cross] = Array.from(svg.querySelectorAll('path'));
-    // Overlay icons are the 20-grid drawing scaled x1.2.
-    const scale = 1.2;
 
     if (cloud === undefined || cross === undefined) {
       throw new Error('Missing upload failure parts');
@@ -360,17 +343,22 @@ describe('Blok Line media completion', () => {
     expect(cloud.getAttribute('d')).toMatch(/z$/i);
     expect(arms).toHaveLength(2);
     expect(close(mid(arms[0]), mid(arms[1]))).toBe(true);
-    expect(mid(arms[0])[0]).toBeCloseTo(12, 5);
     arms.forEach(([[x0, y0], [x1, y1]]) => expect(Math.abs(x1 - x0)).toBeCloseTo(Math.abs(y1 - y0), 5));
-    // Everything stays inside the overlay drawing area (3–17 at 20 units); the slack covers
-    // two-decimal rounding of the scaled arcs.
+    // The cross sits within the cloud's width and height.
+    const [crossX, crossY] = mid(arms[0]);
+
+    expect(crossX).toBeGreaterThan(Math.min(...outline.map(([x]) => x)));
+    expect(crossX).toBeLessThan(Math.max(...outline.map(([x]) => x)));
+    expect(crossY).toBeGreaterThan(Math.min(...outline.map(([, y]) => y)));
+    expect(crossY).toBeLessThan(Math.max(...outline.map(([, y]) => y)));
+    // Everything stays inside the 3–17 drawing area; the slack covers two-decimal arc ends.
     [...outline, ...crossInk].forEach(([x, y]) => {
-      expect(Math.min(x, y)).toBeGreaterThanOrEqual(3 * scale - 0.05);
-      expect(Math.max(x, y)).toBeLessThanOrEqual(17 * scale + 0.05);
+      expect(Math.min(x, y)).toBeGreaterThanOrEqual(3 - 0.05);
+      expect(Math.max(x, y)).toBeLessThanOrEqual(17 + 0.05);
     });
-    // The cross keeps a scaled Keyline gap from the cloud outline.
+    // The cross keeps a Keyline gap from the cloud outline.
     const gap = Math.min(...crossInk.flatMap(([x, y]) => outline.map(([ox, oy]) => Math.hypot(x - ox, y - oy))));
 
-    expect(gap - stroke).toBeGreaterThanOrEqual(CLEAR * scale - 0.05);
+    expect(gap - stroke).toBeGreaterThanOrEqual(CLEAR);
   });
 });

@@ -3,7 +3,7 @@ import {TEAM_ROLES} from '../access-vocabulary';
 import {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {flushSync} from 'react-dom';
-import {IconPeople, IconSearch, IconCheck, IconChevronDown, IconLock, IconSliders} from '../../../src/components/icons';
+import {IconPeople20, IconSearch20, IconCheck20, IconChevronDown20, IconLock20, IconSliders20} from '../../../src/components/icons';
 import type {RemoteWorkspace} from '../workspace-registry';
 import type {TeamPageNavigation} from './teamspaces';
 import {TeamspaceIcon} from './teamspace-icon';
@@ -46,7 +46,7 @@ function Filter({label, value, onChange, options, icon}: {
   return <label className="teamspace-filter" data-active={value !== ''}>
     <span aria-hidden="true" dangerouslySetInnerHTML={{__html: icon}}/>
     <span aria-hidden="true">{options.find(([key]) => key === value)?.[1]}</span>
-    <span aria-hidden="true" dangerouslySetInnerHTML={{__html: IconChevronDown}}/>
+    <span aria-hidden="true" dangerouslySetInnerHTML={{__html: IconChevronDown20}}/>
     <select value={value} aria-label={label} onChange={event => onChange(event.target.value)}>
       {options.map(([key,text]) => <option value={key} key={key}>{text}</option>)}
     </select>
@@ -107,13 +107,13 @@ function Panel({client, workspace, navigation}: {client: TeamClient; workspace: 
       <Alert message={mutation.error}/>
       <section className="teamspace-directory"><h2>{shellText("Espaces d’équipe")}</h2><p>{shellText("Retrouvez ici les équipes auxquelles vous avez accès.")}</p>
         <div className="teamspace-toolbar">
-          <Filter label={shellText("Filtrer par adhésion")} icon={IconCheck} value={membership} onChange={setMembership} options={[['','Adhésion'],['joined','Mes équipes'],['other','Autres équipes']]}/>
-          <Filter label={shellText("Filtrer par propriétaire")} icon={IconPeople} value={owner} onChange={setOwner} options={[['','Propriétaire'], ...Array.from(owners)]}/>
-          <Filter label={shellText("Filtrer par accès")} icon={IconLock} value={access} onChange={setAccess} options={[['','Accès'],['default','Par défaut'],['invite','Sur invitation']]}/>
-          <Filter label={shellText("Filtrer par droits de gestion")} icon={IconSliders} value={management} onChange={setManagement} options={[['','Droits'],['edit','Gestion autorisée'],['read','Consultation']]}/>
+          <Filter label={shellText("Filtrer par adhésion")} icon={IconCheck20} value={membership} onChange={setMembership} options={[['','Adhésion'],['joined','Mes équipes'],['other','Autres équipes']]}/>
+          <Filter label={shellText("Filtrer par propriétaire")} icon={IconPeople20} value={owner} onChange={setOwner} options={[['','Propriétaire'], ...Array.from(owners)]}/>
+          <Filter label={shellText("Filtrer par accès")} icon={IconLock20} value={access} onChange={setAccess} options={[['','Accès'],['default','Par défaut'],['invite','Sur invitation']]}/>
+          <Filter label={shellText("Filtrer par droits de gestion")} icon={IconSliders20} value={management} onChange={setManagement} options={[['','Droits'],['edit','Gestion autorisée'],['read','Consultation']]}/>
           <span className="teamspace-toolbar-spacer"/>
           <button type="button" className="teamspace-icon-button" title={shellText("Rechercher")} aria-label={shellText("Rechercher un espace d’équipe")} aria-expanded={searching}
-            onClick={() => {setSearching(!searching); setQuery('');}} dangerouslySetInnerHTML={{__html: IconSearch}}/>
+            onClick={() => {setSearching(!searching); setQuery('');}} dangerouslySetInnerHTML={{__html: IconSearch20}}/>
           {data.canCreate && <button className="teamspace-primary" onClick={event => {returnFocus.current = event.currentTarget; setScene({kind:'create'});}}>{shellText("Nouvel espace d’équipe")}</button>}
         </div>
         {searching && <input className="teamspace-search" type="search" aria-label={shellText("Nom de l’espace d’équipe")} autoFocus placeholder={shellText("Rechercher un espace d’équipe…")} value={query} onChange={e => setQuery(e.target.value)}/>}

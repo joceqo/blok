@@ -1,6 +1,6 @@
 import type { I18n } from '../../../types/api';
 import { DATA_ATTR } from '../../components/constants/data-attributes';
-import { IconPlus } from '../../components/icons';
+import { IconPlus20 } from '../../components/icons';
 import { createTooltipContent } from '../../components/modules/toolbar/tooltip';
 import { hide as hideTooltip, onHover, showReadout } from '../../components/utils/tooltip';
 import { twMerge } from '../../components/utils/tw';
@@ -8,11 +8,17 @@ import { getElementDirection } from '../../components/utils/direction';
 import type { TextDirection } from '../../components/utils/direction';
 
 import { inlineAxis, measureLastColumnWidth, measureLastRowHeight, scrollToInlineEnd } from './table-direction';
+import { isTableBleeding } from './table-bleed';
 import { AUTO_SCROLL_GAIN_PER_SECOND, AUTO_SCROLL_VIEWPORT_BAND, COLUMN_HOLD_FIRST_STEP_MS, COLUMN_HOLD_STEP_MS, revealBottom, verticalPort } from './table-scroll-port';
 
 const ADD_ROW_ATTR = 'data-blok-table-add-row';
 const ADD_COL_ATTR = 'data-blok-table-add-col';
 const HIDE_DELAY_MS = 150;
+/** Space between the grid and each add bar. The bar overhangs the tool root's 20px end padding by 2px. */
+const ADD_BAR_GAP = 6;
+/** The add bars' hit area across the bar. */
+const ADD_BAR_HIT = 32;
+const ADD_BAR_OFFSET = `-${ADD_BAR_HIT + ADD_BAR_GAP}px`;
 const DRAG_THRESHOLD = 5;
 
 /**
@@ -183,29 +189,59 @@ export class TableAddControls {
   }
 
   /**
-   * Compute the visible pixel width for the add-row button when the grid has
-   * explicit pixel widths set. Accounts for scroll-container clipping.
+   * The grid's visible part along the inline axis, measured from the wrapper's
+   * inline start, and where the scroller ends. Null before layout (and in jsdom).
    */
-  private computeVisibleWidth(numericWidth: number, isInsideScrollContainer: boolean, scrollContainer: HTMLElement | null, direction: TextDirection): number {
-    if (!isInsideScrollContainer || scrollContainer === null) {
-      return numericWidth;
-    }
-
+  private visibleSpan(direction: TextDirection): { start: number; end: number; gridEnd: number; scrollEnd: number } | null {
+    const scroller = this.grid.parentElement;
     const wrapperRect = this.wrapper.getBoundingClientRect();
 
-    if (wrapperRect.width > 0) {
-      const axis = inlineAxis(direction);
-      const gridRect = this.grid.getBoundingClientRect();
-      const scrollRect = scrollContainer.getBoundingClientRect();
-
-      return Math.min(axis.end(gridRect), axis.end(scrollRect)) - axis.start(wrapperRect);
+    if (scroller === null || scroller === this.wrapper || wrapperRect.width <= 0) {
+      return null;
     }
 
-    if (scrollContainer.clientWidth > 0) {
-      return Math.min(numericWidth, scrollContainer.clientWidth);
+    const axis = inlineAxis(direction);
+    const gridRect = this.grid.getBoundingClientRect();
+    const scrollRect = scroller.getBoundingClientRect();
+    const origin = axis.start(wrapperRect);
+
+    return {
+      start: Math.max(axis.start(gridRect), axis.start(scrollRect)) - origin,
+      end: Math.min(axis.end(gridRect), axis.end(scrollRect)) - origin,
+      gridEnd: axis.end(gridRect) - origin,
+      scrollEnd: axis.end(scrollRect) - origin,
+    };
+  }
+
+  /**
+   * Fit the add-row bar under the grid's visible part, and put the add-column
+   * bar past the grid's end. A table that spans the editor ends its scroller at
+   * the editor's edge, so there the column bar hides while the grid's end is
+   * scrolled out of view, like Notion's: placed past the clip, it would stick
+   * out of the editor.
+   */
+  private placeToSpan(span: { start: number; end: number; gridEnd: number; scrollEnd: number }, isRtl: boolean): void {
+    this.addRowBtn.style.width = `${span.end - span.start}px`;
+    setInlineInsets(this.addRowBtn, isRtl, `${span.start}px`, '');
+
+    if (!isTableBleeding(this.wrapper)) {
+      this.addColBtn.style.visibility = '';
+      this.addColBtn.style.width = `${ADD_BAR_HIT}px`;
+      setInlineInsets(this.addColBtn, isRtl, `${span.end + ADD_BAR_GAP}px`, '');
+
+      return;
     }
 
-    return numericWidth;
+    const room = span.scrollEnd - span.gridEnd;
+    const endOutOfView = room < -1;
+    // With room for it, the bar keeps its gap and its hit area narrows to end at the
+    // scroller's end: the 16px bar is drawn at the hit area's start, so it still fits.
+    // Without (the text column reaches the editor's end), it hangs past, as on a nested table.
+    const width = !endOutOfView && room >= ADD_BAR_HIT ? Math.min(ADD_BAR_HIT, room - ADD_BAR_GAP) : ADD_BAR_HIT;
+
+    this.addColBtn.style.visibility = endOutOfView && this.dragState?.axis !== 'col' ? 'hidden' : '';
+    this.addColBtn.style.width = `${width}px`;
+    setInlineInsets(this.addColBtn, isRtl, `${endOutOfView ? span.scrollEnd - ADD_BAR_HIT : span.gridEnd + ADD_BAR_GAP}px`, '');
   }
 
   /**
@@ -222,47 +258,30 @@ export class TableAddControls {
     const gridWidth = this.grid.style.width;
     const direction = getElementDirection(this.wrapper);
     const isRtl = direction === 'rtl';
+    const span = this.visibleSpan(direction);
 
-    if (gridWidth && gridWidth.endsWith('px')) {
-      const numericWidth = parseFloat(gridWidth);
+    this.addRowBtn.style.transform = '';
+
+    if (span !== null) {
+      this.placeToSpan(span, isRtl);
+    } else if (gridWidth && gridWidth.endsWith('px')) {
       const scrollContainer = this.grid.parentElement;
       const isInsideScrollContainer = scrollContainer !== null && scrollContainer !== this.wrapper;
-
-      /**
-       * Use getBoundingClientRect() to get the true rendered visible width —
-       * this accounts for absolutely-positioned children (resize handles) that
-       * inflate scrollWidth beyond the grid's logical width, and for the current
-       * scroll position. Fall back to clientWidth in pre-layout / jsdom where
-       * getBoundingClientRect returns all-zero rects.
-       */
-      const visibleWidth = this.computeVisibleWidth(numericWidth, isInsideScrollContainer, scrollContainer, direction);
+      const numericWidth = parseFloat(gridWidth);
+      const visibleWidth = isInsideScrollContainer && scrollContainer.clientWidth > 0
+        ? Math.min(numericWidth, scrollContainer.clientWidth)
+        : numericWidth;
 
       this.addRowBtn.style.width = `${visibleWidth}px`;
       setInlineInsets(this.addRowBtn, isRtl, '0px', '');
-      this.addRowBtn.style.transform = '';
-
-      setInlineInsets(this.addColBtn, isRtl, `${visibleWidth + 4}px`, '');
+      setInlineInsets(this.addColBtn, isRtl, `${visibleWidth + ADD_BAR_GAP}px`, '');
     } else {
-      this.addRowBtn.style.width = '';
-      this.addRowBtn.style.transform = '';
-
       const wrapperStyle = getComputedStyle(this.wrapper);
       const paddingEnd = parseFloat(isRtl ? wrapperStyle.paddingLeft : wrapperStyle.paddingRight) || 0;
 
-      const scrollContainer = this.grid.parentElement;
-      const isInsideScrollContainer = scrollContainer !== null && scrollContainer !== this.wrapper;
-
-      // From the grid's end, not the wrapper padding: full screen moves the bar's room into the scroller.
-      if (isInsideScrollContainer && this.wrapper.getBoundingClientRect().width > 0) {
-        const visibleWidth = this.computeVisibleWidth(this.grid.offsetWidth, true, scrollContainer, direction);
-
-        this.addRowBtn.style.width = `${visibleWidth}px`;
-        setInlineInsets(this.addRowBtn, isRtl, '0px', '');
-        setInlineInsets(this.addColBtn, isRtl, `${visibleWidth + 4}px`, '');
-      } else {
-        setInlineInsets(this.addRowBtn, isRtl, '0px', `${paddingEnd}px`);
-        setInlineInsets(this.addColBtn, isRtl, '', `${paddingEnd - 36}px`);
-      }
+      this.addRowBtn.style.width = '';
+      setInlineInsets(this.addRowBtn, isRtl, '0px', `${paddingEnd}px`);
+      setInlineInsets(this.addColBtn, isRtl, '', `${paddingEnd - ADD_BAR_HIT - ADD_BAR_GAP}px`);
     }
 
     // Pin both buttons' positions to the grid's rendered rect to prevent
@@ -272,7 +291,7 @@ export class TableAddControls {
     // consumes layout height in the scroll container; the wrapper inherits that extra
     // height. Without explicit pinning:
     //   - add-col button: `bottom: 0` stretches it taller than the grid
-    //   - add-row button: `bottom: -36px` shifts it further below the grid
+    //   - add-row button: `bottom: -38px` shifts it further below the grid
     const gridRect = this.grid.getBoundingClientRect();
     const wrapperRect = this.wrapper.getBoundingClientRect();
     const gridHeight = gridRect.height;
@@ -282,10 +301,10 @@ export class TableAddControls {
       this.addColBtn.style.height = `${gridHeight}px`;
       this.addColBtn.style.bottom = '';
 
-      // add-row: fix top to grid bottom (relative to wrapper top) + 4px gap
+      // add-row: fix top to grid bottom (relative to wrapper top) + the gap
       const gridBottomRelativeToWrapper = gridRect.bottom - wrapperRect.top;
 
-      this.addRowBtn.style.top = `${gridBottomRelativeToWrapper + 4}px`;
+      this.addRowBtn.style.top = `${gridBottomRelativeToWrapper + ADD_BAR_GAP}px`;
       this.addRowBtn.style.bottom = '';
     } else {
       // Pre-layout fallback (e.g. JSDOM where getBoundingClientRect returns zeros)
@@ -293,7 +312,7 @@ export class TableAddControls {
       this.addColBtn.style.bottom = '0px';
 
       this.addRowBtn.style.top = '';
-      this.addRowBtn.style.bottom = '-36px';
+      this.addRowBtn.style.bottom = ADD_BAR_OFFSET;
     }
   }
 
@@ -943,9 +962,9 @@ export class TableAddControls {
     btn.style.pointerEvents = 'none';
     btn.style.position = 'absolute';
     btn.style.left = '0';
-    btn.style.bottom = '-36px';
+    btn.style.bottom = ADD_BAR_OFFSET;
     btn.style.zIndex = '1';
-    btn.style.height = '32px';
+    btn.style.height = `${ADD_BAR_HIT}px`;
 
     const visual = document.createElement('div');
 
@@ -975,10 +994,10 @@ export class TableAddControls {
     btn.style.opacity = '0';
     btn.style.pointerEvents = 'none';
     btn.style.position = 'absolute';
-    btn.style.right = '-36px';
+    btn.style.right = ADD_BAR_OFFSET;
     btn.style.top = '0px';
     btn.style.bottom = '0px';
-    btn.style.width = '32px';
+    btn.style.width = `${ADD_BAR_HIT}px`;
 
     const visual = document.createElement('div');
 
@@ -998,7 +1017,7 @@ export class TableAddControls {
   }
 
   private appendIcon(parent: HTMLElement): void {
-    parent.insertAdjacentHTML('beforeend', IconPlus);
+    parent.insertAdjacentHTML('beforeend', IconPlus20);
 
     const svg = parent.querySelector('svg');
 

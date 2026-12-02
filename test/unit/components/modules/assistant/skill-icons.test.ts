@@ -7,17 +7,17 @@ import { dressSkillIcon } from '../../../../../src/components/modules/assistant/
 const t = (key: string): string => key;
 
 const SKILLS = {
-  summarize: icons.IconAskAiSummarize,
-  actionItems: icons.IconAskAiActionItems,
-  proofread: icons.IconAskAiProofread,
-  continue: icons.IconAskAiContinue,
-  improve: icons.IconAskAiImprove,
-  shorter: icons.IconAskAiShorter,
-  longer: icons.IconAskAiLonger,
-  simplify: icons.IconAskAiSimplify,
-  explain: icons.IconAskAiExplain,
-  diagram: icons.IconAskAiDiagram,
-  asciiDiagram: icons.IconAskAiAsciiDiagram,
+  summarize: icons.IconAskAiSummarize20,
+  actionItems: icons.IconAskAiActionItems20,
+  proofread: icons.IconAskAiProofread20,
+  continue: icons.IconAskAiContinue20,
+  improve: icons.IconAskAiImprove20,
+  shorter: icons.IconAskAiShorter20,
+  longer: icons.IconAskAiLonger20,
+  simplify: icons.IconAskAiSimplify20,
+  explain: icons.IconAskAiExplain20,
+  diagram: icons.IconAskAiDiagram20,
+  asciiDiagram: icons.IconAskAiAsciiDiagram20,
 };
 
 /** The ink copy and the coloured copy, as the glyph holds them. */
@@ -58,7 +58,7 @@ describe('Ask AI skill icons', () => {
   });
 
   it('leaves a host icon as it is', () => {
-    expect(dressSkillIcon(icons.IconWand)).toBe(icons.IconWand);
+    expect(dressSkillIcon(icons.IconWand20)).toBe(icons.IconWand20);
   });
 
   it.each(Object.entries(SKILLS))('lays a coloured copy over the %s ink, which names its act', (act, icon) => {
@@ -81,7 +81,7 @@ describe('Ask AI skill icons', () => {
 
   it('paints the coloured copy across the 20-unit canvas, so a flat line still shows', () => {
     // A gradient sized to each shape has no height on a flat line, and the line draws nothing.
-    const { hue } = dress(icons.IconAskAiContinue);
+    const { hue } = dress(icons.IconAskAiContinue20);
     const gradient = hue.querySelector('linearGradient');
 
     expect(gradient?.getAttribute('gradientUnits')).toBe('userSpaceOnUse');
@@ -90,8 +90,8 @@ describe('Ask AI skill icons', () => {
   });
 
   it('gives every copy a gradient of its own', () => {
-    const first = dress(icons.IconAskAiExplain).hue.querySelector('linearGradient')?.id;
-    const second = dress(icons.IconAskAiExplain).hue.querySelector('linearGradient')?.id;
+    const first = dress(icons.IconAskAiExplain20).hue.querySelector('linearGradient')?.id;
+    const second = dress(icons.IconAskAiExplain20).hue.querySelector('linearGradient')?.id;
 
     expect(first).toBeTruthy();
     expect(first).not.toBe(second);
@@ -117,6 +117,21 @@ describe('Ask AI skill icons', () => {
     expect(shapes.map((shape) => shape.getAttribute('data-blok-ask-ai-part') ?? '')).toEqual(parts);
   });
 
+  it('writes the continue trail on from the end of the short rule, along the dots\' row', () => {
+    const { hue } = dress(icons.IconAskAiContinue20);
+    const rule = hue.querySelectorAll('path')[1]?.getAttribute('d') ?? '';
+    const trail = hue.querySelector('[data-blok-ask-ai-part="continue-trail"]')?.getAttribute('d') ?? '';
+    const dots = [...hue.querySelectorAll('circle')];
+    const [, ruleY, ruleEnd] = (rule.match(/-?(?:\d*\.)?\d+/g) ?? []).map(Number);
+    const [trailStart, trailY, trailEnd] = (trail.match(/-?(?:\d*\.)?\d+/g) ?? []).map(Number);
+    const lastDot = Math.max(...dots.map((dot) => Number(dot.getAttribute('cx'))));
+
+    expect(trailY).toBe(ruleY);
+    dots.forEach((dot) => expect(Number(dot.getAttribute('cy'))).toBe(ruleY));
+    expect(trailStart).toBe(ruleEnd);
+    expect(trailEnd).toBeGreaterThanOrEqual(lastDot);
+  });
+
   it('keeps the parts the act draws in out of the ink copy', () => {
     for (const icon of Object.values(SKILLS)) {
       const { ink, hue } = dress(icon);
@@ -124,7 +139,7 @@ describe('Ask AI skill icons', () => {
       expect(ink.querySelector('[data-blok-ask-ai-part], [data-blok-ask-ai-draw]')).toBeNull();
       expect(strokes(ink).length).toBeLessThanOrEqual(strokes(hue).length);
     }
-    expect(dress(icons.IconAskAiProofread).hue.querySelectorAll('[data-blok-ask-ai-draw="in"]')).toHaveLength(2);
-    expect(dress(icons.IconAskAiProofread).hue.querySelectorAll('[data-blok-ask-ai-draw="out"]')).toHaveLength(1);
+    expect(dress(icons.IconAskAiProofread20).hue.querySelectorAll('[data-blok-ask-ai-draw="in"]')).toHaveLength(2);
+    expect(dress(icons.IconAskAiProofread20).hue.querySelectorAll('[data-blok-ask-ai-draw="out"]')).toHaveLength(1);
   });
 });

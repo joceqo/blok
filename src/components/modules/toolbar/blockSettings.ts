@@ -8,7 +8,7 @@ import { BlockAPI } from '../../block/api';
 import { Dom as $ } from '../../dom';
 import { BlockSettingsClosed, BlockSettingsOpened, BlokMobileLayoutToggled } from '../../events';
 import { Flipper } from '../../flipper';
-import { IconArrowDiagonal, IconColumns, IconCopy, IconReplace, IconTrash } from '../../icons';
+import { IconColumns20, IconCopy20, IconMoveTo20, IconReplace20, IconTrash20 } from '../../icons';
 import { resolveColumnWrapRoots, wrapBlocksInColumns } from '../../../tools/column-drop';
 import { SelectionUtils } from '../../selection/index';
 import type { BlockToolAdapter } from '../../tools/block';
@@ -31,8 +31,6 @@ import { deleteWithTrashToast, showTrashToast } from '../../utils/trash-toast';
 import { askBeforeDelete } from '../../utils/delete-confirm';
 import { assertCanMoveAll, type BlockTree } from '../api/block-placement';
 import { PagePicker } from '../../../tools/page/page-picker';
-import { createMoveFlight, type MoveFlight } from './move-flight';
-import { MoveWire } from './move-wire';
 import { filterMoveTargets, listMoveTargets } from './move-to';
 
 import type { PopoverParams } from '@/types/utils/popover/popover';
@@ -191,7 +189,7 @@ export class BlockSettings extends Module<BlockSettingsNodes> {
   /** True during an Escape press, so its close keeps the block selected (Notion U109). */
   private escapePressed = false;
 
-  /** Closes the open "Move to" picker and its wire. */
+  /** Closes the open "Move to" picker. */
   private closeMovePicker: () => void = () => undefined;
 
   /** True while a click inside the open menu is being handled. */
@@ -848,7 +846,7 @@ export class BlockSettings extends Module<BlockSettingsNodes> {
 
     if (hasMultipleBlocksSelected && resolveColumnWrapRoots(this.Blok.API.methods, selectedBlockIds) !== null) {
       convertToItems.push({
-        icon: IconColumns,
+        icon: IconColumns20,
         title: this.Blok.I18n.t('toolNames.columns'),
         name: 'turn-into-columns',
         dataset: { 'blok-convert-item': 'true' },
@@ -887,12 +885,11 @@ export class BlockSettings extends Module<BlockSettingsNodes> {
 
     if (hasConvert) {
       items.push({
-        icon: IconReplace,
+        icon: IconReplace20,
         name: 'convert-to',
         title: this.Blok.I18n.t('popover.convertTo'),
         children: {
           items: convertToItems,
-          searchable: true,
           width: '320px',
         },
       });
@@ -947,7 +944,7 @@ export class BlockSettings extends Module<BlockSettingsNodes> {
     const content = hasMultipleBlocksSelected ? [] : currentBlock.contentBlockIds();
     const duplicateItem: MenuConfigItem = content.length === 0
       ? {
-        icon: IconCopy,
+        icon: IconCopy20,
         title: this.Blok.I18n.t('blockSettings.duplicate'),
         name: 'duplicate',
         secondaryLabel: beautifyShortcut('CMD+D'),
@@ -955,7 +952,7 @@ export class BlockSettings extends Module<BlockSettingsNodes> {
         onActivate: () => duplicate([]),
       }
       : {
-        icon: IconCopy,
+        icon: IconCopy20,
         title: this.Blok.I18n.t('blockSettings.duplicate'),
         name: 'duplicate',
         children: {
@@ -1028,7 +1025,7 @@ export class BlockSettings extends Module<BlockSettingsNodes> {
     } else {
       items.push(duplicateItem, ...moveTo, { type: PopoverItemType.Separator });
       items.push({
-        icon: IconTrash,
+        icon: IconTrash20,
         title: this.Blok.I18n.t('blockSettings.delete'),
         name: 'delete',
         isDestructive: true,
@@ -1113,7 +1110,7 @@ export class BlockSettings extends Module<BlockSettingsNodes> {
     const anchor = roots[0].holder;
 
     return {
-      icon: IconArrowDiagonal,
+      icon: IconMoveTo20,
       title: I18n.t('blockSettings.moveTo'),
       name: 'move-to',
       closeOnActivate: true,
@@ -1140,19 +1137,14 @@ export class BlockSettings extends Module<BlockSettingsNodes> {
     const t = (key: string, vars?: Record<string, string | number>): string => this.Blok.I18n.t(key, vars);
     const untitled = t('tools.database.relationUntitled');
     const picker = new PagePicker(t('blockSettings.moveTo'), untitled, t('tools.page.draft'), t('popover.nothingFound'), t);
-    // Set once the picker is open; the wire is drawn inside it.
-    const motion: { wire: MoveWire | null; flight: MoveFlight | null } = { wire: null, flight: null };
     const { BlockManager, BlockSelection } = this.Blok;
     const movingBlocks = (): Block[] => rootIds.map((id) => BlockManager.getBlockById(id)).filter((block): block is Block => block !== undefined);
     const stop = (): void => {
-      motion.flight?.restore();
-      motion.wire?.destroy();
       movingBlocks().filter((block) => block.selected).forEach((block) => BlockSelection.unselectBlock(block));
       this.closeMovePicker = () => undefined;
     };
 
     picker.open('', anchor, (rowId) => {
-      // Before the move: it writes its own styles on the holders it reparents.
       stop();
       this.moveInto(rootIds, rowId, rules);
     }, {
@@ -1160,43 +1152,16 @@ export class BlockSettings extends Module<BlockSettingsNodes> {
         placeholder: t('tools.page.search'),
         onQuery: (query) => picker.setResults(filterMoveTargets(targets, query, untitled)),
       },
-      onActiveRow: (row) => motion.wire?.aim(row),
-      beforePick: (_rowId, row) => motion.flight?.fly(row.querySelector(`[${DATA_ATTR.testid}="page-picker-option-icon"]`)) ?? Promise.resolve(true),
       onClose: stop,
     });
-
-    const root = picker.getElement();
 
     // After open(): the click that opened the picker cleared the selection.
     // It shows which blocks are about to move.
     movingBlocks().forEach((block) => BlockSelection.selectBlock(block));
-    if (root !== null) {
-      motion.wire = new MoveWire({ picker: root, block: anchor });
-      motion.flight = createMoveFlight({ wire: motion.wire, holders: this.outermostHolders(rootIds), picker: () => picker.getElement() });
+    if (picker.getElement() !== null) {
       this.closeMovePicker = () => picker.close();
     }
     picker.setResults(targets);
-  }
-
-  /**
-   * The holders that draw `rootIds` and everything under them: a holder nested
-   * in another one of them is left out.
-   * @param rootIds - the blocks to move
-   */
-  private outermostHolders(rootIds: string[]): HTMLElement[] {
-    const { BlockManager } = this.Blok;
-    const moving = new Set(rootIds);
-    const isMoving = (block: Block | undefined, seen = new Set<string>()): boolean => {
-      if (block === undefined || seen.has(block.id)) {
-        return false;
-      }
-      seen.add(block.id);
-
-      return moving.has(block.id) || (block.parentId !== null && isMoving(BlockManager.getBlockById(block.parentId), seen));
-    };
-    const holders = BlockManager.blocks.filter((block) => isMoving(block)).map((block) => block.holder);
-
-    return holders.filter((holder) => !holders.some((other) => other !== holder && other.contains(holder)));
   }
 
   /**

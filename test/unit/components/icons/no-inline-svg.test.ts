@@ -24,11 +24,28 @@ import { join, relative, sep } from 'node:path';
  *                                              Icons geometry, brand colours);
  *                                              trademarks drawn as their owners
  *                                              ship them, never Blok Line icons
- * - src/shared/tool-classes/page.ts       → a byte copy of IconPage for the
+ * - src/shared/tool-classes/page.ts       → a byte copy of IconPage20 for the
  *                                              view, which must not import the
  *                                              icons module (it would pull the
  *                                              shared icons chunk into view.mjs);
  *                                              tool-classes.test.ts pins it equal
+ * - src/playground/presence-glyph-icons.ts → holds no drawing: it adds a size
+ *                                              to the `<svg ` root of artwork
+ *                                              decoded from presence.css, which
+ *                                              owns it; a registry copy would drift
+ * - src/tools/image/darkroom/markup-tray-art.ts → the Markup tray's standing
+ *                                              tools and width cells, drawn
+ *                                              from the live tip width and
+ *                                              size, with masks and gradients
+ * - src/tools/image/darkroom/shape-glyph.ts → the crop shape tiles: the Free
+ *                                              tile is redrawn from the live
+ *                                              crop, so none is a fixed export
+ * - src/components/utils/cover-download.ts → not an icon: a 1600x600 gradient
+ *                                              image serialized from the colours
+ *                                              of the cover actually on screen
+ * - src/shell/agent-chat/icon.tsx         → holds no drawing: it mounts a lucide
+ *                                              IconNode the chat is given, and only
+ *                                              supplies the <svg> root around it
  * - src/stories/** (Storybook story files)   → fixtures demonstrating the
  *                                              external custom-icon API
  * - JSDoc comments mentioning `<svg>...</svg>` as documentation
@@ -42,6 +59,11 @@ const ALLOWED_FILES = new Set([
   'components/utils/media-preview-art.ts',
   'components/utils/brand-marks.ts',
   'shared/tool-classes/page.ts',
+  'playground/presence-glyph-icons.ts',
+  'tools/image/darkroom/markup-tray-art.ts',
+  'tools/image/darkroom/shape-glyph.ts',
+  'components/utils/cover-download.ts',
+  'shell/agent-chat/icon.tsx',
 ]);
 
 const ALLOWED_DIR_PREFIXES = [

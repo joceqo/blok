@@ -14,8 +14,9 @@ import type {
 } from '../../../types';
 import type { MenuConfig } from '../../../types/tools/menu-config';
 import type { CodeData } from '../../../types/tools/code';
-import { IconCodeBlock, IconCheck, IconCopy, IconWand } from '../../components/icons';
-import { buildCodeDOM, setActiveViewMode, setFilenameDisplay } from './dom-builder';
+import { IconCodeBlock20, IconCheck20, IconCopy20, IconWand20 } from '../../components/icons';
+import { buildCodeDOM, setActiveViewMode, setBreadcrumb, setFilenameDisplay } from './dom-builder';
+import { codeBreadcrumb } from './breadcrumb';
 import { caretLineIndex, measureLineRows, rowHeight } from './line-geometry';
 import type { CodeDOMRefs } from './dom-builder';
 import { handleCodeKeydown } from './code-keyboard';
@@ -774,7 +775,7 @@ export class CodeTool implements BlockTool {
           name: 'code-language-detected',
           title: this.getLanguageName(detectedLanguage.id),
           secondaryLabel: this.api.i18n.t(AUTO_DETECTED_KEY),
-          icon: IconWand,
+          icon: IconWand20,
           onActivate: (): void => this.setLanguage(detectedLanguage.id),
           closeOnActivate: true,
           isActive: (): boolean => this._data.language === detectedLanguage.id,
@@ -786,7 +787,7 @@ export class CodeTool implements BlockTool {
     childItems.push(...LANGUAGES.map((lang) => ({
       name: `code-language-${lang.id}`,
       title: this.getLanguageName(lang.id),
-      trailingIcon: lang.id === selectedId ? IconCheck : undefined,
+      trailingIcon: lang.id === selectedId ? IconCheck20 : undefined,
       onActivate: (): void => this.setLanguage(lang.id),
       closeOnActivate: true,
     })));
@@ -804,7 +805,7 @@ export class CodeTool implements BlockTool {
         },
       },
       {
-        icon: IconCodeBlock,
+        icon: IconCodeBlock20,
         title: this.api.i18n.t(LANGUAGE_KEY),
         name: 'code-language',
         children: { items: childItems },
@@ -1022,7 +1023,7 @@ export class CodeTool implements BlockTool {
     const { copyButton, copyLabel } = this._dom;
 
     copyButton.querySelector('svg')?.remove();
-    copyButton.insertAdjacentHTML('afterbegin', copied ? IconCheck : IconCopy);
+    copyButton.insertAdjacentHTML('afterbegin', copied ? IconCheck20 : IconCopy20);
     copyButton.setAttribute('data-copied', String(copied));
     copyLabel.textContent = this.api.i18n.t(copied ? COPIED_KEY : COPY_CODE_KEY);
   }
@@ -1421,7 +1422,7 @@ export class CodeTool implements BlockTool {
 
   public static get toolbox(): ToolboxConfig {
     return {
-      icon: IconCodeBlock,
+      icon: IconCodeBlock20,
       titleKey: 'code',
       shortcut: '```',
       searchTerms: ['code', 'pre', 'snippet', 'program'],

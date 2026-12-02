@@ -41,8 +41,7 @@ const SCROLLABLE_SELECTORS = [
  * Scrollers that set a standard value on purpose, so Chromium skips the
  * webkit styling. Each one needs the reason.
  */
-const STANDARD_SCROLLBAR_EXEMPT: Record<string, string> = {
-};
+const STANDARD_SCROLLBAR_EXEMPT: Record<string, string> = {};
 
 const escapeForRegex = (selector: string): string =>
   selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

@@ -188,7 +188,7 @@
 }
 @utility blok-settings-button {
   /* Settings button styles */
-  @apply inline-flex items-center justify-center cursor-pointer border-0 outline-hidden bg-transparent align-bottom text-inherit m-0 min-w-toolbox-btn min-h-toolbox-btn [&_svg]:w-auto [&_svg]:h-auto mobile:w-toolbox-btn-mobile mobile:h-toolbox-btn-mobile mobile:[&_svg]:w-icon-mobile mobile:[&_svg]:h-icon-mobile can-hover:hover:bg-bg-light;
+  @apply inline-flex items-center justify-center cursor-pointer border-0 outline-hidden bg-transparent align-bottom text-inherit m-0 min-w-toolbox-btn min-h-toolbox-btn [&_svg]:w-auto [&_svg]:h-auto mobile:w-toolbox-btn-mobile mobile:h-toolbox-btn-mobile mobile:[&_svg]:w-icon-mobile mobile:[&_svg]:h-icon-mobile mobile:[&_svg_[stroke-width]]:[stroke-width:1.0417px] can-hover:hover:bg-bg-light;
   border-radius: var(--blok-radius-control);
 }
 @utility blok-settings-button--active {
@@ -208,7 +208,7 @@
  * w-content-width + mx-auto shifted the block right).
  */
 [data-blok-navigation-focused="true"] {
-  border-radius: var(--blok-radius-control);
+  border-radius: var(--blok-radius-selection);
 }
 
 /**
@@ -350,7 +350,7 @@
 /* Spring-loaded: flash selection highlight on toggle after it auto-expands */
 [data-blok-spring-loaded] [data-blok-element-content] {
   animation: spring-loaded-flash 700ms ease-out forwards;
-  border-radius: var(--blok-radius-frame, var(--blok-radius-control));
+  border-radius: var(--blok-radius-selection);
 }
 
 /*
@@ -359,7 +359,7 @@
  */
 .blok-block--target {
   animation: blok-block-target-pulse 1.5s ease-out;
-  border-radius: var(--blok-radius-control);
+  border-radius: var(--blok-radius-selection);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -521,6 +521,39 @@ span[data-blok-annotation]:hover::highlight(blok-annotation-open) {
 :where([data-blok-toolbar-position="right"]) {
   --blok-editor-gutter-start: 0px;
   --blok-editor-gutter-end: 56px;
+}
+
+/*
+ * The + and drag handles ride the open block's sideways scroller (a wide table),
+ * 1px per 1px scrolled. A scroll timeline runs on the compositor, in the same
+ * frame as the scroll; a scroll handler would lag a frame behind. The range in
+ * px makes progress equal the scroll offset. Only the open block's own scroller
+ * is named: two of the same name in one scope leave the timeline inactive.
+ * The scope sits on the editor wrapper, in isolation.css. Browsers without
+ * scroll timelines get the same ride from toolbar/index.ts.
+ */
+[data-blok-toolbar-target] > [data-blok-element-content] > * > [data-blok-toolbar-scroller] {
+  scroll-timeline: --blok-toolbar-ride inline;
+}
+
+@keyframes blok-toolbar-ride {
+  to { translate: -100000px 0; }
+}
+
+@keyframes blok-toolbar-ride-rtl {
+  to { translate: 100000px 0; }
+}
+
+@supports (animation-timeline: --blok-toolbar-ride) {
+  [data-blok-toolbar-actions][data-blok-toolbar-riding] {
+    animation: blok-toolbar-ride linear both;
+    animation-timeline: --blok-toolbar-ride;
+    animation-range: 0px 100000px;
+  }
+
+  [dir="rtl"] [data-blok-toolbar-actions][data-blok-toolbar-riding] {
+    animation-name: blok-toolbar-ride-rtl;
+  }
 }
 
 /*
@@ -692,10 +725,21 @@ span[data-blok-annotation]:hover::highlight(blok-annotation-open) {
   isolation: isolate;
 }
 
+/*
+ * A tool whose drawing leaves the content box (a table scrolling across the
+ * editor) moves the layer's edges with the --_blok-selection-* vars, written on
+ * the content element. They are registered without inheritance so a write
+ * restyles only this layer, not the whole tool; `inherit` pulls them in here.
+ */
 [data-blok-selected="true"] > [data-blok-element-content]::after {
+  --_blok-selection-top: inherit;
+  --_blok-selection-right: inherit;
+  --_blok-selection-bottom: inherit;
+  --_blok-selection-left: inherit;
+
   content: '';
   position: absolute;
-  inset: 0;
+  inset: var(--_blok-selection-top, 0px) var(--_blok-selection-right, 0px) var(--_blok-selection-bottom, 0px) var(--_blok-selection-left, 0px);
   z-index: 2147483647;
   border-radius: inherit;
   background-color: var(--blok-selection);
@@ -758,13 +802,13 @@ span[data-blok-annotation]:hover::highlight(blok-annotation-open) {
 
 /**
  * Table cell block minimum height.
- * Keeps .blok-block inside table cells above 1.6em so empty non-contenteditable
- * paragraphs in readonly mode match edit-mode height (leading-[1.6em] parity).
+ * Keeps .blok-block inside table cells one line (1.5em) tall so empty non-contenteditable
+ * paragraphs in readonly mode match edit-mode height.
  * Kept inline in main.css because the unit test reads main.css directly via
  * readFileSync (test/unit/tools/table/table-core.test.ts).
  */
 [data-blok-table-cell-blocks] .blok-block {
-  @apply p-0 m-0 min-h-[1.6em];
+  @apply p-0 m-0 min-h-[1.5em];
 }
 
 /* Submenus open toward the inline end, so the chevron points left in RTL.
@@ -831,14 +875,13 @@ span[data-blok-annotation]:hover::highlight(blok-annotation-open) {
 */
 [data-blok-tool="image"] .blok-image-toolbar {
   position: absolute;
-  left: 50%;
   top: 8px;
-  transform: translateX(-50%);
+  inset-inline-end: 8px;
   display: inline-flex;
   align-items: center;
   padding: var(--blok-space-0-75);
-  border-radius: var(--blok-radius-surface);
-  --blok-radius-inner: max(var(--blok-radius-floor), calc(var(--blok-radius-surface) - var(--blok-space-0-75)));
+  border-radius: var(--blok-radius-control);
+  --blok-radius-inner: max(var(--blok-radius-floor), calc(var(--blok-radius-control) - var(--blok-space-0-75)));
   background: var(--blok-overlay-surface);
   box-shadow:
     inset 0 0 0 1px var(--blok-overlay-ring),

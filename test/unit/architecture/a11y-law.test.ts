@@ -120,9 +120,6 @@ const INDIRECTLY_NAMED: Record<string, string> = {
     'DatabaseBoardView.createColumnHeader puts inside it',
   'tools/video/controls.ts » loopTile » switch':
     'DELIBERATE — tile() sets aria-label from its label argument before returning the tile',
-  'tools/video/controls.ts » ctxLoop » menuitemcheckbox':
-    'DELIBERATE — built by the local ctxItem() factory, which sets item.textContent to the ' +
-    'translated label before returning; the role is only upgraded to menuitemcheckbox afterwards',
   'tools/file/pptx/renderer/navigation.ts » el » link':
     'DELIBERATE — makeKeyboardLink() is shared by deck links, which the deck names: a text run ' +
     'by its run text (TextRenderer), a shape by its text body (ShapeRenderer), a picture by its ' +
@@ -374,7 +371,7 @@ const collectNonModalDialogs = (): Finding[] =>
   });
 
 const iconMarkup = (): Array<[string, string]> =>
-  Object.entries(icons).filter(
+  Object.entries<unknown>(icons).filter(
     (entry): entry is [string, string] => entry[0].startsWith('Icon') && typeof entry[1] === 'string'
   );
 

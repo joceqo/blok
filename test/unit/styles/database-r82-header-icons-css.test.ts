@@ -21,12 +21,12 @@ const ruleBody = (selector: string): string => {
 };
 
 describe('database Round 41 small chevrons', () => {
-  // Keyline's chevron is 8.25 x 4.75 units of ink; 28px draws it 11.55 x 6.65 (Notion 12 x 6.5).
+  // Keyline's chevron is 8.25 x 4.75 units of ink; 24px draws it 9.9 x 5.7 (Notion 12 x 6.5).
   it('draws the peek row steps at Notion size', () => {
     const body = ruleBody('[data-blok-database-peek-prev] svg, [data-blok-database-peek-next] svg');
 
-    expect(body).toContain('width: 28px');
-    expect(body).toContain('height: 28px');
+    expect(body).toContain('width: 24px');
+    expect(body).toContain('height: 24px');
     expect(body).toContain('flex: none');
     // The 24px button caps an svg at max-height 100%, which would shrink the drawing back.
     expect(body).toContain('max-height: none');
@@ -35,8 +35,8 @@ describe('database Round 41 small chevrons', () => {
   it('draws the calendar month arrows at Notion size', () => {
     const body = ruleBody('[data-blok-database-calendar-nav] [data-blok-database-calendar-prev] svg, [data-blok-database-calendar-nav] [data-blok-database-calendar-next] svg');
 
-    expect(body).toContain('inline-size: 28px');
-    expect(body).toContain('block-size: 28px');
+    expect(body).toContain('inline-size: 24px');
+    expect(body).toContain('block-size: 24px');
     expect(body).toContain('flex: none');
     expect(body).toContain('max-block-size: none');
   });
@@ -93,20 +93,19 @@ describe('database Round 41 header ⋯', () => {
       .toContain('background-color: var(--blok-database-table-header-hover-bg)');
   });
 
-  // Notion's dots read 12 x 3 of ink, area 15.1; IconDotsHorizontal at 20px reads 13 x 3, area 15.0.
+  // Notion's dots read 12 x 3 of ink, area 15.1; IconDotsHorizontal20 at 20px reads 13 x 3, area 15.0.
   it('draws the ⋯ dots at Notion size', () => {
     expect(ruleBody('[data-blok-database-table-property-visibility] svg')).toContain('width: 20px');
   });
 });
 
 describe('database Round 41 type picker AI line', () => {
-  // Notion: 1px in the table border ink, 12 in from the popover's sides, its top 7.5 under the Translate row
-  // and "Select type"'s text 20 under it. The grid body pads 4 and its section 4 more.
+  // Menu geometry: 1px in the table border ink, 12 to 12, 4 clear of the rows. The popover pads 4.
   it('draws a 1px line between the AI rows and the types', () => {
     const body = ruleBody('[data-blok-database-property-autofill-rule]');
 
     expect(body).toContain('height: 1px');
-    expect(body).toContain('margin: var(--blok-space-2) var(--blok-space-1)');
+    expect(body).toContain('margin: var(--blok-menu-line-clear) var(--blok-menu-plate-pad)');
     expect(body).toContain('background-color: var(--blok-database-table-border)');
   });
 });

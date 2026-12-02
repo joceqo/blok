@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { alert, confirm, prompt, getWrapper, CSS, createDismissButton, NOTIFIER_DISMISS_KEY, drawResolved } from '../../../../src/components/utils/notifier/draw';
 import { destroyAnnouncer } from '../../../../src/components/utils/announcer';
 import { show } from '../../../../src/components/utils/notifier/index';
-import { IconCross } from '../../../../src/components/icons';
+import { IconCross20 } from '../../../../src/components/icons';
 
 describe('Notifier draw', () => {
   beforeEach(() => {
@@ -211,7 +211,7 @@ describe('Notifier draw', () => {
       const btn = createDismissButton(vi.fn(), 'Dismiss');
       const glyph = btn.querySelector('[aria-hidden="true"]');
 
-      const cross = new DOMParser().parseFromString(IconCross, 'image/svg+xml').querySelector('path');
+      const cross = new DOMParser().parseFromString(IconCross20, 'image/svg+xml').querySelector('path');
 
       expect(btn.textContent?.trim()).toBe('');
       expect(glyph?.querySelector('svg path')?.getAttribute('d')).toBe(cross?.getAttribute('d'));
@@ -552,11 +552,12 @@ describe('Notifier draw', () => {
   });
 
   describe('CSS', () => {
-    it('rounds the toast as a surface, its ~28px buttons as controls and its input as a field', () => {
+    it('rounds the toast as a surface, its ~28px buttons by the dialog corner 8px away, and its input as a field', () => {
       expect(CSS.surface).toBe('rounded-(--blok-radius-surface)');
       expect(CSS.dialog).toBe('rounded-(--blok-radius-dialog)');
       expect(CSS.notification).not.toMatch(/(^|\s)rounded/);
-      expect(CSS.btn.split(' ')).toContain('rounded-(--blok-radius-control)');
+      expect(CSS.btnsWrapper.split(' ')).toContain('[--blok-radius-inner:max(var(--blok-radius-floor),calc(var(--blok-radius-dialog)-var(--blok-space-2)))]');
+      expect(CSS.btn.split(' ')).toContain('rounded-(--blok-radius-inner,var(--blok-radius-control))');
       expect(CSS.input.split(' ')).toContain('rounded-(--blok-radius-field)');
     });
 

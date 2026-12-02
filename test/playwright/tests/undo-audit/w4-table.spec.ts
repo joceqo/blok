@@ -293,7 +293,7 @@ test.describe('W4B merge / split', () => {
       await page.mouse.move(a.x + a.width * 0.25, a.y + a.height * 0.75, { steps: 8 });
       await page.mouse.up();
       await openPill(page);
-      await page.getByText('Split cell', { exact: true }).click();
+      await page.getByText('Unmerge cells', { exact: true }).click();
       await expect(cell(page, 0, 1)).toHaveCount(1);
     });
   });
@@ -388,7 +388,7 @@ test.describe('W4B structure', () => {
     await createBlok(page, DOC_3x3());
     await roundTrip(page, async () => {
       await openRowGrip(page, 1);
-      await menuItem(page, 'Insert row above').click();
+      await menuItem(page, 'Insert above').click();
       await expect.poll(async () => (await grid(page)).length).toBe(4);
     });
   });
@@ -397,7 +397,7 @@ test.describe('W4B structure', () => {
     await createBlok(page, DOC_3x3());
     await roundTrip(page, async () => {
       await openColGrip(page, 1);
-      await menuItem(page, 'Insert column left').click();
+      await menuItem(page, 'Insert left').click();
       await expect.poll(async () => (await grid(page))[0].length).toBe(4);
     });
   });
@@ -571,7 +571,7 @@ test.describe('W4B structure', () => {
     await createBlok(page, DOC_3x3());
     await gap(page);
     await openRowGrip(page, 2);
-    await menuItem(page, 'Insert row below').click();
+    await menuItem(page, 'Insert below').click();
     await expect.poll(async () => (await grid(page)).length).toBe(4);
     await gap(page);
     const after = await doc(page);
@@ -590,7 +590,7 @@ test.describe('W4B structure', () => {
     await createBlok(page, DOC_3x3());
     await gap(page);
     await openRowGrip(page, 2);
-    await menuItem(page, 'Insert row below').click();
+    await menuItem(page, 'Insert below').click();
     await expect.poll(async () => (await grid(page)).length).toBe(4);
     await gap(page);
     const after = await doc(page);

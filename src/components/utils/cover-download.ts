@@ -1,4 +1,4 @@
-import { IconDownload } from '../icons';
+import { IconDownload20 } from '../icons';
 import { downloadImage } from '../../tools/image/download';
 
 /** A shared control for page and database covers. Failed external fetches never navigate away. */
@@ -12,7 +12,7 @@ export function createCoverDownloadButton(
   button.setAttribute('data-cover-download', '');
   button.setAttribute('aria-label', label);
   button.title = label;
-  button.innerHTML = IconDownload;
+  button.innerHTML = IconDownload20;
   const status = document.createElement('span');
   status.setAttribute('role', 'status');
   status.hidden = true;

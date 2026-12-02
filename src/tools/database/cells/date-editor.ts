@@ -1,4 +1,5 @@
-import { IconCheck, IconChevronRight } from '../../../components/icons';
+import { ScrollThumb } from '../../../components/utils/scroll-thumb';
+import { IconChevronRight20, IconCheck16 } from '../../../components/icons';
 import { getElementDirection } from '../../../components/utils/direction';
 import { promoteToTopLayer, removeFromTopLayer } from '../../../components/utils/top-layer';
 import { helpLink } from '../database-help-link';
@@ -662,7 +663,7 @@ class DateEditor {
     value.setAttribute('data-blok-database-date-remind-value', '');
     value.textContent = this.remindLabel(this.remind, false);
     chevron.setAttribute('data-blok-database-date-remind-chevron', '');
-    chevron.innerHTML = IconChevronRight;
+    chevron.innerHTML = IconChevronRight20;
     row.append(label, value, chevron);
     row.addEventListener('click', () => this.toggleMenu('remind', () => this.openMenu(row, 'remind', [null, ...remindersFor(this.timeOn)].map((choice) => ({
       id: choice ?? 'none',
@@ -721,7 +722,7 @@ class DateEditor {
     value.setAttribute('data-blok-database-date-setting-value', '');
     value.textContent = valueText;
     chevron.setAttribute('data-blok-database-date-remind-chevron', '');
-    chevron.innerHTML = IconChevronRight;
+    chevron.innerHTML = IconChevronRight20;
     row.append(label, value, chevron);
     row.addEventListener('click', () => this.toggleMenu(kind, () => open(row)));
 
@@ -781,7 +782,7 @@ class DateEditor {
         const check = document.createElement('span');
 
         check.setAttribute('data-blok-database-date-remind-check', '');
-        check.innerHTML = IconCheck;
+        check.innerHTML = IconCheck16;
         item.appendChild(check);
       }
       item.addEventListener('click', choice.pick);
@@ -867,7 +868,7 @@ class DateEditor {
           const check = document.createElement('span');
 
           check.setAttribute('data-blok-database-date-remind-check', '');
-          check.innerHTML = IconCheck;
+          check.innerHTML = IconCheck16;
           el.appendChild(check);
         }
         el.addEventListener('click', () => pick(entry.id));
@@ -940,6 +941,8 @@ class DateEditor {
       }
     });
     menu.append(search, list);
+    // The native bar would run into the card's rounded corners.
+    new ScrollThumb({ host: menu, scroller: list });
     renderRows();
     this.root.appendChild(menu);
     this.menu = { element: menu, kind: 'timeZone' };

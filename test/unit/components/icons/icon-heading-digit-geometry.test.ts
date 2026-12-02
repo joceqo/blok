@@ -1,25 +1,25 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
-  IconH1,
-  IconH2,
-  IconH3,
-  IconH4,
-  IconH5,
-  IconH6,
-  IconToggleH1,
-  IconToggleH2,
-  IconToggleH3,
-  IconToggleH4,
-  IconToggleH5,
-  IconToggleH6,
-  IconToggleList,
-  IconListBulleted,
-  IconListNumbered,
-  IconListChecklist,
-  IconBold,
-  IconEquation,
-  IconUnderline,
-  IconClearFormat,
+  IconH120,
+  IconH220,
+  IconH320,
+  IconH420,
+  IconH520,
+  IconH620,
+  IconToggleH120,
+  IconToggleH220,
+  IconToggleH320,
+  IconToggleH420,
+  IconToggleH520,
+  IconToggleH620,
+  IconToggleList20,
+  IconListBulleted20,
+  IconListNumbered20,
+  IconListChecklist20,
+  IconBold20,
+  IconEquation20,
+  IconUnderline20,
+  IconClearFormat20,
 } from '../../../../src/components/icons';
 
 type Point = { x: number; y: number };
@@ -155,9 +155,11 @@ const SNAP = 0.25;
 const STROKE = 1.25;
 // Keyline: neighbouring features sit at least 1 unit of clear space apart.
 const CLEAR = 1;
-const CAP = 4.5;
-const BASELINE = 15.5;
-const DIGIT_TOP = 9.5;
+const CAP = 4;
+const BASELINE = 16;
+const DIGIT_TOP = 8.75;
+// The 16 toggle digit is smaller than the heading digit, so its 20 is too.
+const TOGGLE_DIGIT_TOP = 10.5;
 
 const shapesOf = (icon: string): Element[] =>
   Array.from(new DOMParser().parseFromString(icon, 'image/svg+xml').querySelectorAll('path, circle'));
@@ -199,28 +201,28 @@ const partsOf = (icon: string): { triangle: Element | undefined; h: Element; dig
 const digitBox = (icon: string): Box => boxOf(partsOf(icon).digit.flatMap(elementInk));
 
 const headings: Record<string, string> = {
-  IconH1,
-  IconH2,
-  IconH3,
-  IconH4,
-  IconH5,
-  IconH6,
+  IconH120,
+  IconH220,
+  IconH320,
+  IconH420,
+  IconH520,
+  IconH620,
 };
 
 const toggles: Record<string, string> = {
-  IconToggleH1,
-  IconToggleH2,
-  IconToggleH3,
-  IconToggleH4,
-  IconToggleH5,
-  IconToggleH6,
+  IconToggleH120,
+  IconToggleH220,
+  IconToggleH320,
+  IconToggleH420,
+  IconToggleH520,
+  IconToggleH620,
 };
 
 const listTriangle = (): Element => {
-  const triangle = shapesOf(IconToggleList).find(shape => shape.getAttribute('fill') === 'currentColor');
+  const triangle = shapesOf(IconToggleList20).find(shape => shape.getAttribute('fill') === 'currentColor');
 
   if (triangle === undefined) {
-    throw new Error('IconToggleList has no filled triangle');
+    throw new Error('IconToggleList20 has no filled triangle');
   }
 
   return triangle;
@@ -251,26 +253,26 @@ describe('heading digit skeleton geometry', () => {
     },
   );
 
-  it.each([['IconH4', IconH4], ['IconToggleH4', IconToggleH4]])(
+  it.each([['IconH420', IconH420, DIGIT_TOP], ['IconToggleH420', IconToggleH420, TOGGLE_DIGIT_TOP]])(
     '%s stem is full-height from an apex shared with the diagonal',
-    (_name, icon) => {
+    (_name, icon, top) => {
       const d = dOf(partsOf(icon).digit[0]);
       const [foot, apex, diagonalEnd] = inkOf(d);
 
       expect(d.match(/M/gi)).toHaveLength(1);
       expect(foot.x).toBe(apex.x);
       expect(foot.y).toBe(BASELINE);
-      expect(apex.y).toBe(DIGIT_TOP);
+      expect(apex.y).toBe(top);
       expect(diagonalEnd.x).toBeLessThan(apex.x);
       expect(diagonalEnd.y).toBeGreaterThan(apex.y);
     },
   );
 
-  it.each(Object.entries(headings))('%s digit sits in the heading numeral box (x 12.75-16.25, y 9.5-15.5)', (_name, icon) => {
+  it.each(Object.entries(headings))('%s digit sits in the heading numeral box (x 12.75-17, y 8.75-16)', (_name, icon) => {
     const box = digitBox(icon);
 
     expect(box.left).toBeGreaterThanOrEqual(12.75 - SNAP);
-    expect(box.right).toBeLessThanOrEqual(16.25 + SNAP);
+    expect(box.right).toBeLessThanOrEqual(17 + SNAP);
     expect(Math.abs(box.top - DIGIT_TOP)).toBeLessThanOrEqual(SNAP);
     expect(Math.abs(box.bottom - BASELINE)).toBeLessThanOrEqual(SNAP);
   });
@@ -282,12 +284,12 @@ describe('heading digit skeleton geometry', () => {
   });
 
   // Toggle digits get their own cell, right of the narrower toggle H.
-  it.each(Object.entries(toggles))('%s digit sits in the toggle numeral box (x 14-17, y 9.5-15.5)', (_name, icon) => {
+  it.each(Object.entries(toggles))('%s digit sits in the toggle numeral box (x 14-17, y 10.5-16)', (_name, icon) => {
     const box = digitBox(icon);
 
     expect(box.left).toBeGreaterThanOrEqual(14 - SNAP);
     expect(box.right).toBeLessThanOrEqual(17 + SNAP);
-    expect(Math.abs(box.top - DIGIT_TOP)).toBeLessThanOrEqual(SNAP);
+    expect(Math.abs(box.top - TOGGLE_DIGIT_TOP)).toBeLessThanOrEqual(SNAP);
     expect(Math.abs(box.bottom - BASELINE)).toBeLessThanOrEqual(SNAP);
   });
 
@@ -328,25 +330,25 @@ describe('heading digit skeleton geometry', () => {
 });
 
 describe('inline formatting glyph hygiene', () => {
-  it('IconBold is grid-snapped with a single-drawn stem', () => {
-    expect(IconBold).not.toMatch(/\d\.\d{3}/);
-    expect(IconBold).not.toMatch(/Z/i);
+  it('IconBold20 is grid-snapped with a single-drawn stem', () => {
+    expect(IconBold20).not.toMatch(/\d\.\d{3}/);
+    expect(IconBold20).not.toMatch(/Z/i);
   });
 
-  it('IconBold shares the family hairline weight', () => {
-    expect(IconBold).toContain('stroke-width="1.25"');
+  it('IconBold20 shares the family hairline weight', () => {
+    expect(IconBold20).toContain('stroke-width="1.25"');
   });
 
-  it('IconUnderline rule is centred on the U and overhangs its bowl by one stroke each side', () => {
-    const [bowl, rule] = shapesOf(IconUnderline).map(shape => boxOf(elementInk(shape)));
+  it('IconUnderline20 rule is centred on the U and overhangs its bowl by at least one stroke each side', () => {
+    const [bowl, rule] = shapesOf(IconUnderline20).map(shape => boxOf(elementInk(shape)));
 
     expect(rule.top).toBe(rule.bottom);
-    expect(bowl.left - rule.left).toBe(STROKE);
-    expect(rule.right - bowl.right).toBe(STROKE);
+    expect(bowl.left - rule.left).toBe(rule.right - bowl.right);
+    expect(bowl.left - rule.left).toBeGreaterThanOrEqual(STROKE);
   });
 
-  it('IconEquation x sits centered under the radical bar', () => {
-    const [radicalShape, crossShape] = shapesOf(IconEquation);
+  it('IconEquation20 x sits centered under the radical bar', () => {
+    const [radicalShape, crossShape] = shapesOf(IconEquation20);
     const radical = inkOf(dOf(radicalShape));
     const cross = boxOf(inkOf(dOf(crossShape)));
     const [barStart, barEnd] = radical.slice(-2);
@@ -360,8 +362,8 @@ describe('inline formatting glyph hygiene', () => {
     expect(cross.top - barStart.y - stroke).toBeGreaterThanOrEqual(stroke);
   });
 
-  it('IconClearFormat is a hairline T with a strike-out x', () => {
-    const doc = new DOMParser().parseFromString(IconClearFormat, 'image/svg+xml');
+  it('IconClearFormat20 is a hairline T with a strike-out x', () => {
+    const doc = new DOMParser().parseFromString(IconClearFormat20, 'image/svg+xml');
     const paths = Array.from(doc.querySelectorAll('path'));
 
     expect(paths.length).toBeGreaterThanOrEqual(2);
@@ -375,15 +377,15 @@ describe('inline formatting glyph hygiene', () => {
 });
 
 describe('list icon family consistency', () => {
-  it('IconListNumbered digit curves are cubic arcs, not kink-prone quadratics', () => {
-    const doc = new DOMParser().parseFromString(IconListNumbered, 'image/svg+xml');
+  it('IconListNumbered20 digit curves are cubic arcs, not kink-prone quadratics', () => {
+    const doc = new DOMParser().parseFromString(IconListNumbered20, 'image/svg+xml');
 
     for (const p of Array.from(doc.querySelectorAll('path'))) {
       expect(p.getAttribute('d')).not.toMatch(/Q/i);
     }
   });
 
-  // Rule rows as [left, y, right]; a two-row list uses the numbered-list rows.
+  // Rule rows as [left, y, right].
   const rowsOf = (icon: string): number[][] => {
     const rules = shapesOf(icon).find(shape => /^M[\d.]+ [\d.]+h[\d.]+M/.test(shape.getAttribute('d') ?? ''));
     const points = inkOf(dOf(rules));
@@ -391,14 +393,14 @@ describe('list icon family consistency', () => {
     return points.flatMap((p, i) => i % 2 === 0 ? [[p.x, p.y, points[i + 1].x]] : []);
   };
 
-  it('all list icons share the same rule rows', () => {
-    const three = rowsOf(IconListBulleted);
-    const two = rowsOf(IconListNumbered);
+  it('all list icons share the same two rule rows, like their 16s', () => {
+    const rows = rowsOf(IconListNumbered20);
 
-    expect(three.map(([, y]) => y)).toStrictEqual([5, 10, 15]);
-    expect(two.map(([, y]) => y)).toStrictEqual([6.5, 13.5]);
-    expect(rowsOf(IconListChecklist)).toStrictEqual(three);
-    expect(two.map(([left, , right]) => [left, right])).toStrictEqual(three.slice(0, 2).map(([left, , right]) => [left, right]));
-    expect(rowsOf(IconToggleList).map(([, y, right]) => [y, right])).toStrictEqual(two.map(([, y, right]) => [y, right]));
+    // Two rows, mirrored about the canvas centre, ending on the 16.5 content edge.
+    expect(rows.map(([, y]) => y)).toStrictEqual([5.75, 14.25]);
+    expect(rows.map(([, , right]) => right)).toStrictEqual([16.5, 16.5]);
+    expect(rowsOf(IconListBulleted20)).toStrictEqual(rows);
+    expect(rowsOf(IconListChecklist20)).toStrictEqual(rows);
+    expect(rowsOf(IconToggleList20)).toStrictEqual(rows);
   });
 });

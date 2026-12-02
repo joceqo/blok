@@ -1,11 +1,11 @@
 /**
  * The database column header menu's action glyphs (notion-live-8/80-menu-number.png):
- * Change type is a square loop of two arrows, Group is two rules each over a row of
- * three dots, and Insert left / right push an arrow into a column bar.
+ * Change type is a square loop of two arrows, Group is one rule over a row of
+ * three filled squares, and Insert left / right push an arrow into a column bar.
  */
 import { describe, expect, it } from 'vitest';
 
-import { IconArrowRightLine, IconChangeType, IconColumnInsertLeft, IconColumnInsertRight, IconGroup, IconInsertLeft } from '../../../../src/components/icons';
+import { IconArrowRightLine20, IconChangeType20, IconColumnInsertLeft20, IconColumnInsertRight20, IconGroup20 } from '../../../../src/components/icons';
 
 const svgOf = (markup: string): Element => {
   const svg = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement;
@@ -28,8 +28,8 @@ const STROKE = 1.25;
 
 describe('column insert glyphs', () => {
   it('mirror each other across the canvas centre', () => {
-    const [left] = rects(IconColumnInsertLeft);
-    const [right] = rects(IconColumnInsertRight);
+    const [left] = rects(IconColumnInsertLeft20);
+    const [right] = rects(IconColumnInsertRight20);
 
     expect(left.x + left.width / 2 + right.x + right.width / 2).toBe(20);
     expect(right.y).toBe(left.y);
@@ -37,8 +37,8 @@ describe('column insert glyphs', () => {
   });
 
   it('point the arrow into the bar, a stroke clear of it', () => {
-    const [bar] = rects(IconColumnInsertLeft);
-    const tip = Number(/H(\d+(?:\.\d+)?)/.exec(paths(IconColumnInsertLeft)[0])?.[1]);
+    const [bar] = rects(IconColumnInsertLeft20);
+    const tip = Number(/H(\d+(?:\.\d+)?)/.exec(paths(IconColumnInsertLeft20)[0])?.[1]);
 
     // The left bar's arrow tip sits to the bar's right, so the arrow points at it.
     expect(tip).toBeGreaterThan(bar.x + bar.width);
@@ -46,51 +46,52 @@ describe('column insert glyphs', () => {
   });
 
   it('use a bar as tall as the Keyline square frame (y 3.5 to 16.5)', () => {
-    const [bar] = rects(IconColumnInsertLeft);
+    const [bar] = rects(IconColumnInsertLeft20);
 
     expect([bar.y, bar.y + bar.height]).toEqual([3.5, 16.5]);
   });
 });
 
 describe('group glyph', () => {
-  const boxes = rects(IconGroup);
+  const boxes = rects(IconGroup20).sort((a, b) => a.x - b.x);
+  const rule = (paths(IconGroup20).join('').match(/-?(?:\d*\.)?\d+/g) ?? []).map(Number);
+  const [ruleFrom = 0, ruleY = 0, ruleTo = 0] = rule;
 
-  it('draws two rows of three dots', () => {
-    expect(boxes).toHaveLength(6);
-    expect(new Set(boxes.map((box) => box.y)).size).toBe(2);
+  it('draws one rule over one row of three equal filled squares', () => {
+    expect(boxes).toHaveLength(3);
+    expect([...svgOf(IconGroup20).querySelectorAll('rect')].every((rect) => rect.getAttribute('fill') === 'currentColor')).toBe(true);
+    expect(new Set(boxes.map((box) => box.y)).size).toBe(1);
+    expect(new Set(boxes.map((box) => `${box.width}x${box.height}`))).toEqual(new Set([`${boxes[0].width}x${boxes[0].width}`]));
+    expect(paths(IconGroup20)).toHaveLength(1);
+    // One horizontal rule: "M x y H x2".
+    expect(rule).toHaveLength(3);
   });
 
-  it('keeps one stroke between each dot and its neighbour', () => {
-    const row = boxes.filter((box) => box.y === boxes[0].y).sort((a, b) => a.x - b.x);
+  it('spaces the squares evenly, centred on x 10, at least the 16 gap of 1.5 apart', () => {
+    const gaps = boxes.slice(1).map((box, i) => box.x - (boxes[i].x + boxes[i].width));
+    const left = boxes[0].x;
+    const right = boxes[2].x + boxes[2].width;
 
-    for (let i = 1; i < row.length; i++) {
-      expect(row[i].x - (row[i - 1].x + row[i - 1].width) - STROKE).toBeGreaterThanOrEqual(STROKE - 0.01);
-    }
+    expect(gaps[1]).toBe(gaps[0]);
+    expect(gaps[0]).toBeGreaterThanOrEqual(1.5);
+    expect((left + right) / 2).toBe(10);
   });
 
-  it('runs each rule over its whole row of dots, inside the 3 to 17 content box', () => {
-    const rules = paths(IconGroup).join('').split('M').filter(Boolean).map((rule) => {
-      const [x, rest] = rule.split(' ');
-      const length = Number(/h([\d.]+)/.exec(rest)?.[1]);
+  it('runs the rule over the whole row of squares, a clear gap above them', () => {
+    const left = boxes[0].x;
+    const right = boxes[2].x + boxes[2].width;
 
-      return { from: Number(x), to: Number(x) + length };
-    });
-    const left = Math.min(...boxes.map((box) => box.x));
-    const right = Math.max(...boxes.map((box) => box.x + box.width));
-
-    expect(rules).toHaveLength(2);
-    for (const rule of rules) {
-      expect(rule.from).toBeGreaterThanOrEqual(3);
-      expect(rule.from).toBeLessThanOrEqual(left);
-      expect(rule.to).toBeGreaterThanOrEqual(right);
-      expect(rule.to).toBeLessThanOrEqual(17);
-    }
+    expect((ruleFrom + ruleTo) / 2).toBe(10);
+    // The rule's ink ends within a quarter unit of the row's outer edges.
+    expect(Math.abs(ruleFrom - STROKE / 2 - left)).toBeLessThanOrEqual(0.25);
+    expect(Math.abs(ruleTo + STROKE / 2 - right)).toBeLessThanOrEqual(0.25);
+    expect(boxes[0].y - (ruleY + STROKE / 2)).toBeGreaterThanOrEqual(1.5);
   });
 });
 
 describe('change type glyph', () => {
   it('draws two arrows whose tips sit on opposite sides of the loop', () => {
-    const heads = paths(IconChangeType)
+    const heads = paths(IconChangeType20)
       .flatMap((d) => d.match(/M[^M]+/g) ?? [])
       .filter((d) => /^M[\d.]+ [\d.]+l/.test(d));
 
@@ -108,7 +109,7 @@ describe('change type glyph', () => {
   });
 
   it('stays inside the 3 to 17 content box', () => {
-    const numbers = paths(IconChangeType).join(' ').match(/M[\d.]+ [\d.]+/g) ?? [];
+    const numbers = paths(IconChangeType20).join(' ').match(/M[\d.]+ [\d.]+/g) ?? [];
 
     for (const move of numbers) {
       const [x, y] = move.slice(1).split(' ').map(Number);
@@ -123,21 +124,19 @@ describe('change type glyph', () => {
 
 // notion-motion.md Round 29 §2, r29-wrapmenu.png: Unwrap is an arrow pointing right into a line (→|).
 describe('unwrap glyph', () => {
-  it('keeps IconInsertLeft\'s line and shaft span, with the head at the line end', () => {
-    const [shaft, line] = paths(IconArrowRightLine);
-    const [insertShaft, insertLine] = paths(IconInsertLeft);
+  it('runs the shaft from 3.5 to 13 with the head at the tip, a stroke clear of the line at x 16.5', () => {
+    const [shaft, line] = paths(IconArrowRightLine20);
 
-    expect(line).toBe(insertLine);
-    const ends = (d: string): number[] => (/M(\d+(?:\.\d+)?) 10h(-?\d+(?:\.\d+)?)/.exec(d) ?? []).slice(1).map(Number);
-    const [start, run] = ends(shaft);
-    const [insertStart, insertRun] = ends(insertShaft);
+    expect(line).toBe('M16.5 4v12');
+    const ends = (d: string): number[] => (/M(\d+(?:\.\d+)?) 10H(\d+(?:\.\d+)?)/.exec(d) ?? []).slice(1).map(Number);
+    const [tail, tip] = ends(shaft);
+    const lineX = Number(/^M(\d+(?:\.\d+)?) /.exec(line)?.[1]);
 
-    // An 8-unit short arrow over the same span.
-    expect(run).toBe(8);
-    expect([start, start + run].sort()).toEqual([insertStart + insertRun, insertStart].sort());
-    // The head points right, at the tip, one stroke and more clear of the line.
-    expect(shaft).toMatch(/M9 6\.5l3\.5 3\.5L9 13\.5/);
-    expect(15.5 - (start + run)).toBeGreaterThanOrEqual(2.25);
+    expect([tail, tip]).toEqual([3.5, 13]);
+    // The head points right, at the tip, with 3.5 arms.
+    expect(shaft).toContain(`M${tip - 3.5} 6.5 ${tip} 10l-3.5 3.5`);
+    // One stroke and more clear of the line.
+    expect(lineX - tip).toBeGreaterThanOrEqual(2.25);
   });
 });
 

@@ -169,7 +169,8 @@ for (const theme of THEMES) {
       expect(await size(card.locator('[data-blok-database-card-actions]'))).toEqual({ width: 57, height: 24 });
     });
 
-    test('board: the card action pill and its buttons have 4px corners, as measured', async ({ page }) => {
+    // The card keeps its 10 inside its column; the pill sits 8px inside that corner, so it nests to 4 (corner rules).
+    test('board: the card action pill and its buttons have 4px corners', async ({ page }) => {
       await mount(page, blocks({ type: 'board', groupBy: 'p-stage' }));
       const card = page.locator('[data-blok-database-card][data-row-id="r1"]');
 
@@ -195,7 +196,7 @@ for (const theme of THEMES) {
       expect(await size(chip)).toEqual({ width: 16, height: 16 });
     });
 
-    test('timeline: the off-screen chip fills on hover and draws a 14x12 icon (research/26 §4d)', async ({ page }) => {
+    test('timeline: the off-screen chip fills on hover and draws a 16px icon (research/26 §4d)', async ({ page }) => {
       await mount(page, blocks({ type: 'timeline' }));
       const chip = page.locator('[data-blok-database-timeline-row][data-row-id="r2"] [data-blok-database-timeline-offscreen="after"]');
 
@@ -206,10 +207,10 @@ for (const theme of THEMES) {
         const icon = el.firstElementChild?.getBoundingClientRect();
 
         return { width: Math.round(icon?.width ?? 0), height: Math.round(icon?.height ?? 0) };
-      })).toEqual({ width: 14, height: 12 });
+      })).toEqual({ width: 16, height: 16 });
     });
 
-    test('form builder: each question is a 12px card with a 0.5px inset ring and a 24px Edit question chip', async ({ page }) => {
+    test('form builder: each question is a 10px card with a 0.5px inset ring and a 24px Edit question chip', async ({ page }) => {
       await mount(page, blocks({ type: 'form' }));
       const question = page.locator('[data-blok-database-form-question="p-title"]');
       const chip = question.getByTestId('database-form-question-menu');
@@ -217,7 +218,7 @@ for (const theme of THEMES) {
       await expect(question).toHaveCSS('background-color', theme.questionBg);
       await expect(question).toHaveCSS('box-shadow', theme.questionRing);
       await expect(question.getByRole('textbox', { name: 'Name', exact: true })).toHaveCSS('border-top-color', theme.answerBorder);
-      await expect(question).toHaveCSS('border-top-left-radius', '12px');
+      await expect(question).toHaveCSS('border-top-left-radius', '10px');
       // notion-motion.md Round 65 §4: the title sits 22 under the card top.
       await expect(question).toHaveCSS('padding-top', '22px');
       await expect(chip).toHaveAccessibleName('Edit question');

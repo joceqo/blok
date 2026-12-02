@@ -243,6 +243,8 @@
   pointer-events: none;
   transition: opacity var(--blok-duration-base) ease;
 }
+/* 1.25 * 20 / 24: the 20 drawing keeps a 1.25px line at 24px */
+.blok-ink-well__veil svg [stroke-width] { stroke-width: 1.0417px; }
 .blok-ink-well__veil svg {
   width: 24px;
   height: 24px;
@@ -460,7 +462,7 @@
   height: var(--blok-audio-ctrl-size);
   padding: 0;
   border: 0;
-  border-radius: var(--blok-radius-pill);
+  border-radius: var(--blok-radius-control);
   background: transparent;
   color: var(--blok-text-secondary);
   cursor: pointer;
@@ -474,8 +476,8 @@
   transform: scale(0.92);
 }
 [data-blok-tool="audio"] .blok-audio-controls button[data-role] svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
 }
 
 /* play / pause — filled black puck */
@@ -483,6 +485,8 @@
   width: var(--blok-audio-play-size);
   height: var(--blok-audio-play-size);
   margin-inline-end: var(--blok-space-0-5);
+  /* The play puck stays round; the other buttons in the row are squares. */
+  border-radius: var(--blok-radius-pill);
   background: var(--blok-text-primary);
   color: var(--blok-bg-primary);
   box-shadow: var(--blok-image-shadow-resting);
@@ -496,8 +500,8 @@
   transform: scale(0.96);
 }
 [data-blok-tool="audio"] .blok-audio-controls button[data-role="audio-play"] svg {
-  width: 19px;
-  height: 19px;
+  width: 20px;
+  height: 20px;
 }
 
 /* time readout */
@@ -644,7 +648,7 @@
   padding: var(--blok-space-1-5);
   background: var(--blok-bg-primary);
   border: 1px solid var(--blok-border-subtle);
-  border-radius: var(--blok-radius-glass);
+  border-radius: var(--blok-radius-surface);
   box-shadow: var(--blok-image-shadow-popover);
   z-index: var(--blok-z-popover);
 }
@@ -664,13 +668,13 @@
   height: 32px;
   padding: 0;
   border: 0;
-  border-radius: var(--blok-radius-pill);
+  border-radius: var(--blok-radius-control);
   background: var(--blok-item-hover-bg);
   color: var(--blok-text-primary);
   cursor: pointer;
   transition: background 120ms ease, transform 120ms ease, opacity 160ms ease;
 }
-[data-blok-tool="audio"] .blok-audio-controls__speed-step svg { width: 18px; height: 18px; }
+[data-blok-tool="audio"] .blok-audio-controls__speed-step svg { width: 20px; height: 20px; }
 [data-blok-tool="audio"] .blok-audio-controls__speed-step:hover { background: var(--blok-audio-speed-step-hover); }
 [data-blok-tool="audio"] .blok-audio-controls__speed-step:active { transform: scale(0.92); }
 [data-blok-tool="audio"] .blok-audio-controls__speed-step:disabled {
@@ -702,7 +706,8 @@
 [data-blok-tool="audio"] .blok-audio-controls__speed-entry {
   padding: var(--blok-space-0-5) var(--blok-space-2);
   margin: calc(-1 * var(--blok-space-0-5)) 0;
-  border-radius: var(--blok-radius-field);
+  /* 44px tall with its 40px digits: a large control, not a field. */
+  border-radius: var(--blok-radius-control-lg);
 }
 [data-blok-tool="audio"] .blok-audio-controls__speed-readout[role="button"] {
   cursor: pointer;
@@ -902,7 +907,7 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: var(--blok-radius-pill);
+  border-radius: var(--blok-radius-control);
   background: transparent;
   color: var(--blok-text-secondary);
   font-size: 11.5px;

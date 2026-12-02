@@ -31,12 +31,16 @@ import * as icons from '../../../src/components/icons';
  * broadcast caused.
  */
 const FILL_ONLY_ICONS: Readonly<Record<string, string>> = {
-  IconCheckboxFilled: 'the inset square is solid with the check cut out of it; the outer square is stroked',
-  IconQuote: 'quotation marks are solid punctuation; an outlined pair reads as the digits "66"',
+  IconQuote20: 'quotation marks are solid punctuation; an outlined pair reads as the digits "66"',
+  IconHeaderRow20: 'the header band is filled solid, as in the reference table menu; the frame and lines are stroked',
+  IconHeaderColumn20: 'the header band is filled solid, as in the reference table menu; the frame and lines are stroked',
+  IconClearContentsFilled20: 'a solid disc with the cross cut out, the twin of the stroked IconClearContents20',
+  IconPeekSide16: 'the docked side panel is a solid band; an outlined panel this small is a pinhole',
+  IconPeekSide20: 'the docked side panel is a solid band, as in its 16; the frame is stroked',
 };
 
 /** Every exported icon markup string, keyed by its export name. */
-const iconEntries = Object.entries(icons).filter(
+const iconEntries = Object.entries<unknown>(icons).filter(
   (entry): entry is [string, string] => entry[0].startsWith('Icon') && typeof entry[1] === 'string'
 );
 
@@ -83,7 +87,8 @@ describe('icon self-stroke law', () => {
 
   it.each(iconEntries)('%s declares its own stroke or is an approved fill-only glyph', (name, markup) => {
     const offenders = unstrokedPaths(markup);
-    const isExempt = name in FILL_ONLY_ICONS;
+    // A 16-unit drawing, `Icon<Name>16`, is fill-only wherever its 20-unit twin is.
+    const isExempt = name in FILL_ONLY_ICONS || name.replace(/16$/, '20') in FILL_ONLY_ICONS;
 
     if (isExempt) {
       return;

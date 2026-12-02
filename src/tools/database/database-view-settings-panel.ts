@@ -1,4 +1,4 @@
-import { IconArrowDiagonal, IconBolt, IconCalendar, IconCheck, IconChevronDown, IconChevronRight, IconChevronUpDown, IconCopy, IconCross, IconDatabase, IconDotsHorizontal, IconEyeSlash, IconFilter, IconGallery, IconLink, IconListBulleted, IconLock, IconPaintRoller, IconPin, IconPinFilled, IconPlus, IconPreview, IconReplace, IconSort, IconTable, IconTrash, IconWand } from '../../components/icons';
+import { IconBolt20, IconCalendar20, IconChevronUpDown20, IconCopy20, IconCross20, IconDatabase20, IconDotsHorizontal20, IconEyeSlash20, IconFilter20, IconGallery20, IconLink20, IconListBulleted20, IconLock20, IconPaintRoller20, IconPlus20, IconPreview20, IconReplace20, IconSort20, IconTable20, IconTrash20, IconWand20, IconArrowDiagonal16, IconCheck16, IconTrash16, IconChevronDown16, IconChevronRight16, IconEyeSlash16, IconFilter16, IconPin16, IconPinFilled16, IconPreview16 } from '../../components/icons';
 import type { I18n } from '../../../types';
 import { onHover } from '../../components/utils/tooltip';
 import { isKeyboardModality } from '../../components/utils/input-modality';
@@ -16,7 +16,7 @@ import {
 import type { PanelPage } from './database-panel';
 import { editorLocale } from './cells/date-format';
 import { newViewPage } from './database-linked-picker';
-import { propertyGlyph } from './database-property-types';
+import { propertyGlyph, propertyGlyph16 } from './database-property-types';
 import {
   FILTERABLE_TYPES,
   WITHIN_OPERATORS,
@@ -441,7 +441,7 @@ export class ViewSettingsPages {
         const layoutRow = panelRow({
           label: this.t('settingsLayout'),
           testId: 'database-settings-layout',
-            icon: VIEW_ICONS[view.type] ?? IconTable,
+            icon: VIEW_ICONS[view.type] ?? IconTable20,
           value: this.t(`viewType${capital(view.type)}`),
           opensPage: true,
           onClick: () => panel.push(this.layout()),
@@ -449,7 +449,7 @@ export class ViewSettingsPages {
         const filterRow = panelRow({
           label: this.t('settingsFilter'),
           testId: 'database-settings-filter',
-            icon: IconFilter,
+            icon: IconFilter20,
           ...filterValue(view, this.ctx.schema()),
           opensPage: true,
           onClick: () => panel.push(this.filters()),
@@ -464,7 +464,7 @@ export class ViewSettingsPages {
           panelRow({
             label: this.t('chartHeight'),
             testId: 'database-settings-map-height',
-            icon: IconChevronUpDown,
+            icon: IconChevronUpDown20,
             value: this.t(`chartHeight${capital(resolveMapHeight(view))}`),
             opensPage: true,
             onClick: () => panel.push(this.mapHeight()),
@@ -477,7 +477,7 @@ export class ViewSettingsPages {
           panelRow({
             label: this.t('settingsPropertyVisibility'),
             testId: 'database-settings-properties',
-            icon: IconPreview,
+            icon: IconPreview20,
             value: String(this.listedProperties().filter((p) => p.visible).length),
             opensPage: true,
             onClick: () => panel.push(this.properties()),
@@ -486,7 +486,7 @@ export class ViewSettingsPages {
           panelRow({
             label: this.t('settingsSort'),
             testId: 'database-settings-sort',
-            icon: IconSort,
+            icon: IconSort20,
             ...sortValue(view.sorts, this.ctx.schema()),
             opensPage: true,
             onClick: () => panel.push(this.sorts()),
@@ -494,7 +494,7 @@ export class ViewSettingsPages {
           panelRow({
             label: this.t('settingsGroup'),
             testId: 'database-settings-group',
-            icon: IconGallery,
+            icon: IconGallery20,
             ...nameValue(group),
             opensPage: true,
             onClick: () => panel.push(this.group(false)),
@@ -507,7 +507,7 @@ export class ViewSettingsPages {
           rows.push(panelRow({
             label: this.t('settingsSubGroup'),
             testId: 'database-settings-subgroup',
-            icon: IconGallery,
+            icon: IconGallery20,
             ...nameValue(this.property(view.subGroupBy)),
             opensPage: true,
             onClick: () => panel.push(this.group(true)),
@@ -517,7 +517,7 @@ export class ViewSettingsPages {
           rows.push(panelRow({
             label: this.t('settingsConditionalColor'),
             testId: 'database-settings-color',
-            icon: IconPaintRoller,
+            icon: IconPaintRoller20,
             ...countValue(view.colorRules?.length ?? 0),
             opensPage: true,
             onClick: (event) => {
@@ -531,7 +531,7 @@ export class ViewSettingsPages {
         const choices = sources?.list() ?? [];
 
         rows.push(
-          panelRow({ label: this.t('settingsCopyLink'), testId: 'database-settings-copy-link', icon: IconLink, onClick: () => this.ctx.copyViewLink() }),
+          panelRow({ label: this.t('settingsCopyLink'), testId: 'database-settings-copy-link', icon: IconLink20, onClick: () => this.ctx.copyViewLink() }),
           ...this.loneViewDuplicate(panel),
           // Actions Notion has no row for (saving a chart) sit under Copy link.
           ...this.actionRows(panel, (this.ctx.actions?.() ?? []).filter((action) => action.moreSettings !== true))
@@ -545,7 +545,7 @@ export class ViewSettingsPages {
           rows.push(panelRow({
             label: this.t('settingsSource'),
             testId: 'database-settings-source',
-            icon: IconDatabase,
+            icon: IconDatabase20,
             value: this.sourceName(current),
             opensPage: true,
             disabled: !this.shared || others.length === 0,
@@ -559,7 +559,7 @@ export class ViewSettingsPages {
           rows.push(panelRow({
             label: this.t('settingsEditProperties'),
             testId: 'database-settings-edit-properties',
-            icon: IconListBulleted,
+            icon: IconListBulleted20,
             opensPage: true,
             disabled: !editProperties.writable(),
             onClick: () => {
@@ -573,7 +573,7 @@ export class ViewSettingsPages {
           const control = panelRow({
             label: this.t('automationTitle'),
             testId: 'database-settings-automations',
-            icon: IconBolt,
+            icon: IconBolt20,
             opensPage: true,
             disabled: !automations.writable(),
             onClick: () => {
@@ -589,7 +589,7 @@ export class ViewSettingsPages {
           rows.push(panelRow({
             label: this.t('aiAutofill'),
             testId: 'database-settings-autofill',
-            icon: IconWand,
+            icon: IconWand20,
             ...countValue(autofill.properties().filter((p) => p.autofill !== undefined).length),
             opensPage: true,
             disabled: !autofill.writable(),
@@ -604,7 +604,7 @@ export class ViewSettingsPages {
           rows.push(panelRow({
             label: starterRow.label,
             testId: 'database-settings-undo-starter',
-            icon: IconReplace,
+            icon: IconReplace20,
             disabled: !this.shared,
             onClick: () => {
               panel.close();
@@ -616,7 +616,7 @@ export class ViewSettingsPages {
           rows.push(panelRow({
             label: starterRow.label,
             testId: 'database-settings-turn-into',
-            icon: IconReplace,
+            icon: IconReplace20,
             opensPage: true,
             disabled: !this.shared,
             onClick: () => panel.push(this.turnInto(starterRow)),
@@ -626,7 +626,7 @@ export class ViewSettingsPages {
           rows.push(panelRow({
             label: this.t('settingsMoreSettings'),
             testId: 'database-settings-more',
-            icon: IconDotsHorizontal,
+            icon: IconDotsHorizontal20,
             opensPage: true,
             onClick: () => panel.push(this.moreSettings()),
           }));
@@ -643,14 +643,14 @@ export class ViewSettingsPages {
           ...(sources === undefined || manage === undefined ? [] : [panelRow({
             label: this.t('settingsManageSources'),
             testId: 'database-settings-manage-sources',
-            icon: IconDatabase,
+            icon: IconDatabase20,
             opensPage: true,
             onClick: () => panel.push(this.manageSources(sources, manage)),
           })]),
           panelSwitch({
             label: this.t(this.ctx.linked?.() === true ? 'settingsLockViews' : 'settingsLockDatabase'),
             testId: 'database-settings-lock',
-            icon: IconLock,
+            icon: IconLock20,
             checked: this.ctx.locked(),
             onToggle: (next) => {
               this.ctx.setLocked(next);
@@ -660,7 +660,7 @@ export class ViewSettingsPages {
           ...(manageInCalendar === undefined ? [] : [panelRow({
             label: manageInCalendar.label,
             testId: 'database-settings-manage-calendar',
-            icon: IconCalendar,
+            icon: IconCalendar20,
             external: true,
             onClick: () => {
               panel.close();
@@ -706,7 +706,7 @@ export class ViewSettingsPages {
     row.setAttribute('data-blok-database-view-name-row', '');
     icon.setAttribute('data-blok-database-view-name-icon', '');
     icon.setAttribute('aria-hidden', 'true');
-    icon.innerHTML = VIEW_ICONS[view.type] ?? IconTable;
+    icon.innerHTML = VIEW_ICONS[view.type] ?? IconTable20;
     input.disabled = !this.shared;
     input.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' || event.isComposing) return;
@@ -744,7 +744,7 @@ export class ViewSettingsPages {
     return [panelRow({
       label: this.t('duplicateView'),
       testId: 'database-settings-duplicate',
-      icon: IconCopy,
+      icon: IconCopy20,
       disabled: !this.shared,
       onClick: () => {
         panel.close();
@@ -804,7 +804,7 @@ export class ViewSettingsPages {
         label: this.sourceName(choice),
         ...(choice.parent === undefined ? {} : { description: choice.parent }),
         testId: `database-source-option-${choice.id}`,
-        icon: IconDatabase,
+        icon: IconDatabase20,
         onClick: () => {
           panel.close();
           sources.pick(choice.id);
@@ -819,6 +819,7 @@ export class ViewSettingsPages {
 
     return {
       title: this.t('settingsSource'),
+      name: 'source-pick',
       build: (panel) => {
         const search = panelInput({
           value: state.query,
@@ -862,7 +863,7 @@ export class ViewSettingsPages {
           panelRow({
             label: this.t('manageSourcesAdd'),
             testId: 'database-manage-sources-add',
-            icon: IconPlus,
+            icon: IconPlus20,
             muted: true,
             disabled: !this.shared,
             onClick: () => act(manage.add),
@@ -873,7 +874,7 @@ export class ViewSettingsPages {
           panelRow({
             label: this.t('manageSourcesLink'),
             testId: 'database-manage-sources-link',
-            icon: IconPlus,
+            icon: IconPlus20,
             muted: true,
             disabled: !this.shared || (sources.existing?.() ?? []).length === 0,
             onClick: () => panel.push(this.linkSourcePage(sources, manage)),
@@ -893,13 +894,13 @@ export class ViewSettingsPages {
     more.setAttribute('data-blok-database-manage-source-more', '');
     more.setAttribute('data-blok-testid', `database-manage-source-more-${choice.id}`);
     more.setAttribute('aria-label', this.t('manageSourcesActions'));
-    more.innerHTML = IconDotsHorizontal;
+    more.innerHTML = IconDotsHorizontal20;
     more.addEventListener('click', () => {
       const menu = openFlyout(more, panel, 'database-manage-source-menu', MANAGE_SOURCE_MENU_WIDTH, (pick) => [
         panelRow({
           label: this.t('manageSourcesCopyId'),
           testId: 'database-manage-source-copy-id',
-          icon: IconCopy,
+          icon: IconCopy20,
           onClick: () => pick(() => manage.copyId(choice.id, this.sourceName(choice))),
         }),
       ], { alignEnd: true });
@@ -910,7 +911,7 @@ export class ViewSettingsPages {
     wrap.append(panelRow({
       label: this.sourceName(choice),
       testId: `database-manage-source-${choice.id}`,
-      icon: IconDatabase,
+      icon: IconDatabase20,
       value: this.t('manageSourcesViews', { count: manage.viewCount(choice.id) }),
       onClick: () => undefined,
     }), more);
@@ -928,7 +929,7 @@ export class ViewSettingsPages {
     const row = panelRow({
       label: this.sourceName(choice),
       testId: `database-manage-source-${choice.id}`,
-      icon: IconDatabase,
+      icon: IconDatabase20,
       value: this.t('manageSourcesViews', { count: manage.viewCount(choice.id) }),
       onClick: () => {
         panel.close();
@@ -938,7 +939,7 @@ export class ViewSettingsPages {
     const badge = document.createElement('span');
 
     badge.setAttribute('data-blok-database-manage-source-badge', '');
-    badge.innerHTML = IconArrowDiagonal;
+    badge.innerHTML = IconArrowDiagonal16;
     row.querySelector('[data-blok-database-panel-icon]')?.append(badge);
     wrap.setAttribute('data-blok-database-manage-source', '');
     unlink.type = 'button';
@@ -946,7 +947,7 @@ export class ViewSettingsPages {
     unlink.setAttribute('data-blok-testid', `database-manage-source-unlink-${choice.id}`);
     unlink.setAttribute('aria-label', this.t('manageSourcesDeleteLinked'));
     unlink.disabled = !this.shared;
-    unlink.innerHTML = IconCross;
+    unlink.innerHTML = IconCross20;
     unlink.addEventListener('click', () => {
       manage.unlink(choice.id);
       panel.refresh();
@@ -969,7 +970,7 @@ export class ViewSettingsPages {
           label: this.sourceName(choice),
           ...(choice.parent === undefined ? {} : { description: choice.parent }),
           testId: `database-manage-link-option-${choice.id}`,
-          icon: IconDatabase,
+          icon: IconDatabase20,
           onClick: () => {
             const made = manage.link(choice.id);
 
@@ -1028,7 +1029,7 @@ export class ViewSettingsPages {
         const rows = properties.filter((p) => p.autofill !== undefined).map((property) => panelRow({
           label: this.t('aiAutofillProperty', { name: property.name }),
           testId: `database-autofill-open-${property.id}`,
-          icon: IconWand,
+          icon: IconWand20,
           disabled: !autofill.writable(),
           onClick: () => open(panel, property.id),
         }));
@@ -1038,7 +1039,7 @@ export class ViewSettingsPages {
         rows.push(panelRow({
           label: this.t('aiAutofillNew'),
           testId: 'database-autofill-new',
-          icon: IconPlus,
+          icon: IconPlus20,
           disabled: !autofill.writable() || candidates().length === 0,
           onClick: () => panel.push({
             title: this.t('aiAutofillNew'),
@@ -1365,14 +1366,14 @@ export class ViewSettingsPages {
       tile.setAttribute('aria-checked', String(current === type));
       tile.disabled = !this.shared;
       glyph.setAttribute('data-blok-database-layout-tile-glyph', '');
-      glyph.innerHTML = VIEW_ICONS[type] ?? IconTable;
+      glyph.innerHTML = VIEW_ICONS[type] ?? IconTable20;
       label.textContent = this.t(`viewType${capital(type)}`);
       tile.append(glyph, label);
       if (current === type) {
         const check = document.createElement('span');
 
         check.setAttribute('data-blok-database-panel-check', '');
-        check.innerHTML = IconCheck;
+        check.innerHTML = IconCheck16;
         tile.appendChild(check);
       }
       tile.addEventListener('click', () => {
@@ -1705,6 +1706,7 @@ export class ViewSettingsPages {
 
     return {
       title: this.t('propertiesSection'),
+      name: 'edit-properties',
       build: (panel) => {
         const search = panelInput({
           value: state.query,
@@ -1729,7 +1731,7 @@ export class ViewSettingsPages {
           panelRow({
             label: this.t('settingsNewProperty'),
             testId: 'database-edit-properties-new',
-            icon: IconPlus,
+            icon: IconPlus20,
             muted: true,
             onClick: () => {
               panel.close();
@@ -1843,7 +1845,7 @@ export class ViewSettingsPages {
     eye.setAttribute('aria-label', property.name);
     eye.setAttribute('data-blok-database-property-eye', '');
     eye.setAttribute('data-blok-testid', `database-property-visible-${property.id}`);
-    eye.innerHTML = shown ? IconPreview : IconEyeSlash;
+    eye.innerHTML = shown ? IconPreview20 : IconEyeSlash20;
     eye.disabled = isTitle || !this.shared;
     eye.addEventListener('click', () => {
       this.ctx.updateView({ properties: withPropertyVisibility(this.ctx.view(), this.ctx.schema(), [property.id], !shown) });
@@ -1879,7 +1881,7 @@ export class ViewSettingsPages {
     eye.setAttribute('aria-label', this.t(isHidden ? 'groupShow' : 'groupHide'));
     eye.setAttribute('data-blok-database-property-eye', '');
     eye.setAttribute('data-blok-testid', `database-group-visible-${group.key}`);
-    eye.innerHTML = isHidden ? IconEyeSlash : IconPreview;
+    eye.innerHTML = isHidden ? IconEyeSlash16 : IconPreview16;
     eye.disabled = disabled;
     eye.addEventListener('click', onToggle);
     row.append(name);
@@ -1895,9 +1897,9 @@ export class ViewSettingsPages {
       const hover = document.createElement('span');
 
       rest.setAttribute('data-blok-database-group-pin-glyph', 'rest');
-      rest.innerHTML = pin.pinned ? IconPinFilled : IconPin;
+      rest.innerHTML = pin.pinned ? IconPinFilled16 : IconPin16;
       hover.setAttribute('data-blok-database-group-pin-glyph', 'hover');
-      hover.innerHTML = IconPinFilled;
+      hover.innerHTML = IconPinFilled16;
       button.append(rest, hover);
       button.disabled = disabled;
       button.addEventListener('click', pin.onToggle);
@@ -2054,7 +2056,7 @@ export class ViewSettingsPages {
             panelRow({
               label: this.t('filterAdvanced'),
               testId: 'database-filter-advanced',
-              icon: IconPlus,
+              icon: IconPlus20,
               muted: true,
               onClick: () => panel.push(this.advanced()),
             }),
@@ -2071,7 +2073,7 @@ export class ViewSettingsPages {
           const parts = filterPillParts(filter, property, translate, (id) => this.personName(id), rowTitle, locale);
           // notion-motion.md Round 18 §2: each filter is its chip; a click opens its rule popover under it, the page stays.
           const chip = filterChip(`database-filter-row-${filter.id}`, filterPillLabel(filter, property, translate, (id) => this.personName(id), rowTitle, locale), {
-            glyph: propertyGlyph(property, this.ctx.storedType),
+            glyph: propertyGlyph16(property, this.ctx.storedType),
             ...parts,
           });
 
@@ -2102,7 +2104,7 @@ export class ViewSettingsPages {
           panelRow({
             label: this.t('filterAdd'),
             testId: 'database-filter-add',
-            icon: IconPlus,
+            icon: IconPlus20,
             onClick: () => panel.push(this.pickProperty(this.t('filterAdd'), FILTERABLE_TYPES, (property) => {
               const filter = defaultFilterFor(property);
 
@@ -2116,7 +2118,7 @@ export class ViewSettingsPages {
               footer: (page) => [panelSeparator(), panelRow({
                 label: this.t('filterAdvanced'),
                 testId: 'database-filter-advanced',
-                icon: IconPlus,
+                icon: IconPlus20,
                 muted: true,
                 onClick: () => page.push(this.advanced()),
               })],
@@ -2130,7 +2132,7 @@ export class ViewSettingsPages {
         if (rules > 0) {
           // Top-level items, as the bar chip counts them: a group is one.
           const label = this.t('filterRuleCount', { count: view.filterTree?.filterRules.length ?? 0 });
-          const chip = filterChip('database-filter-advanced-chip', label, { glyph: IconFilter, name: label });
+          const chip = filterChip('database-filter-advanced-chip', label, { glyph: IconFilter16, name: label });
 
           chip.setAttribute('data-active', '');
           chip.addEventListener('click', () => {
@@ -2389,7 +2391,7 @@ export class ViewSettingsPages {
         panelRow({
           label: this.t('filterDeleteAdvanced'),
           testId: 'database-filter-delete-advanced',
-          icon: IconTrash,
+          icon: IconTrash20,
           danger: true,
           onClick: () => {
             write({ ...tree(), filterRules: [] });
@@ -2420,7 +2422,7 @@ export class ViewSettingsPages {
           panelRow({
             label: this.t('filterTurnIntoFilter'),
             testId: 'database-filter-turn-into-filter',
-            icon: IconReplace,
+            icon: IconReplace20,
             // Notion's was read on a group of one. Blok never drops rules, so a bigger group cannot turn.
             disabled: node.filterRules.length !== 1,
             onClick: () => act(() => unwrapFilterGroup(tree(), node.id)),
@@ -2429,7 +2431,7 @@ export class ViewSettingsPages {
             label: this.t('filterWrapInGroup'),
             description: this.t('filterWrapInGroupDescription'),
             testId: 'database-filter-wrap-in-group',
-            icon: IconReplace,
+            icon: IconReplace20,
             disabled: !canGroupFilterNode(tree(), node.id),
             onClick: () => act(() => groupFilterNode(tree(), node.id, { id: nanoid(), conjunction: NEW_GROUP_CONJUNCTION })),
           }),
@@ -2461,7 +2463,7 @@ export class ViewSettingsPages {
     const add: HTMLElement = canAddGroup ? sortChevron(panelRow({
       label: this.t('filterAddRule'),
       testId: `database-filter-add-rule-${group.id}`,
-      icon: IconPlus,
+      icon: IconPlus20,
       onClick: () => openFlyout(add, panel, 'database-filter-add-menu', ADD_MENU_WIDTH, (pick) => [
         // Round 19 §1 (r19-adv-two.raw): the rule comes at once as "Name · Contains", no property picker first.
         panelRow({
@@ -2483,7 +2485,7 @@ export class ViewSettingsPages {
     })) : panelRow({
       label: this.t('filterAddRule'),
       testId: `database-filter-add-rule-${group.id}`,
-      icon: IconPlus,
+      icon: IconPlus20,
       onClick: addRule,
     });
 
@@ -2524,7 +2526,7 @@ export class ViewSettingsPages {
       panelRow({
         label: this.t('filterTurnIntoGroup'),
         testId: 'database-filter-turn-into-group',
-        icon: IconReplace,
+        icon: IconReplace20,
         disabled: !canGroupFilterNode(tree(), id),
         onClick: () => act(() => groupFilterNode(tree(), id, { id: nanoid(), conjunction: NEW_GROUP_CONJUNCTION })),
       }),
@@ -2692,7 +2694,7 @@ export class ViewSettingsPages {
     more.type = 'button';
     more.setAttribute('data-blok-testid', ids.button);
     more.setAttribute('aria-label', this.t('tableMoreActions'));
-    more.innerHTML = IconDotsHorizontal;
+    more.innerHTML = IconDotsHorizontal20;
     more.addEventListener('click', () => openFlyout(more, panel, ids.menu, ids.width, (pick) => {
       const act = (next: () => FilterGroup): void => pick(() => {
         write(next());
@@ -2703,14 +2705,14 @@ export class ViewSettingsPages {
         panelRow({
           label: this.t('filterRemove'),
           testId: 'database-filter-remove',
-          icon: IconTrash,
+          icon: IconTrash20,
           danger: true,
           onClick: () => act(() => removeFilterNode(tree(), nodeId)),
         }),
         panelRow({
           label: this.t('filterDuplicate'),
           testId: 'database-filter-duplicate',
-          icon: IconCopy,
+          icon: IconCopy20,
           onClick: () => act(() => duplicateFilterNode(tree(), nodeId)),
         }),
         ...extra(act),
@@ -2822,7 +2824,7 @@ export class ViewSettingsPages {
           const remove = panelRow({
             label: this.t('sortRemove'),
             testId: `database-sort-remove-${sort.id}`,
-            icon: IconCross,
+            icon: IconCross20,
             onClick: () => write(sorts.filter((s) => s.id !== sort.id)),
           });
 
@@ -2880,7 +2882,7 @@ export class ViewSettingsPages {
             label: this.t('sortAdd'),
             testId: 'database-sort-add',
             muted: true,
-            icon: IconPlus,
+            icon: IconPlus20,
             onClick: () => panel.push(this.pickProperty(this.t('sortAdd'), GROUPABLE_TYPES, (property) => {
               this.ctx.updatePersonal({ sorts: [...sorts, { id: nanoid(), propertyId: property.id, direction: 'asc' }] });
               panel.back();
@@ -2890,7 +2892,7 @@ export class ViewSettingsPages {
             label: this.t('sortDeleteAll'),
             testId: 'database-sort-delete-all',
             muted: true,
-            icon: IconTrash,
+            icon: IconTrash20,
             danger: true,
             disabled: sorts.length === 0,
             onClick: () => write([]),
@@ -2922,7 +2924,7 @@ export class ViewSettingsPages {
         return t(ungrouped() ? 'groupBy' : 'settingsGroup');
       },
       get name() {
-        if (sub) return undefined;
+        if (sub) return ungrouped() ? 'sub-pick' : undefined;
 
         return ungrouped() ? 'pick' : 'group';
       },
@@ -3088,7 +3090,7 @@ export class ViewSettingsPages {
           rows.push(panelSeparator(), panelRow({
             label: this.t('groupRemove'),
             testId: sub ? 'database-subgroup-remove' : 'database-group-remove',
-            icon: IconTrash,
+            icon: IconTrash20,
             danger: true,
             disabled,
             onClick: () => {
@@ -3304,7 +3306,7 @@ export class ViewSettingsPages {
       text.setAttribute('data-blok-database-chip-operator-label', '');
       text.textContent = label;
       chevron.setAttribute('aria-hidden', 'true');
-      chevron.innerHTML = IconChevronDown;
+      chevron.innerHTML = IconChevronDown16;
       button.append(text, chevron);
       // notion-motion.md Round 22 §6 (r22-flip-cc-op.raw): above the button, its bottom on the button's top, when it does not fit below.
       button.addEventListener('click', () => openFlyout(button, panel, flyoutId, OPERATOR_FLYOUT_WIDTH, rows, { flip: true }));
@@ -3363,7 +3365,7 @@ export class ViewSettingsPages {
     trash.setAttribute('data-blok-database-color-rule-delete', '');
     trash.setAttribute('data-blok-testid', `database-color-delete-${rule.id}`);
     trash.setAttribute('aria-label', this.t('colorDelete'));
-    trash.innerHTML = IconTrash;
+    trash.innerHTML = IconTrash16;
     trash.addEventListener('click', remove);
     header.append(lead, trash);
 
@@ -3438,7 +3440,7 @@ export class ViewSettingsPages {
       const chevron = marked(document.createElement('span'), 'data-blok-database-color-rule-chevron');
 
       chevron.setAttribute('aria-hidden', 'true');
-      chevron.innerHTML = IconChevronDown;
+      chevron.innerHTML = IconChevronDown16;
       field.append(chevron);
     }
     button.append(field);
@@ -3558,7 +3560,7 @@ export class ViewSettingsPages {
         const add: HTMLElement = marked(panelRow({
           label: this.t(cards.length === 0 ? 'colorNew' : 'colorAddAnother'),
           testId: 'database-color-add',
-          icon: IconPlus,
+          icon: IconPlus20,
           disabled,
           onClick: () => openFlyout(add, panel, 'database-color-property-picker', COLOR_PROPERTY_FLYOUT_WIDTH, (pick) => this.propertyPicker(queryState(), COLOR_RULE_TYPES, (property) => pick(() => {
             const id = nanoid();
@@ -3749,7 +3751,7 @@ const colorSetting = (options: { label: string; testId: string; value: string; c
   button.disabled = options.disabled;
   text.textContent = options.value;
   chevron.setAttribute('aria-hidden', 'true');
-  chevron.innerHTML = IconChevronRight;
+  chevron.innerHTML = IconChevronRight16;
   if (options.chip !== undefined) {
     const chip = document.createElement('span');
 

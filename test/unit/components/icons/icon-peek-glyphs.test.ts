@@ -100,10 +100,15 @@ const frameBoxOf = (name: string): Box => {
   };
 };
 
-// The open page: an outlined inner rect drawn as one closed path.
+// The open page: the one filled shape, a rect or a closed path.
+const filledOf = (name: string): Element[] => [...svgOf(iconOf(name)).querySelectorAll('[fill="currentColor"]')];
 const regionOf = (name: string): Box => {
-  const paths = [...svgOf(iconOf(name)).querySelectorAll('path')];
-  const points = subpathsOf(paths[0]?.getAttribute('d') ?? '').flat();
+  const [shape] = filledOf(name);
+
+  if (shape?.tagName === 'rect') {
+    return { x: Number(shape.getAttribute('x')), y: Number(shape.getAttribute('y')), width: Number(shape.getAttribute('width')), height: Number(shape.getAttribute('height')) };
+  }
+  const points = subpathsOf(shape?.getAttribute('d') ?? '').flat();
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
 
@@ -114,51 +119,63 @@ const STROKE = 1.25;
 const CLEAR = 1;
 
 describe('peek mode glyphs', () => {
-  const modes = ['IconPeekSide', 'IconPeekCenter', 'IconPeekFull'];
+  const modes = ['IconPeekSide20', 'IconPeekCenter20', 'IconPeekFull20'];
 
-  it.each(modes)('%s draws the page frame of IconSidebarRight', (name) => {
-    const frame = svgOf(Icons.IconSidebarRight).querySelector('rect');
+  it.each(modes)('%s draws the page frame of IconSidebarRight20', (name) => {
+    const frame = svgOf(Icons.IconSidebarRight20).querySelector('rect');
 
     expect(['x', 'y', 'width', 'height', 'rx'].map((a) => frameOf(name)?.getAttribute(a))).toStrictEqual(
       ['x', 'y', 'width', 'height', 'rx'].map((a) => frame?.getAttribute(a))
     );
   });
 
-  it.each(modes)('%s outlines one region that keeps clear of the frame', (name) => {
-    const markup = svgOf(iconOf(name));
+  it.each(modes)('%s fills one unstroked region inside the frame', (name) => {
+    const [shape] = filledOf(name);
+
+    expect(filledOf(name)).toHaveLength(1);
+    expect(shape?.hasAttribute('stroke')).toBe(false);
+    expect(rects(name).filter((r) => r.getAttribute('stroke') === 'currentColor')).toHaveLength(1);
+  });
+
+  it.each(['IconPeekCenter20', 'IconPeekFull20'])('%s floats its filled page one clear unit inside the frame ink', (name) => {
     const region = regionOf(name);
     const frame = frameBoxOf(name);
-    const path = markup.querySelector('path');
+    // The fill has no stroke, so only the frame's half stroke eats the gap.
+    const inner = { left: frame.x + STROKE / 2, top: frame.y + STROKE / 2, right: frame.x + frame.width - STROKE / 2, bottom: frame.y + frame.height - STROKE / 2 };
 
-    expect(rects(name)).toHaveLength(1);
-    expect(markup.querySelectorAll('path')).toHaveLength(1);
-    expect(path?.getAttribute('d')).toMatch(/^M[^M]*z$/i);
-    expect(path?.getAttribute('fill')).toBeNull();
-    // Both outlines are stroked, so the clear space is one stroke less than the centre-line gap.
-    expect(region.x - frame.x - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    expect(region.y - frame.y - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    expect(frame.x + frame.width - (region.x + region.width) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    expect(frame.y + frame.height - (region.y + region.height) - STROKE).toBeGreaterThanOrEqual(CLEAR);
+    expect(region.x - inner.left).toBeGreaterThanOrEqual(CLEAR);
+    expect(region.y - inner.top).toBeGreaterThanOrEqual(CLEAR);
+    expect(inner.right - (region.x + region.width)).toBeGreaterThanOrEqual(CLEAR);
+    expect(inner.bottom - (region.y + region.height)).toBeGreaterThanOrEqual(CLEAR);
   });
 
-  it('puts the side peek in the inline-end half', () => {
-    expect(regionOf('IconPeekSide').x).toBeGreaterThanOrEqual(10);
+  it('fills the side peek as a band flush with the frame, in the inline-end half', () => {
+    const region = regionOf('IconPeekSide20');
+    const frame = frameBoxOf('IconPeekSide20');
+
+    expect(region.x).toBeGreaterThanOrEqual(10);
+    // The band runs along the frame's own centre line on the top, right and bottom.
+    expect(region.x + region.width).toBe(frame.x + frame.width);
+    expect(region.y).toBe(frame.y);
+    expect(region.y + region.height).toBe(frame.y + frame.height);
   });
 
-  it('centres the center peek, and the full page fills more of the frame', () => {
-    const center = regionOf('IconPeekCenter');
-    const full = regionOf('IconPeekFull');
+  it('centres the center peek and the full page, and the full page fills more of the frame', () => {
+    const center = regionOf('IconPeekCenter20');
+    const full = regionOf('IconPeekFull20');
 
     expect(center.x + center.width / 2).toBe(10);
     expect(center.y + center.height / 2).toBe(10);
+    expect(full.x + full.width / 2).toBe(10);
+    expect(full.y + full.height / 2).toBe(10);
     expect(full.width * full.height).toBeGreaterThan(center.width * center.height * 1.4);
   });
 });
 
-describe('IconChevronDoubleRight', () => {
-  it('repeats IconChevronRight twice, 4 apart and centred on it', () => {
-    const [single] = subpathsOf(svgOf(Icons.IconChevronRight).querySelector('path')?.getAttribute('d') ?? '');
-    const paths = [...svgOf(iconOf('IconChevronDoubleRight')).querySelectorAll('path')];
+describe('IconChevronDoubleRight20', () => {
+  it('repeats IconChevronRight20 twice, 4 apart and centred on it', () => {
+    const [single] = subpathsOf(svgOf(Icons.IconChevronRight20).querySelector('path')?.getAttribute('d') ?? '');
+    const paths = [...svgOf(iconOf('IconChevronDoubleRight20')).querySelectorAll('path')];
     const chevrons = subpathsOf(paths[0]?.getAttribute('d') ?? '');
 
     expect(paths).toHaveLength(1);
@@ -166,21 +183,26 @@ describe('IconChevronDoubleRight', () => {
   });
 });
 
-describe('IconExpandDiagonal', () => {
-  it('is IconArrowDiagonal with the same head turned onto the other end', () => {
-    const paths = [...svgOf(iconOf('IconExpandDiagonal')).querySelectorAll('path')];
+describe('IconExpandDiagonal20', () => {
+  it('is IconArrowDiagonal20\'s shaft with an equal, shorter head on each end', () => {
+    const paths = [...svgOf(iconOf('IconExpandDiagonal20')).querySelectorAll('path')];
     const [shaft, head, tail] = subpathsOf(paths[0]?.getAttribute('d') ?? '');
-    const arrow = subpathsOf(svgOf(Icons.IconArrowDiagonal).querySelector('path')?.getAttribute('d') ?? '');
+    const [arrowShaft, arrowHead] = subpathsOf(svgOf(Icons.IconArrowDiagonal20).querySelector('path')?.getAttribute('d') ?? '');
+    const arms = ([from, corner, to]: Point[]): number[] => [Math.hypot(corner[0] - from[0], corner[1] - from[1]), Math.hypot(to[0] - corner[0], to[1] - corner[1])];
 
     expect(paths).toHaveLength(1);
-    expect([shaft, head]).toStrictEqual(arrow);
+    expect(shaft).toStrictEqual(arrowShaft);
+    // Same corner as the one-way arrow, both arms equal, and shorter so two heads fit.
+    expect(head[1]).toStrictEqual(arrowHead[1]);
+    expect(arms(head)[0]).toBe(arms(head)[1]);
+    expect(arms(head)[0]).toBeLessThan(arms(arrowHead)[0]);
     // A half turn about the centre: equal heads, one on each end of the shaft.
     expect(tail).toStrictEqual(head.map(([x, y]) => [20 - x, 20 - y]));
     expect(head[1]).toStrictEqual(shaft[1]);
     expect(tail[1]).toStrictEqual(shaft[0]);
   });
 
-  it('is not IconArrowDiagonal\'s one-way arrow', () => {
-    expect(iconOf('IconExpandDiagonal')).not.toBe(Icons.IconArrowDiagonal);
+  it('is not IconArrowDiagonal20\'s one-way arrow', () => {
+    expect(iconOf('IconExpandDiagonal20')).not.toBe(Icons.IconArrowDiagonal20);
   });
 });

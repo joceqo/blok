@@ -1,21 +1,22 @@
 import type { I18n } from '../../../types/api';
 import {
-  IconCopy,
-  IconCross,
-  IconInsertAbove,
-  IconInsertBelow,
-  IconInsertLeft,
-  IconInsertRight,
-  IconPaintRoller,
-  IconTrash,
-  IconHeaderRow,
-  IconHeaderColumn,
+  IconCopy20,
+  IconArrowUp20,
+  IconClearContentsFilled20,
+  IconMoveDown20,
+  IconMoveLeft20,
+  IconMoveRight20,
+  IconPaintRoller20,
+  IconTrash20,
+  IconHeaderRow20,
+  IconHeaderColumn20,
 } from '../../components/icons';
+import { MODIFIER_KEY } from '../../components/constants';
 import { PopoverDesktop, PopoverItemType } from '../../components/utils/popover';
 
 import { createCellColorPicker } from './table-cell-color-picker';
 import type { CellColorMode } from './table-cell-color-picker';
-import { GRIP_HOVER_SIZE } from './table-grip-visuals';
+import { sizeGrip } from './table-grip-visuals';
 import { createHeadingToggle } from './table-heading-toggle';
 import type { RowColAction } from './table-row-col-controls';
 
@@ -70,7 +71,7 @@ const buildColorItem = (
   });
 
   return {
-    icon: IconPaintRoller,
+    icon: IconPaintRoller20,
     title: options.i18n.t('tools.table.cellColor'),
     name: 'cellColor',
     children: {
@@ -97,16 +98,17 @@ const buildEditItems = (
   options: PopoverMenuOptions
 ): PopoverItemParams[] => [
   {
-    icon: IconCopy,
+    icon: IconCopy20,
     name: `table-duplicate-${type}`,
     title: options.i18n.t(type === 'row' ? 'tools.table.duplicateRow' : 'tools.table.duplicateColumn'),
+    secondaryLabel: MODIFIER_KEY === 'Meta' ? '⌘D' : 'Ctrl+D',
     closeOnActivate: true,
     onActivate: (): void => {
       options.onAction({ type: type === 'row' ? 'duplicate-row' : 'duplicate-col', index, ...spanCount(count) });
     },
   },
   {
-    icon: IconCross,
+    icon: IconClearContentsFilled20,
     name: `table-clear-${type}`,
     title: options.i18n.t('tools.table.clearSelection'),
     isDestructive: true,
@@ -143,7 +145,7 @@ export const buildColumnMenuItems = (colIndex: number, options: PopoverMenuOptio
       {
         type: PopoverItemType.Html,
         element: createHeadingToggle({
-          icon: IconHeaderColumn,
+          icon: IconHeaderColumn20,
           label: options.i18n.t('tools.table.headerColumn'),
           isActive: options.isHeadingColumn(),
           onToggle: () => {
@@ -151,14 +153,13 @@ export const buildColumnMenuItems = (colIndex: number, options: PopoverMenuOptio
           },
         }),
       },
-      { type: PopoverItemType.Separator },
     ]
     : [];
 
   const baseItems: PopoverItemParams[] = [
     buildColorItem('col', colIndex, count, options),
     {
-      icon: IconInsertLeft,
+      icon: IconMoveLeft20,
       name: 'table-insert-column-left',
       title: options.i18n.t('tools.table.insertColumnLeft'),
       closeOnActivate: true,
@@ -167,7 +168,7 @@ export const buildColumnMenuItems = (colIndex: number, options: PopoverMenuOptio
       },
     },
     {
-      icon: IconInsertRight,
+      icon: IconMoveRight20,
       name: 'table-insert-column-right',
       title: options.i18n.t('tools.table.insertColumnRight'),
       closeOnActivate: true,
@@ -180,9 +181,8 @@ export const buildColumnMenuItems = (colIndex: number, options: PopoverMenuOptio
 
   const canDelete = options.getColumnCount() > count;
   const deleteItems: PopoverItemParams[] = [
-    { type: PopoverItemType.Separator },
     {
-      icon: IconTrash,
+      icon: IconTrash20,
       name: 'table-delete-column',
       title: options.i18n.t('tools.table.deleteColumn'),
       isDestructive: true,
@@ -207,7 +207,7 @@ export const buildRowMenuItems = (rowIndex: number, options: PopoverMenuOptions,
       {
         type: PopoverItemType.Html,
         element: createHeadingToggle({
-          icon: IconHeaderRow,
+          icon: IconHeaderRow20,
           label: options.i18n.t('tools.table.headerRow'),
           isActive: options.isHeadingRow(),
           onToggle: () => {
@@ -215,14 +215,13 @@ export const buildRowMenuItems = (rowIndex: number, options: PopoverMenuOptions,
           },
         }),
       },
-      { type: PopoverItemType.Separator },
     ]
     : [];
 
   const baseItems: PopoverItemParams[] = [
     buildColorItem('row', rowIndex, count, options),
     {
-      icon: IconInsertAbove,
+      icon: IconArrowUp20,
       name: 'table-insert-row-above',
       title: options.i18n.t('tools.table.insertRowAbove'),
       closeOnActivate: true,
@@ -231,7 +230,7 @@ export const buildRowMenuItems = (rowIndex: number, options: PopoverMenuOptions,
       },
     },
     {
-      icon: IconInsertBelow,
+      icon: IconMoveDown20,
       name: 'table-insert-row-below',
       title: options.i18n.t('tools.table.insertRowBelow'),
       closeOnActivate: true,
@@ -244,9 +243,8 @@ export const buildRowMenuItems = (rowIndex: number, options: PopoverMenuOptions,
 
   const canDelete = options.getRowCount() > count;
   const deleteItems: PopoverItemParams[] = [
-    { type: PopoverItemType.Separator },
     {
-      icon: IconTrash,
+      icon: IconTrash20,
       name: 'table-delete-row',
       title: options.i18n.t('tools.table.deleteRow'),
       isDestructive: true,
@@ -294,6 +292,25 @@ export const createGripPopover = (
     items,
     trigger: grip,
     flippable: true,
+    searchable: true,
+    class: 'blok-table-menu',
+    messages: {
+      search: menuOptions.i18n.t('tools.database.searchActions'),
+      nothingFound: menuOptions.i18n.t('popover.nothingFound'),
+    },
+  });
+
+  // Cmd/Ctrl+D runs Duplicate while the menu is open, as its label shows.
+  popover.getElement().addEventListener('keydown', (event: KeyboardEvent) => {
+    const modifier = MODIFIER_KEY === 'Meta' ? event.metaKey : event.ctrlKey;
+
+    if (!modifier || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'd') {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    popover.activateItemByName(`table-duplicate-${type}`);
   });
 
   popover.on(PopoverEvent.Closed, () => {
@@ -311,11 +328,7 @@ export const createGripPopover = (
   callbacks.applyActiveClasses(grip);
 
   // Expand the grip to hover size so it remains visible while popover is open
-  if (type === 'col') {
-    grip.style.height = `${GRIP_HOVER_SIZE}px`;
-  } else {
-    grip.style.width = `${GRIP_HOVER_SIZE}px`;
-  }
+  sizeGrip(grip, type, true);
 
   return { popover, grip };
 };

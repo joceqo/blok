@@ -1,6 +1,6 @@
 import {shellText} from './shell-i18n';
 import { openModalDialog, type ModalDialogHandle } from '@blok/modal-dialog';
-import { IconCross } from '../../src/components/icons';
+import { IconCross20 } from '../../src/components/icons';
 
 export function createNavigationDialog(label: string): {
   surface: HTMLElement;
@@ -15,7 +15,7 @@ export function createNavigationDialog(label: string): {
   closeButton.setAttribute('data-navigation-close', '');
   closeButton.type = 'button';
   closeButton.setAttribute('aria-label', shellText("Fermer"));
-  closeButton.innerHTML = IconCross;
+  closeButton.innerHTML = IconCross20;
   surface.tabIndex = -1;
   surface.append(closeButton);
   overlay.append(surface);

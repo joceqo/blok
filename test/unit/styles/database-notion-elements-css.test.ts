@@ -26,12 +26,12 @@ const SORT_BUTTON = '[data-blok-database-sort-row] > [data-blok-database-panel-r
 const SORT_BUTTON_HOVER = '[data-blok-database-sort-row] > [data-blok-database-panel-row]:not([data-blok-database-sort-remove]):hover:not(:disabled)';
 
 describe('sort panel buttons (research/26 §3a, §4a)', () => {
-  it('are 32px tall, radius 6px, bordered with the measured control border', () => {
+  it('are 32px tall, a control nested in the card corner, bordered with the measured control border', () => {
     const body = ruleBody(SORT_BUTTON);
 
     expect(body).toContain('height: 32px');
     expect(body).toContain('border: 1px solid var(--blok-database-table-control-border)');
-    expect(body).toContain('border-radius: var(--blok-radius-control)');
+    expect(body).toContain('border-radius: var(--blok-radius-inner, var(--blok-radius-control))');
     expect(body).toContain('font-weight: 500');
     expect(tokenValues('--blok-database-table-control-border')).toEqual([ 'rgba(28, 19, 1, 0.11)', 'rgba(255, 255, 235, 0.1)', 'rgba(255, 255, 235, 0.1)' ]);
   });
@@ -113,7 +113,7 @@ describe('property menu "Change icon" button (research/26 §3c, §4a)', () => {
     const body = ruleBody('[data-blok-database-property-menu-icon]');
 
     expect(body).toContain('border: 1px solid var(--blok-database-table-control-border)');
-    expect(body).toContain('border-radius: var(--blok-radius-control)');
+    expect(body).toContain('border-radius: var(--blok-radius-inner, var(--blok-radius-control))');
     expect(body).toContain('color: var(--blok-database-property-icon-button-ink)');
     expect(ruleBody('[data-blok-database-property-menu-icon]:hover')).toContain('background-color: var(--blok-database-property-icon-button-hover-bg)');
     expect(tokenValues('--blok-database-property-icon-button-ink')).toEqual([ 'rgb(85, 83, 78)', 'rgb(211, 211, 211)', 'rgb(211, 211, 211)' ]);
@@ -195,7 +195,7 @@ describe('"Manage in Calendar" row arrow (research/26 §3d light, research/30 B4
 });
 
 describe('delete-last-view dialog × (research/26 §5a, research/30 B3)', () => {
-  it('is a 24px round button at the top right on the measured fill (light: research/35 §10)', () => {
+  it('is a 24px button at the top right on the measured fill (light: research/35 §10)', () => {
     const body = ruleBody('[data-blok-database-confirm-close]');
 
     expect(ruleBody('[data-blok-database-confirm-dialog]')).toContain('position: relative');
@@ -203,7 +203,8 @@ describe('delete-last-view dialog × (research/26 §5a, research/30 B3)', () => 
     expect(body).toContain('inset-inline-end: var(--blok-space-3)');
     expect(body).toContain('width: 24px');
     expect(body).toContain('height: 24px');
-    expect(body).toContain('border-radius: 50%');
+    // A round icon button is not a chip. It sits 10px under the dialog's 12 corner, so it nests to 4.
+    expect(body).toContain('border-radius: var(--blok-radius-control-sm)');
     expect(body).toContain('background-color: var(--blok-database-confirm-close-bg)');
     expect(tokenValues('--blok-database-confirm-close-bg')).toEqual([ 'rgba(42, 28, 0, 0.07)', 'rgba(255, 255, 243, 0.082)', 'rgba(255, 255, 243, 0.082)' ]);
   });
@@ -249,26 +250,16 @@ describe('board Card layout tiles (research/33 §3.2)', () => {
   });
 });
 
-// notion-motion.md Round 9 (r9-vs-layout.raw): Layout rows are 274x28 at x+8, 29 apart; the switch ends 8px in.
-describe('View settings Layout page rows (notion-motion Round 9)', () => {
-  const ROW = '[data-blok-database-panel-page="layout"] [data-blok-database-panel-row]';
-  const NEXT = '[data-blok-database-panel-page="layout"] [data-blok-database-panel-row] + [data-blok-database-panel-row]';
-
-  it('inset rows 8px each side, so they are 274 wide in the 290 panel', () => {
-    const body = ruleBody(ROW);
-
-    expect(body).toContain('inline-size: auto');
-    expect(body).toContain('margin-inline: var(--blok-space-1)');
+// Menu geometry: Layout rows are panel rows like any other, plates 4 in, 1px apart, the line 4 clear.
+describe('View settings Layout page rows', () => {
+  it('keep no geometry of their own', () => {
+    expect(ruleBody('[data-blok-database-panel-page="layout"] [data-blok-database-panel-row]')).toBe('');
+    expect(ruleBody('[data-blok-database-panel-page="layout"] > [data-blok-database-panel-separator]')).toBe('');
   });
 
-  it('put 1px between rows, a 29px pitch', () => {
-    expect(ruleBody(NEXT)).toContain('margin-block-start: var(--blok-space-0-25)');
-  });
-
-  // r25-lay-board.raw: Load limit ends 583.7, the line sits at 591.7, Card preview starts at 600.7.
-  // Round 114 §1 #10: Load limit 469.7 to Card preview 514.7 on a gallery too.
-  it('keep the card rows\' line 8px from the row above and below it', () => {
-    expect(ruleBody('[data-blok-database-panel-page="layout"] > [data-blok-database-panel-separator]')).toContain('margin-block: var(--blok-space-2)');
+  it('take the panel rows\' 1px step and the line\'s 4px clearance', () => {
+    expect(ruleBody('[data-blok-database-panel-row] + [data-blok-database-panel-row]')).toContain('margin-block-start: var(--blok-menu-row-gap)');
+    expect(ruleBody('[data-blok-database-panel-separator]')).toContain('margin-block: var(--blok-menu-line-clear)');
   });
 });
 

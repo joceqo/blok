@@ -229,20 +229,21 @@ describe('list row hover chrome (findings-listgallery L03, L04)', () => {
     expect(body).toContain('height: 24px');
     expect(body).toContain('padding: var(--blok-space-0-5)');
     expect(ruleBody(database, '[data-blok-database-list-row-edit] svg')).toContain('width: 16px');
-    expect(body).toContain('border-radius: var(--blok-radius-control)');
+    expect(body).toContain('border-radius: var(--blok-radius-control-sm)');
     expect(body).toContain('background: var(--blok-database-card-actions-bg)');
     expect(body).toContain('box-shadow: var(--blok-database-card-actions-shadow)');
     expect(ruleBody(database, '[data-blok-database-list-row]:hover [data-blok-database-list-row-edit]')).toContain('display: inline-flex');
   });
 
-  // notion-motion.md Round 46 §C.3: on hover only the inner 26x20 fills, radius 6, `background 0.1s ease-in-out`;
+  // notion-motion.md Round 46 §C.3: on hover only the inner 26x20 fills, `background 0.1s ease-in-out`;
   // the 2px white frame stays white.
   it('fills only the inner 26x20 of the Edit frame on hover', () => {
     const inner = ruleBody(database, '[data-blok-database-list-row-edit]::before');
 
     expect(ruleBody(database, '[data-blok-database-list-row-edit]')).toContain('position: relative');
     expect(inner).toContain('inset: var(--blok-space-0-5)');
-    expect(inner).toContain('border-radius: var(--blok-radius-control)');
+    // A 20px tall plate is a small control.
+    expect(inner).toContain('border-radius: var(--blok-radius-control-sm)');
     expect(inner).toContain('transition: background-color 100ms ease-in-out');
     expect(ruleBody(database, '[data-blok-database-list-row-edit]:hover::before')).toContain('background-color: var(--blok-database-card-menu-hover-bg)');
     expect(ruleBody(database, '[data-blok-database-list-row-edit]:hover')).not.toContain('background');
@@ -297,11 +298,11 @@ describe('list Add ghost', () => {
     expect(own).not.toContain('background');
   });
 
-  it('draws a 16.8px icon in the label icon ink', () => {
+  it('draws a 16px icon in the label icon ink', () => {
     const svg = ruleBody(database, `${ghost} svg`);
 
-    expect(svg).toContain('width: 16.8px');
-    expect(svg).toContain('height: 16.8px');
+    expect(svg).toContain('width: 16px');
+    expect(svg).toContain('height: 16px');
     expect(svg).toContain('color: var(--blok-database-peek-label-icon)');
   });
 });
@@ -320,7 +321,7 @@ describe('list title edit (findings-listgallery L05)', () => {
 
   it('keeps Open in side peek and the page glyph showing while the title is edited', () => {
     expect(ruleBody(database, '[data-blok-database-list-row][data-editing] [data-blok-database-list-row-edit]')).toContain('display: inline-flex');
-    expect(ruleBody(database, '[data-blok-database-list-row] > [data-blok-database-page-icon-placeholder]')).toContain('width: 18px');
+    expect(ruleBody(database, '[data-blok-database-list-row] > [data-blok-database-page-icon-placeholder]')).toContain('width: 20px');
   });
 
   // notion-spec-2 §21.8 (list-row.png): a title after the page glyph starts where one after an emoji does.
@@ -518,13 +519,13 @@ describe('conditional color card lines (notion-motion.md Round 20 §4)', () => {
   });
 });
 
-// notion-motion.md Round 95 §1 #7 (r95-n-condcolor-empty.raw): the text box is 258 wide at +16, as "New color setting".
+// Menu geometry: the text box sits on the 12 content edge, as "New color setting".
 describe('conditional color intro text', () => {
   it('drops the note padding and takes the button\'s side margins', () => {
     const body = ruleBody(database, '[data-blok-database-panel-note][data-blok-database-color-blurb]');
 
     expect(body).toContain('padding: 0');
-    expect(body).toContain('margin-inline: var(--blok-space-3)');
+    expect(body).toContain('margin-inline: var(--blok-menu-plate-pad)');
   });
 
   // Round 104 §1 #5 (r104-n-cc-empty-light.raw): Notion's wrapper has margin 16px 0, so the button sits 16 under the text.
@@ -585,7 +586,7 @@ describe('conditional color rule handle (notion-motion.md Round 20 §4)', () => 
 describe('conditional color swatches (notion-motion.md Round 20 §4, r20-cc-swatches.raw)', () => {
   const COLORS = ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'];
 
-  it('lays 10 swatches in 2 rows of 5: 30x30 buttons holding 26x26 chips, radius 6', () => {
+  it('lays 10 swatches in 2 rows of 5: 30x30 buttons holding 26x26 chips, radius 6 and 4', () => {
     const grid = ruleBody(database, '[data-blok-database-color-swatches]');
 
     expect(grid).toContain('grid-template-columns: repeat(5, 30px)');
@@ -600,7 +601,8 @@ describe('conditional color swatches (notion-motion.md Round 20 §4, r20-cc-swat
     const chip = ruleBody(database, '[data-blok-database-color-swatch] > [data-blok-database-color-chip]');
 
     expect(chip).toContain('width: 26px');
-    expect(chip).toContain('border-radius: var(--blok-radius-control)');
+    // 2px inside the 6px swatch.
+    expect(chip).toContain('border-radius: var(--blok-radius-control-sm)');
   });
 
   it('fills each chip with the row fill and rings it with the option colour; Default rings gray', () => {

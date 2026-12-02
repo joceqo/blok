@@ -1,4 +1,4 @@
-import { IconAlarm, IconCheck, IconPageEmpty, IconWarning } from '../../../components/icons';
+import { IconPageEmpty20, IconAlarm16, IconCheck16, IconWarning16 } from '../../../components/icons';
 import { DATA_ATTR } from '../../../components/constants/data-attributes';
 import { hide as hideHint, onHover, show as showHint } from '../../../components/utils/tooltip';
 import { safeHref, safeImageSrc, urlScheme } from '../../../components/utils/sanitize-url';
@@ -25,7 +25,7 @@ const renderReminder = (cell: HTMLElement, label: string): void => {
   alarm.setAttribute('data-blok-database-date-reminder', '');
   alarm.setAttribute('role', 'img');
   alarm.setAttribute('aria-label', label);
-  alarm.innerHTML = IconAlarm;
+  alarm.innerHTML = IconAlarm16;
   cell.appendChild(alarm);
 };
 
@@ -66,7 +66,7 @@ const renderCheckState = (cell: HTMLElement, checked: boolean, ctx: CellContext)
   box.setAttribute('data-state', checked ? 'checked' : 'unchecked');
   box.setAttribute('aria-hidden', 'true');
   if (checked) {
-    box.innerHTML = IconCheck;
+    box.innerHTML = IconCheck16;
   }
 
   const state = document.createElement('span');
@@ -384,7 +384,7 @@ const renderRelation = (cell: HTMLElement, property: PropertyDefinition, value: 
       icon.setAttribute('data-emoji', emoji);
     } else {
       // Without the markup's whitespace, for the same reason.
-      icon.innerHTML = IconPageEmpty.trim().replace(/>\s+</g, '><');
+      icon.innerHTML = IconPageEmpty20.trim().replace(/>\s+</g, '><');
     }
     name.setAttribute('data-blok-database-relation-chip-title', '');
     name.textContent = title === undefined || title === '' ? ctx.i18n.t('tools.database.relationUntitled') : title;
@@ -501,7 +501,7 @@ const renderFormulaProblem = (problem: FormulaProblem, ctx: CellContext): HTMLEl
   mark.setAttribute('data-blok-database-formula-error', '');
   mark.setAttribute('role', 'img');
   mark.setAttribute('aria-label', reason);
-  mark.innerHTML = IconWarning;
+  mark.innerHTML = IconWarning16;
   cell.appendChild(mark);
   onHover(cell, reason);
 

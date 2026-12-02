@@ -28,7 +28,7 @@ import {
 } from './constants';
 import type { CodeViewMode } from './constants';
 import { DATA_ATTR } from '../../components/constants/data-attributes';
-import { IconCopy, IconCode, IconPreview, IconSplitView, IconChevronDown, IconDotsHorizontal, IconReturn } from '../../components/icons';
+import { IconCopy20, IconCode20, IconPreview20, IconSplitView20, IconChevronDown20, IconDotsHorizontal20, IconReturn20 } from '../../components/icons';
 
 export interface CodeDOMRefs {
   wrapper: HTMLElement;
@@ -88,9 +88,9 @@ function buildViewModeElements(
   viewModeContainer.setAttribute('data-blok-testid', 'code-view-mode');
 
   const modes: Array<{ mode: CodeViewMode; icon: string; label: string }> = [
-    { mode: 'code', icon: IconCode, label: labels.code },
-    { mode: 'preview', icon: IconPreview, label: labels.preview },
-    { mode: 'split', icon: IconSplitView, label: labels.split },
+    { mode: 'code', icon: IconCode20, label: labels.code },
+    { mode: 'preview', icon: IconPreview20, label: labels.preview },
+    { mode: 'split', icon: IconSplitView20, label: labels.split },
   ];
 
   for (const { mode, icon, label } of modes) {
@@ -232,7 +232,7 @@ export function buildCodeDOM(options: BuildCodeDOMOptions): CodeDOMRefs {
 
   const chevronSpan = document.createElement('span');
   chevronSpan.className = 'inline-flex items-center ms-0.5 -me-0.5';
-  chevronSpan.innerHTML = IconChevronDown;
+  chevronSpan.innerHTML = IconChevronDown20;
   chevronSpan.setAttribute('data-blok-testid', 'code-language-chevron');
   chevronSpan.hidden = readOnly;
   languageButton.appendChild(chevronSpan);
@@ -275,7 +275,7 @@ export function buildCodeDOM(options: BuildCodeDOMOptions): CodeDOMRefs {
   const copyButton = document.createElement('button');
   copyButton.type = 'button';
   copyButton.className = previewable ? HEADER_BUTTON_MATCHED_STYLES : HEADER_BUTTON_STYLES;
-  copyButton.innerHTML = IconCopy;
+  copyButton.innerHTML = IconCopy20;
   copyButton.setAttribute('aria-label', copyLabel);
   copyButton.setAttribute('data-blok-testid', 'code-copy-btn');
 
@@ -334,7 +334,7 @@ export function buildCodeDOM(options: BuildCodeDOMOptions): CodeDOMRefs {
   const wrapButton = document.createElement('button');
   wrapButton.type = 'button';
   wrapButton.className = HEADER_BUTTON_STYLES;
-  wrapButton.innerHTML = IconReturn;
+  wrapButton.innerHTML = IconReturn20;
   wrapButton.setAttribute('aria-label', options.wrapLabel ?? 'Wrap lines');
   wrapButton.setAttribute('aria-pressed', 'true');
   wrapButton.setAttribute('data-blok-testid', 'code-wrap-btn');
@@ -345,7 +345,7 @@ export function buildCodeDOM(options: BuildCodeDOMOptions): CodeDOMRefs {
   if (moreButton) {
     moreButton.type = 'button';
     moreButton.className = HEADER_BUTTON_STYLES;
-    moreButton.innerHTML = IconDotsHorizontal;
+    moreButton.innerHTML = IconDotsHorizontal20;
     moreButton.setAttribute('aria-label', options.moreLabel ?? 'Block settings');
     moreButton.setAttribute('aria-haspopup', 'menu');
     moreButton.setAttribute('aria-expanded', 'false');

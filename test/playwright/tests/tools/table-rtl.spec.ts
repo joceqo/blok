@@ -71,6 +71,14 @@ const tableData = (content: string[][], colWidths?: number[]): OutputData => ({
   ],
 });
 
+/** The table inside a callout: a top-level table spans the editor and shows no haze. */
+const nestedTableData = (content: string[][], colWidths?: number[]): OutputData => ({
+  blocks: [
+    { id: 'co', type: 'callout', data: { emoji: '' }, content: ['tb'] },
+    { id: 'tb', parent: 'co', type: 'table', data: { withHeadings: false, content, ...(colWidths ? { colWidths } : {}) } },
+  ],
+});
+
 const box = async (page: Page, selector: string): Promise<Box> => {
   const found = await page.locator(selector).first().boundingBox();
 
@@ -471,7 +479,7 @@ test.describe('table in RTL', () => {
     test(`${direction}: scroll haze marks the side with hidden columns`, async ({ page }) => {
       const wide = Array.from({ length: 8 }, (_, i) => `C${i}`);
 
-      await createBlok(page, tableData([wide, wide], Array(8).fill(200)), direction);
+      await createBlok(page, nestedTableData([wide, wide], Array(8).fill(200)), direction);
 
       const startSide = direction === 'rtl' ? 'right' : 'left';
       const endSide = direction === 'rtl' ? 'left' : 'right';
@@ -556,10 +564,16 @@ test.describe('table in RTL', () => {
 
     await createBlok(page, tableData([wide, wide], Array(8).fill(200)), 'rtl');
 
-    const grid = await box(page, GRID);
-    const scroller = await box(page, '[data-blok-table-scroll]');
+    // The table spans the editor, so its add-column bar shows once its end is scrolled into view.
+    await page.evaluate(() => {
+      const sc = document.querySelector<HTMLElement>('[data-blok-table-scroll]');
 
-    await page.mouse.move(scroller.x - 6, grid.y + grid.height / 2);
+      sc?.scrollTo({ left: sc.scrollWidth * -1 });
+    });
+
+    const grid = await box(page, GRID);
+
+    await page.mouse.move(grid.x - 16, grid.y + grid.height / 2);
     await expect(page.locator('[data-blok-table-add-col]')).toHaveCSS('opacity', '1');
     await page.locator('[data-blok-table-add-col]').click();
 
@@ -641,7 +655,7 @@ test.describe('table in RTL', () => {
 
       window.blokInstance = blok;
       await blok.isReady;
-    }, { holder: HOLDER_ID, data: tableData([row, row], row.map(() => 200)) });
+    }, { holder: HOLDER_ID, data: nestedTableData([row, row], row.map(() => 200)) });
 
     const haze = (side: string): string => `[data-blok-table-haze="${side}"]`;
 
@@ -979,74 +993,6 @@ test.describe('table in RTL', () => {
     });
   }
 
-  const openPlacementPicker = async (page: Page): Promise<void> => {
-    const target = await box(page, cell(0, 0));
-
-    await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2);
-
-    const pill = page.locator('[data-blok-table-selection-pill]');
-
-    await expect(pill).toBeAttached();
-    const pillBox = await box(page, '[data-blok-table-selection-pill]');
-
-    await page.mouse.move(pillBox.x + pillBox.width / 2, pillBox.y + pillBox.height / 2);
-    await pill.click();
-
-    const item = page.locator('[data-blok-testid="popover-item"][data-blok-item-name="cellPlacement"]');
-    const itemBox = await box(page, '[data-blok-testid="popover-item"][data-blok-item-name="cellPlacement"]');
-
-    await expect(item).toBeVisible();
-    await page.mouse.move(itemBox.x + itemBox.width / 2, itemBox.y + itemBox.height / 2);
-    await expect(page.locator('[data-placement="bottom-right"]')).toBeVisible();
-  };
-
-  /** Where the picker draws one option: its button, its glyph lines, the thumb and the preview lines. */
-  const pickerGeometry = async (page: Page, placement: string): Promise<{
-    thumbInside: boolean;
-    buttonX: Record<string, number>;
-    glyphLinesFrom: { left: number; right: number };
-    previewLinesFrom: { left: number[]; right: number[] };
-  }> =>
-    page.evaluate((selected) => {
-      const thumb = document.querySelector('[data-blok-placement-thumb]');
-      const button = document.querySelector(`[data-placement="${selected}"]`);
-      const glyph = button?.querySelector('[data-blok-placement-glyph]');
-      const preview = document.querySelector('[data-blok-placement-preview]');
-
-      if (!thumb || !button || !glyph || !preview) {
-        throw new Error('no picker');
-      }
-
-      const t = thumb.getBoundingClientRect();
-      const b = button.getBoundingClientRect();
-      const g = glyph.getBoundingClientRect();
-      const p = preview.getBoundingClientRect();
-      const glyphLines = Array.from(glyph.children).map(line => line.getBoundingClientRect());
-      const previewLines = Array.from(document.querySelectorAll('[data-blok-placement-preview-line]')).map(line => line.getBoundingClientRect());
-      const cx = t.left + t.width / 2;
-      const cy = t.top + t.height / 2;
-
-      return {
-        thumbInside: cx > b.left && cx < b.right && cy > b.top && cy < b.bottom,
-        buttonX: Object.fromEntries(['top-left', 'top-center', 'top-right'].map(name => [
-          name,
-          document.querySelector(`[data-placement="${name}"]`)?.getBoundingClientRect().x ?? Number.NaN,
-        ])),
-        glyphLinesFrom: {
-          left: Math.min(...glyphLines.map(line => line.left)) - g.left,
-          right: g.right - Math.max(...glyphLines.map(line => line.right)),
-        },
-        previewLinesFrom: {
-          left: previewLines.map(line => line.left - p.left),
-          right: previewLines.map(line => p.right - line.right),
-        },
-      };
-    }, placement);
-
-  /**
-   * Per cell: its text-align and the side every line is flush with. Line
-   * widths are not compared: the ghost inherits the host page's font stack.
-   */
   const cellTextLayout = async (page: Page, rootSelector: string): Promise<Array<{ align: string; flush: string; wraps: boolean }>> =>
     page.evaluate(selector => {
       const root = document.querySelector(selector);
@@ -1114,39 +1060,6 @@ test.describe('table in RTL', () => {
     });
   }
 
-  for (const direction of ['ltr', 'rtl'] as const) {
-    test(`${direction}: the placement picker lays out its options where the content goes`, async ({ page }) => {
-      await createBlok(page, tableData(cellText(direction)), direction);
-      await openPlacementPicker(page);
-      await page.locator('[data-placement="middle-right"]').click({ force: true });
-      await expect.poll(() => page.evaluate(() => document.getAnimations().filter(animation => animation.playState === 'running').length)).toBe(0);
-
-      const geometry = await pickerGeometry(page, 'middle-right');
-      // "right" is the inline end: physically left in RTL.
-      const endIsLeft = direction === 'rtl';
-
-      expect(geometry.thumbInside, 'thumb sits on the picked option').toBe(true);
-      expect(geometry.buttonX['top-right'] < geometry.buttonX['top-left'], 'end column on the end side').toBe(endIsLeft);
-      expect(geometry.glyphLinesFrom.left < geometry.glyphLinesFrom.right, 'glyph lines at the end side').toBe(endIsLeft);
-
-      const nearSide = endIsLeft ? geometry.previewLinesFrom.left : geometry.previewLinesFrom.right;
-      const farSide = endIsLeft ? geometry.previewLinesFrom.right : geometry.previewLinesFrom.left;
-
-      for (const [index, near] of nearSide.entries()) {
-        expect(near, 'preview lines flush with the end side').toBeLessThan(farSide[index]);
-        expect(near).toBeGreaterThanOrEqual(0);
-      }
-      expect(new Set(nearSide.map(Math.round)).size, 'preview lines share one edge').toBe(1);
-
-      const named = async (name: string): Promise<number> => (await box(page, `[role="radio"][aria-label="${name}"]`)).x;
-
-      expect(await named('Top right'), 'the option named right sits on the right').toBeGreaterThan(await named('Top left'));
-
-      const saved = await savedTable(page);
-
-      expect((saved.content[0][0] as { placement?: string }).placement).toBe('middle-right');
-    });
-  }
 });
 
 // A table takes the direction of the block it sits in. Inside an English

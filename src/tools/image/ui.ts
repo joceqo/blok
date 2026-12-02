@@ -10,21 +10,21 @@ type ImageAlign = 'left' | 'center' | 'right';
 import { onHover as tooltipOnHover, hide as tooltipHide, show as tooltipShow } from '../../components/utils/tooltip';
 import type { I18nInstance } from '../../components/utils/tools';
 import {
-  IconCaption,
-  IconChevronLeft,
-  IconChevronRight,
-  IconCollapseFullscreen,
-  IconSliders,
-  IconDownload,
-  IconExpandFullscreen,
-  IconAlignCenter,
-  IconAlignLeft,
-  IconAlignRight,
-  IconLink,
-  IconDotsHorizontal,
-  IconReplace,
-  IconPlus,
-  IconMinus,
+  IconCaption16,
+  IconChevronLeft16,
+  IconChevronRight16,
+  IconCollapseFullscreen16,
+  IconSliders16,
+  IconDownload16,
+  IconExpandFullscreen16,
+  IconAlignCenter16,
+  IconAlignLeft16,
+  IconAlignRight16,
+  IconLink16,
+  IconDotsHorizontal16,
+  IconReplace16,
+  IconPlus16,
+  IconMinus16,
 } from '../../components/icons';
 import { applyRubberBand } from './spring';
 import { readAdjust, type FilterSet } from './adjust';
@@ -45,9 +45,9 @@ const ALIGN_TO_TEXT_ALIGN: Record<ImageAlign, string> = {
 };
 
 const ALIGN_ICON: Record<ImageAlign, string> = {
-  left: IconAlignLeft,
-  center: IconAlignCenter,
-  right: IconAlignRight,
+  left: IconAlignLeft16,
+  center: IconAlignCenter16,
+  right: IconAlignRight16,
 };
 
 function bindIntrinsicAspect(img: HTMLImageElement, wrapper: HTMLElement, w: number, h: number): void {
@@ -220,13 +220,13 @@ export function renderAltPill(opts: AltPillOptions): HTMLButtonElement {
     const label = document.createElement('span');
     label.className = 'blok-image-alt-pill__label';
     label.textContent = tr(opts.i18n, 'tools.image.altButton');
-    // The accessible name is built from text, so it needs a real space; CSS draws the visual gap.
-    btn.append(label, ' ');
+    btn.append(label);
+  } else {
+    const text = document.createElement('span');
+    text.className = 'blok-image-alt-pill__text';
+    text.textContent = tr(opts.i18n, 'tools.image.altAdd');
+    btn.appendChild(text);
   }
-  const text = document.createElement('span');
-  text.className = 'blok-image-alt-pill__text';
-  text.textContent = hasAlt ? opts.alt ?? '' : tr(opts.i18n, 'tools.image.altAdd');
-  btn.appendChild(text);
 
   const hint = document.createElement('div');
   hint.className = 'blok-image-alt-hint';
@@ -237,7 +237,7 @@ export function renderAltPill(opts: AltPillOptions): HTMLButtonElement {
   // Bound by hand, not via tooltipOnHover: its binding cannot be vetoed while the alt editor is open.
   const showHint = (): void => {
     if (opts.isEditorOpen()) return;
-    tooltipShow(btn, hint, { delay: ALT_HINT_DELAY_MS });
+    tooltipShow(btn, hint, { delay: ALT_HINT_DELAY_MS, align: 'start', gap: 4 });
   };
   btn.addEventListener('mouseenter', showHint);
   btn.addEventListener('mouseleave', () => tooltipHide());
@@ -925,11 +925,11 @@ function renderLightboxToolbar(opts: LightboxToolbarOptions): HTMLElement {
   bar.className = 'blok-image-lightbox__bar';
   bar.addEventListener('click', (event) => event.stopPropagation());
 
-  const iconMinus = IconMinus;
-  const iconPlus = IconPlus;
-  const iconDownload = IconDownload;
-  const iconCopy = IconLink;
-  const iconCollapse = IconCollapseFullscreen;
+  const iconMinus = IconMinus16;
+  const iconPlus = IconPlus16;
+  const iconDownload = IconDownload16;
+  const iconCopy = IconLink16;
+  const iconCollapse = IconCollapseFullscreen16;
 
   appendLightboxButton(bar, {
     action: 'zoom-out',
@@ -1006,7 +1006,7 @@ function renderLightboxNav(opts: LightboxNavOptions): HTMLElement {
     action: 'lightbox-prev',
     label: tr(opts.i18n, 'tools.image.previousImage'),
     shortcut: isRtl ? '→' : '←',
-    html: isRtl ? IconChevronRight : IconChevronLeft,
+    html: isRtl ? IconChevronRight16 : IconChevronLeft16,
     onClick: opts.onPrev,
     tooltipPlacement: isRtl ? 'left' : 'right',
   });
@@ -1014,7 +1014,7 @@ function renderLightboxNav(opts: LightboxNavOptions): HTMLElement {
     action: 'lightbox-next',
     label: tr(opts.i18n, 'tools.image.nextImage'),
     shortcut: isRtl ? '←' : '→',
-    html: isRtl ? IconChevronLeft : IconChevronRight,
+    html: isRtl ? IconChevronLeft16 : IconChevronRight16,
     onClick: opts.onNext,
     tooltipPlacement: isRtl ? 'left' : 'right',
   });
@@ -1074,12 +1074,12 @@ export interface OverlayState {
  */
 export const OVERLAY_COMPACT_THRESHOLD = 230;
 /**
- * Below this figure width the overlay drops its secondary actions
- * (caption toggle, replace, download) into the "..." menu so the remaining
- * controls keep their full 28px size instead of shrinking. The full row at
- * fixed button sizes is ~214px; below this it reads crowded on the figure.
+ * From this figure width the bar adds full screen and download.
+ * Must match the caption's @container step in image.css.
  */
 export const OVERLAY_MEDIUM_THRESHOLD = 360;
+/** From this figure width the bar shows every action. The full row is ~214px wide. */
+export const OVERLAY_FULL_THRESHOLD = 520;
 /**
  * Below this figure height the overlay collapses too — a short image can't
  * fit the ~46px toolbar row without colliding with the resize handles.
@@ -1121,7 +1121,7 @@ export function applyAutoFull(
   }
 }
 
-export type OverlayTier = 'full' | 'medium' | 'compact';
+export type OverlayTier = 'full' | 'large' | 'medium' | 'compact';
 
 /**
  * Classify the overlay into a size tier from the figure's rendered size and
@@ -1134,6 +1134,7 @@ function classifyOverlayTier(width: number, height?: number): OverlayTier {
   const tooShort = height !== undefined && height > 0 && height < OVERLAY_COMPACT_HEIGHT_THRESHOLD;
   if (tooNarrow || tooShort) return 'compact';
   if (width > 0 && width < OVERLAY_MEDIUM_THRESHOLD) return 'medium';
+  if (width > 0 && width < OVERLAY_FULL_THRESHOLD) return 'large';
   return 'full';
 }
 
@@ -1176,7 +1177,7 @@ export function renderOverlay(opts: OverlayOptions): HTMLElement {
     action: 'caption-toggle',
     label: tr(opts.i18n, 'tools.image.toggleCaption'),
     pressed: opts.state.captionVisible,
-    icon: IconCaption,
+    icon: IconCaption16,
     onClick: opts.onToggleCaption,
   });
 
@@ -1184,13 +1185,13 @@ export function renderOverlay(opts: OverlayOptions): HTMLElement {
   appendSimpleButton(edit, {
     action: 'crop',
     label: tr(opts.i18n, 'tools.image.crop'),
-    icon: IconSliders,
+    icon: IconSliders16,
     onClick: opts.onCrop,
   });
   appendSimpleButton(edit, {
     action: 'replace',
     label: tr(opts.i18n, 'tools.image.replace'),
-    icon: IconReplace,
+    icon: IconReplace16,
     onClick: opts.onReplace,
   });
 
@@ -1198,13 +1199,13 @@ export function renderOverlay(opts: OverlayOptions): HTMLElement {
   appendSimpleButton(view, {
     action: 'fullscreen',
     label: tr(opts.i18n, 'tools.image.viewFullscreen'),
-    icon: IconExpandFullscreen,
+    icon: IconExpandFullscreen16,
     onClick: opts.onFullscreen,
   });
   appendSimpleButton(view, {
     action: 'download',
     label: tr(opts.i18n, 'tools.image.downloadOriginal'),
-    icon: IconDownload,
+    icon: IconDownload16,
     onClick: opts.onDownload,
   });
 
@@ -1215,7 +1216,7 @@ export function renderOverlay(opts: OverlayOptions): HTMLElement {
   more.setAttribute('aria-label', moreLabel);
   more.setAttribute('aria-haspopup', 'menu');
   more.setAttribute('aria-expanded', 'false');
-  more.innerHTML = IconDotsHorizontal;
+  more.innerHTML = IconDotsHorizontal16;
   tooltipOnHover(more, moreLabel);
   view.appendChild(more);
 

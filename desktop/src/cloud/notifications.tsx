@@ -4,7 +4,7 @@ import {readTimeZone} from '../display-preferences';
 import {Fragment, createRef, useId, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref} from 'react';
 import {flushSync} from 'react-dom';
 import {createRoot} from 'react-dom/client';
-import {IconCheck, IconInbox, IconMail, IconPeople, IconUndo} from '../../../src/components/icons';
+import {IconCheck20, IconInbox20, IconMail20, IconPeople20, IconUndo20} from '../../../src/components/icons';
 import {NotificationHeader, type InboxFilter} from './notification-header';
 import {fetchNotifications, readAllNotifications, setNotificationRead, setNotificationArchived, type NotificationListOptions, type WorkspaceNotification} from './notifications-api';
 import './notifications.css';
@@ -34,7 +34,7 @@ function dateGroup(age: number) {
 }
 
 function WorkspaceTarget({name}: {name: string}) {
-  return <strong data-inbox-target=""><Icon svg={IconPeople}/>{name}</strong>;
+  return <strong data-inbox-target=""><Icon svg={IconPeople20}/>{name}</strong>;
 }
 
 function Description({item}: {item: WorkspaceNotification}) {
@@ -109,7 +109,7 @@ function NotificationRow({item, today, onAction, onManage, onOpenPage}: RowActio
   const readLabel = item.readAt ? shellText("Marquer comme non lue") : shellText("Marquer comme lue");
   const archiveLabel = item.archivedAt ? shellText("Restaurer la notification") : shellText("Archiver la notification");
   return <li ref={row} data-inbox-row="" data-unread={item.readAt ? undefined : ''}>
-    <span data-inbox-avatar="" aria-hidden="true">{initial || <Icon svg={IconPeople}/>}</span>
+    <span data-inbox-avatar="" aria-hidden="true">{initial || <Icon svg={IconPeople20}/>}</span>
     <p id={titleId} data-inbox-description=""><Description item={item}/></p>
     <time data-inbox-date="" dateTime={item.createdAt} title={dates.format(created)} aria-label={dates.format(created)}>{format.format(created)}</time>
     {item.requestMessage && <blockquote data-inbox-message="">{item.requestMessage}</blockquote>}
@@ -122,10 +122,10 @@ function NotificationRow({item, today, onAction, onManage, onOpenPage}: RowActio
     {canManage && <button type="button" data-inbox-open-request="" onClick={onManage} aria-describedby={titleId}><span data-inbox-read-label="">{shellText("Voir les demandes")}</span></button>}
     <div data-inbox-row-actions="" role="group" aria-describedby={titleId} aria-label={shellText("Actions de la notification")}>
       <button type="button" data-inbox-read="" aria-disabled={saving} title={readLabel} onClick={() => void apply('read')}>
-        <Icon svg={item.readAt ? IconMail : IconCheck}/><span data-inbox-read-label="">{readLabel}</span>
+        <Icon svg={item.readAt ? IconMail20 : IconCheck20}/><span data-inbox-read-label="">{readLabel}</span>
       </button>
       <button type="button" data-inbox-archive="" aria-disabled={saving} title={archiveLabel} onClick={() => void apply('archive')}>
-        <Icon svg={item.archivedAt ? IconUndo : IconInbox}/><span data-inbox-read-label="">{archiveLabel}</span>
+        <Icon svg={item.archivedAt ? IconUndo20 : IconInbox20}/><span data-inbox-read-label="">{archiveLabel}</span>
       </button>
     </div>
   </li>;
@@ -262,7 +262,7 @@ function NotificationList({options, handle, attachActions}: {
       hasItems={Boolean(visibleItems?.length)} canMarkAll={!archived && unreadCount>0 && !loading && !markingAll}
       onMarkAll={() => void markAllRead()}/>
     <p role="status">{loading ? shellText("Chargement des notifications…") : visibleItems?.length === 0 ? <>
-      <span data-inbox-empty-icon="" aria-hidden="true"><Icon svg={IconCheck}/></span>
+      <span data-inbox-empty-icon="" aria-hidden="true"><Icon svg={IconCheck20}/></span>
       {filter === 'archived' ? shellText("Aucune notification archivée.") : filter === 'unread' ? shellText("Aucune notification non lue.") : shellText("Vous êtes à jour.")}
     </> : null}</p>
     <p role="alert">{error}{error && !items && <button type="button" onClick={() => void load()}>{shellText("Actualiser")}</button>}</p>
@@ -287,7 +287,7 @@ export function mountNotificationList(container: HTMLElement, options?: Notifica
   flushSync(() => root.render(options
     ? <NotificationList options={options} handle={handle} attachActions={attachActions}/>
     : <><header data-notification-header=""><h2>{shellText("Notifications")}</h2><span data-inbox-actions="" ref={attachActions}/></header>
-        <p role="status"><span data-inbox-empty-icon="" aria-hidden="true"><Icon svg={IconCheck}/></span>{shellText("Aucune notification dans cet espace local.")}</p></>));
+        <p role="status"><span data-inbox-empty-icon="" aria-hidden="true"><Icon svg={IconCheck20}/></span>{shellText("Aucune notification dans cet espace local.")}</p></>));
   return {
     actions, ready,
     refresh: async () => { await handle.current?.refresh(); },

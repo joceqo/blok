@@ -134,6 +134,7 @@ test.describe('timeline', () => {
     // notion-motion.md Round 71 §3: 2px in from the first day's start, 1px short of the last day's end.
     expect(one?.width).toBeCloseTo(37, 0);
     expect(three?.width).toBeCloseTo(117, 0);
+    // A bar, not a card: its 34px height gives 6 (corner rules).
     await expect(bar(page, 'r1')).toHaveCSS('border-radius', '6px');
     expect((await page.locator('[data-blok-database-timeline-row]').first().boundingBox())?.height).toBeCloseTo(36, 0);
   });
@@ -397,8 +398,8 @@ test.describe('timeline', () => {
     await expect(bar(page, 'r2')).toBeInViewport();
   });
 
-  // research/26 §4d: a straight arrow about 8x7 px in the 14x12 icon box, not a chevron.
-  test('an off-screen arrow draws a straight arrow at Notion\'s size', async ({ page }) => {
+  // research/26 §4d: a straight arrow, not a chevron. The 16px drawing's paths span 10x9.
+  test('an off-screen arrow draws a straight arrow at the 16px drawing\'s size', async ({ page }) => {
     const rows = [
       { id: 'r1', properties: { 'p-title': 'Now', 'p-due': '2026-10-09' } },
       { id: 'r2', properties: { 'p-title': 'Later', 'p-due': '2026-12-20' } },
@@ -410,7 +411,7 @@ test.describe('timeline', () => {
     await expect(arrow).toBeVisible();
 
     expect(await arrow.evaluate((el) => [...el.querySelectorAll('svg path')].map((path) => path.getAttribute('d'))))
-      .toEqual(['M3.75 10h12.5M10.75 4.5 16.25 10l-5.5 5.5']);
+      .toEqual(['M3 8h10M8.5 3.5 13 8l-4.5 4.5']);
     const box = await arrow.evaluate((el) => {
       const rects = [...el.querySelectorAll('svg path')].map((path) => path.getBoundingClientRect());
 
@@ -420,8 +421,8 @@ test.describe('timeline', () => {
       };
     });
 
-    expect(box.width).toBeCloseTo(7.5, 0);
-    expect(box.height).toBeCloseTo(6.6, 0);
+    expect(box.width).toBeCloseTo(10, 0);
+    expect(box.height).toBeCloseTo(9, 0);
   });
 
   test('the table toggle keeps focus after the redraw, with a ring only from the keyboard', async ({ page }) => {
@@ -479,7 +480,8 @@ test.describe('timeline', () => {
 
     const panel = page.locator('[data-blok-database-timeline-table]');
     const row = panel.locator('[data-blok-database-timeline-table-row]').first();
-    const widths = await row.evaluate((el) => [...el.children].map((cell) => cell.getBoundingClientRect().width));
+    // Only the property cells: the row also holds the absolute + and ⋮⋮ gutter.
+    const widths = await row.evaluate((el) => [...el.querySelectorAll(':scope > [data-property-id]')].map((cell) => cell.getBoundingClientRect().width));
     const rowBox = await row.boundingBox();
     const panelBox = await panel.boundingBox();
 

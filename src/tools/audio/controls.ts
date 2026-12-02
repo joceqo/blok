@@ -1,12 +1,12 @@
 import {
-  IconMinus,
-  IconPlayerLoop,
-  IconPlayerPause,
-  IconPlayerPlay,
-  IconPlayerSettings,
-  IconPlayerSpeed,
-  IconPlayerVolume,
-  IconPlus,
+  IconMinus20,
+  IconPlayerLoop16,
+  IconPlayerPause20,
+  IconPlayerPlay20,
+  IconPlayerSettings16,
+  IconPlayerSpeed16,
+  IconPlayerVolume16,
+  IconPlus20,
 } from '../../components/icons';
 import { createVolumeIcon } from '../../components/utils/volume-icon';
 import { tr } from './i18n';
@@ -113,14 +113,14 @@ export function attachControls({
   root.setAttribute('data-role', 'audio-controls');
 
   // ----- play/pause -----
-  const playToggle = button('audio-play', i18nLabel('play', 'Play'), IconPlayerPlay);
+  const playToggle = button('audio-play', i18nLabel('play', 'Play'), IconPlayerPlay20);
 
   const state = { playing: false, selectedRate: 1 };
 
   const setPlaying = (next: boolean): void => {
     state.playing = next;
     figure.setAttribute('data-playing', String(next));
-    playToggle.innerHTML = next ? IconPlayerPause : IconPlayerPlay;
+    playToggle.innerHTML = next ? IconPlayerPause20 : IconPlayerPlay20;
     playToggle.setAttribute('aria-label', next ? i18nLabel('pause', 'Pause') : i18nLabel('play', 'Play'));
   };
   setPlaying(false);
@@ -193,7 +193,7 @@ export function attachControls({
   };
 
   // ----- volume + mute -----
-  const muteToggle = button('audio-mute', i18nLabel('mute', 'Mute'), IconPlayerVolume);
+  const muteToggle = button('audio-mute', i18nLabel('mute', 'Mute'), IconPlayerVolume16);
   muteToggle.setAttribute('aria-pressed', 'false');
 
   const volumeInput = document.createElement('input');
@@ -209,7 +209,7 @@ export function attachControls({
   volumeInput.setAttribute('aria-label', i18nLabel('volume', 'Volume'));
 
   const isMuted = (): boolean => media.muted || media.volume === 0;
-  const volumeIcon = createVolumeIcon(muteToggle);
+  const volumeIcon = createVolumeIcon(muteToggle, 16);
 
   const syncMuteUI = (): void => {
     const muted = isMuted();
@@ -273,7 +273,7 @@ export function attachControls({
   // with a peg per preset, and one plain button under each peg.
   const reducedMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 
-  const gearBtn = button('audio-speed', i18nLabel('playbackSpeed', 'Playback speed'), IconPlayerSettings || IconPlayerSpeed);
+  const gearBtn = button('audio-speed', i18nLabel('playbackSpeed', 'Playback speed'), IconPlayerSettings16 || IconPlayerSpeed16);
   gearBtn.setAttribute('aria-haspopup', 'menu');
   gearBtn.setAttribute('aria-expanded', 'false');
 
@@ -313,8 +313,8 @@ export function attachControls({
     btn.innerHTML = icon;
     return btn;
   };
-  const speedDec = speedStepper(IconMinus, i18nLabel('speedDecrease', 'Decrease playback speed'));
-  const speedInc = speedStepper(IconPlus, i18nLabel('speedIncrease', 'Increase playback speed'));
+  const speedDec = speedStepper(IconMinus20, i18nLabel('speedDecrease', 'Decrease playback speed'));
+  const speedInc = speedStepper(IconPlus20, i18nLabel('speedIncrease', 'Increase playback speed'));
 
   const speedStepperRow = document.createElement('div');
   speedStepperRow.className = 'blok-audio-controls__speed-stepper';
@@ -470,7 +470,7 @@ export function attachControls({
   // not a user toggle, so it does not notify onLoopChange (block data untouched).
   const storedLoop = restoreLoop ? safeGet(LOOP_KEY) : null;
   if (storedLoop !== null) media.loop = storedLoop === 'true';
-  const loopBtn = button('audio-loop', i18nLabel('loop', 'Loop'), IconPlayerLoop);
+  const loopBtn = button('audio-loop', i18nLabel('loop', 'Loop'), IconPlayerLoop16);
   loopBtn.setAttribute('aria-pressed', String(media.loop));
 
   // Another tab changed a shared preference. Exact keys only: position is per-tab.

@@ -28,16 +28,16 @@ import type {
   ImageSize,
 } from '../../../types/tools/image';
 import {
-  IconAlignCenter,
-  IconAlignLeft,
-  IconAlignRight,
-  IconCaption,
-  IconCopy,
-  IconSliders,
-  IconDownload,
-  IconExpandFullscreen,
-  IconImage,
-  IconReplace,
+  IconAlignCenter20,
+  IconAlignLeft20,
+  IconAlignRight20,
+  IconCaption20,
+  IconCopy20,
+  IconSliders20,
+  IconDownload20,
+  IconExpandFullscreen20,
+  IconImage20,
+  IconReplace20,
 } from '../../components/icons';
 import { DEFAULT_RELOAD_ATTEMPTS, IMAGE_SNAP_POINTS, RESEND_STAGE_MS, URL_PATTERN } from './constants';
 import { syncMediaHeight } from './media-height';
@@ -49,7 +49,7 @@ import { resolveUploadError } from '../../components/utils/media-upload-error';
 import { pickDisplayMaxSize } from '../../components/utils/max-size';
 import { renderErrorState, startSending } from './error-state';
 import { ImageError } from './errors';
-import { alignmentFraction, attachResizeHandle, edgePositionPercent, type ResizeEdge } from './resizer';
+import { attachResizeHandle, type ResizeEdge } from './resizer';
 import { resizeFloorPx } from './resize-floor';
 import { widthForAspectChange } from './crop-math';
 import { readGeometry, geometryFields, orientedSize } from './geometry';
@@ -259,7 +259,7 @@ export class ImageTool implements BlockTool {
 
   public static get toolbox(): ToolboxConfig {
     return {
-      icon: IconImage,
+      icon: IconImage20,
       titleKey: 'image',
       searchTerms: ['image', 'img', 'picture', 'photo', 'media'],
       section: 'media',
@@ -927,16 +927,16 @@ export class ImageTool implements BlockTool {
     const currentAlignment: ImageAlignment = this.data.alignment ?? 'center';
     const captionVisible = this.data.captionVisible !== false;
     const alignments: { value: ImageAlignment; title: string; icon: string }[] = [
-      { value: 'left',   title: i18n.t('tools.image.alignmentLeft'),   icon: IconAlignLeft },
-      { value: 'center', title: i18n.t('tools.image.alignmentCenter'), icon: IconAlignCenter },
-      { value: 'right',  title: i18n.t('tools.image.alignmentRight'),  icon: IconAlignRight },
+      { value: 'left',   title: i18n.t('tools.image.alignmentLeft'),   icon: IconAlignLeft20 },
+      { value: 'center', title: i18n.t('tools.image.alignmentCenter'), icon: IconAlignCenter20 },
+      { value: 'right',  title: i18n.t('tools.image.alignmentRight'),  icon: IconAlignRight20 },
     ];
     const iconAlignment = alignments.find((a) => a.value === currentAlignment)?.icon ?? alignments[1].icon;
-    const iconCaption = IconCaption;
-    const iconReplace = IconReplace;
-    const iconEdit = IconSliders;
-    const iconFullscreen = IconExpandFullscreen;
-    const iconDownload = IconDownload;
+    const iconCaption = IconCaption20;
+    const iconReplace = IconReplace20;
+    const iconEdit = IconSliders20;
+    const iconFullscreen = IconExpandFullscreen20;
+    const iconDownload = IconDownload20;
     return [
       {
         icon: iconAlignment,
@@ -990,7 +990,7 @@ export class ImageTool implements BlockTool {
         onActivate: (): void => this.download(),
       },
       {
-        icon: IconCopy,
+        icon: IconCopy20,
         title: i18n.t('tools.image.copyUrl'),
         name: 'image-copy-url',
         closeOnActivate: true,
@@ -1360,11 +1360,6 @@ export class ImageTool implements BlockTool {
     }
 
     if (!this.readOnly) {
-      const ring = document.createElement('div');
-      ring.setAttribute('data-role', 'image-selection-ring');
-      ring.setAttribute('aria-hidden', 'true');
-      figure.appendChild(ring);
-
       const overlay = renderOverlay({
         state: {
           alignment: this.data.alignment ?? 'center',
@@ -1494,17 +1489,7 @@ export class ImageTool implements BlockTool {
   }
 
   private attachResizeHandles(figure: HTMLElement): void {
-    const readout = document.createElement('div');
-    readout.setAttribute('data-role', 'image-resize-readout');
-    readout.setAttribute('aria-hidden', 'true');
-    figure.appendChild(readout);
     const container = figure.parentElement ?? figure;
-    const guides = document.createElement('div');
-    guides.setAttribute('data-role', 'image-snap-guides');
-    guides.setAttribute('aria-hidden', 'true');
-    const guideLines = IMAGE_SNAP_POINTS.map(() => guides.appendChild(document.createElement('div')));
-    container.appendChild(guides);
-    const alignFrac = alignmentFraction(this.data.alignment ?? 'center');
     const endDrag = (): void => this.root?.removeAttribute('data-resizing');
     const edges: ResizeEdge[] = ['left', 'right'];
     for (const edge of edges) {
@@ -1526,13 +1511,6 @@ export class ImageTool implements BlockTool {
         onPreview: (percent) => {
           figure.style.setProperty('width', `${percent}%`);
           this.root?.setAttribute('data-resizing', 'true');
-          readout.setAttribute('data-edge', edge);
-          const px = Math.round((container.getBoundingClientRect().width * percent) / 100);
-          readout.textContent = `${percent}% · ${px} px`;
-          IMAGE_SNAP_POINTS.forEach((snap, i) => {
-            guideLines[i].style.left = `${edgePositionPercent(snap, alignFrac, edge)}%`;
-            guideLines[i].toggleAttribute('data-hit', snap === percent);
-          });
         },
         onCommit: (percent) => {
           endDrag();
@@ -1671,6 +1649,7 @@ export class ImageTool implements BlockTool {
     this.root.setAttribute('data-alt-open', 'true');
     this.altPopoverDetach = openAltPopover({
       anchor,
+      frame: anchor.parentElement ?? undefined,
       value: this.data.alt ?? '',
       i18n: this.api.i18n,
       onSave: (next) => {

@@ -872,7 +872,10 @@ export class BlockInsertion {
         skipYjsSync: true,
         // Only reachable from the Enter key handler.
         origin: 'user',
-        ...(placement !== undefined ? { placement } : { index: insertIndex }),
+        // Under a table the tail keeps the index path. Naming the parent lets
+        // the table claim it into the split block's cell: when that block is
+        // the table's last flat child the holder lands outside the grid.
+        ...(placement !== undefined ? { placement } : { index: insertIndex, eventParentId: currentBlock.parentId }),
       }, blocksStore);
 
       // Update the current block AFTER insert (and handleBlockMutation) completes.
@@ -1011,6 +1014,8 @@ export class BlockInsertion {
     placement: TreePlacement | undefined,
     insertIndex: number
   ): void {
+    this.yjsSync.noteLocalAddDuringSync(blockData.id);
+
     if (placement !== undefined) {
       this.dependencies.YjsManager.addBlockAt(blockData, placement);
 
@@ -1303,6 +1308,8 @@ export class BlockInsertion {
     // window, and keeping it open would make the caller's next API calls look
     // like a Yjs replay to every isSyncingFromYjs gate.
     const inserted = this.yjsSync.withAtomicOperation(() => {
+      this.yjsSync.noteLocalAddDuringSync(newBlockId);
+
       // Atomic Yjs transaction: add new block with parent (single undo entry)
       this.dependencies.YjsManager.transact(() => {
         const blockData = { id: newBlockId, type: resolvedTool, data: resolvedChildData };
@@ -1438,8 +1445,12 @@ export class BlockInsertion {
     // Yjs transaction *before* the authoritative doc add
     // below, producing a phantom post-paste undo entry. Mirrors the guard in
     // `convert()` for the same bug class.
+    const newBlockId = generateBlockId();
     const block = this.yjsSync.withAtomicOperation(() => {
+      this.yjsSync.noteLocalAddDuringSync(newBlockId);
+
       return this.ctx.insert({
+        id: newBlockId,
         tool: toolName,
         data,
         ...(placement === undefined ? { replace } : { placement }),

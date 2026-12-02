@@ -187,6 +187,15 @@ A selected, current, or active item is NEVER blue: no blue fill, no blue text, n
 - When you add a selected state, add a test asserting it has no fill and the same ink as an unselected row.
 - A database menu row with keyboard focus shows the blue focus ring (USER, 2026-11-23). It is a focus ring, not a selected state. Its selected or current marking stays neutral.
 
+### Icons are never half-transparent
+An icon is NEVER faded (USER, 2026-12-01). It is drawn in solid, full ink, in every state and on every surface.
+
+- No `opacity` below 1 on an icon or on the button that holds it.
+- No see-through colour as an icon's stroke or fill: no `rgba(...)` with alpha, no `color-mix(..., transparent)`.
+- No pale gray to make an idle icon look quiet. An idle icon has the same ink as a selected one (`--blok-text-primary`).
+- Mark a selected icon with the neutral plate behind it, not with brighter ink.
+- Text next to an icon may be secondary. The icon is not.
+
 ### Hints show on hover only, after a delay
 A hint (tooltip) NEVER shows instantly. It shows only when the pointer hovers its trigger, and only after a delay. Focus never shows a hint, because a click focuses its target and the hint would pop up at once.
 
@@ -195,6 +204,52 @@ A hint (tooltip) NEVER shows instantly. It shows only when the pointer hovers it
 - Do not add a `focus`/`focusin` listener that shows a hint, and do not pass a `delay` below the minimum.
 - Hover cards with their own timer follow the same rule: the toolbox preview card (`src/components/ui/toolbox-preview.ts`) and the link hover card. No warm window. One exception (USER, 2026-10-07): an open toolbox preview card moves to the next row and swaps its drawing at once, and stays open over a section label; only its first open waits.
 - `test/unit/architecture/hint-delay-law.test.ts` enforces this. A new `showReadout` user goes in its `READOUT_USERS` with a reason.
+
+### Menu geometry mantra
+Every menu has the same bones: **4 · 12 · 40 · 28**. Measured from Notion's menus (USER, 2026-12-01). It holds for every menu, card, picker and panel that lists rows, now and in future. Desktop only: a phone keeps its taller touch rows.
+
+1. **4 — the plate.** A row's hover plate sits 4px in from the card's left and right. The first and last plate sit 4px from the card's top and bottom when nothing else (a field, a footer) is there.
+2. **12 — the content edge.** Everything that is not a plate sits 12px in from the card, on both sides: the search field, section labels, divider lines, footer notes, the icon box's left side, and the right end of shortcuts, "›", "✓" and switches.
+3. **40 — the label.** A label starts 40px in: 4 plate + 8 padding + 20 icon box + 8 gap. A row with no icon starts its text on 12.
+4. **28 — the row.** A plate is 28px tall. Plates sit 1px apart. A two-line row grows; its label stays on 40.
+5. **Lines** run from 12 to 12, never to the card's edge. They keep 4px clear of the plates above and below.
+6. **The search field** sits 12px from the card's top and sides and is 28px tall. Its text starts 6px inside it, at 18. A glyph, if any, takes that spot and the text follows it.
+7. **Boxes, not ink.** Line up boxes, not drawings: a label sits on the icon box's left edge, wherever the drawing inside starts. A "›" box ends on 12; its ink ends a few px short of a shortcut's text, and that is right.
+
+- The numbers live in one place: the `--blok-menu-*` tokens at the top of `src/styles/popover-animation.css`. Never write 4, 12, 28 or 40 by hand in a menu rule.
+- `test/playwright/tests/ui/menu-geometry-law.spec.ts` opens every menu and checks each number to 0.5px. `test/unit/architecture/menu-geometry-coverage-law.test.ts` fails when a file that builds a menu is not in that spec's registry (`test/playwright/fixtures/menu-geometry-surfaces.ts`, plus one file per area in `test/playwright/fixtures/menu-geometry/`). A new menu is not done until it is there and green. Its `PENDING` list is debt: register a menu and remove its line; never add one.
+
+### Corner rules
+Every rounded thing in Blok, now and in future, takes its corner from these rules (USER, 2026-12-01). Measured from Notion. Desktop and phone alike.
+
+1. **Cards are 10.** Menus, popovers, panels, pickers and hover cards. The inline text toolbar's own card is 14; its submenus are 10. Modal dialogs are 12. A floating toolbar or bar is not a card: it takes rule 3 (Notion's 28px code-block toolbar is 6).
+2. **Nested rows and controls share a centre.** A row or a control (short side 34px or less) near a rounded parent's edge is `max(4, min(own, parent − gap))`, measured from the parent's padding edge: rows 4px inside a 10 card are 6. Larger parts keep their own corner (Notion's board card sits 8px inside its column and is still 10), unless they sit flush against the parent's edge, where they take the parent's inner corner. The parent publishes `--blok-radius-inner`.
+3. **Otherwise the short side decides.** Up to 20px → 4. 21–34px → 6. 35px and up → 10. Menu rows stay 6 at any height.
+4. **Fields are 7** at any height (a 6 fill inside a 1px line).
+5. **Pills stay pills**: chips, status labels, switches, avatars, colour dots. A button is never a pill; it takes rule 3.
+6. **Blocks are 10** (code, bookmark, callout, board cards, media). The tabs block frame is 16.
+7. **The selected-block tint is a flat 4**, whatever the block's own frame.
+8. **Checkboxes are 1.5.**
+9. **Like parts share one corner.** Repeated parts of the same kind and size in one card (tiles, tabs, a row's buttons) all take the smallest corner any of them gets, so a grid never rounds its edge tiles differently.
+
+- The values live in role tokens in `src/styles/colors.css` (`--blok-radius-surface`, `-inline-card`, `-dialog`, `-field`, `-control-sm/-control/-control-lg`, `-block`, `-tabs`, `-selection`, `-checkbox`, `-pill`). Never write a radius by hand; `radius-law.test.ts` bans it.
+- `test/playwright/tests/ui/rounding-law.spec.ts` opens every surface in `test/playwright/fixtures/rounding-surfaces.ts` and judges every rounded element in it, at rest and with every hover, focus and selected style on. `rounding-blocks-law.spec.ts` does the same for every block tool. The rules are one pure function, `test/playwright/fixtures/rounding-rules.ts`, unit-tested in `rounding-rules.test.ts`.
+- `test/unit/architecture/rounding-coverage-law.test.ts` fails when a file that builds a floating surface is not in that registry. A new surface is not done until it is there and green.
+- The law cannot tell a button from a chip, so it accepts any pill. Rule 5 for buttons is on you.
+
+### A scrollbar never runs into a rounded corner
+A scroll area that fills a rounded card puts the ends of its scrollbar under the card's corner curves, and the curve clips them (USER, 2026-12-01). The bar stops where the straight edge stops.
+
+- Do not let a native scrollbar show inside a rounded card. Use Blok's own thumb, `ScrollThumb` in `src/components/utils/scroll-thumb.ts`: pass it the scroll area and the card, and its track stops short of each corner the list reaches into. The card must be positioned.
+- Inside a popover, mark the scroll area `data-blok-popover-scroller` instead. The popover's thumb follows it.
+- Do not write a second thumb, and do not fix a corner with padding picked by eye.
+- `test/unit/architecture/scrollbar-corner-law.test.ts` lists every scroll area in `src/` with a verdict. A new `overflow: auto` fails it until you add the area with its verdict. Its `broken` entries are debt: fix one, move it to `thumb`, lower `BROKEN_BUDGET`. Never add one.
+
+### One block menu, one look
+Every block's ⋮⋮ menu is the same component with the same look (USER, 2026-11-30). A tool may change its items and their behaviour (a Trash prompt, a lead group). It never gets a look of its own: no `blockMenu.class` restyle, no `minWidth`, no `:not(...)` carve-out from the shared look in `src/styles/popover-animation.css`.
+
+- Its spacing is the menu geometry mantra above, like every other menu.
+- `test/unit/styles/database-table-menus-css.test.ts` fails if a stylesheet names `blok-database-block-menu`. `database-menus-look.spec.ts` checks the database menu matches a paragraph's menu, style for style.
 
 
 ## Testing
@@ -274,6 +329,13 @@ A live mutant is a question, not a task: **"if I break this line, does any user-
 All icons live in `src/components/icons/index.ts` as exported SVG string constants.
 
 **Read `src/components/icons/README.md` before drawing or changing an icon.** Blok Line uses shared geometry, not just matching stroke widths. Check the family at 16, 20 and 24 px in `/icons`; add a relationship test so future drawings cannot drift.
+
+**Size-true rules (USER, 2026-11-30).** An icon looks the same weight and size as its neighbours everywhere. The README's "Size-true rules" section is the contract. In short:
+
+- An icon is shown at 16, 20 or 24 px only. Never set a size in between in CSS.
+- The line is 1.25 px at every size. Never scale a drawing to another size.
+- A 16 px icon has its own drawing on a 16-unit canvas: at most three features, strokes at least 1.5 clear apart.
+- A full-size drawing fills its box, sits on the centre, shares its family's frame, and stays inside the ink budget.
 
 The dev playground (`index.html`) has a `iconGroups` object (around line 909) that groups icons into named categories for the `/icons` gallery tab. **This list is manually maintained.**
 

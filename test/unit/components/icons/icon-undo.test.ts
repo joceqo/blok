@@ -1,10 +1,10 @@
 /**
  * The Ask AI bar's Undo: a hooked arrow that turns back. Its head is the
- * return icon's head, so the two arrows read as one family.
+ * move-left arrow's head, so the two arrows read as one family.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { IconReturn, IconUndo } from '../../../../src/components/icons';
+import { IconMoveLeft20, IconUndo20 } from '../../../../src/components/icons';
 
 const paths = (markup: string): string[] =>
   [...new DOMParser().parseFromString(markup, 'image/svg+xml').querySelectorAll('path')]
@@ -63,7 +63,7 @@ const arms = ([a, tip, b]: Point[]): number[][] =>
 const headOf = (markup: string): Point[] | undefined =>
   paths(markup).flatMap(subpathsOf).find((stroke) => stroke.length === 3);
 
-describe('IconUndo', () => {
+describe('IconUndo20', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -72,16 +72,16 @@ describe('IconUndo', () => {
     vi.restoreAllMocks();
   });
 
-  it('points left with the return icon\'s arrowhead', () => {
-    const head = headOf(IconUndo);
-    const returnHead = headOf(IconReturn);
+  it('points left with the move-left arrowhead', () => {
+    const head = headOf(IconUndo20);
+    const moveHead = headOf(IconMoveLeft20);
 
     expect(head).toBeDefined();
-    expect(returnHead).toBeDefined();
+    expect(moveHead).toBeDefined();
 
     const undoArms = arms(head ?? []);
 
-    expect(undoArms).toEqual(arms(returnHead ?? []));
+    expect(undoArms).toEqual(arms(moveHead ?? []));
     // Both arms go right of the tip: the arrow points left.
     undoArms.forEach(([dx]) => expect(dx).toBeGreaterThan(0));
   });

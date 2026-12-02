@@ -5,7 +5,7 @@ import type { ViewSettingsContext, ViewSettingsStart } from '../../../../src/too
 import type { DatabasePanel } from '../../../../src/tools/database/database-panel';
 import type { ColorRule, DatabaseViewConfig, FilterGroup, FilterRule, PropertyDefinition } from '../../../../src/tools/database/types';
 import { COLOR_RULE_TYPES } from '../../../../src/tools/database/view-data';
-import { IconPin, IconPinFilled, IconTable, IconViewBoard } from '../../../../src/components/icons';
+import { IconPin16, IconPinFilled16, IconTable20, IconViewBoard20 } from '../../../../src/components/icons';
 import { PopoverItemType } from '../../../../src/components/utils/popover/components/popover-item';
 import type { PopoverItemParams } from '../../../../types/utils/popover/popover-item';
 import { NUMBER_LIST_ROLLUP } from '../../../../src/shared/database/value-helpers';
@@ -134,11 +134,11 @@ describe('view settings panel', () => {
     const layoutIcon = (): string | undefined => document.querySelector('[data-blok-testid="database-settings-layout"] [data-blok-database-panel-icon]')?.innerHTML;
     const html = (svg: string): string => Object.assign(document.createElement('span'), { innerHTML: svg }).innerHTML;
 
-    expect(layoutIcon()).toBe(html(IconViewBoard));
+    expect(layoutIcon()).toBe(html(IconViewBoard20));
     click('database-settings-layout');
     click('database-layout-table');
     click('database-panel-back');
-    expect(layoutIcon()).toBe(html(IconTable));
+    expect(layoutIcon()).toBe(html(IconTable20));
   });
 
   // findings V12, research/26 §1a: Notion's order; Duplicate and Delete live in the tab menu only.
@@ -1767,6 +1767,13 @@ describe('view settings panel', () => {
       expect(q('database-filter-advanced-chip')?.textContent).toContain('tools.database.filterRuleCount 3');
     });
 
+    // database.css gives a marked filter glyph Notion's narrow filterSmall box.
+    it('marks the advanced chip\'s glyph as the filter glyph', () => {
+      withFilter({ filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'a', propertyId: 'num', operator: 'is_empty', value: null }] } });
+
+      expect(q('database-filter-advanced-chip')?.querySelector('[data-blok-database-chip-glyph]')?.getAttribute('data-blok-database-chip-glyph')).toBe('filter');
+    });
+
     it('lists the advanced filter as its chip, which opens the advanced popover beside the page', () => {
       withFilter({ filterTree: { id: 'root', conjunction: 'and', filterRules: [{ id: 'a', propertyId: 'num', operator: 'is_empty', value: null }] } });
       const chip = q('database-filter-advanced-chip');
@@ -2415,15 +2422,15 @@ describe('view settings panel', () => {
     expect(pin()?.nextElementSibling?.getAttribute('data-blok-testid')).toBe('database-group-visible-o1');
     expect(pin()?.getAttribute('aria-label')).toBe('tools.database.groupPin');
     // notion-motion.md Round 25 §2 (r25-grp-pinbtn-hover.raw): the outline pin swaps to the filled one on hover.
-    expect(pin()?.querySelector('[data-blok-database-group-pin-glyph="rest"]')?.innerHTML).toBe(parsed(IconPin));
-    expect(pin()?.querySelector('[data-blok-database-group-pin-glyph="hover"]')?.innerHTML).toBe(parsed(IconPinFilled));
+    expect(pin()?.querySelector('[data-blok-database-group-pin-glyph="rest"]')?.innerHTML).toBe(parsed(IconPin16));
+    expect(pin()?.querySelector('[data-blok-database-group-pin-glyph="hover"]')?.innerHTML).toBe(parsed(IconPinFilled16));
 
     click('database-group-pin-o1');
 
     expect(h.state.view.pinnedGroups).toEqual([{ id: 'o1' }]);
     expect(pin()?.getAttribute('aria-label')).toBe('tools.database.groupUnpin');
     // Pinned: the filled pin at rest and on hover.
-    expect(pin()?.querySelector('[data-blok-database-group-pin-glyph="rest"]')?.innerHTML).toBe(parsed(IconPinFilled));
+    expect(pin()?.querySelector('[data-blok-database-group-pin-glyph="rest"]')?.innerHTML).toBe(parsed(IconPinFilled16));
 
     click('database-group-pin-o1');
 

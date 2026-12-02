@@ -1,8 +1,7 @@
 import type { I18n } from '../../../types/api';
 import { isGridBusy } from './table-grid-busy';
 import { Dom } from '../../components/dom';
-import { IconCopy, IconCross, IconDotsHorizontal, IconPaintRoller, IconMergeCells, IconPlacement, IconSplitCell } from '../../components/icons';
-import { MODIFIER_KEY } from '../../components/constants';
+import { IconClearContents20, IconTableCellMenuDots20, IconPaintRoller20, IconMergeCells20, IconSplitCell20 } from '../../components/icons';
 import { DATA_ATTR } from '../../components/constants/data-attributes';
 import { PopoverDesktop, PopoverItemType } from '../../components/utils/popover';
 import { twMerge } from '../../components/utils/tw';
@@ -15,10 +14,8 @@ import { CELL_ATTR, CELL_COL_ATTR, CELL_ROW_ATTR, ROW_ATTR } from './table-core'
 import { CELL_BLOCKS_ATTR } from './table-cell-blocks';
 import { createCellColorPicker } from './table-cell-color-picker';
 import type { CellColorMode } from './table-cell-color-picker';
-import { createCellPlacementPicker } from './table-cell-placement-picker';
 import { inlineAxis } from './table-direction';
 import type { InlineAxis } from './table-direction';
-import type { CellPlacement } from './types';
 
 import { PopoverEvent } from '@/types/utils/popover/popover-event';
 import type { PopoverItemParams } from '@/types/utils/popover/popover-item';
@@ -26,15 +23,16 @@ import { clearToolSelectionMark, setToolSelectionMark } from '../../components/u
 
 const SELECTED_ATTR = 'data-blok-table-cell-selected';
 
-const SELECTION_BORDER = '2px solid #3b82f6';
+const SELECTION_BORDER = '2px solid var(--blok-table-accent)';
 
 const PILL_ATTR = 'data-blok-table-selection-pill';
-const PILL_WIDTH = 16;
-const PILL_HEIGHT = 20;
-const PILL_IDLE_SIZE = 4;
+const PILL_WIDTH = 12;
+const PILL_HEIGHT = 18;
+const PILL_IDLE_WIDTH = 2;
+const PILL_IDLE_HEIGHT = 8;
 
 const createCellMenuDotsSvg = (): SVGElement => {
-  const svg = Dom.make('div', null, { innerHTML: IconDotsHorizontal }).firstElementChild as SVGElement;
+  const svg = Dom.make('div', null, { innerHTML: IconTableCellMenuDots20 }).firstElementChild as SVGElement;
 
   svg.setAttribute('width', '4');
   svg.setAttribute('height', '14');
@@ -55,7 +53,7 @@ const PILL_CLASSES = [
   'z-3',
   'rounded-(--blok-radius-control-sm)',
   'select-none',
-  'transition-[opacity,background-color,width]',
+  'transition-[opacity,background-color,width,height]',
   'duration-150',
   'flex',
   'items-center',
@@ -196,10 +194,7 @@ interface CellSelectionOptions {
   onClearContent?: (cells: HTMLElement[], options?: { keepRange: true }) => void;
   onCopy?: (cells: HTMLElement[], clipboardData: DataTransfer) => void;
   onCut?: (cells: HTMLElement[], clipboardData: DataTransfer) => void;
-  onCopyViaButton?: (cells: HTMLElement[]) => void;
   onColorChange?: (cells: HTMLElement[], color: string | null, mode: CellColorMode) => void;
-  onPlacementChange?: (cells: HTMLElement[], placement: CellPlacement) => void;
-  getCellPlacement?: (row: number, col: number) => CellPlacement | undefined;
   /** Current background color of the cell at (row, col), or undefined if none. */
   getCellColor?: (row: number, col: number) => string | undefined;
   /** Current text color of the cell at (row, col), or undefined if none. */
@@ -212,8 +207,8 @@ interface CellSelectionOptions {
   onMergeCells?: (range: SelectionRange) => void;
   /** Called to check if the cell at (row, col) is a merge origin that can be split. */
   isMergedCell?: (row: number, col: number) => boolean;
-  /** Called when user requests to split a merged cell. */
-  onSplitCell?: (row: number, col: number) => void;
+  /** Called when user requests to unmerge every merged cell in the range. */
+  onSplitCell?: (range: SelectionRange) => void;
   /** Returns the colspan and rowspan of the cell at (row, col). Used to expand the selection rect to full merged-cell spans. */
   getCellSpan?: (row: number, col: number) => { colspan: number; rowspan: number };
   /** Returns the origin of the merge covering (row, col), or null when the cell is not merged. Used to expand the rect UP/LEFT onto merge origins. */
@@ -245,10 +240,7 @@ export class TableCellSelection {
 
   private onCopy: ((cells: HTMLElement[], clipboardData: DataTransfer) => void) | undefined;
   private onCut: ((cells: HTMLElement[], clipboardData: DataTransfer) => void) | undefined;
-  private onCopyViaButton: ((cells: HTMLElement[]) => void) | undefined;
   private onColorChange: ((cells: HTMLElement[], color: string | null, mode: CellColorMode) => void) | undefined;
-  private onPlacementChange: ((cells: HTMLElement[], placement: CellPlacement) => void) | undefined;
-  private getCellPlacement: ((row: number, col: number) => CellPlacement | undefined) | undefined;
   private getCellColor: ((row: number, col: number) => string | undefined) | undefined;
   private getCellTextColor: ((row: number, col: number) => string | undefined) | undefined;
   private onSelectionRangeChange: ((range: SelectionRange) => void) | undefined;
@@ -257,7 +249,7 @@ export class TableCellSelection {
   private canMergeCells: ((range: SelectionRange) => boolean) | undefined;
   private onMergeCells: ((range: SelectionRange) => void) | undefined;
   private isMergedCell: ((row: number, col: number) => boolean) | undefined;
-  private onSplitCell: ((row: number, col: number) => void) | undefined;
+  private onSplitCell: ((range: SelectionRange) => void) | undefined;
   private getCellSpan: ((row: number, col: number) => { colspan: number; rowspan: number }) | undefined;
   private getMergeOrigin: ((row: number, col: number) => [number, number] | null) | undefined;
   private onFormatCells: ((cells: HTMLElement[], mark: CellMark) => void) | undefined;
@@ -294,10 +286,7 @@ export class TableCellSelection {
     this.onClearContent = options.onClearContent;
     this.onCopy = options.onCopy;
     this.onCut = options.onCut;
-    this.onCopyViaButton = options.onCopyViaButton;
     this.onColorChange = options.onColorChange;
-    this.onPlacementChange = options.onPlacementChange;
-    this.getCellPlacement = options.getCellPlacement;
     this.getCellColor = options.getCellColor;
     this.getCellTextColor = options.getCellTextColor;
     this.onSelectionRangeChange = options.onSelectionRangeChange;
@@ -1250,6 +1239,17 @@ export class TableCellSelection {
     return span.colspan === range.maxCol - range.minCol + 1 && span.rowspan === range.maxRow - range.minRow + 1;
   }
 
+  /**
+   * True when any merge sits in the range. The painted range already holds
+   * every merge it touches whole, so each merge's origin is inside it.
+   */
+  private hasMergedCell(range: SelectionRange): boolean {
+    const rows = Array.from({ length: range.maxRow - range.minRow + 1 }, (_, i) => range.minRow + i);
+    const cols = Array.from({ length: range.maxCol - range.minCol + 1 }, (_, i) => range.minCol + i);
+
+    return rows.some(row => cols.some(col => this.isMergedCell?.(row, col) === true));
+  }
+
   private paintSelection(): void {
     if (!this.anchorCell || !this.extentCell) {
       return;
@@ -1303,7 +1303,8 @@ export class TableCellSelection {
       this.overlay.style.border = SELECTION_BORDER;
       this.overlay.style.pointerEvents = 'none';
       this.overlay.style.boxSizing = 'border-box';
-      this.overlay.style.borderRadius = 'var(--blok-radius-mark)';
+      // A cell is at least 35px tall, so any range takes the large corner.
+      this.overlay.style.borderRadius = 'var(--blok-radius-control-lg)';
       this.grid.appendChild(this.overlay);
     }
 
@@ -1421,8 +1422,8 @@ export class TableCellSelection {
     pill.setAttribute('data-blok-table-cell-menu', '');
     pill.setAttribute('contenteditable', 'false');
     pill.className = twMerge(PILL_CLASSES);
-    pill.style.width = `${PILL_IDLE_SIZE}px`;
-    pill.style.height = `${PILL_HEIGHT}px`;
+    pill.style.width = `${PILL_IDLE_WIDTH}px`;
+    pill.style.height = `${PILL_IDLE_HEIGHT}px`;
     pill.style.pointerEvents = 'auto';
     pill.style.transform = 'translate(-50%, -50%)';
     pill.style.outline = '2px solid var(--blok-table-grip-outline, transparent)';
@@ -1463,8 +1464,6 @@ export class TableCellSelection {
 
     this.focusBeforeMenu = active instanceof HTMLElement && this.grid.contains(active) ? active : null;
 
-    const copyShortcut = MODIFIER_KEY === 'Meta' ? '⌘C' : 'Ctrl+C';
-
     const colorPickerItems: PopoverItemParams[] = [];
 
     if (this.onColorChange !== undefined) {
@@ -1487,7 +1486,7 @@ export class TableCellSelection {
       });
 
       colorPickerItems.push({
-        icon: IconPaintRoller,
+        icon: IconPaintRoller20,
         title: this.i18n.t('tools.table.cellColor'),
         name: 'cellColor',
         children: {
@@ -1503,36 +1502,6 @@ export class TableCellSelection {
       });
     }
 
-    const placementItems: PopoverItemParams[] = [];
-
-    if (this.onPlacementChange !== undefined) {
-      const currentPlacement: CellPlacement | undefined = this.lastPaintedRange && this.getCellPlacement
-        ? this.getCellPlacement(this.lastPaintedRange.minRow, this.lastPaintedRange.minCol)
-        : undefined;
-
-      const { element: pickerElement } = createCellPlacementPicker({
-        i18n: this.i18n,
-        direction: getElementDirection(this.grid),
-        currentPlacement,
-        onPlacementSelect: (placement: CellPlacement): void => {
-          this.onPlacementChange?.([...this.selectedCells], placement);
-        },
-      });
-
-      placementItems.push({
-        icon: IconPlacement,
-        title: this.i18n.t('tools.table.placement'),
-        name: 'cellPlacement',
-        children: {
-          items: [{
-            type: PopoverItemType.Html,
-            element: pickerElement,
-          }],
-          isFlippable: false,
-        },
-      });
-    }
-
     const mergeItems: PopoverItemParams[] = [];
 
     if (this.lastPaintedRange && this.onMergeCells) {
@@ -1542,7 +1511,7 @@ export class TableCellSelection {
 
       if (canMerge) {
         mergeItems.push({
-          icon: IconMergeCells,
+          icon: IconMergeCells20,
           name: 'table-merge-cells',
           title: this.i18n.t('tools.table.mergeCells'),
           closeOnActivate: true,
@@ -1556,15 +1525,15 @@ export class TableCellSelection {
 
     if (this.lastPaintedRange && this.onSplitCell) {
       const range = this.lastPaintedRange;
-      const isSingleCell = range.minRow === range.maxRow && range.minCol === range.maxCol;
-      if ((isSingleCell || this.isSingleMergedCell(range)) && this.isMergedCell?.(range.minRow, range.minCol)) {
+
+      if (this.hasMergedCell(range)) {
         mergeItems.push({
-          icon: IconSplitCell,
+          icon: IconSplitCell20,
           name: 'table-split-cell',
           title: this.i18n.t('tools.table.splitCell'),
           closeOnActivate: true,
           onActivate: (): void => {
-            this.onSplitCell?.(range.minRow, range.minCol);
+            this.onSplitCell?.(range);
             this.clearSelection();
           },
         });
@@ -1573,23 +1542,11 @@ export class TableCellSelection {
 
     const items: PopoverItemParams[] = [
       ...colorPickerItems,
-      ...placementItems,
       ...mergeItems,
       {
-        icon: IconCopy,
-        name: 'table-copy-selection',
-        title: this.i18n.t('tools.table.copySelection'),
-        secondaryLabel: copyShortcut,
-        closeOnActivate: true,
-        onActivate: (): void => {
-          this.onCopyViaButton?.([...this.selectedCells]);
-        },
-      },
-      {
-        icon: IconCross,
+        icon: IconClearContents20,
         name: 'table-clear-selection',
         title: this.i18n.t('tools.table.clearSelection'),
-        secondaryLabel: 'Del',
         isDestructive: true,
         closeOnActivate: true,
         onActivate: (): void => {
@@ -1599,10 +1556,17 @@ export class TableCellSelection {
       },
     ];
 
+    const pillBox = this.pill.getBoundingClientRect();
+
     this.pillPopover = new PopoverDesktop({
       items,
       trigger: this.pill,
       flippable: true,
+      class: 'blok-table-menu',
+      // The reference menu tucks its top-left corner under the pill's centre.
+      cover: true,
+      position: new DOMRect(pillBox.left + pillBox.width / 2, pillBox.top + pillBox.height / 2, 0, 0),
+      positionContext: this.grid,
     });
 
     this.pillPopover.on(PopoverEvent.Closed, () => {
@@ -1656,6 +1620,9 @@ export class TableCellSelection {
     }
 
     this.pill.style.width = `${PILL_WIDTH}px`;
+    this.pill.style.height = `${PILL_HEIGHT}px`;
+    // Only the thin idle pill wears the page-colored ring.
+    this.pill.style.setProperty('--blok-table-grip-outline', 'transparent');
 
     const svg = this.pill.querySelector('svg');
 
@@ -1670,7 +1637,9 @@ export class TableCellSelection {
       return;
     }
 
-    this.pill.style.width = `${PILL_IDLE_SIZE}px`;
+    this.pill.style.width = `${PILL_IDLE_WIDTH}px`;
+    this.pill.style.height = `${PILL_IDLE_HEIGHT}px`;
+    this.pill.style.removeProperty('--blok-table-grip-outline');
 
     const svg = this.pill.querySelector('svg');
 

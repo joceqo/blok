@@ -86,11 +86,10 @@ describe('toolbar Filter and Sort (research/07:53)', () => {
     expect(ruleBody('[data-blok-database-view-toolbar] [data-blok-database-toolbar-icon] svg')).toMatch(/width: 20px;\s*height: 20px/);
   });
 
-  // notion-motion.md R59 §8: Notion's Search ink is 12.5x12.5 and Settings 13x11. At 20px Blok's are 15x15
-  // and 14x15; at 18px they measure 13x13 and 13x14 (Settings' sliders stay taller than wide).
-  it('draw Search and Settings at 18px so their ink matches Notion\'s', () => {
+  // notion-motion.md R59 §8: Notion's Search ink is 12.5x12.5 and Settings 13x11. At 20px Blok's are 15x15 and 14x15.
+  it('draw Search and Settings at 20px', () => {
     for (const button of ['[data-blok-database-toolbar-search]', '[data-blok-database-toolbar-settings]']) {
-      expect(ruleBody(`[data-blok-database-view-toolbar] ${button} svg`)).toMatch(/width: 18px;\s*height: 18px/);
+      expect(ruleBody(`[data-blok-database-view-toolbar] ${button} svg`)).toMatch(/width: 20px;\s*height: 20px/);
     }
   });
 });
@@ -364,22 +363,24 @@ describe('view overflow list (research/13:81, notion-measure5/51-one-more.json)'
     expect(reducedMotion()).toMatch(/\[data-blok-database-tab-overflow-dropdown\]\[data-blok-closing\][^{]*\{[^}]*animation: none/);
   });
 
-  // notion-motion.md Round 74 §3: field 12 under the top, rows 12 under the field, New data source 29 after New view (318 tall).
-  it('spaces the search and the rows as Notion\'s 318px menu', () => {
+  // The menu geometry's search field (CLAUDE.md "Menu geometry mantra"), the rows 12 under it (Round 74 §3).
+  it('boxes the search as the menu geometry\'s field, with the rows 12 under it', () => {
     const search = ruleBody('[data-blok-database-tab-overflow-dropdown] > [data-blok-field="search"]');
 
-    expect(search).toContain('margin-block: var(--blok-space-2) var(--blok-space-3)');
+    expect(search).toContain('min-height: var(--blok-menu-field)');
+    expect(search).toContain('margin: var(--blok-menu-plate-pad) var(--blok-menu-plate-pad) var(--blok-space-3)');
+    expect(search).toContain('padding-inline: var(--blok-menu-field-pad)');
     expect(search).not.toContain('margin-bottom');
-    expect(ruleBody('[data-blok-database-tab-overflow-new-second]')).toContain('margin-block-start: var(--blok-space-0-25)');
   });
 
-  // Round 74 §3: in a 282 row, handle glyph +10, view icon +36, check 16 at -60, ••• in a 24 box at -40.
-  it('lays a row out at Notion\'s offsets', () => {
+  // Round 74 §3: check 16, ••• in a 24 box.
+  it('lays a row out on the menu geometry', () => {
     const row = ruleBody('[data-blok-database-tab-overflow-item]');
 
-    expect(row).toContain('min-height: 28px');
+    expect(row).toContain('min-height: var(--blok-menu-row)');
+    expect(row).toContain('margin-block-end: var(--blok-menu-row-gap)');
     expect(row).toContain('padding-block: 0');
-    expect(row).toContain('padding-inline: var(--blok-space-2) var(--blok-space-4)');
+    expect(row).toContain('padding-inline: var(--blok-menu-plate-pad)');
     expect(row).toContain('gap: var(--blok-space-2)');
     expect(ruleBody('[data-blok-database-tab-overflow-handle]')).toContain('width: 20px');
     expect(ruleBody('[data-blok-database-tab-overflow-menu]')).toContain('width: 24px');
@@ -388,12 +389,13 @@ describe('view overflow list (research/13:81, notion-measure5/51-one-more.json)'
     expect(ruleBody('[data-blok-database-tab-overflow-check] svg')).toContain('width: 16px');
   });
 
-  // Round 74 §3 (foldmenu-4): "New view" and "New data source" text 36 into the row, as the view names' icons.
-  it('starts the new-item rows\' text 36 into the row', () => {
+  it('lays the "New view" and "New data source" rows out on the menu geometry', () => {
     const row = ruleBody('[data-blok-database-tab-overflow-new]');
 
-    expect(row).toContain('gap: var(--blok-space-2)');
-    expect(row).toContain('padding: var(--blok-space-1) var(--blok-space-2)');
+    expect(row).toContain('gap: var(--blok-menu-icon-gap)');
+    expect(row).toContain('min-height: var(--blok-menu-row)');
+    expect(row).toContain('margin-block-end: var(--blok-menu-row-gap)');
+    expect(row).toContain('padding: 0 var(--blok-menu-plate-pad)');
   });
 
   // No blue selected states (CLAUDE.md): the check is primary ink on no fill, the ink of every row.
@@ -414,12 +416,10 @@ describe('view overflow list (research/13:81, notion-measure5/51-one-more.json)'
     expect(list).toContain('min-height: 0');
   });
 
-  // notion-motion.md Round 29 §4: the search box is 258 wide, 16 in from the panel (4 padding + 12).
-  // Its fill and radius stay the shared field look (src/styles/field.css), a user rule.
-  it('insets the view search 12px each side, so it is 258 wide in the 290 panel', () => {
+  // The fill and radius stay the shared field look (src/styles/field.css), a user rule.
+  it('keeps the view search on the shared field look', () => {
     const search = ruleBody('[data-blok-database-tab-overflow-dropdown] > [data-blok-field="search"]');
 
-    expect(search).toContain('margin-inline: var(--blok-space-3)');
     expect(search).not.toMatch(/border-radius|background/);
   });
 });
@@ -542,10 +542,10 @@ describe('row page label cell', () => {
     expect(tokenValues('--blok-database-peek-label')[0]).toBe('var(--blok-database-ink-secondary)');
   });
 
-  it('rounds the value cell 4px', () => {
+  it('rounds the 34px value cell as a control', () => {
     const value = ruleBody('[data-blok-database-drawer-prop-row]:not([data-blok-database-drawer-pin]) > [data-blok-database-drawer-prop-value]');
 
-    expect(value).toContain('border-radius: var(--blok-radius-control-sm)');
+    expect(value).toContain('border-radius: var(--blok-radius-control)');
   });
 });
 
@@ -588,7 +588,7 @@ describe('row page Add a property', () => {
   });
 });
 
-// feel/findings-rowpage R10: Add icon · Add cover · Customize layout are 28px, padding 0 8px, radius 6, 14px glyph, warm gray,
+// feel/findings-rowpage R10: Add icon · Add cover · Customize layout are 28px, padding 0 8px, radius 6, 16px glyph, warm gray,
 // and show while the page head or title is hovered, not the whole page.
 describe('row page header hover row', () => {
   const buttons = ['[data-blok-database-drawer-add-icon]', '[data-blok-database-drawer-add-cover]', '[data-blok-database-drawer-customize]'];
@@ -600,7 +600,7 @@ describe('row page header hover row', () => {
     expect(body).toContain('padding: 0 var(--blok-space-2)');
     expect(body).toContain('border-radius: var(--blok-radius-control)');
     expect(body).toContain('color: var(--blok-database-ink-tertiary)');
-    expect(ruleBody(`${selector} svg`)).toContain('inline-size: 14px');
+    expect(ruleBody(`${selector} svg`)).toContain('inline-size: 16px');
   });
 
   it('shows on hover of the page head, or on a full page its title, not the whole content', () => {
@@ -666,14 +666,14 @@ describe('row page body start', () => {
   });
 });
 
-// feel/findings-rowpage R16: the value actions sit in a bordered pill: page bg, ring and shadow, radius 6.
+// feel/findings-rowpage R16: the value actions sit in a bordered pill: page bg, ring and shadow. It sits 3px inside the value's 6 corner, so it nests to 4.
 describe('row page value actions pill', () => {
   it('wraps Comment and Copy in a ringed pill', () => {
     const pill = ruleBody('[data-blok-database-drawer-prop-actions]');
 
     expect(pill).toContain('background-color: var(--blok-database-table-open-bg)');
     expect(pill).toContain('box-shadow: var(--blok-database-table-open-shadow)');
-    expect(pill).toContain('border-radius: var(--blok-radius-control)');
+    expect(pill).toContain('border-radius: var(--blok-radius-control-sm)');
   });
 });
 
@@ -698,9 +698,9 @@ describe('status pill', () => {
 
 // notion-motion.md Round 26 §5 (r26-cb-parts.raw): the database checkbox is 16x16 with a 3px radius.
 describe('database checkbox', () => {
-  it('rounds the box 3px', () => {
+  it('rounds the box 1.5px, the checkbox radius role', () => {
     expect(ruleBody('[data-blok-database-checkbox]')).toContain('border-radius: var(--blok-radius-checkbox)');
-    expect(colors).toContain('--blok-radius-checkbox: 0.1875rem;');
+    expect(colors).toContain('--blok-radius-checkbox: 0.09375rem;');
   });
 });
 
@@ -723,10 +723,10 @@ describe('map view chrome', () => {
 
   // Round 52 §2: a column of 312x28 rows, pitch 29; a 20 icon box at +8, text at +36; hover 20ms ease-in.
   it('stacks the "No place" rows: 28 tall, 1 apart, icon box 20 at 8, text at 36', () => {
-    // 320 wide with rows of 312: 4 in on each side.
+    // 320 wide with rows of 312: 4 in on every side (a cell editor's list has no padding).
     const box = ruleBody('[data-blok-database-map-no-place-list]');
 
-    expect(box).toContain('padding: var(--blok-space-1)');
+    expect(box).toContain('padding: var(--blok-menu-plate-inset);');
     expect(box).not.toContain('gap:');
     const list = ruleBody('[data-blok-database-map-no-place-rows]');
 
@@ -746,14 +746,13 @@ describe('map view chrome', () => {
     expect(icon).toContain('block-size: 20px');
   });
 
-  // Round 53 §8a: the field is 296x28, 12 in and 12 down; the rows start 52 down, so 55 + 29 per row (229 for 6).
+  // Round 53 §8a: the field is 296x28, 12 in and 12 down; the rows start 12 under it.
   it('boxes the "No place" search as a 296x28 field, 12 in, with the rows 12 under it', () => {
     const field = ruleBody('[data-blok-database-map-no-place-list] > [data-blok-database-map-no-place-search]');
 
-    expect(field).toContain('margin: var(--blok-space-2) var(--blok-space-2) var(--blok-space-3)');
+    expect(field).toContain('margin: var(--blok-menu-plate-pad) var(--blok-menu-plate-pad) var(--blok-space-3)');
     expect(field).toContain('width: auto');
-    // Notion's 6 sides; the shared field's 1px border adds one.
-    expect(field).toContain('padding-inline: var(--blok-space-1-5)');
+    expect(field).toContain('padding-inline: var(--blok-menu-field-pad)');
     expect(field).toContain('font-size: 14px');
   });
 
@@ -763,6 +762,7 @@ describe('map view chrome', () => {
       .toContain('--max-height: 70vh');
   });
 
+  // A floating bar is not a card: its 28px height gives 6 (corner rules).
   it('holds Add pin in a 28px white pill, radius 6, padding 2, 8 in from the corner', () => {
     const pill = ruleBody('[data-blok-database-map-add-pin-pill]');
 
@@ -778,7 +778,9 @@ describe('map view chrome', () => {
 
     expect(button).toContain('inline-size: 24px');
     expect(button).toContain('block-size: 24px');
-    expect(button).toContain('border-radius: var(--blok-radius-control-sm)');
+    // 2px inside the pill's 6 corner, so it nests to 4.
+    expect(pill).toContain('--blok-radius-inner: max(var(--blok-radius-floor), calc(var(--blok-radius-control) - var(--blok-space-0-5)))');
+    expect(button).toContain('border-radius: var(--blok-radius-inner, var(--blok-radius-control))');
     expect(button).not.toContain('box-shadow');
     // Round 52 §2: the button is clear on the white pill; its hover fill eases in 100ms.
     expect(button).toContain('background-color: transparent');
@@ -786,10 +788,10 @@ describe('map view chrome', () => {
     expect(button).not.toContain('position: absolute');
   });
 
-  it('stacks the pin card: a 26px page icon over the crumb and a 13px 600 title', () => {
+  it('stacks the pin card: a 24px page icon over the crumb and a 13px 600 title', () => {
     expect(ruleBody('[data-blok-database-map-pin-card]')).toContain('flex-direction: column');
-    expect(ruleBody('[data-blok-database-map-pin-card-icon] svg')).toContain('inline-size: 26px');
-    expect(ruleBody('[data-blok-database-map-pin-card-icon] svg')).toContain('block-size: 26px');
+    expect(ruleBody('[data-blok-database-map-pin-card-icon] svg')).toContain('inline-size: 24px');
+    expect(ruleBody('[data-blok-database-map-pin-card-icon] svg')).toContain('block-size: 24px');
     const title = ruleBody('[data-blok-database-map-pin-card-title]');
 
     expect(title).toContain('font-size: 13px');

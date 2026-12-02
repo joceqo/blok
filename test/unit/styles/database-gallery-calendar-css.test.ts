@@ -128,10 +128,10 @@ describe('database gallery and calendar styles', () => {
     expect(values).toEqual(['var(--blok-database-gallery-preview-border)', 'rgba(255, 255, 235, 0.1)', 'rgba(255, 255, 235, 0.1)']);
   });
 
-  // notion-motion.md Round 70 §3 "Gallery New page tile": glyph 15×15, words 6px after it.
-  it('draws the "+ New page" glyph 15px with a 6px gap before the words', () => {
-    expect(ruleBody('[data-blok-database-gallery-new] svg')).toContain('inline-size: 15px');
-    expect(ruleBody('[data-blok-database-gallery-new] svg')).toContain('block-size: 15px');
+  // notion-motion.md Round 70 §3 "Gallery New page tile": glyph 16×16, words 6px after it.
+  it('draws the "+ New page" glyph 16px with a 6px gap before the words', () => {
+    expect(ruleBody('[data-blok-database-gallery-new] svg')).toContain('inline-size: 16px');
+    expect(ruleBody('[data-blok-database-gallery-new] svg')).toContain('block-size: 16px');
     expect(ruleBody('[data-blok-database-gallery-new]')).toContain('gap: var(--blok-space-1-5)');
   });
 
@@ -235,14 +235,14 @@ describe('database gallery and calendar styles', () => {
     expect(ruleBody('[data-blok-database-timeline-bar-property] [data-blok-database-button]')).toMatch(/height:\s*20px/);
   });
 
-  // notion-spec-2 §21.9: a calendar card's relation looks as on the board (§21.7: emoji 14.4px, title 12/18).
+  // notion-spec-2 §21.9: a calendar card's relation looks as on the board (§21.7: emoji 14.4px, glyph 16px, title 12/18).
   // calendar-card-crop.png and board-relation.png: the 🏏 covers the same 16x13 pixels in both, the table's 18px one 18x15.
-  it('draws a calendar card relation emoji and page glyph at 14.4px, its title 18px tall', () => {
+  it('draws a calendar card relation emoji at 14.4px and page glyph at 16px, its title 18px tall', () => {
     const icon = '[data-blok-database-calendar-event-property] [data-blok-database-relation-chip-icon]';
 
-    expect(ruleBody(icon)).toMatch(/width:\s*14\.4px/);
-    expect(ruleBody(icon)).toMatch(/height:\s*14\.4px/);
-    expect(ruleBody(`${icon} svg`)).toMatch(/width:\s*14\.4px/);
+    expect(ruleBody(icon)).toMatch(/width:\s*16px/);
+    expect(ruleBody(icon)).toMatch(/height:\s*16px/);
+    expect(ruleBody(`${icon} svg`)).toMatch(/width:\s*16px/);
     expect(ruleBody(`${icon}[data-emoji]::before`)).toMatch(/font-size:\s*14\.4px/);
     expect(ruleBody(`${icon}[data-emoji]::before`)).toMatch(/line-height:\s*14\.4px/);
     expect(ruleBody('[data-blok-database-calendar-event-property] [data-blok-database-relation-chip-title]')).toMatch(/line-height:\s*18px/);
@@ -286,10 +286,10 @@ describe('database gallery and calendar styles', () => {
     expect(css.indexOf(fromIn)).toBeGreaterThan(css.indexOf(outside));
   });
 
-  it('draws the day "+" as a 24px white radius-8 chip with a 20px button inside (notion-motion.md, Round 24 §4 Calendar)', () => {
+  it('draws the day "+" as a 24px white control chip with a 20px button inside (notion-motion.md, Round 24 §4 Calendar)', () => {
     const add = ruleBody('[data-blok-database-calendar-add]');
 
-    expect(add).toMatch(/border-radius:\s*var\(--blok-radius-control-lg\)/);
+    expect(add).toMatch(/border-radius:\s*var\(--blok-radius-control\)/);
     expect(add).toMatch(/inset-block-start:\s*6px/);
     expect(add).toMatch(/inset-inline-start:\s*6px/);
     expect(add).toMatch(/inline-size:\s*24px/);
@@ -301,7 +301,7 @@ describe('database gallery and calendar styles', () => {
     const inner = ruleBody('[data-blok-database-calendar-add]::before');
 
     expect(inner).toMatch(/inset:\s*2px/);
-    expect(inner).toMatch(/border-radius:\s*var\(--blok-radius-control\)/);
+    expect(inner).toMatch(/border-radius:\s*var\(--blok-radius-control-sm\)/);
   });
 
   // The keyboard reaches the "+" through the day's Tab stop, so it shows with the day's or its own keyboard focus.
@@ -396,8 +396,10 @@ describe('database gallery and calendar styles', () => {
     const halo = ruleBody(`${picked}::after`);
 
     expect(halo).toContain('inset: 1px');
-    expect(halo).toContain('border-start-start-radius: inherit');
-    expect(halo).toContain('border-end-end-radius: inherit');
+    // 1px in, the halo is its own 26px box; a week-cut card squares the cut side.
+    expect(halo).toContain('border-radius: var(--blok-radius-control)');
+    expect(ruleBody('[data-blok-database-calendar-event][data-continues-before]::after')).toContain('border-start-start-radius: 0');
+    expect(ruleBody('[data-blok-database-calendar-event][data-continues-after]::after')).toContain('border-end-end-radius: 0');
     expect(halo).toContain('pointer-events: none');
     expect(halo).toContain('background-color: var(--blok-icon-active-bg)');
   });
@@ -610,10 +612,11 @@ describe('Round 45 gallery, calendar and settings panel', () => {
     expect(ruleBody('[data-blok-database-layout-tiles]')).toMatch(/margin-block-start:\s*var\(--blok-space-2-75\)/);
   });
 
-  // notion-motion.md Round 105 §1 #5 (r105-n-layout-cal-page.raw): the first row 12 under the tiles, the last 8 above the bottom.
-  it('leaves 12 under the Layout tiles and 8 under the last row', () => {
+  // notion-motion.md Round 105 §1 #5 (r105-n-layout-cal-page.raw): the first row 12 under the tiles.
+  // Menu geometry: the last row sits 4 above the bottom, the panel's own padding, so the page adds none.
+  it('leaves 12 under the Layout tiles and only the panel\'s 4 under the last row', () => {
     expect(ruleBody('[data-blok-database-layout-tiles]')).toMatch(/padding:\s*var\(--blok-space-1\) var\(--blok-space-2\) var\(--blok-space-3\)/);
-    expect(ruleBody('[data-blok-database-panel][data-blok-database-panel-page="layout"]')).toMatch(/padding-block-end:\s*var\(--blok-space-2\)/);
+    expect(ruleBody('[data-blok-database-panel][data-blok-database-panel-page="layout"]')).toBe('');
   });
 
   // Round 90 §1 #8: light ring rgb(230,229,227) (r89-n-layout.raw); dark rgb(56,56,54) already matched Blok's ring.

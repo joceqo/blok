@@ -1,7 +1,7 @@
 import { BUILT_IN_INLINE_DESCRIPTIONS } from '../../shared/tool-descriptions/inline';
 import type { API, InlineTool } from '../../../types';
 import type { MenuConfig } from '../../../types/tools';
-import { IconChevronDown, IconRose } from '../icons';
+import { IconChevronDown16, IconRose20 } from '../icons';
 import { assistantActions } from '../modules/assistant/actions';
 import { dressSkillIcon } from '../modules/assistant/skill-icons';
 import { generateBlockId } from '../utils/id-generator';
@@ -76,7 +76,7 @@ export class AskAiInlineTool implements InlineTool {
     const t = (key: string): string => this.api.i18n.t(key);
     const root = document.createElement('div');
     const row = document.createElement('div');
-    const open = this.button(IconRose, t('assistant.label'), () => this.run());
+    const open = this.button(IconRose20, t('assistant.label'), () => this.run());
     const toggle = document.createElement('button');
     const skills = document.createElement('div');
     const rose = open.querySelector('svg');
@@ -95,11 +95,11 @@ export class AskAiInlineTool implements InlineTool {
 
     toggle.type = 'button';
     toggle.setAttribute('role', 'menuitem');
-    toggle.className = `${BUTTON} justify-center w-7 px-0 mobile:w-10 text-text-secondary [&[aria-expanded=true]_svg]:rotate-180 [&_svg]:transition-transform [&_svg]:w-icon [&_svg]:h-icon`;
+    toggle.className = `${BUTTON} justify-center w-7 px-0 mobile:w-10 text-text-secondary [&[aria-expanded=true]_svg]:rotate-180 [&_svg]:transition-transform [&_svg]:size-4 [&_svg]:shrink-0`;
     toggle.setAttribute('aria-label', t('assistant.actions'));
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('data-blok-ask-ai-toggle', '');
-    toggle.innerHTML = IconChevronDown;
+    toggle.innerHTML = IconChevronDown16;
 
     skills.className = 'flex flex-col pt-1';
     skills.setAttribute('data-blok-ask-ai-skills', '');

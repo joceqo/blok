@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { IconArrowDiagonal } from '../../../../src/components/icons';
+import { IconPageLink20 } from '../../../../src/components/icons';
 import { PageLink } from '../../../../src/tools';
 import type { PageConfig, PageSearchResult } from '../../../../src/tools/page/types';
 import type { API, ToolboxConfigEntry } from '../../../../types';
@@ -44,13 +44,13 @@ describe('PageLink toolbox entry', () => {
     vi.restoreAllMocks();
   });
 
-  it('is "Link to page" in Basic blocks, with the arrow icon and a drawing', () => {
+  it('is "Link to page" in Basic blocks, with the page-link icon and a drawing', () => {
     const [entry] = entries();
 
     expect(entries()).toHaveLength(1);
     expect(entry.titleKey).toBe('pageLink');
     expect(entry.section).toBe('basic');
-    expect(entry.icon).toBe(IconArrowDiagonal);
+    expect(entry.icon).toBe(IconPageLink20);
     expect(entry.searchTerms).toEqual(expect.arrayContaining(['link to page', 'link', 'page']));
     expect(entry.preview?.descriptionKey).toBe('toolbox.preview.pageLink');
   });
@@ -200,7 +200,7 @@ describe('PageLink.pickInsert', () => {
     expect(document.querySelectorAll('[data-blok-testid="page-picker-skeleton"]')).toHaveLength(0);
   });
 
-  it('draws the "@" rows: icon, six rows and a more-results row, and no New page section', async () => {
+  it('draws the "@" rows with their icons, lists every page with no more-results row, and has no New page section', async () => {
     const results = Array.from({ length: 8 }, (_, index) => ({
       pageId: `p${index}`, title: `Page ${index}`, icon: { type: 'emoji' as const, value: '🗺️' },
     }));
@@ -208,12 +208,10 @@ describe('PageLink.pickInsert', () => {
     void pick({ search: () => Promise.resolve(results), createFromMention: true, create: vi.fn() }).catch(() => undefined);
     await flush();
 
-    expect(options()).toHaveLength(6);
+    expect(options()).toHaveLength(8);
+    expect(document.querySelector('[data-blok-testid="page-picker-more"]')).toBeNull();
     expect(options()[0]?.querySelector('[data-blok-testid="page-picker-option-icon"]')?.textContent).toBe('🗺️');
     expect(document.querySelector('[data-blok-testid="page-picker-new-sub-page"]')).toBeNull();
-    document.querySelector<HTMLElement>('[data-blok-testid="page-picker-more"]')?.click();
-
-    expect(options()).toHaveLength(8);
   });
 
   it('shows Nothing found when the search fails', async () => {
@@ -221,5 +219,177 @@ describe('PageLink.pickInsert', () => {
     await flush();
 
     expect(document.querySelector('[data-blok-testid="popover-nothing-found"]')?.classList.contains('hidden')).toBe(false);
+  });
+});
+
+describe('PageLink.pickInsert with the search typed in the block', () => {
+  let anchor: HTMLElement;
+  let typeQuery: (query: string) => void;
+  const search = vi.fn((_placeholder: string, onQuery: (query: string) => void) => {
+    typeQuery = onQuery;
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    anchor = document.createElement('div');
+    anchor.contentEditable = 'true';
+    document.body.append(anchor);
+  });
+
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  const pick = (config: PageConfig, signal = new AbortController().signal): Promise<{ pageId: string }> =>
+    PageLink.pickInsert(config, { api, anchor, signal, search });
+
+  /** A key pressed in the block, with a parent listener standing in for the editor. */
+  const pressInBlock = (key: string): { event: KeyboardEvent; reachedEditor: boolean } => {
+    const seen = { reachedEditor: false };
+    const onKey = (): void => {
+      seen.reachedEditor = true;
+    };
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+
+    document.body.addEventListener('keydown', onKey);
+    anchor.dispatchEvent(event);
+    document.body.removeEventListener('keydown', onKey);
+
+    return { event, reachedEditor: seen.reachedEditor };
+  };
+
+  const pages = (): Promise<PageSearchResult[]> => Promise.resolve([
+    { pageId: 'p1', title: 'Roadmap' },
+    { pageId: 'p2', title: 'Notes' },
+  ]);
+
+  it('has no search field of its own and asks the block to take the search', async () => {
+    void pick({ search: pages }).catch(() => undefined);
+    await flush();
+
+    expect(searchInput()).toBeNull();
+    expect(search).toHaveBeenCalledWith('tools.database.relationSearchPlaceholder', expect.any(Function));
+    expect(document.querySelector('[data-blok-page-picker-section="link"]')?.textContent).toBe('tools.database.filterSelectPage');
+    expect(options().map((option) => option.textContent)).toEqual(['Roadmap', 'Notes']);
+    expect(document.getElementById(anchor.getAttribute('aria-controls') ?? '')?.getAttribute('role')).toBe('listbox');
+  });
+
+  it('lists every page right away, with no more-results row', async () => {
+    const many = Array.from({ length: 30 }, (_, index) => ({ pageId: `p${index}`, title: `Page ${index}` }));
+
+    void pick({ search: () => Promise.resolve(many) }).catch(() => undefined);
+    await flush();
+
+    expect(options()).toHaveLength(30);
+    expect(document.querySelector('[data-blok-testid="page-picker-more"]')).toBeNull();
+  });
+
+  it('searches for what is typed in the block', async () => {
+    const find = vi.fn((query: string) => Promise.resolve<PageSearchResult[]>(
+      query === 'no' ? [{ pageId: 'p2', title: 'Notes' }] : [{ pageId: 'p1', title: 'Roadmap' }]
+    ));
+
+    void pick({ search: find }).catch(() => undefined);
+    await flush();
+    typeQuery('no');
+    await flush();
+
+    expect(find).toHaveBeenLastCalledWith('no');
+    expect(options().map((option) => option.textContent)).toEqual(['Notes']);
+  });
+
+  it('moves through the pages with the arrows and picks with Enter, keeping the keys from the editor', async () => {
+    const picked = pick({ search: pages });
+
+    await flush();
+
+    const down = pressInBlock('ArrowDown');
+
+    expect(down.reachedEditor).toBe(false);
+    expect(down.event.defaultPrevented).toBe(true);
+    expect(options()[1]?.getAttribute('aria-selected')).toBe('true');
+
+    const enter = pressInBlock('Enter');
+
+    expect(enter.reachedEditor).toBe(false);
+    await expect(picked).resolves.toEqual({ pageId: 'p2' });
+    expect(options()).toHaveLength(0);
+  });
+
+  it('leaves typing keys to the block', async () => {
+    void pick({ search: pages }).catch(() => undefined);
+    await flush();
+
+    const key = pressInBlock('a');
+
+    expect(key.reachedEditor).toBe(true);
+    expect(key.event.defaultPrevented).toBe(false);
+  });
+
+  it('rejects on Escape and keeps it from the editor', async () => {
+    const picked = pick({ search: pages });
+
+    await flush();
+
+    expect(pressInBlock('Escape').reachedEditor).toBe(false);
+    await expect(picked).rejects.toThrow();
+    expect(options()).toHaveLength(0);
+  });
+
+  it('closes on Backspace when nothing is typed, and deletes nothing', async () => {
+    const picked = pick({ search: pages });
+
+    await flush();
+
+    const key = pressInBlock('Backspace');
+
+    expect(key.event.defaultPrevented).toBe(true);
+    expect(key.reachedEditor).toBe(false);
+    await expect(picked).rejects.toThrow();
+  });
+
+  it('lets Backspace delete a typed character', async () => {
+    void pick({ search: pages }).catch(() => undefined);
+    await flush();
+    typeQuery('no');
+
+    const key = pressInBlock('Backspace');
+
+    expect(key.event.defaultPrevented).toBe(false);
+    expect(key.reachedEditor).toBe(true);
+    expect(anchor.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('rejects on a press outside the picker', async () => {
+    const picked = pick({ search: pages });
+
+    await flush();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+
+    await expect(picked).rejects.toThrow();
+  });
+
+  it('stops listening for keys once closed', async () => {
+    const picked = pick({ search: pages });
+
+    await flush();
+    pressInBlock('Escape');
+    await picked.catch(() => undefined);
+
+    expect(pressInBlock('Enter').reachedEditor).toBe(true);
+    expect(pressInBlock('Backspace').event.defaultPrevented).toBe(false);
+  });
+
+  it('rejects and closes when the signal aborts', async () => {
+    const abort = new AbortController();
+    const picked = pick({ search: pages }, abort.signal);
+
+    await flush();
+    abort.abort();
+
+    await expect(picked).rejects.toThrow();
+    expect(options()).toHaveLength(0);
+    expect(pressInBlock('Enter').reachedEditor).toBe(true);
   });
 });

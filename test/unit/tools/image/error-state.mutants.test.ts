@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { IconImageBroken, IconUploadFailed } from '../../../../src/components/icons';
+import { IconImageBroken20, IconUploadFailed20 } from '../../../../src/components/icons';
 import type { ErrorStateOptions } from '../../../../src/tools/image/error-state';
 import { renderErrorState } from '../../../../src/tools/image/error-state';
 
@@ -45,7 +45,8 @@ const serialized = (svg: string): string => {
 
   host.innerHTML = svg;
 
-  return host.innerHTML;
+  // The icon string has line breaks around the <svg>; compare the element alone.
+  return host.querySelector('svg')?.outerHTML ?? '';
 };
 
 const clickCapturingWindowErrors = (button: HTMLButtonElement): string[] => {
@@ -98,14 +99,14 @@ describe('renderErrorState mutants', () => {
 
       broken?.removeAttribute('data-icon');
       expect(root.getAttribute('data-variant')).toBe('broken');
-      expect(broken?.outerHTML).toBe(serialized(IconImageBroken));
+      expect(broken?.outerHTML).toBe(serialized(IconImageBroken20));
     });
 
     it('draws the upload-failed icon for the upload variant', () => {
       const root = renderErrorState({ variant: 'upload' });
 
       expect(root.getAttribute('data-variant')).toBe('upload');
-      expect(childAt(root, 0).innerHTML).toBe(serialized(IconUploadFailed));
+      expect(childAt(root, 0).querySelector('svg')?.outerHTML).toBe(serialized(IconUploadFailed20));
     });
   });
 

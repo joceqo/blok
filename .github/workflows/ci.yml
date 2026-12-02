@@ -126,7 +126,7 @@ jobs:
 
       - name: Setup Go
         if: '${{ !inputs.unit_only }}'
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: packages/server/go/go.mod
           cache-dependency-path: packages/server/go/go.sum
@@ -277,12 +277,12 @@ jobs:
 
       - name: Setup .NET
         if: matrix.language == 'csharp'
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
@@ -294,7 +294,7 @@ jobs:
 
       - name: Analyze source
         id: analyze
-        uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           output: codeql-results
 
@@ -315,7 +315,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
@@ -346,7 +346,7 @@ jobs:
         uses: ./.github/actions/setup-node-deps
 
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: packages/server/go/go.mod
           cache-dependency-path: packages/server/go/go.sum
@@ -367,11 +367,14 @@ jobs:
         working-directory: packages/server/go
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
+      # -p 3: blokagent and blokmcp take two slots for minutes; the third runs
+      # the other packages beside them instead of after. -p 4 was slower on 4
+      # vCPUs, -p 2 hit the 10 min limit on slow runners.
       - name: Test Go server with coverage
         if: '${{ !inputs.unit_only }}'
         working-directory: packages/server/go
         run: |
-          go test -p 2 -covermode=atomic -coverprofile="$RUNNER_TEMP/go-coverage.out" ./...
+          go test -p 3 -covermode=atomic -coverprofile="$RUNNER_TEMP/go-coverage.out" ./...
           go tool cover -func="$RUNNER_TEMP/go-coverage.out" | tail -n 1
           node ../../../scripts/check-server-coverage.mjs --go "$RUNNER_TEMP/go-coverage.out"
 
@@ -414,7 +417,7 @@ jobs:
         uses: ./.github/actions/setup-node-deps
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
@@ -457,7 +460,7 @@ jobs:
         uses: ./.github/actions/setup-node-deps
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
@@ -471,7 +474,7 @@ jobs:
       # Here, not in Server Security: that job already carries the full Go
       # suite, and this one has the minutes.
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: packages/server/go/go.mod
           cache-dependency-path: packages/server/go/go.sum
@@ -539,14 +542,14 @@ jobs:
 
       # The live suite's sync host is the Go conformance build, for every target.
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: packages/server/go/go.mod
           cache-dependency-path: packages/server/go/go.sum
 
       - name: Setup .NET
         if: matrix.target == 'csharp'
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
@@ -741,7 +744,7 @@ jobs:
       # Here, not in Server Security: this job is done in a minute, and the Go
       # unit tests fill Server Security.
       - name: Setup Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: packages/server/go/go.mod
           cache-dependency-path: packages/server/go/go.sum

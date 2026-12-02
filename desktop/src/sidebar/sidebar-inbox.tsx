@@ -25,7 +25,7 @@ export function mountSidebarInbox() {
             <path
               d={inboxIconPath}
               stroke="currentColor"
-              strokeWidth={1.4}
+              strokeWidth={1.25}
               strokeLinejoin="round"
             />
           </svg>

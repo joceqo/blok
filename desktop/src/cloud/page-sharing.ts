@@ -6,7 +6,7 @@ import { CloudClient } from './client';
 import { mountShareSheet } from './share-sheet';
 import type { RemoteWorkspace } from '../workspace-registry';
 import { nativeSessionAdapter } from '../native-session';
-import { IconCross, IconLink } from '../../../src/components/icons';
+import { IconCross20, IconLink20 } from '../../../src/components/icons';
 import './share-sheet.css';
 
 let active: { anchor?: HTMLElement; close: () => void } | undefined;
@@ -37,7 +37,7 @@ export function openPageSharing(ref: RemoteWorkspace, pageId: string, pageTitle:
   closeButton.type = 'button';
   closeButton.setAttribute('data-cloud-share-close', '');
   closeButton.setAttribute('aria-label', shellText("Fermer le partage"));
-  closeButton.innerHTML = IconCross;
+  closeButton.innerHTML = IconCross20;
   heading.append(closeButton);
   surface.append(heading, title);
   overlay.append(surface);
@@ -50,7 +50,7 @@ export function openPageSharing(ref: RemoteWorkspace, pageId: string, pageTitle:
   hint.textContent = shellText("Seules les personnes autorisées ont accès.");
   const copy = document.createElement('button');
   copy.type = 'button';
-  const linkIcon = document.createElement('span'); linkIcon.setAttribute('aria-hidden', 'true'); linkIcon.innerHTML = IconLink;
+  const linkIcon = document.createElement('span'); linkIcon.setAttribute('aria-hidden', 'true'); linkIcon.innerHTML = IconLink20;
   copy.append(linkIcon, shellText("Copier le lien"));
   copy.addEventListener('click', () => {
     void (async () => {

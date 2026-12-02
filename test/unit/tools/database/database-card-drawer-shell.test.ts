@@ -5,7 +5,7 @@ import type { DatabaseRow } from '../../../../src/tools/database/types';
 import type { I18n } from '../../../../types';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { IconChevronDoubleRight, IconChevronLeft, IconExpandDiagonal, IconPeekCenter, IconPeekFull, IconPeekSide } from '../../../../src/components/icons';
+import { IconChevronDoubleRight20, IconChevronLeft20, IconExpandDiagonal20, IconPeekCenter20, IconPeekFull20, IconPeekSide20 } from '../../../../src/components/icons';
 import { HINT_DELAY, destroy as destroyTooltip } from '../../../../src/components/utils/tooltip';
 import { hover, shownHint } from './hint-harness';
 
@@ -553,14 +553,14 @@ describe('DatabaseCardDrawer shell', () => {
 
       drawer.open(ROW, 'side');
 
-      expect(drawn('[data-blok-database-drawer-close]')).toBe(parsed(IconChevronDoubleRight));
-      expect(drawn('[data-blok-database-peek-expand]')).toBe(parsed(IconExpandDiagonal));
-      expect(drawn('[data-blok-database-peek-mode]')).toBe(parsed(IconPeekSide));
+      expect(drawn('[data-blok-database-drawer-close]')).toBe(parsed(IconChevronDoubleRight20));
+      expect(drawn('[data-blok-database-peek-expand]')).toBe(parsed(IconExpandDiagonal20));
+      expect(drawn('[data-blok-database-peek-mode]')).toBe(parsed(IconPeekSide20));
       drawer.open(ROW, 'center');
-      expect(drawn('[data-blok-database-peek-mode]')).toBe(parsed(IconPeekCenter));
+      expect(drawn('[data-blok-database-peek-mode]')).toBe(parsed(IconPeekCenter20));
       drawer.open(ROW, 'full');
-      expect(drawn('[data-blok-database-peek-mode]')).toBe(parsed(IconPeekFull));
-      expect(drawn('[data-blok-database-drawer-close]')).toBe(parsed(IconChevronLeft));
+      expect(drawn('[data-blok-database-peek-mode]')).toBe(parsed(IconPeekFull20));
+      expect(drawn('[data-blok-database-drawer-close]')).toBe(parsed(IconChevronLeft20));
       drawer.destroy();
     });
 
@@ -748,10 +748,19 @@ describe('DatabaseCardDrawer shell', () => {
   describe('page scroll under a peek', () => {
     const pageOverflow = (): string => document.body.style.overflow;
 
-    it('locks the page while the side peek is open and frees it at once on close', () => {
+    // Notion: the page keeps scrolling beside a side peek.
+    it('leaves the page scrolling beside the side peek', () => {
       const drawer = new DatabaseCardDrawer(createOptions());
 
       drawer.open(ROW, 'side');
+      expect(pageOverflow()).toBe('');
+      drawer.destroy();
+    });
+
+    it('locks the page under the center peek and frees it at once on close', () => {
+      const drawer = new DatabaseCardDrawer(createOptions());
+
+      drawer.open(ROW, 'center');
       expect(pageOverflow()).toBe('hidden');
 
       drawer.close();
@@ -759,30 +768,25 @@ describe('DatabaseCardDrawer shell', () => {
       drawer.destroy();
     });
 
-    it('locks the page under the center peek', () => {
+    it('frees the page on a full page or side peek and locks it again back in the center peek', () => {
       const drawer = new DatabaseCardDrawer(createOptions());
 
       drawer.open(ROW, 'center');
-      expect(pageOverflow()).toBe('hidden');
-      drawer.destroy();
-    });
-
-    it('frees the page on a full page and locks it again back in a peek', () => {
-      const drawer = new DatabaseCardDrawer(createOptions());
-
-      drawer.open(ROW, 'side');
       drawer.open(ROW, 'full');
       expect(pageOverflow()).toBe('');
 
-      drawer.open(ROW, 'side');
+      drawer.open(ROW, 'center');
       expect(pageOverflow()).toBe('hidden');
+
+      drawer.open(ROW, 'side');
+      expect(pageOverflow()).toBe('');
       drawer.destroy();
     });
 
     it('frees the page when destroyed while open', () => {
       const drawer = new DatabaseCardDrawer(createOptions());
 
-      drawer.open(ROW, 'side');
+      drawer.open(ROW, 'center');
       drawer.destroy();
       expect(pageOverflow()).toBe('');
     });
@@ -791,7 +795,7 @@ describe('DatabaseCardDrawer shell', () => {
       const drawer = new DatabaseCardDrawer(createOptions());
 
       document.body.style.overflow = 'clip';
-      drawer.open(ROW, 'side');
+      drawer.open(ROW, 'center');
       drawer.close();
       expect(pageOverflow()).toBe('clip');
       drawer.destroy();

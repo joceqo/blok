@@ -6,7 +6,7 @@ import {WORKSPACE_ROLES} from '../access-vocabulary';
 import {DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '../components';
 import {Breadcrumbs} from './breadcrumbs';
 import {DeviceGlyph, Glyph} from './page-mark';
-import {IconDotsHorizontal, IconLink, IconSidebarRight} from '../../../src/components/icons';
+import {IconDotsHorizontal20, IconLink20, IconSidebarRight20} from '../../../src/components/icons';
 import type {PageBreadcrumbItem, PageToolbarOptions} from './types';
 
 // Les dessins viennent de la famille Blok Line, pas d'une copie locale.
@@ -46,7 +46,7 @@ const CopyLink = ({href}: {href?: string}) => {
     <button type="button" data-desktop-page-copy="" onClick={() => void copy()}
       aria-label={notice || shellText("Copier le lien de la page")}
       title={notice || shellText("Copier le lien de la page")}>
-      <Glyph svg={IconLink}/>
+      <Glyph svg={IconLink20}/>
     </button>
     <span data-desktop-page-feedback="" role="status" hidden={!notice}>{notice}</span>
   </>;
@@ -80,7 +80,7 @@ const PageMenu = ({container, fullWidth, onFullWidthChange, onHistoryOpen, ...op
   return <DropdownMenu modal={false}>
     <DropdownMenuTrigger render={<button type="button"/>} data-desktop-page-more="" aria-label={shellText("Actions de la page")}
       title={shellText("Actions de la page")}>
-      <Glyph svg={IconDotsHorizontal}/>
+      <Glyph svg={IconDotsHorizontal20}/>
     </DropdownMenuTrigger>
     <DropdownMenuContent data-desktop-page-menu="" container={container} align="end"
       aria-label={shellText("Apparence et mise en page")}>
@@ -143,7 +143,7 @@ export const TopBar = ({activityRevision = 0, items, container, fullWidth, favor
     {onToggleSidebar && <button type="button" data-desktop-sidebar-toggle=""
       aria-label={shellText("Afficher ou masquer la barre latérale")}
       title={shellText("Afficher ou masquer la barre latérale")} onClick={onToggleSidebar}>
-      <Glyph svg={IconSidebarRight}/>
+      <Glyph svg={IconSidebarRight20}/>
     </button>}
     <div data-desktop-page-identity="">
       <Breadcrumbs items={items} container={surface}/>

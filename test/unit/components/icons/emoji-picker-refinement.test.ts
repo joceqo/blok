@@ -113,12 +113,10 @@ const samplesOf = (d: string): Point[] => segmentsOf(d).flatMap((segment) => {
 /** On-curve and control points: every coordinate the path draws through or bends toward. */
 const pointsOf = (d: string): Point[] => segmentsOf(d).flatMap(({ command, controls, to }) => (command === 'Z' ? [] : [...controls, to]));
 
-const nearest = (a: Point[], b: Point[]): number =>
-  Math.min(...a.flatMap(([x, y]) => b.map(([bx, by]) => Math.hypot(x - bx, y - by))));
-
 /** Keyline keeps neighbouring strokes at least one unit of clear space apart. */
 const CLEAR = 1;
 const STROKE = 1.25;
+const SNAP = 0.25;
 
 const round = (value: number): number => Math.round(value * 100) / 100;
 const lowest = (points: Point[]): number => Math.max(...points.map(([, y]) => y));
@@ -133,9 +131,9 @@ afterEach(() => {
 
 describe('compact emoji picker artwork', () => {
   it.each([
-    'Star', 'Smile', 'Sprout', 'Utensils', 'Ball', 'Globe', 'Lightbulb', 'Heart', 'Flag', 'Dice',
+    'Star', 'Smile', 'Lightbulb', 'Heart', 'Flag', 'Dice',
   ])('%s keeps the standard canvas, self-contained paint and decorative accessibility', (name) => {
-    const svg = parse(`IconEmoji${name}`);
+    const svg = parse(`IconEmoji${name}20`);
 
     expect(svg.getAttribute('viewBox')).toBe('0 0 20 20');
     expect(svg.getAttribute('width')).toBe('20');
@@ -151,16 +149,16 @@ describe('compact emoji picker artwork', () => {
     }
   });
 
-  it('mirrors the heart lobes about the canvas centre and spans the family circle box', () => {
-    const svg = parse('IconEmojiHeart');
+  it('mirrors the heart lobes about the canvas centre and spans the family circle box, within a snap step', () => {
+    const svg = parse('IconEmojiHeart20');
     const outline = pathOf(svg);
     const points = pointsOf(outline);
     const key = (x: number, y: number): string => `${round(x)},${round(y)}`;
     const drawn = points.map(([x, y]) => key(x, y));
-    const face = parse('IconEmojiSmile').querySelector('circle');
+    const face = parse('IconEmojiSmile20').querySelector('circle');
 
     if (face === null) {
-      throw new Error('IconEmojiSmile lost the family circle');
+      throw new Error('IconEmojiSmile20 lost the family circle');
     }
 
     expect(outline.endsWith('Z')).toBe(true);
@@ -171,25 +169,26 @@ describe('compact emoji picker artwork', () => {
       expect(drawn, `unmirrored point ${key(x, y)}`).toContain(key(20 - x, y));
     }
 
+    // The lobes are arcs, so the widest ink is on the curve, not at a drawn point.
     const edge = numeric(face, 'cx') - numeric(face, 'r');
-    const xs = points.map(([x]) => x);
+    const xs = samplesOf(outline).map(([x]) => x);
 
-    expect(Math.min(...xs)).toBe(edge);
-    expect(Math.max(...xs)).toBe(20 - edge);
+    expect(Math.abs(Math.min(...xs) - edge)).toBeLessThanOrEqual(SNAP);
+    expect(Math.abs(Math.max(...xs) - (20 - edge))).toBeLessThanOrEqual(SNAP);
   });
 
-  it('draws the star as the outline IconStarFilled fills, without filling it', () => {
-    const svg = parse('IconEmojiStar');
+  it('draws the star as the outline IconStarFilled20 fills, without filling it', () => {
+    const svg = parse('IconEmojiStar20');
     const outline = svg.querySelector('path');
 
     expect(svg.querySelectorAll('path')).toHaveLength(1);
-    expect(outline?.getAttribute('d')).toBe(parse('IconStarFilled').querySelector('path')?.getAttribute('d'));
+    expect(outline?.getAttribute('d')).toBe(parse('IconStarFilled20').querySelector('path')?.getAttribute('d'));
     expect(outline?.hasAttribute('fill')).toBe(false);
     expect(svg.getAttribute('fill')).toBe('none');
   });
 
   it('centers one open smile curve with clear space below the eyes and above the frame', () => {
-    const svg = parse('IconEmojiSmile');
+    const svg = parse('IconEmojiSmile20');
     const mouth = pathOf(svg);
     const [frame, ...eyes] = Array.from(svg.querySelectorAll('circle'));
 
@@ -211,113 +210,28 @@ describe('compact emoji picker artwork', () => {
       expect(top - numeric(eye, 'cy') - numeric(eye, 'r') - STROKE / 2).toBeGreaterThanOrEqual(CLEAR);
     }
     if (frame === undefined) {
-      throw new Error('IconEmojiSmile lost its frame');
+      throw new Error('IconEmojiSmile20 lost its frame');
     }
     expect(numeric(frame, 'cy') + numeric(frame, 'r') - bottom - STROKE).toBeGreaterThanOrEqual(CLEAR);
   });
 
-  it('attaches both leaves to a centered vertical stem that stops at the upper leaf', () => {
-    const svg = parse('IconEmojiSprout');
-    const stemPath = pathOf(svg, 2);
-
-    expect(stemPath).toMatch(/^M[\d. ]+V[\d.]+$/);
-    expect(svg.querySelectorAll('path')).toHaveLength(3);
-    const [stemX, stemBottom, stemTop] = numbers(stemPath);
-
-    expect(stemX).toBe(10);
-
-    const leaves = [pathOf(svg, 0), pathOf(svg, 1)].map((outline) => {
-      expect(commandsOf(outline)).toBe('MCCZ');
-      const [start, tip] = segmentsOf(outline).map(({ to }) => to);
-      const points = pointsOf(outline);
-
-      expect(points.at(-1)).toStrictEqual(start);
-      expect(start?.[0]).toBe(stemX);
-      expect(start?.[1]).toBeGreaterThanOrEqual(stemTop);
-      expect(stemBottom - lowest(points) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-
-      return { start: start ?? [0, 0], tip: tip ?? [0, 0] };
-    });
-    const [left, right] = leaves;
-
-    expect(left?.tip[0]).toBeLessThan(stemX);
-    expect(right?.tip[0]).toBeGreaterThan(stemX);
-    expect(left?.start[1]).toBeGreaterThan(right?.start[1] ?? 0);
-    expect(stemTop).toBe(right?.start[1]);
-  });
-
-  it('aligns the spoon handle with its bowl and the fork baseline', () => {
-    const svg = parse('IconEmojiUtensils');
-    const bowl = svg.querySelector('ellipse');
-
-    expect(bowl).not.toBeNull();
-    if (bowl === null) {
-      return;
-    }
-    const fork = pointsOf(pathOf(svg, 0));
-    const [[x, top] = [0, 0], [, bottom] = [0, 0]] = pointsOf(pathOf(svg, 1));
-
-    expect(x).toBe(numeric(bowl, 'cx'));
-    expect(top).toBe(numeric(bowl, 'cy') + numeric(bowl, 'ry'));
-    expect(bottom).toBe(lowest(fork));
-    expect(x - numeric(bowl, 'rx') - Math.max(...fork.map(([forkX]) => forkX)) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-  });
-
-  it('keeps the ball interior open between its two curved seams', () => {
-    const seams = pathOf(parse('IconEmojiBall')).match(/M[^M]+/g) ?? [];
-
-    expect(seams).toHaveLength(2);
-    for (const seam of seams) {
-      expect(commandsOf(seam)).toBe('MA');
-    }
-    const [first = [], second = []] = seams.map(seam => samplesOf(seam));
-
-    expect(nearest(first, second) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-  });
-
-  it('anchors smooth continental edges to the shared circular frame', () => {
-    const globe = parse('IconEmojiGlobe');
-    const face = parse('IconEmojiSmile').querySelector('circle');
-    const frame = globe.querySelector('circle');
-
-    for (const attribute of ['cx', 'cy', 'r']) {
-      expect(frame?.getAttribute(attribute)).toBe(face?.getAttribute(attribute));
-    }
-    if (frame === null) {
-      throw new Error('IconEmojiGlobe lost its frame');
-    }
-    const radius = numeric(frame, 'r');
-
-    expect(globe.querySelectorAll('path')).toHaveLength(2);
-    for (const element of globe.querySelectorAll('path')) {
-      const outline = element.getAttribute('d') ?? '';
-
-      expect(outline).toMatch(/^M[\d. ]+(C[\d. ]+){2,3}$/);
-      const path = numbers(outline);
-
-      expect(Math.hypot(path[0] - 10, path[1] - 10)).toBeCloseTo(radius, 1);
-      expect(Math.hypot(path[path.length - 2] - 10, path[path.length - 1] - 10)).toBeCloseTo(radius, 1);
-      for (const [x, y] of samplesOf(outline)) {
-        expect(Math.hypot(x - 10, y - 10)).toBeLessThanOrEqual(radius + 0.01);
-      }
-    }
-  });
-
-  it('keeps symmetric glass clear of two centred base lines, the lower one shorter', () => {
-    const svg = parse('IconEmojiLightbulb');
+  it('sets two centred base lines under the open neck of symmetric glass, the first as wide as the neck, the lower one shorter', () => {
+    const svg = parse('IconEmojiLightbulb20');
 
     expect(svg.querySelectorAll('path')).toHaveLength(2);
     expect(svg.querySelector('line, polyline, polygon, circle, ellipse')).toBeNull();
     expect(svg.getAttribute('fill')).toBe('none');
     const glass = pathOf(svg);
 
-    expect(commandsOf(glass)).toBe('MCACZ');
+    expect(commandsOf(glass)).toBe('MCAC');
     const points = pointsOf(glass);
+    const key = (x: number, y: number): string => `${round(x)},${round(y)}`;
 
     for (const [x, y] of points) {
-      expect(points.map(point => point.join())).toContain(`${20 - x},${y}`);
+      expect(points.map(([px, py]) => key(px, py))).toContain(key(20 - x, y));
     }
     const neck = lowest(points);
+    const neckXs = points.filter(([, y]) => y === neck).map(([x]) => x);
     const lines = (pathOf(svg, 1).match(/M[^M]+/g) ?? []).map(line => numbers(line));
 
     expect(pathOf(svg, 1)).toMatch(/^(M[\d. ]+h[\d.]+)+$/);
@@ -327,38 +241,60 @@ describe('compact emoji picker artwork', () => {
     for (const [left = 0, , width = 0] of lines) {
       expect(left + width / 2).toBe(10);
     }
-    expect(upper[0]).toBeGreaterThanOrEqual(Math.min(...points.filter(([, y]) => y === neck).map(([x]) => x)));
+    expect(neckXs).toHaveLength(2);
+    expect([upper[0], (upper[0] ?? 0) + (upper[2] ?? 0)]).toStrictEqual([Math.min(...neckXs), Math.max(...neckXs)].map(round));
     expect(lower[2]).toBeLessThan(upper[2] ?? 0);
-    expect((upper[1] ?? 0) - neck - STROKE).toBeGreaterThanOrEqual(CLEAR);
+    // The first line caps the neck: close under it, but the two strokes never touch.
+    expect((upper[1] ?? 0) - neck - STROKE).toBeGreaterThan(0);
+    expect((upper[1] ?? 0) - neck - STROKE).toBeLessThan(CLEAR);
     expect((lower[1] ?? 0) - (upper[1] ?? 0) - STROKE).toBeGreaterThanOrEqual(CLEAR);
   });
 
-  it('draws the pole and cloth as one stroke, with no transform', () => {
-    const svg = parse('IconEmojiFlag');
-    const flag = pathOf(svg);
+  it('draws a straight pole and a swallowtail cloth hung from it, with no transform', () => {
+    const svg = parse('IconEmojiFlag20');
 
     expect(svg.querySelector('g, [transform]')).toBeNull();
     expect(svg.hasAttribute('transform')).toBe(false);
-    expect(svg.querySelectorAll(':scope > path')).toHaveLength(1);
-    const segments = segmentsOf(flag);
-    const [foot, poleTop] = segments.map(({ to }) => to);
-    const clothEnd = segments.at(-1)?.to ?? [0, 0];
-    const fly = segments.find(({ command, from, to }) => command === 'L' && from[0] === to[0] && from[0] !== foot?.[0]);
+    expect(svg.querySelectorAll(':scope > path')).toHaveLength(2);
+    const pole = segmentsOf(pathOf(svg));
+    const cloth = segmentsOf(pathOf(svg, 1));
+    const [foot = [0, 0], poleTop = [0, 0]] = pole.map(({ to }) => to);
+    const [hoistTop = [0, 0], flyTop = [0, 0], notch = [0, 0], flyBottom = [0, 0], hoistBottom = [0, 0]] = cloth.map(({ to }) => to);
 
-    expect(segments[1]?.command).toBe('L');
-    expect(poleTop?.[0]).toBe(foot?.[0]);
-    expect(clothEnd[0]).toBe(foot?.[0]);
-    // The cloth ends partway down the pole.
-    expect(clothEnd[1]).toBeGreaterThan(poleTop?.[1] ?? 0);
-    expect(clothEnd[1]).toBeLessThan(foot?.[1] ?? 0);
-    expect(Math.abs((fly?.to[1] ?? 0) - (fly?.from[1] ?? 0))).toBeGreaterThanOrEqual(7.5);
+    expect(pole.map(({ command }) => command).join('')).toBe('ML');
+    expect(poleTop[0]).toBe(foot[0]);
+    expect(poleTop[1]).toBeLessThan(foot[1]);
+    expect(cloth.map(({ command }) => command).join('')).toBe('MLLLL');
+    expect([hoistTop[0], hoistBottom[0]]).toStrictEqual([foot[0], foot[0]]);
+    // The cloth hangs from the top of the pole and ends partway down it.
+    expect(hoistTop[1] - poleTop[1]).toBeGreaterThanOrEqual(0);
+    expect(hoistTop[1] - poleTop[1]).toBeLessThan(STROKE);
+    expect(hoistBottom[1]).toBeLessThan(foot[1]);
+    // Swallowtail: both edges run level to the fly, which is cut back to a centred notch.
+    expect([flyTop[1], flyBottom[1]]).toStrictEqual([hoistTop[1], hoistBottom[1]]);
+    expect(flyBottom[0]).toBe(flyTop[0]);
+    expect(notch[0]).toBeLessThan(flyTop[0]);
+    expect(notch[0]).toBeGreaterThan(foot[0]);
+    expect(notch[1]).toBe((flyTop[1] + flyBottom[1]) / 2);
+    expect(flyBottom[1] - flyTop[1]).toBeGreaterThanOrEqual(7.5);
   });
 
   it('hides the two side pips a six needs until the die rolls', () => {
-    const svg = parse('IconEmojiDice');
+    const svg = parse('IconEmojiDice20');
     const sides = Array.from(svg.querySelectorAll('[data-blok-dice-pip="side"]'));
 
-    expect(sides.map(pip => [numeric(pip, 'cx'), numeric(pip, 'cy')])).toEqual([[7, 10], [13, 10]]);
+    const corners = Array.from(svg.querySelectorAll('[data-blok-dice-pip="corner"]'));
+    const center = svg.querySelector('[data-blok-dice-pip="center"]');
+
+    if (center === null) {
+      throw new Error('the dice has no center pip');
+    }
+
+    // The side pips fill the middle row, in the corner pips' columns, so a six is two even columns.
+    expect(sides.map(pip => [numeric(pip, 'cx'), numeric(pip, 'cy')])).toEqual(
+      corners.map(pip => [numeric(pip, 'cx'), numeric(center, 'cy')])
+    );
+    expect(numeric(center, 'cy')).toBe(10);
     for (const pip of sides) {
       expect(pip.getAttribute('transform')).toBe('scale(0)');
     }
@@ -367,7 +303,7 @@ describe('compact emoji picker artwork', () => {
   });
 
   it('centers five pips in a single tilted die with generous edge clearance', () => {
-    const svg = parse('IconEmojiDice');
+    const svg = parse('IconEmojiDice20');
     const group = svg.querySelector('[data-blok-dice-roll] > g');
     const frame = group?.querySelector('rect');
     const pips = Array.from(group?.querySelectorAll('circle:not([transform])') ?? []);

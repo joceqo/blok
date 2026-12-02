@@ -1,47 +1,40 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildIconColumnsCount,
-  IconBoard,
-  IconCalendar,
-  IconCallout,
-  IconColumns,
-  IconDatabase,
-  IconEmojiBall,
-  IconEmojiFlag,
-  IconEmojiLightbulb,
-  IconEmojiSmile,
-  IconEmojiSprout,
-  IconEmojiStar,
-  IconEmojiUtensils,
-  IconGallery,
-  IconHeaderColumn,
-  IconHeaderRow,
-  IconImage,
-  IconList,
-  IconMergeCells,
-  IconMultiSelect,
-  IconPageLayout,
-  IconPaintRoller,
-  IconPlacement,
-  IconPreview,
-  IconSelect,
-  IconSpacer,
-  IconSplitCell,
-  IconSplitView,
-  IconTable,
-  IconTableOfContents,
-  IconTabs,
-  IconTimeline,
-  IconUpload,
+  IconBoard20,
+  IconCalendar20,
+  IconCallout20,
+  IconColumns20,
+  IconDatabase20,
+  IconEmojiFlag20,
+  IconEmojiLightbulb20,
+  IconEmojiSmile20,
+  IconEmojiStar20,
+  IconGallery20,
+  IconHeaderColumn20,
+  IconHeaderRow20,
+  IconImage20,
+  IconMergeCells20,
+  IconPageLayout20,
+  IconPaintRoller20,
+  IconPreview20,
+  IconSelect20,
+  IconSpacer20,
+  IconSplitCell20,
+  IconSplitView20,
+  IconTable20,
+  IconTableOfContents20,
+  IconTabs20,
+  IconTimeline20,
+  IconUpload20,
 } from '../../../../src/components/icons';
 
 const layoutIcons = {
-  IconBoard, IconCalendar, IconCallout, IconColumns, IconDatabase,
-  IconEmojiBall, IconEmojiFlag, IconEmojiLightbulb, IconEmojiSmile,
-  IconEmojiSprout, IconEmojiStar, IconEmojiUtensils, IconGallery,
-  IconHeaderColumn, IconHeaderRow, IconImage, IconList, IconMergeCells,
-  IconMultiSelect, IconPageLayout, IconPaintRoller, IconPlacement, IconPreview, IconSelect,
-  IconSpacer, IconSplitCell, IconSplitView, IconTable, IconTabs, IconUpload,
+  IconBoard20, IconCalendar20, IconCallout20, IconColumns20, IconDatabase20,
+  IconEmojiFlag20, IconEmojiLightbulb20, IconEmojiSmile20, IconEmojiStar20, IconGallery20,
+  IconHeaderColumn20, IconHeaderRow20, IconImage20, IconMergeCells20,
+  IconPageLayout20, IconPaintRoller20, IconPreview20, IconSelect20,
+  IconSpacer20, IconSplitCell20, IconSplitView20, IconTable20, IconTabs20, IconUpload20,
 };
 
 const svgOf = (icon: string): Document => new DOMParser().parseFromString(icon, 'image/svg+xml');
@@ -175,82 +168,81 @@ describe('Blok Line layout geometry', () => {
     }
   });
 
-  it.each(Object.entries({ IconImage, IconTable, IconHeaderRow, IconHeaderColumn, IconColumns, IconCallout, IconCalendar, IconSelect }))(
+  it.each(Object.entries({ IconImage20, IconTable20, IconHeaderRow20, IconHeaderColumn20, IconColumns20, IconCallout20, IconSelect20 }))(
     '%s shares the panel keyline instead of changing size between menu rows',
     (_name, icon) => {
       expect(frameOf(icon)).toStrictEqual(PANEL);
     }
   );
 
-  it('gives the table a header band over two equal body rows, shared by both header icons', () => {
-    const contours = linePoints(required(svgOf(IconTable), 'path[stroke="currentColor"]'));
+  it('gives the table one centre row line and a narrow first column, and fills the header band in both header icons', () => {
+    const contours = linePoints(required(svgOf(IconTable20), 'path[stroke="currentColor"]'));
     const [x, y, width, height] = PANEL;
-    const [band, row, column] = contours;
+    const [row, column] = contours;
 
-    expect(contours).toHaveLength(3);
-    expect(band).toStrictEqual([[x, band[0][1]], [x + width, band[0][1]]]);
-    expect(row).toStrictEqual([[x, row[0][1]], [x + width, row[0][1]]]);
-    expect(column).toStrictEqual([[column[0][0], y], [column[0][0], y + height]]);
-    expect(row[0][1] - band[0][1]).toBe(y + height - row[0][1]);
-    expect(band[0][1] - y).toBeGreaterThan(row[0][1] - band[0][1]);
+    expect(contours).toHaveLength(2);
+    // Grid lines stop 0.5 short of the frame; the row splits the panel in half, like the 16.
+    expect(row).toStrictEqual([[x + 0.5, y + height / 2], [x + width - 0.5, y + height / 2]]);
+    expect(column).toStrictEqual([[column[0][0], y + 0.5], [column[0][0], y + height - 0.5]]);
+    expect(column[0][0] - x).toBeLessThan(width / 2);
 
-    // A header is a text rule centred in its band; the grid lines stop at the band. No fills.
-    const headerRow = linePoints(required(svgOf(IconHeaderRow), 'path[stroke="currentColor"]'));
+    // A header is its band filled solid along the frame; the other grid line stops at it.
+    const headerRow = svgOf(IconHeaderRow20);
+    const headerColumn = svgOf(IconHeaderColumn20);
+    const band = 8.75;
 
-    expect(headerRow.slice(0, 2)).toStrictEqual([band, row]);
-    expect(headerRow[2]).toStrictEqual([[column[0][0], band[0][1]], column[1]]);
-    expect(headerRow[3][0][1]).toBe((y + band[0][1]) / 2);
-    expect(headerRow[3][1][1]).toBe(headerRow[3][0][1]);
-
-    const headerColumn = linePoints(required(svgOf(IconHeaderColumn), 'path[stroke="currentColor"]'));
-
-    expect(headerColumn[0]).toStrictEqual(column);
-    expect(headerColumn.slice(1, 3)).toStrictEqual([band, row].map(([, end]) => [[column[0][0], end[1]], end]));
-    expect(headerColumn[3][0][0]).toBe((x + column[0][0]) / 2);
-    expect(headerColumn[3][1][0]).toBe(headerColumn[3][0][0]);
-
-    for (const icon of [IconTable, IconHeaderRow, IconHeaderColumn]) {
-      expect(svgOf(icon).querySelectorAll('[fill="currentColor"]')).toHaveLength(0);
-    }
+    expect(band).toBeLessThan(row[0][1]);
+    expect(linePoints(required(headerRow, 'path[stroke="currentColor"]'))).toStrictEqual([[[column[0][0], band], column[1]]]);
+    expect(required(headerRow, '[fill="currentColor"]').getAttribute('d')).toBe(`M${x + width} ${band}V7a2.5 2.5 0 0 0-2.5-2.5h-9A2.5 2.5 0 0 0 ${x} 7v${band - 7}Z`);
+    expect(linePoints(required(headerColumn, 'path[stroke="currentColor"]'))).toStrictEqual([[[column[0][0], row[0][1]], row[1]]]);
+    expect(required(headerColumn, '[fill="currentColor"]').getAttribute('d')).toBe(`M${column[0][0]} ${y}h-2A2.5 2.5 0 0 0 ${x} 7v6a2.5 2.5 0 0 0 2.5 2.5h2Z`);
+    expect(svgOf(IconTable20).querySelectorAll('[fill="currentColor"]')).toHaveLength(0);
   });
 
   it('keeps a full pixel between the preview pupil and both eyelids at 16px', () => {
-    const svg = svgOf(IconPreview);
+    const svg = svgOf(IconPreview20);
     const eyelid = required(svg, 'path');
     const pupil = required(svg, 'circle');
-    const coordinates = eyelid.getAttribute('d')?.match(/-?(?:\d*\.)?\d+/g)?.map(Number) ?? [];
+    // Two equal arcs over one chord: M x0 y A r r 0 0 1 x1 y A r r 0 0 1 x0 y Z.
+    const lids = /^M([\d.]+) ([\d.]+)A([\d.]+) \3 0 0 1 ([\d.]+) \2A\3 \3 0 0 1 \1 \2Z$/.exec(eyelid.getAttribute('d') ?? '');
+
+    expect(lids).not.toBeNull();
+    const [x0, lidY, lidRadius, x1] = [lids?.[1], lids?.[2], lids?.[3], lids?.[4]].map(Number);
+    const sagitta = lidRadius - Math.sqrt(lidRadius ** 2 - ((x1 - x0) / 2) ** 2);
+    const upper = lidY - sagitta;
+    const lower = lidY + sagitta;
     const cy = numberOf(pupil, 'cy');
     const radius = numberOf(pupil, 'r');
     const strokeClearance = (numberOf(eyelid, 'stroke-width') + numberOf(pupil, 'stroke-width')) / 2;
-    const upper = (coordinates[1] + 3 * coordinates[3] + 3 * coordinates[5] + coordinates[7]) / 8;
-    const lower = (coordinates[7] + 3 * coordinates[9] + 3 * coordinates[11] + coordinates[13]) / 8;
 
     expect((cy - radius - upper - strokeClearance) * 16 / 20).toBeGreaterThanOrEqual(1);
     expect((lower - cy - radius - strokeClearance) * 16 / 20).toBeGreaterThanOrEqual(1);
-    expect(coordinates).toHaveLength(14);
   });
 
-  it('layers a small hill on the big slope and keeps the sun one unit clear of both', () => {
-    const svg = svgOf(IconImage);
+  it('draws one hill from the left edge to the bottom edge and keeps the sun one unit clear of it', () => {
+    const svg = svgOf(IconImage20);
     const sun = required(svg, 'circle');
     const center: Point = [numberOf(sun, 'cx'), numberOf(sun, 'cy')];
     const radius = numberOf(sun, 'r');
-    const [mountain, hill] = linePoints(required(svg, 'path'));
-    const gaps = [mountain, hill].flatMap(ridge =>
-      ridge.slice(1).map((point, index) => distanceToSegment(center, ridge[index], point) - radius - 1.25 / 2));
+    const ridges = linePoints(required(svg, 'path'));
+    const [hill] = ridges;
+    const gaps = hill.slice(1).map((point, index) => distanceToSegment(center, hill[index], point) - radius - 1.25 / 2);
 
-    // Keyline's accent dot, one clear unit from both ridges.
+    // Keyline's accent dot, one clear unit from the ridge.
     expect(radius).toBe(1);
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1);
-    // The hill starts on the mountain's far slope, so it reads as standing in front.
-    expect(distanceToSegment(hill[0], mountain[1], mountain[2])).toBeCloseTo(0, 5);
-    // Both ridges end on the panel: the left and bottom edges, then the right edge above the corner.
-    const [x, y, width, height, rx] = frameOf(IconImage);
+    expect(ridges).toHaveLength(1);
+    expect(hill).toHaveLength(3);
+    // Both slopes run at 45 degrees.
+    expect(hill[1][0] - hill[0][0]).toBe(hill[0][1] - hill[1][1]);
+    expect(hill[2][0] - hill[1][0]).toBe(hill[2][1] - hill[1][1]);
+    // The ridge starts under the left edge's stroke and ends on the straight part of the bottom edge.
+    const [x, y, width, height, rx] = frameOf(IconImage20);
 
-    expect(mountain[0][0]).toBe(x);
-    expect(mountain[2][1]).toBe(y + height);
-    expect(hill[2][0]).toBe(x + width);
-    expect(hill[2][1]).toBeLessThanOrEqual(y + height - rx);
+    expect(hill[0][0] - x).toBeGreaterThanOrEqual(0);
+    expect(hill[0][0] - x).toBeLessThanOrEqual(1.25 / 2);
+    expect(hill[2][1]).toBe(y + height);
+    expect(hill[2][0]).toBeLessThanOrEqual(x + width - rx);
   });
 
 
@@ -275,11 +267,11 @@ describe('Blok Line layout geometry', () => {
     });
   });
 
-  it('draws the timeline as three open pill bars that start later as they go down', () => {
-    const bars = Array.from(svgOf(IconTimeline).querySelectorAll('rect'));
+  it('draws the timeline as two open pill bars, the lower one starting later, turned about the centre', () => {
+    const bars = Array.from(svgOf(IconTimeline20).querySelectorAll('rect'));
     const at = (bar: Element, attribute: string): number => numberOf(bar, attribute);
 
-    expect(bars).toHaveLength(3);
+    expect(bars).toHaveLength(2);
     bars.forEach(bar => {
       expect(at(bar, 'rx')).toBe(at(bar, 'height') / 2);
       // One clear unit inside keeps the bar open.
@@ -287,35 +279,40 @@ describe('Blok Line layout geometry', () => {
       expect(at(bar, 'x')).toBeGreaterThanOrEqual(3);
       expect(at(bar, 'x') + at(bar, 'width')).toBeLessThanOrEqual(17);
     });
-    bars.slice(1).forEach((bar, index) => {
-      const previous = bars[index];
+    const [upper, lower] = bars;
 
-      expect(at(bar, 'x')).toBeGreaterThan(at(previous, 'x'));
-      expect(at(bar, 'y') - at(previous, 'y') - at(previous, 'height') - 1.25).toBeGreaterThanOrEqual(1);
-    });
+    expect(at(lower, 'x')).toBeGreaterThan(at(upper, 'x'));
+    expect(at(lower, 'y') - at(upper, 'y') - at(upper, 'height') - 1.25).toBeGreaterThanOrEqual(1);
+    // The bars overlap in time, and the pair is a half turn of itself about (10, 10).
+    expect(at(lower, 'x')).toBeLessThan(at(upper, 'x') + at(upper, 'width'));
+    expect(at(upper, 'x') + at(lower, 'x') + at(lower, 'width')).toBe(20);
+    expect(at(upper, 'y') + at(lower, 'y') + at(lower, 'height')).toBe(20);
+    expect(at(lower, 'width')).toBe(at(upper, 'width'));
   });
 
-  it('gives board cards real interiors rather than filled specks inside a second frame', () => {
-    const svg = svgOf(IconBoard);
+  it('draws the board as two open, top-aligned column cards of different heights', () => {
+    const svg = svgOf(IconBoard20);
     const cards = Array.from(svg.querySelectorAll('rect'));
     const heights = cards.map(card => numberOf(card, 'height'));
+    const [first, second] = cards;
 
-    expect(cards).toHaveLength(3);
+    expect(cards).toHaveLength(2);
     expect(svg.querySelectorAll('[fill="currentColor"]')).toHaveLength(0);
-    expect(new Set(heights).size).toBe(3);
+    expect(new Set(heights).size).toBe(2);
+    expect(numberOf(second, 'y')).toBe(numberOf(first, 'y'));
+    expect(numberOf(second, 'width')).toBe(numberOf(first, 'width'));
+    expect(numberOf(second, 'rx')).toBe(numberOf(first, 'rx'));
     cards.forEach(card => {
       expect(numberOf(card, 'width') - 1.25).toBeGreaterThanOrEqual(1.75);
-      expect(numberOf(card, 'rx')).toBe(1);
     });
-    cards.slice(1).forEach((card, index) => {
-      const previous = cards[index];
-      const gap = numberOf(card, 'x') - numberOf(previous, 'x') - numberOf(previous, 'width') - 1.25;
+    const gap = numberOf(second, 'x') - numberOf(first, 'x') - numberOf(first, 'width') - 1.25;
 
-      expect(gap * 16 / 20).toBeGreaterThanOrEqual(1);
-    });
+    expect(gap * 16 / 20).toBeGreaterThanOrEqual(1);
+    // The two columns sit centred on the canvas.
+    expect(numberOf(first, 'x') + numberOf(second, 'x') + numberOf(second, 'width')).toBe(20);
   });
 
-  it.each(Object.entries({ IconGallery, IconList, IconMultiSelect, IconPageLayout, IconSplitView }))(
+  it.each(Object.entries({ IconGallery20, IconPageLayout20, IconSplitView20 }))(
     '%s keeps miniature cards open and separated at 16px',
     (_name, icon) => {
       const cards = Array.from(svgOf(icon).querySelectorAll('rect'));
@@ -324,7 +321,8 @@ describe('Blok Line layout geometry', () => {
       cards.forEach(card => {
         // Keyline's small inset rect.
         expect(numberOf(card, 'rx')).toBe(1.5);
-        expect(numberOf(card, 'height') - 1.25).toBeGreaterThanOrEqual(3);
+        // The 16 tile is 3 tall; enlarged, its interior is 2.5.
+        expect(numberOf(card, 'height') - 1.25).toBeGreaterThanOrEqual(2.5);
         expect(numberOf(card, 'width') - 1.25).toBeGreaterThanOrEqual(3);
       });
       for (const [index, card] of cards.entries()) {
@@ -340,106 +338,63 @@ describe('Blok Line layout geometry', () => {
     }
   );
 
-  it('uses two full-width list rows on the gallery tile rows, distinct from gallery tiles and split panels', () => {
-    const rows = Array.from(svgOf(IconList).querySelectorAll('rect'));
-    const tiles = Array.from(svgOf(IconGallery).querySelectorAll('rect'));
-    const [x, , width] = PANEL;
+  it('sets the gallery tiles in two rows, at y 4.5 and 11.75, 3.75 tall', () => {
+    const tiles = Array.from(svgOf(IconGallery20).querySelectorAll('rect'));
 
-    expect(rows).toHaveLength(2);
-    rows.forEach(row => {
-      expect(numberOf(row, 'x')).toBe(x);
-      expect(numberOf(row, 'width')).toBe(width);
-      expect(numberOf(row, 'height')).toBe(numberOf(tiles[0], 'height'));
-    });
-    expect(rows.map(row => numberOf(row, 'y'))).toStrictEqual([...new Set(tiles.map(tile => numberOf(tile, 'y')))]);
+    tiles.forEach(tile => expect(numberOf(tile, 'height')).toBe(3.75));
+    expect([...new Set(tiles.map(tile => numberOf(tile, 'y')))]).toStrictEqual([4.5, 11.75]);
   });
 
-  it('keeps circular category keylines aligned and removes the crowded ball polygon', () => {
-    for (const icon of [IconEmojiSmile, IconEmojiBall]) {
-      const outline = required(svgOf(icon), 'circle[stroke="currentColor"]');
+  it('keeps the smile on the circular category keyline', () => {
+    const outline = required(svgOf(IconEmojiSmile20), 'circle[stroke="currentColor"]');
 
-      expect(['cx', 'cy', 'r'].map(attribute => numberOf(outline, attribute))).toStrictEqual([10, 10, 7]);
-    }
-    const ball = svgOf(IconEmojiBall);
-    const seams = Array.from(ball.querySelectorAll('path'))
-      .flatMap(path => path.getAttribute('d')?.match(/M[^M]+/g) ?? []);
-
-    expect(ball.querySelector('polygon, [fill="currentColor"]')).toBeNull();
-    expect(seams).toHaveLength(2);
-    for (const seam of seams) {
-      expect(seam).not.toMatch(/[zZ]/);
-    }
+    expect(['cx', 'cy', 'r'].map(attribute => numberOf(outline, attribute))).toStrictEqual([10, 10, 7]);
   });
 
-  it('keeps placement dots lighter than the gaps between them', () => {
-    const dots = Array.from(svgOf(IconPlacement).querySelectorAll('circle'));
-    const xs = [...new Set(dots.map(dot => numberOf(dot, 'cx')))].sort((a, b) => a - b);
-    const ys = [...new Set(dots.map(dot => numberOf(dot, 'cy')))].sort((a, b) => a - b);
-    const radius = numberOf(dots[0], 'r');
-
-    expect(dots).toHaveLength(9);
-    dots.forEach(dot => {
-      expect(numberOf(dot, 'r')).toBe(radius);
-      expect(dot.getAttribute('fill')).toBe('currentColor');
-    });
-    expect(xs).toHaveLength(3);
-    expect(ys).toHaveLength(3);
-    expect(xs[1]).toBe(10);
-    expect(ys[1]).toBe(10);
-    // Each gap is wider than a dot, so the grid reads as points, not a block.
-    expect(xs[1] - xs[0] - 2 * radius).toBeGreaterThan(2 * radius);
-    expect(ys[1] - ys[0] - 2 * radius).toBeGreaterThan(2 * radius);
-  });
   it('cuts the open tab as a notch whose floor curves into its edge, unlike the calendar header', () => {
-    const svg = svgOf(IconTabs);
+    const svg = svgOf(IconTabs20);
     const notch = required(svg, 'path');
     const points = arcAwarePoints(notch);
     const [start] = points;
     const end = points[points.length - 1];
     const [x, y, width] = PANEL;
-    const calendarHeader = linePoints(required(svgOf(IconCalendar), 'path'))[0];
+    const calendarHeader = linePoints(required(svgOf(IconCalendar20), 'path'))[0];
 
-    expect(frameOf(IconTabs)).toStrictEqual(PANEL);
+    expect(frameOf(IconTabs20)).toStrictEqual(PANEL);
     expect(svg.querySelectorAll('path')).toHaveLength(1);
     expect(svg.querySelector('[fill="currentColor"]')).toBeNull();
     // The tab edge drops from the panel's top, turns, and the floor runs out to the right edge.
     expect(start[1]).toBe(y);
     expect(end[0]).toBe(x + width);
     expect(notch.getAttribute('d')).toMatch(/A/i);
-    // It stops at the open tab, so it is not the calendar's full-width line.
-    expect(calendarHeader[0][0]).toBe(x);
+    // It stops at the open tab, so it is not the calendar's line across its whole frame.
+    const [calendarX, , calendarWidth] = frameOf(IconCalendar20);
+
+    expect(calendarHeader.map(([px]) => px)).toStrictEqual([calendarX + 0.5, calendarX + calendarWidth - 0.5]);
     expect(Math.min(...points.map(([px]) => px))).toBeGreaterThan(x);
     // The open tab is at least a third of the panel wide.
     expect(start[0] - x).toBeGreaterThanOrEqual(width / 3);
     expect(Math.min(...points.map(([, py]) => py))).toBe(y);
   });
 
-  it('steps each table of contents row right by the same amount, as a dash then a rule', () => {
-    const paths = Array.from(svgOf(IconTableOfContents).querySelectorAll('path'));
+  it('steps each table of contents row right by the same amount, as three equal rules', () => {
+    const paths = Array.from(svgOf(IconTableOfContents20).querySelectorAll('path'));
 
     expect(paths).toHaveLength(1);
 
-    const segments = linePoints(paths[0]);
-    const rows = [...new Set(segments.map(([[, y]]) => y))];
+    const segments = linePoints(paths[0]).map(([[a, y], [b]]) => [Math.min(a, b), y, Math.max(a, b)]);
+    const steps = segments.slice(1).map(([left], i) => left - segments[i][0]);
+    const gaps = segments.slice(1).map(([, y], i) => y - segments[i][1]);
 
-    expect(segments).toHaveLength(6);
-    expect(rows).toHaveLength(3);
-
-    const pairs = rows.map(row => segments
-      .filter(([[, y]]) => y === row)
-      .map(([[a], [b]]) => [Math.min(a, b), Math.max(a, b)])
-      .sort(([a], [b]) => a - b));
-    const steps = pairs.slice(1).map(([[dash]], i) => dash - pairs[i][0][0]);
-
-    pairs.forEach(([dash, rule]) => {
-      expect(dash[1] - dash[0]).toBeLessThan(rule[1] - rule[0]);
-      // A full stroke of clear space keeps the dash apart from its rule at 16 px.
-      expect(rule[0] - dash[1] - 1.25).toBeGreaterThanOrEqual(1.25);
-    });
+    expect(segments).toHaveLength(3);
+    segments.forEach(([left, , right]) => expect(right - left).toBe(segments[0][2] - segments[0][0]));
     expect(steps[0]).toBeGreaterThan(0);
     expect(steps[1]).toBe(steps[0]);
-    expect(Math.min(...pairs.flat(2))).toBe(3);
-    expect(Math.max(...pairs.flat(2))).toBe(17);
+    expect(gaps[1]).toBe(gaps[0]);
+    // The staircase is centred: it starts on 3.5 and ends on 16.5, top row to bottom row.
+    expect(segments[0][0]).toBe(3.5);
+    expect(segments[2][2]).toBe(16.5);
+    expect(segments[0][1] + segments[2][1]).toBe(20);
   });
 
   // research/09 §1: Notion's `layout` glyph, a tall panel beside two squares. Its panel is the
@@ -447,11 +402,11 @@ describe('Blok Line layout geometry', () => {
   it('draws the page layout from the split view panel and the gallery column', () => {
     const rectsOf = (icon: string): string[] => Array.from(svgOf(icon).querySelectorAll('rect'))
       .map(rect => ['x', 'y', 'width', 'height', 'rx'].map(attribute => rect.getAttribute(attribute)).join(' '));
-    const [panel, ...squares] = rectsOf(IconPageLayout);
+    const [panel, ...squares] = rectsOf(IconPageLayout20);
 
-    expect(panel).toBe(rectsOf(IconSplitView)[0]);
-    const galleryXs = Array.from(svgOf(IconGallery).querySelectorAll('rect')).map(rect => numberOf(rect, 'x'));
+    expect(panel).toBe(rectsOf(IconSplitView20)[0]);
+    const galleryXs = Array.from(svgOf(IconGallery20).querySelectorAll('rect')).map(rect => numberOf(rect, 'x'));
 
-    expect(squares).toEqual(rectsOf(IconGallery).filter(rect => rect.startsWith(`${Math.max(...galleryXs)} `)));
+    expect(squares).toEqual(rectsOf(IconGallery20).filter(rect => rect.startsWith(`${Math.max(...galleryXs)} `)));
   });
 });

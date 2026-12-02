@@ -1,6 +1,6 @@
-import { IconChevronDown } from '../../components/icons';
+import { IconChevronDown20 } from '../../components/icons';
 import { DatabasePanel, panelRow } from './database-panel';
-import { propertyGlyph } from './database-property-types';
+import { propertyGlyph16 } from './database-property-types';
 import { sortDirectionLabelKey } from './database-filter-labels';
 import type { PropertyDefinition, PropertyType, SortConfig } from './types';
 
@@ -10,7 +10,7 @@ export const sortChevron = (row: HTMLElement): HTMLElement => {
 
   chevron.setAttribute('data-blok-database-chip-chevron', '');
   chevron.setAttribute('aria-hidden', 'true');
-  chevron.innerHTML = IconChevronDown;
+  chevron.innerHTML = IconChevronDown20;
   row.append(chevron);
 
   return row;
@@ -89,7 +89,7 @@ export const openSortPropertyFlyout = (
 
   return openFlyout(anchor, host, 'database-sort-property-picker', PROPERTY_FLYOUT_WIDTH, (pick) => ordered.map((property) => panelRow({
     label: property.name,
-    icon: propertyGlyph(property, storedType),
+    icon: propertyGlyph16(property, storedType),
     testId: `database-pick-property-${property.id}`,
     onClick: () => pick(() => onPick(property)),
   })));

@@ -41,6 +41,8 @@ export default defineConfig({
   },
   test: {
     maxWorkers: process.env.CI ? undefined : 2,
+    // Off: Vitest never prunes this cache, so it grows without bound.
+    fsModuleCache: false,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

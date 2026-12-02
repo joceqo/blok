@@ -818,7 +818,7 @@ const editor = new Blok({
         type: 'Array<ImageFilterPreset | ImageFilterDefinition>',
         default: 'every built-in',
         description:
-          'The looks the image editor\'s Filters tab offers, in order. Original always comes first.\n\n- A string picks a built-in, such as `\'vivid\'`, `\'noir\'` or `\'film\'`. There are 23.\n- An object `{ name, title, css }` adds your own look. `name` is saved in `filter`, `title` is the label, and `css` is a CSS filter value.\n  - Only `brightness`, `contrast`, `saturate`, `grayscale`, `sepia`, `invert` and `hue-rotate` are kept.\n  - Reusing a built-in name retunes that built-in.\n- `[]` hides the Filters tab.\n\nA built-in you leave out still renders on images that already use it. A saved name this editor does not know renders unfiltered and is kept on save.',
+          'The looks the image editor\'s Looks section offers, in order. Original always comes first.\n\n- A string picks a built-in, such as `\'vivid\'`, `\'noir\'` or `\'film\'`. There are 23.\n- An object `{ name, title, css }` adds your own look. `name` is saved in `filter`, `title` is the label, and `css` is a CSS filter value.\n  - Only `brightness`, `contrast`, `saturate`, `grayscale`, `sepia`, `invert` and `hue-rotate` are kept.\n  - Reusing a built-in name retunes that built-in.\n- `[]` hides the Looks section.\n\nA built-in you leave out still renders on images that already use it. A saved name this editor does not know renders unfiltered and is kept on save.',
       },
     ],
     saveDataShape: `interface ImageData {
@@ -1544,7 +1544,7 @@ const editor = new Blok({
     type: 'block',
     title: 'Video',
     description:
-      'A video player block. It renders an uploaded or linked video with a custom control bar.\n\nThe bar has play/pause, a scrubber with buffered range and hover preview, volume, playback speed, loop, picture-in-picture, theater and fullscreen modes. It can also show a caption and an ambient glow behind the player.\n\nVideos are sent through a consumer-supplied uploader. When none is provided, the tool falls back to a local blob URL (uploadByFile) or the pasted URL (uploadByUrl). An optional MIME allowlist and max size gate what is accepted.',
+      'A video player block. It renders an uploaded or linked video with a custom control bar.\n\nThe bar has play/pause, a scrubber with buffered range and hover preview, volume, playback speed, loop, picture-in-picture, theater and fullscreen modes. It can also show a caption.\n\nVideos are sent through a consumer-supplied uploader. When none is provided, the tool falls back to a local blob URL (uploadByFile) or the pasted URL (uploadByUrl). An optional MIME allowlist and max size gate what is accepted.',
     importExample: `import { Video } from '@bloklabs/core/tools';`,
     configOptions: [
       {
@@ -1586,12 +1586,6 @@ const editor = new Blok({
         type: 'string',
         default: '"Write a caption…"',
         description: 'Placeholder text shown in the caption field.',
-      },
-      {
-        option: 'glow',
-        type: "'more' | 'less' | 'minimal' | 'none'",
-        default: "'minimal'",
-        description: 'Ambient glow intensity rendered behind every player.',
       },
     ],
     saveDataShape: `interface VideoData {

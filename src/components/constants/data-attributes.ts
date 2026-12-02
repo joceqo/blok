@@ -214,6 +214,13 @@ export const DATA_ATTR = {
    *  inside the toolbar. Public styling hook — the side it docks to is driven
    *  from the wrapper's `data-blok-toolbar-position`. */
   toolbarActions: 'data-blok-toolbar-actions',
+  /** On a tool's sideways scroller, a direct child of its tool root: the + and
+   *  drag handles ride its scroll while the toolbar is open on the block. */
+  toolbarScroller: 'data-blok-toolbar-scroller',
+  /** On the holder of the block the toolbar is open on. */
+  toolbarTarget: 'data-blok-toolbar-target',
+  /** On the actions bar while it rides a toolbar scroller. */
+  toolbarRiding: 'data-blok-toolbar-riding',
   /** Settings toggler button */
   settingsToggler: 'data-blok-settings-toggler',
   /** Toolbox is open */
@@ -240,6 +247,10 @@ export const DATA_ATTR = {
   popoverScrollbar: 'data-blok-popover-scrollbar',
   /** Stamped on the custom scrollbar thumb while it is being dragged (keeps it revealed) */
   popoverScrollbarDragging: 'data-blok-dragging',
+  /** Blok's own scrollbar thumb, drawn over a card's edge (utils/scroll-thumb.ts) */
+  scrollThumb: 'data-blok-scroll-thumb',
+  /** A scroll area whose native scrollbar is hidden because a scroll thumb stands in for it */
+  thumbScroller: 'data-blok-thumb-scroller',
   /** Stamped on a scroll container while it is actively scrolling (reveals the auto-hidden scrollbar thumb) */
   scrolling: 'data-blok-scrolling',
   /** Popover overlay element */

@@ -1,9 +1,9 @@
 import type { PopoverItemParams } from '@/types/utils/popover/popover-item';
 import { nanoid } from 'nanoid';
-import { IconSearch, IconSliders, IconLock, IconLockOpen, IconPencilLine, IconPlus, IconChevronDown, IconFilter, IconSort, IconPreview, IconBolt, IconWand, IconArrowUp, IconCross, IconChevronDoubleRight, IconPageLayout, IconExpandDiagonal } from '../../components/icons';
+import { IconSearch20, IconSliders20, IconLock20, IconLockOpen20, IconPencilLine20, IconPlus20, IconChevronDown20, IconFilter20, IconSort20, IconPreview20, IconBolt20, IconWand20, IconCross20, IconChevronDoubleRight20, IconPageLayout20, IconExpandDiagonal20, IconArrowUp16, IconFilter16, IconPlus16, IconSort16 } from '../../components/icons';
 import { openDatabaseConfirm } from './database-confirm-dialog';
 import { DATA_ATTR } from '../../components/constants/data-attributes';
-import { propertyGlyph } from './database-property-types';
+import { propertyGlyph16 } from './database-property-types';
 import type { I18n } from '../../../types';
 import type { History, HistoryValue, HistoryValueChange } from '../../../types/api/history';
 import { DatabasePanel, historyKeyStaysInPanel, panelRow } from './database-panel';
@@ -287,21 +287,21 @@ export class DatabaseViewControls {
     this.lockText = document.createElement('span');
     this.lockBadge.addEventListener('click', () => this.lockClicked());
 
-    this.filterButton = iconButton('database-toolbar-filter', this.t('settingsFilter'), IconFilter);
+    this.filterButton = iconButton('database-toolbar-filter', this.t('settingsFilter'), IconFilter20);
     this.noDateButton = button('database-toolbar-no-date', '', {});
     this.noDateButton.setAttribute('data-blok-database-no-date-button', '');
     this.noDateButton.removeAttribute('aria-label');
     this.noDateButton.addEventListener('click', () => this.host.noDate?.()?.open(this.noDateButton));
-    this.minimizeButton = iconButton('database-toolbar-minimize', this.t('filterBarMinimize'), IconChevronDoubleRight);
+    this.minimizeButton = iconButton('database-toolbar-minimize', this.t('filterBarMinimize'), IconChevronDoubleRight20);
     this.minimizeButton.setAttribute('data-blok-database-toolbar-minimize', '');
     // Set before `hidden` ever is, so the markup's attribute order does not depend on which sync came first.
     this.minimizeButton.setAttribute('data-blok-database-toolbar-hover-only', '');
-    this.sortButton = iconButton('database-toolbar-sort', this.t('settingsSort'), IconSort);
-    this.automationsButton = iconButton('database-toolbar-automations', this.t('automationTitle'), IconBolt);
-    this.autofillButton = iconButton('database-toolbar-autofill', this.t('aiAutofill'), IconWand);
-    this.searchButton = iconButton('database-toolbar-search', this.t('searchLabel'), IconSearch);
+    this.sortButton = iconButton('database-toolbar-sort', this.t('settingsSort'), IconSort20);
+    this.automationsButton = iconButton('database-toolbar-automations', this.t('automationTitle'), IconBolt20);
+    this.autofillButton = iconButton('database-toolbar-autofill', this.t('aiAutofill'), IconWand20);
+    this.searchButton = iconButton('database-toolbar-search', this.t('searchLabel'), IconSearch20);
     this.searchButton.setAttribute('data-blok-database-toolbar-search', '');
-    this.settingsButton = iconButton('database-toolbar-settings', this.t('settingsHint'), IconSliders);
+    this.settingsButton = iconButton('database-toolbar-settings', this.t('settingsHint'), IconSliders20);
     this.settingsButton.setAttribute('data-blok-database-toolbar-settings', '');
     this.fullPageLink = this.createFullPageLink();
     // A narrow view bar hides these together (notion-spec-2 §26.1, database-tab-bar.ts).
@@ -332,7 +332,7 @@ export class DatabaseViewControls {
       this.refresh();
       this.placeFocusAfterToggle(event, this.expandButton);
     });
-    this.expandButton = iconButton('database-toolbar-expand', this.host.i18n.t('tools.toggle.ariaLabelExpand'), IconChevronDoubleRight);
+    this.expandButton = iconButton('database-toolbar-expand', this.host.i18n.t('tools.toggle.ariaLabelExpand'), IconChevronDoubleRight20);
     this.expandButton.setAttribute('data-blok-database-toolbar-expand', '');
     this.expandButton.hidden = true;
     this.expandButton.addEventListener('pointerleave', () => this.expandButton.setAttribute(EXPAND_HOVER_ONLY, ''));
@@ -355,7 +355,7 @@ export class DatabaseViewControls {
     // notion-motion.md Round 95 §1 #6: the Settings button lands on Close, as tab menu › Edit view does.
     this.settingsButton.addEventListener('click', () => this.openSettings(this.settingsButton, 'edit'));
     this.searchButton.addEventListener('click', () => this.showSearch());
-    this.searchClear = button('database-search-clear', this.t('searchClear'), { icon: IconCross });
+    this.searchClear = button('database-search-clear', this.t('searchClear'), { icon: IconCross20 });
     this.searchClear.setAttribute('data-blok-database-search-clear', '');
     this.searchClear.hidden = true;
     // Keeps the focus in the field: a blur on an empty query would close it.
@@ -383,7 +383,7 @@ export class DatabaseViewControls {
     // "Preview" reuses the file tool's word: the same in every locale.
     const previewLabel = this.host.i18n.t('tools.file.preview');
 
-    this.previewFormButton = button('database-toolbar-preview-form', previewLabel, { icon: IconPreview, text: previewLabel });
+    this.previewFormButton = button('database-toolbar-preview-form', previewLabel, { icon: IconPreview20, text: previewLabel });
     this.previewFormButton.setAttribute('data-blok-database-toolbar-preview-form', '');
     this.previewFormButton.addEventListener('click', () => this.host.previewForm?.());
     // notion-motion.md Round 68 §1 (r68-n-unlockforme.raw): Minimize, then Re-lock, then Filter.
@@ -410,7 +410,7 @@ export class DatabaseViewControls {
     link.setAttribute('data-blok-database-toolbar-icon', '');
     link.setAttribute('data-blok-database-toolbar-full-page', '');
     link.setAttribute('aria-label', label);
-    link.innerHTML = IconExpandDiagonal;
+    link.innerHTML = IconExpandDiagonal20;
     onHover(link, label, TOOLBAR_HINT);
     link.addEventListener('click', (event) => {
       event.preventDefault();
@@ -429,7 +429,7 @@ export class DatabaseViewControls {
   private newSplitButton(newRow: () => void, openMenu: ((anchor: HTMLElement) => void) | undefined): HTMLElement {
     const wrap = document.createElement('span');
     const main = button('database-toolbar-new', this.t('toolbarNew'), { text: this.t('toolbarNew') });
-    const chevron = button('database-toolbar-new-menu', this.t('templateMenuLabel'), { icon: IconChevronDown });
+    const chevron = button('database-toolbar-new-menu', this.t('templateMenuLabel'), { icon: IconChevronDown20 });
 
     wrap.setAttribute('data-blok-database-new', '');
     main.addEventListener('click', () => newRow());
@@ -484,7 +484,7 @@ export class DatabaseViewControls {
 
     this.lockBadge.hidden = !this.host.locked() && !relock;
     this.lockBadge.toggleAttribute('data-blok-database-relock', relock);
-    this.lockBadge.innerHTML = relock ? IconLockOpen : IconLock;
+    this.lockBadge.innerHTML = relock ? IconLockOpen20 : IconLock20;
     this.lockText.textContent = this.t(relock ? 'relockButton' : 'lockedButton');
     this.lockBadge.append(this.lockText);
     if (relock || unlocks.length === 0) {
@@ -522,7 +522,7 @@ export class DatabaseViewControls {
     return [{
       name: 'database-unlock-for-me',
       title: this.t('unlockForMe'),
-      icon: IconPencilLine,
+      icon: IconPencilLine20,
       closeOnActivate: true,
       onActivate: () => {
         lock.setUnlockedForMe(true);
@@ -531,7 +531,7 @@ export class DatabaseViewControls {
     }, {
       name: 'database-unlock-for-everyone',
       title: this.t('unlockForEveryone'),
-      icon: IconLockOpen,
+      icon: IconLockOpen20,
       closeOnActivate: true,
       onActivate: () => {
         this.host.setLocked(false);
@@ -960,7 +960,7 @@ export class DatabaseViewControls {
     }
     // research/11 §4 (35-filter-saved.png): every page of the database shares this view, so ask first.
     void openDatabaseConfirm({
-      art: [IconPageLayout],
+      art: [IconPageLayout20],
       title: this.t('saveForAllTitle'),
       description: this.t('saveForAllDescription', { name }),
       emphasis: name,
@@ -1098,7 +1098,7 @@ export class DatabaseViewControls {
       footer: (close) => panelRow({
         label: this.t('filterAddAdvanced'),
         testId: 'database-filter-picker-advanced',
-        icon: IconPlus,
+        icon: IconPlus20,
         muted: true,
         onClick: () => {
           close();
@@ -1361,7 +1361,7 @@ export class DatabaseViewControls {
       const label = view.sorts.length === 1 && first !== undefined
         ? `${first.name}: ${t(sortDirectionLabelKey(first.type, view.sorts[0].direction))}`
         : name;
-      const pill = filterChip('database-sort-pill', label, { glyph: view.sorts.length === 1 ? IconArrowUp : IconSort, name });
+      const pill = filterChip('database-sort-pill', label, { glyph: view.sorts.length === 1 ? IconArrowUp16 : IconSort16, name });
 
       pill.setAttribute('data-direction', view.sorts[0].direction);
       pill.toggleAttribute('data-blok-database-sort-arrow', view.sorts.length === 1);
@@ -1373,7 +1373,7 @@ export class DatabaseViewControls {
     // Round 19 §1 (r19-adv-group2-bar.raw): the chip counts top-level items; a group counts once.
     if (countFilterRules(view.filterTree) > 0) {
       const label = this.t('filterRuleCount', { count: view.filterTree?.filterRules.length ?? 0 });
-      const pill = filterChip('database-advanced-pill', label, { glyph: IconFilter, name: label });
+      const pill = filterChip('database-advanced-pill', label, { glyph: IconFilter16, name: label });
 
       pill.setAttribute('data-active', '');
       pill.addEventListener('click', () => this.openAdvanced(pill));
@@ -1389,7 +1389,7 @@ export class DatabaseViewControls {
       const rowTitle = (id: string): string | undefined => this.host.relatedRows?.(property).find((row) => row.id === id)?.title;
       const label = filterPillLabel(filter, property, t, personName, rowTitle, locale);
       const { name, colon, value } = filterPillParts(filter, property, t, personName, rowTitle, locale);
-      const pill = filterChip(`database-filter-pill-${filter.id}`, label, { glyph: propertyGlyph(property, this.host.storedType), name, colon, value });
+      const pill = filterChip(`database-filter-pill-${filter.id}`, label, { glyph: propertyGlyph16(property, this.host.storedType), name, colon, value });
 
       pill.setAttribute('data-filter-id', filter.id);
       pill.toggleAttribute('data-active', value !== '');
@@ -1413,7 +1413,7 @@ export class DatabaseViewControls {
 
       return;
     }
-    const add = button('database-filter-bar-add', this.t('filterAdd'), { icon: IconPlus, text: this.t('settingsFilter') });
+    const add = button('database-filter-bar-add', this.t('filterAdd'), { icon: IconPlus16, text: this.t('settingsFilter') });
 
     add.setAttribute('data-blok-database-filter-add', '');
     add.addEventListener('click', () => this.openFilterPicker(add));

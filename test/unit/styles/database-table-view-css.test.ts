@@ -141,21 +141,21 @@ describe('database table view styles', () => {
     expect(ruleBody('[data-blok-database-list-row-add] svg')).toMatch(/width: 20px;\s*height: 20px/);
   });
 
-  // Notion's ⠿ inks 8x16 (rowhover.png, listhover.png); IconRowGrip draws that at 20px, one unit per pixel.
+  // Notion's ⠿ inks 8x16 (rowhover.png, listhover.png); IconRowGrip20 draws that at 20px, one unit per pixel.
   it('draws the table and list row grip at 20px', () => {
     expect(ruleBody('[data-blok-database-table-row-handle] svg')).toMatch(/width: 20px;\s*height: 20px/);
     expect(ruleBody('[data-blok-database-list-row-handle] svg')).toMatch(/width: 20px;\s*height: 20px/);
   });
 
-  // r9-header-offsets.raw: every column's glyph is 19.2px at x+6.4, y+8.4 in an 18x24 slot at x+8; the name starts at x+32.
-  it('draws every header type glyph at 19.2px, 1.6px past the start of an 18x24 slot', () => {
+  // r9-header-offsets.raw: every column's glyph sits in an 18x24 slot at x+8; the name starts at x+32.
+  it('draws every header type glyph at 20px, 2px past the start of an 18x24 slot', () => {
     const slot = ruleBody('[data-blok-database-table-column-icon][data-type]');
     const glyph = ruleBody('[data-blok-database-table-column-icon][data-type] svg');
 
     expect(slot).toMatch(/width: 18px;\s*height: 24px;/);
     expect(slot).toMatch(/align-items: center/);
-    expect(glyph).toMatch(/width: 19\.2px;\s*height: 19\.2px;/);
-    expect(glyph).toMatch(/margin-inline-start: -1\.6px/);
+    expect(glyph).toMatch(/width: 20px;\s*height: 20px;/);
+    expect(glyph).toContain('margin-inline-start: calc(-1 * var(--blok-space-0-5))');
     expect(ruleBody('[data-blok-database-table-column-icon][data-type="title"] svg')).toBe('');
   });
 
@@ -192,14 +192,13 @@ describe('database table view styles', () => {
       expect(ruleBody(`${BOX}:hover`)).toContain('background-color: var(--blok-database-checkbox-hover-bg)');
     });
 
-    // notion-motion.md Round 69 §4: Notion's row checkbox is r3. Round 70 §2: the header box too.
-    it('rounds the row and header checkboxes 3px, the checkbox radius role', () => {
+    it('rounds the row and header checkboxes 1.5px, the checkbox radius role', () => {
       const radii = (selector: string): Array<string | undefined> => Array.from(css.matchAll(/([^{}]+)\{([^{}]*)\}/g))
         .filter((match) => (match[1] ?? '').split(',').map((part) => part.trim()).includes(selector))
         .flatMap((match) => Array.from((match[2] ?? '').matchAll(/border-radius:\s*([^;]+);/g), (decl) => decl[1]));
 
       expect(radii(BOX)).toEqual(['var(--blok-radius-checkbox)']);
-      expect(colors).toMatch(/--blok-radius-checkbox:\s*0\.1875rem;/);
+      expect(colors).toMatch(/--blok-radius-checkbox:\s*0\.09375rem;/);
       expect(radii('[data-blok-database-table-select-all]')).toEqual(['var(--blok-radius-checkbox)']);
     });
 
@@ -270,11 +269,11 @@ describe('database table view styles', () => {
     expect(css).not.toContain('--blok-database-table-open-hover-bg: var(--blok-database-table-header-hover-bg);');
   });
 
-  it('draws the OPEN and CLOSE glyph at 18px, over its 15.25px slot', () => {
+  it('draws the OPEN and CLOSE glyph at 20px, over its 15.25px slot', () => {
     const svg = ruleBody('[data-blok-database-table-open] svg');
 
-    expect(svg).toMatch(/width:\s*18px/);
-    expect(svg).toMatch(/height:\s*18px/);
+    expect(svg).toMatch(/width:\s*20px/);
+    expect(svg).toMatch(/height:\s*20px/);
     expect(svg).toMatch(/flex:\s*none/);
   });
 
@@ -287,7 +286,7 @@ describe('database table view styles', () => {
     expect(tableCss).toMatch(/@media \(prefers-reduced-motion: reduce\)/);
   });
 
-  it('floats the title page icon in a 22px box beside the title, glyph 18px in the title icon ink (research/07:72)', () => {
+  it('floats the title page icon in a 22px box beside the title, glyph 20px in the title icon ink (research/07:72)', () => {
     const box = ruleBody('[data-blok-database-table-cell] > [data-blok-database-page-icon-placeholder]');
 
     expect(ruleBody('[data-blok-database-table-cell] > [data-blok-database-page-icon]')).toBe(box);
@@ -296,16 +295,16 @@ describe('database table view styles', () => {
     expect(box).toMatch(/height:\s*22px/);
     expect(box).toContain('margin-inline: calc(-1 * var(--blok-space-0-5)) var(--blok-space-0-75)');
     expect(ruleBody('[data-blok-database-table-cell] > [data-blok-database-page-icon-placeholder]')).toContain('var(--blok-database-table-title-icon)');
-    expect(ruleBody('[data-blok-database-page-icon-placeholder] svg')).toMatch(/width:\s*18px/);
+    expect(ruleBody('[data-blok-database-page-icon-placeholder] svg')).toMatch(/width:\s*20px/);
   });
 
-  // notion-motion.md Round 59 §8: Notion's row page glyph inks 14x18; the 12.25x15.25 sheet (stroke in) of a 20 grid inks that at 23px.
+  // notion-motion.md Round 59 §8: Notion's row page glyph inks 14x18; the sheet is 12.25x15.25 (stroke in) of a 20 grid.
   // The 22 box stays, so the name text does not move.
-  it('draws the table name cell page glyph at 23px in its 22px box', () => {
+  it('draws the table name cell page glyph at 24px in its 22px box', () => {
     const svg = ruleBody('[data-blok-database-table-cell] > [data-blok-database-page-icon-placeholder] svg');
 
-    expect(svg).toMatch(/width:\s*23px/);
-    expect(svg).toMatch(/height:\s*23px/);
+    expect(svg).toMatch(/width:\s*24px/);
+    expect(svg).toMatch(/height:\s*24px/);
     expect(svg).toMatch(/flex:\s*none/);
   });
 
@@ -361,8 +360,8 @@ describe('database table view styles', () => {
     expect(ruleBody('[data-blok-database-table-grid][data-vertical-lines="true"] [data-blok-database-table-blank-cell]')).toContain('border-inline-end');
   });
 
-  // feel T23, side-by-side-2 #13: Notion's 20px box draws a 12x15 glyph; the page glyph at 17.5px draws 12x16 with the same ink.
-  it('draws the file chip glyph at 17.5px, centred in a 20px box', () => {
+  // feel T23, side-by-side-2 #13: Notion's 20px box draws a 12x15 glyph.
+  it('draws the file chip glyph at 20px, centred in a 20px box', () => {
     const icon = ruleBody('[data-blok-database-file-chip-icon]');
     const svg = ruleBody('[data-blok-database-file-chip-icon] svg');
 
@@ -370,8 +369,8 @@ describe('database table view styles', () => {
     expect(icon).toMatch(/width:\s*20px/);
     expect(icon).toMatch(/height:\s*20px/);
     expect(icon).toMatch(/justify-content:\s*center/);
-    expect(svg).toMatch(/width:\s*17\.5px/);
-    expect(svg).toMatch(/height:\s*17\.5px/);
+    expect(svg).toMatch(/width:\s*20px/);
+    expect(svg).toMatch(/height:\s*20px/);
   });
 
   // notion-spec-2 §21.3, §22.6: the name starts at glyph + 24, a 4px gap, wherever a file chip shows.
@@ -436,11 +435,11 @@ describe('database table rollup hover box', () => {
   });
 
   // notion-spec-2 §18.2: Configure rollup is 20x20 with radius 6px, so the box is 48 wide.
-  it('Configure rollup is a 20px square with 6px corners', () => {
+  it('Configure rollup is a 20px square with small-control corners', () => {
     const body = ruleBody('[data-blok-database-table-cell-action="configure"]');
 
     expect(body).toMatch(/width:\s*20px/);
-    expect(body).toMatch(/border-radius:\s*var\(--blok-radius-control\)/);
+    expect(body).toMatch(/border-radius:\s*var\(--blok-radius-control-sm\)/);
   });
 });
 

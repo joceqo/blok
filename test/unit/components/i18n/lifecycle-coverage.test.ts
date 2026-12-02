@@ -48,6 +48,9 @@ const CATALOG_ONLY_KEYS = new Set([
   // Kept for public BlokMessageKey compatibility: they shipped in 2.1.0.
   'tools.database.rowLastEditedBy',
   'tools.database.rowWordCount',
+  // The read-only video menu says "Copy link" now.
+  // Kept for public BlokMessageKey compatibility: it shipped in 2.1.0.
+  'tools.video.ctxCopyUrl',
 ]);
 
 const sourceFiles = (directory: string): string[] => {
@@ -302,7 +305,7 @@ const getLifecycle = (): ReturnType<typeof deriveLifecycle> => {
 };
 
 describe('current English catalog lifecycle coverage', () => {
-  it('rebuilds a disjoint 2269 + 148 + 609 + 12 closure for all 3038 keys', () => {
+  it('rebuilds a disjoint 2253 + 141 + 643 + 13 closure for all 3050 keys', () => {
     const { lifecycle } = getLifecycle();
     const counts = Object.fromEntries(
       ([
@@ -316,7 +319,7 @@ describe('current English catalog lifecycle coverage', () => {
       ])
     );
 
-    expect(lifecycle.size).toBe(3038);
+    expect(lifecycle.size).toBe(3050);
     expect(counts).toEqual({
       // tools.callout.editIcon moved finite-dynamic -> executable-literal when
       // the callout emoji button stopped being named by the emoji glyph and
@@ -593,9 +596,15 @@ describe('current English catalog lifecycle coverage', () => {
       // +3: the link field calls its three refusal reasons (tools.link.invalidSpaces, invalidUnsafe, invalidKind) by literal.
       // -1: tools.database.groupWeekOf, now that a week group reads Intl's day range; still shipped.
       // +2: Card preview's Page properties group and Page content hint call their tools.database.galleryCardPreview* keys by literal.
-      // +3 new literals: assistant.insertAtTop, tools.code.showFilename and tools.image.downloadFailed.
-      // +2 moved from registered: the code toolbar calls tools.code.wrapLines and the audio cover picker calls tools.audio.coverUpload.
-      'executable-literal': 2269,
+      // -11: the table cell menu dropped Copy and Alignment (tools.table.copySelection,
+      // tools.table.placement and its nine placement* option labels). They stay in every
+      // locale for the same digest reason as tools.bookmark.error.
+      // +6 / -8: the image studio calls editSectionLight, editSectionLooks, cropResetAll, compareOriginal
+      // and compareEdited by literal, and the compare label calls tools.image.filterNone by literal.
+      // Its mode tabs and local resets (tools.image.editModes, editModeAdjust, editModeFilters,
+      // resetStraighten, resetBrightness, resetContrast, resetSaturation, resetFilter) lost their callers.
+      // +1: the markup width row reads "Size" for text, by literal (tools.image.size).
+      'executable-literal': 2253,
       // +10: the tabs block calls its 9 tools.tabs.* keys and toolbox.preview.tabs by literal.
       // toolNames.page moved here from finite-dynamic when the page-reference picker called it directly.
       // -5: tools.video.back/on/off/speedDecrease/speedIncrease left i18nLabel
@@ -605,15 +614,17 @@ describe('current English catalog lifecycle coverage', () => {
       // +1: toolNames.askAi, the Ask AI inline tool's titleKey.
       // +6: the thinking menu's assistant.thinking.<level> labels.
       // +1: the Table view toolbox entry's toolNames.tableView (toolNames.mapView is a literal: the seeded map view's name).
-      // +9: the original Ask AI action labels, assistant.action.<skill id>.
+      // +9: the Ask AI action labels, assistant.action.<skill id>.
       // +1: toolNames.databaseFullPage (f6d462a0).
       // +2: the picker's tools.page.moreResults_one/_other, a plural of one literal call.
       // +2: a11y.blocksConvertedTo_one/_other, a plural of the multi-block Turn into call.
       // +2: a11y.blocksDeleted_one/_other, a plural of the selected-block delete call.
       // +1: the audio seek slider's tools.audio.seek, built by i18nLabel like play and volume.
       // +4: the video speed submenu's back, speedDecrease, speedIncrease and the new speedNormal, built by i18nLabel.
-      // +2: assistant.action.diagram and assistant.action.asciiDiagram, the two drawing skills.
-      'finite-dynamic': 148,
+      // -1: tools.video.ctxCopyUrl left the read-only video menu (catalog-only below).
+      // -4: the paper player dropped the speed submenu, so tools.video.back, speedDecrease,
+      // speedIncrease and speedNormal lost their i18nLabel calls (registered-namespace below).
+      'finite-dynamic': 141,
       // 12 of the 20 image darkroom keys are called by literal. The 8 filter
       // names stay here: filter-strip.ts builds them from the preset name.
       // +9: the markup tool names; markup-panel.ts builds them from a short key.
@@ -720,11 +731,17 @@ describe('current English catalog lifecycle coverage', () => {
       // +1: tools.database.subGroupBy, the Sub-group page's "Sub-group by", via the panel's prefix.
       // +1: tools.database.groupWeekOf, above.
       // +1: tools.database.settingsHint, the toolbar Settings hint, via the view controls' prefix.
-      'registered-namespace-compatible': 609,
+      // +8 / -1: the eight image keys above have no caller now; still shipped in every locale.
+      // tools.image.filterNone is now called by literal.
+      // -1: tools.image.size is now called by literal (see above).
+      // +11: the read-only video menu's copy rows, Copied, and its statistics page, through tools.video.
+      // +4: tools.video.back, speedDecrease, speedIncrease and speedNormal, above.
+      'registered-namespace-compatible': 643,
       // +1: Settings › Group's pin button names itself with groupPin through the panel's tools.database. prefix.
       // +1: tools.database.galleryFitImage, above. +1: tools.database.timelineEndBy, above.
       // +2: tools.database.rowLastEditedBy and rowWordCount, above.
-      'catalog-only': 12,
+      // +1: tools.video.ctxCopyUrl, above.
+      'catalog-only': 13,
     });
     expect(
       [...lifecycle.entries()]

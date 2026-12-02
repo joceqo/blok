@@ -1,7 +1,7 @@
 import {shellText, shellLocale} from '../shell-i18n';
 import { openModalDialog, type ModalDialogHandle } from '@blok/modal-dialog';
 import { PopoverDesktop } from '@blok/popover';
-import { IconDotsHorizontal, IconTrash } from '../../../src/components/icons';
+import { IconDotsHorizontal20, IconTrash20 } from '../../../src/components/icons';
 import {
   SIGNUP_POLICIES,
   WORKSPACE_CREATION_POLICIES,
@@ -366,7 +366,7 @@ export function mountInstanceSettings(
 
     function accountMenu(user: CloudAdminUser, onChanged: () => void): HTMLButtonElement {
       const trigger = button({ label: '', onClick: () => open(), attribute: 'data-desktop-instance-account-menu' });
-      trigger.innerHTML = IconDotsHorizontal;
+      trigger.innerHTML = IconDotsHorizontal20;
       trigger.setAttribute('aria-label', shellText("Actions pour {v0}", {v0: user.email}));
       trigger.setAttribute('aria-haspopup', 'menu');
       trigger.setAttribute('aria-expanded', 'false');
@@ -392,7 +392,7 @@ export function mountInstanceSettings(
           {
             name: 'delete',
             title: shellText("Supprimer"),
-            icon: IconTrash,
+            icon: IconTrash20,
             isDestructive: true,
             closeOnActivate: true,
             onActivate: () => {

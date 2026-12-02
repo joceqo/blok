@@ -1,5 +1,5 @@
 import {shellText} from '../shell-i18n';
-import { IconChevronDoubleRight, IconCross, IconInbox, IconPin, IconPinFilled } from '../../../src/components/icons';
+import { IconChevronDoubleRight20, IconCross20, IconInbox20, IconPin20, IconPinFilled20 } from '../../../src/components/icons';
 import { button, el } from '../ui/dom';
 import { readInboxPreference, setInboxPreference, subscribeInboxPreferences } from './inbox-preferences';
 import {discussionAlerts, paintSystemBadge} from './system-notifications';
@@ -100,7 +100,7 @@ function attachSheetResize(surface: HTMLElement, slide: HTMLElement, space: HTML
 function createInboxButton() {
   const trigger = el('button', { attrs: { type:'button', 'data-inbox-trigger':'', 'aria-expanded':'false' } });
   const icon = el('span', { attrs: { 'aria-hidden':'true' } });
-  icon.innerHTML = IconInbox;
+  icon.innerHTML = IconInbox20;
   const count = el('span', { attribute: 'data-inbox-count' });
   count.hidden = true;
   trigger.append(icon, el('span', {text: shellText("Notifications"), attribute:'data-inbox-label'}), count);
@@ -201,7 +201,7 @@ export function createNotificationTrigger(options?: NotificationListOptions, sid
     const closeButton = button({label:shellText("Fermer les notifications"), attribute:'data-inbox-close', onClick:() => close(true)});
     closeButton.title = shellText("Fermer les notifications");
     closeButton.setAttribute('aria-label', closeButton.title);
-    closeButton.innerHTML = sidebar ? IconChevronDoubleRight : IconCross;
+    closeButton.innerHTML = sidebar ? IconChevronDoubleRight20 : IconCross20;
     const pin = button({label:shellText("Épingler le panneau"), attribute:'data-inbox-pin', onClick:() => {
       pin.focus({preventScroll:true});
       preferPinned = !pinned;
@@ -217,7 +217,7 @@ export function createNotificationTrigger(options?: NotificationListOptions, sid
       pin.setAttribute('aria-pressed', String(value));
       pin.title = value ? shellText("Désépingler le panneau") : shellText("Épingler le panneau");
       pin.setAttribute('aria-label', pin.title);
-      pin.innerHTML = value ? IconPinFilled : IconPin;
+      pin.innerHTML = value ? IconPinFilled20 : IconPin20;
     }
     notifications.actions.append(pin, closeButton);
     function position(): void {

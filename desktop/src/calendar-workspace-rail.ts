@@ -1,5 +1,5 @@
 import {shellText} from './shell-i18n';
-import { IconChevronRight } from '../../src/components/icons';
+import { IconChevronRight20 } from '../../src/components/icons';
 import { mountCalendarSources } from './calendar-sources';
 import type { CalendarStore, CalendarEvent } from './calendar-store';
 import type { CalendarWorkspaceEntry, CalendarWorkspaces } from './calendar-workspaces';
@@ -46,7 +46,7 @@ export function mountWorkspaceRail(host: HTMLElement, store: CalendarStore, spac
       const details = el('div', {className:'cal-space-sources'});
       const controls = el('div', {className:'cal-space-head'});
       const button = el('button', {attrs:{type:'button','aria-label':shellText('Sources de {name}', {name: entry.name}), 'aria-expanded':'false'}});
-      button.innerHTML = IconChevronRight; button.append(document.createTextNode(entry.name));
+      button.innerHTML = IconChevronRight20; button.append(document.createTextNode(entry.name));
       controls.append(button);
       details.hidden = true;
       button.onclick = () => { details.hidden = !details.hidden; button.setAttribute('aria-expanded', String(!details.hidden)); };

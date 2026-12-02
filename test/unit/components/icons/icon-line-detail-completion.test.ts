@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  IconClearFormat, IconCode, IconCodeBlock, IconDatabase,
-  IconEmojiFlag, IconEmojiSmile, IconEmojiSprout, IconEmojiStar, IconEquation, IconInfo,
-  IconMergeCells, IconSplitCell, IconText,
+  IconCode20, IconCodeBlock20, IconDatabase20,
+  IconEmojiFlag20, IconEmojiSmile20, IconEmojiStar20, IconEquation20, IconInfo20,
+  IconMergeCells20, IconSplitCell20, IconText20,
 } from '../../../../src/components/icons';
 
 const svgOf = (icon: string): Document => new DOMParser().parseFromString(icon, 'image/svg+xml');
@@ -89,7 +89,7 @@ const attributesOf = (element: Element, names: string[]): number[] =>
 const STROKE = 1.25;
 // Keyline: neighbouring strokes keep one unit of clear space between their ink.
 const CLEAR = 1;
-// Keyline type: cap top and baseline shared by every letter glyph.
+// Top and bottom shared by the radical and the code-block slash.
 const CAP = 4.5;
 const BASELINE = 15.5;
 
@@ -101,20 +101,23 @@ afterEach(() => {
 });
 
 describe('Blok Line small-detail geometry', () => {
-  it('gives the text cap short matching shoulders without a baseline serif', () => {
-    const [[leftShoulder, leftCap, rightCap, rightShoulder], stem, ...rest] = subpathsOf(pathOf(IconText));
+  it('gives the text cap short matching shoulders without a baseline serif, from y 3.5 to 16.5', () => {
+    const [[leftShoulder, leftCap, rightCap, rightShoulder], stem, ...rest] = subpathsOf(pathOf(IconText20));
+    // The type-letter cap and baseline.
+    const [capTop, baseline] = [3.5, 16.5];
 
     expect(rest).toHaveLength(0);
-    expect([leftCap[1], rightCap[1]]).toEqual([CAP, CAP]);
+    expect([leftCap[1], rightCap[1]]).toEqual([capTop, capTop]);
     expect(leftShoulder[1] - leftCap[1]).toBe(rightShoulder[1] - rightCap[1]);
+    expect(leftShoulder[1]).toBeGreaterThan(leftCap[1]);
     expect(leftCap[0] + rightCap[0]).toBe(20);
-    expect(stem).toEqual([[10, CAP], [10, BASELINE]]);
+    expect(stem).toEqual([[10, capTop], [10, baseline]]);
   });
 
   it('aligns the radical with the type cap and baseline, leaving space above the radicand', () => {
-    const [radical] = subpathsOf(pathOf(IconEquation));
-    const radicand = subpathsOf(pathOf(IconEquation, 1)).flat();
-    const clearCross = subpathsOf(pathOf(IconClearFormat, 1)).flat();
+    const [radical] = subpathsOf(pathOf(IconEquation20));
+    const arms = subpathsOf(pathOf(IconEquation20, 1));
+    const radicand = arms.flat();
     const [, bottom, top, barEnd] = radical;
     const width = (points: Point[]): number => Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x));
     const height = (points: Point[]): number => Math.max(...points.map(([, y]) => y)) - Math.min(...points.map(([, y]) => y));
@@ -122,14 +125,17 @@ describe('Blok Line small-detail geometry', () => {
 
     expect([top[1], bottom[1]]).toEqual([CAP, BASELINE]);
     expect(barEnd[1]).toBe(top[1]);
-    expect(width(radicand)).toBeCloseTo(width(clearCross));
-    expect(height(radicand)).toBeCloseTo(height(clearCross));
+    // The radicand is a square cross: two equal 45-degree arms.
+    expect(arms).toHaveLength(2);
+    arms.forEach(arm => expect(width(arm)).toBe(height(arm)));
+    expect(width(arms[0])).toBe(width(arms[1]));
+    expect(width(radicand)).toBe(height(radicand));
     expect((Math.min(...radicand.map(([x]) => x)) + Math.max(...radicand.map(([x]) => x))) / 2).toBe((top[0] + barEnd[0]) / 2);
     expect(radicandTop - top[1] - STROKE).toBeGreaterThan(STROKE);
   });
 
   it('uses mirrored four-unit 45-degree inline code chevrons', () => {
-    const [left, right] = subpathsOf(pathOf(IconCode));
+    const [left, right] = subpathsOf(pathOf(IconCode20));
 
     expect(right).toEqual(left.map(([x, y]) => [20 - x, y]));
     expect(left[0][0] - left[1][0]).toBe(4);
@@ -138,8 +144,8 @@ describe('Blok Line small-detail geometry', () => {
   });
 
   it('opens the code-block brackets around a narrower, centered slash', () => {
-    const [left, right] = subpathsOf(pathOf(IconCodeBlock));
-    const [[slashTopX, slashTopY], [slashBottomX, slashBottomY]] = subpathsOf(pathOf(IconCodeBlock, 1))[0];
+    const [left, right] = subpathsOf(pathOf(IconCodeBlock20));
+    const [[slashTopX, slashTopY], [slashBottomX, slashBottomY]] = subpathsOf(pathOf(IconCodeBlock20, 1))[0];
     const [bracketTopX, bracketTopY] = right[0];
     const slashAtTop = slashTopX + (slashBottomX - slashTopX) * (bracketTopY - slashTopY) / (slashBottomY - slashTopY);
 
@@ -150,7 +156,7 @@ describe('Blok Line small-detail geometry', () => {
   });
 
   it('balances the star around its vertical axis with open lower notches', () => {
-    const outline = pathOf(IconEmojiStar);
+    const outline = pathOf(IconEmojiStar20);
     const [corners] = subpathsOf(outline);
 
     // Sharp corners: the round line join softens them, not curves in the path.
@@ -172,15 +178,15 @@ describe('Blok Line small-detail geometry', () => {
   });
 
   it('keeps the smile centered and separated from the eyes', () => {
-    const eyes = Array.from(svgOf(IconEmojiSmile).querySelectorAll('circle')).slice(1);
-    const accent = Array.from(svgOf(IconInfo).querySelectorAll('circle')).find(circle => circle.getAttribute('fill') === 'currentColor');
+    const eyes = Array.from(svgOf(IconEmojiSmile20).querySelectorAll('circle')).slice(1);
+    const accent = Array.from(svgOf(IconInfo20).querySelectorAll('circle')).find(circle => circle.getAttribute('fill') === 'currentColor');
     const [eyeLeft, eyeRight] = eyes.map(eye => attributesOf(eye, ['cx', 'cy', 'r']));
 
     // The eyes are Keyline accent dots, placed in mirror.
     eyes.forEach(eye => expect(eye.getAttribute('r')).toBe(accent?.getAttribute('r')));
     expect(eyeLeft[0] + eyeRight[0]).toBe(20);
     expect(eyeLeft[1]).toBe(eyeRight[1]);
-    const segments = segmentsOf(pathOf(IconEmojiSmile));
+    const segments = segmentsOf(pathOf(IconEmojiSmile20));
 
     expect(segments.map(({ cmd }) => cmd)).toStrictEqual(['M', 'C']);
     const [[startX, startY]] = segments[0].points;
@@ -197,65 +203,45 @@ describe('Blok Line small-detail geometry', () => {
     }
   });
 
-  it('keeps both nature leaves open on opposite sides of their tip-to-base chords', () => {
-    expect(svgOf(IconEmojiSprout).querySelectorAll('path')).toHaveLength(3);
-
-    for (const index of [0, 1]) {
-      const segments = segmentsOf(pathOf(IconEmojiSprout, index));
-
-      expect(segments.map(({ cmd }) => cmd)).toStrictEqual(['M', 'C', 'C', 'Z']);
-      const [base] = segments[0].points;
-      const [first, second] = [segments[1], segments[2]];
-      const tip = first.points[2];
-
-      expect(second.points[2]).toStrictEqual(base);
-      const dx = tip[0] - base[0];
-      const dy = tip[1] - base[1];
-      // Opposite signs reject a second curve that retraces the first.
-      const clearances = [first, second].map(({ from, points: [c1, c2, end] }) => {
-        const x = (from[0] + 3 * c1[0] + 3 * c2[0] + end[0]) / 8;
-        const y = (from[1] + 3 * c1[1] + 3 * c2[1] + end[1]) / 8;
-
-        return ((x - base[0]) * dy - (y - base[1]) * dx) / Math.hypot(dx, dy);
-      });
-
-      expect(clearances[0] * clearances[1]).toBeLessThan(0);
-      expect(Math.abs(clearances[0] - clearances[1]) - STROKE).toBeGreaterThanOrEqual(STROKE);
-    }
-  });
-
-  it('keeps matching flag waves and constant cloth height on an upright pole', () => {
-    const svg = svgOf(IconEmojiFlag);
-    const segments = segmentsOf(pathOf(IconEmojiFlag));
+  it('hangs a notched cloth of constant height from an upright pole', () => {
+    const svg = svgOf(IconEmojiFlag20);
+    const [pole, ...extraPole] = subpathsOf(pathOf(IconEmojiFlag20));
+    const [cloth, ...extraCloth] = subpathsOf(pathOf(IconEmojiFlag20, 1));
 
     expect(svg.querySelector('g, [transform]')).toBeNull();
-    expect(svg.querySelectorAll('path')).toHaveLength(1);
-    expect(segments.map(({ cmd }) => cmd)).toStrictEqual(['M', 'L', 'C', 'C', 'L', 'C', 'C']);
-    const [[poleBottom], [poleTop]] = [segments[0].points, segments[1].points];
-    const top = [poleTop, ...segments[2].points, ...segments[3].points];
-    const bottom = [segments[4].points[0], ...segments[5].points, ...segments[6].points].reverse();
-    const height = bottom[0][1] - top[0][1];
+    expect(svg.querySelectorAll('path')).toHaveLength(2);
+    expect(extraPole).toHaveLength(0);
+    expect(extraCloth).toHaveLength(0);
+    expect(cloth).toHaveLength(5);
+    const [poleBottom, poleTop] = pole;
+    const [hoistTop, flyTop, notch, flyBottom, hoistBottom] = cloth;
+    const height = hoistBottom[1] - hoistTop[1];
 
-    // The pole is upright, and the cloth hangs from its top and returns to it.
+    // The pole is upright, and the cloth leaves it and returns to it.
     expect(poleBottom[0]).toBe(poleTop[0]);
-    expect(bottom[0][0]).toBe(poleTop[0]);
+    expect([hoistTop[0], hoistBottom[0]]).toEqual([poleTop[0], poleTop[0]]);
+    expect(hoistTop[1]).toBeGreaterThanOrEqual(poleTop[1]);
+    expect(hoistBottom[1]).toBeLessThan(poleBottom[1]);
     expect(height).toBeGreaterThanOrEqual(7.5);
-    top.forEach(([x, y], index) => {
-      expect(bottom[index][0]).toBe(x);
-      expect(bottom[index][1] - y).toBe(height);
-    });
+    // Both edges are level and end above each other.
+    expect(flyTop).toEqual([flyBottom[0], hoistTop[1]]);
+    expect(flyBottom[1]).toBe(hoistBottom[1]);
+    // The notch cuts in at half height.
+    expect(notch[1]).toBe(hoistTop[1] + height / 2);
+    expect(notch[0]).toBeLessThan(flyTop[0]);
+    expect(notch[0]).toBeGreaterThan(hoistTop[0]);
   });
 
   it('gives the database three evenly spaced shallow shelves', () => {
-    const svg = svgOf(IconDatabase);
+    const svg = svgOf(IconDatabase20);
     const ellipse = svg.querySelector('ellipse');
 
     if (ellipse === null) {
       throw new Error('Missing database lid');
     }
     const [cx, cy, rx, ry] = attributesOf(ellipse, ['cx', 'cy', 'rx', 'ry']);
-    const [body] = subpathsOf(pathOf(IconDatabase));
-    const [middle] = subpathsOf(pathOf(IconDatabase, 1));
+    const [body] = subpathsOf(pathOf(IconDatabase20));
+    const [middle] = subpathsOf(pathOf(IconDatabase20, 1));
     const shelfDepth = (d: string): number => Math.max(...segmentsOf(d).flatMap(({ points }) => points).map(([, y]) => y));
 
     expect(cx).toBe(10);
@@ -269,39 +255,69 @@ describe('Blok Line small-detail geometry', () => {
 
     expect(middle[0][1] - cy).toBe(bottomY - middle[0][1]);
     // Every shelf curves as deep as the lid's lower half.
-    expect(shelfDepth(pathOf(IconDatabase, 1)) - middle[0][1]).toBeCloseTo(ry, 5);
-    expect(shelfDepth(pathOf(IconDatabase)) - bottomY).toBeCloseTo(ry, 5);
+    expect(shelfDepth(pathOf(IconDatabase20, 1)) - middle[0][1]).toBeCloseTo(ry, 5);
+    expect(shelfDepth(pathOf(IconDatabase20)) - bottomY).toBeCloseTo(ry, 5);
   });
 
-  it('makes merge and split one cell frame with mirrored chevrons, pointing in to merge and out to split', () => {
-    const frameOf = (icon: string): number[] => {
-      const rect = svgOf(icon).querySelector('rect');
+  it('draws merge as two mirrored legs that join one stem under a 45° arrowhead', () => {
+    const svg = svgOf(IconMergeCells20);
+    // The stem runs on into the left leg as one stroke.
+    const [[stemTop, stemBottom, leftEnd], [rightStart, rightEnd], head] = subpathsOf(pathOf(IconMergeCells20));
+    const [leftCurve, rightCurve] = segmentsOf(pathOf(IconMergeCells20)).filter(segment => segment.cmd === 'Q');
+    const [armStart, apex, armEnd] = head;
 
-      return rect === null ? [] : attributesOf(rect, ['x', 'y', 'width', 'height', 'rx']);
-    };
-    const chevronsOf = (icon: string): Point[][] => subpathsOf(pathOf(icon, 1));
-    const [mergeLeft, mergeRight] = chevronsOf(IconMergeCells);
-    const [splitLeft, splitRight] = chevronsOf(IconSplitCell);
-    const mergeDivider = subpathsOf(pathOf(IconMergeCells));
-    const [splitDivider] = subpathsOf(pathOf(IconSplitCell));
-    const [frameX, frameY, frameWidth, frameHeight] = frameOf(IconMergeCells);
-
-    expect(frameOf(IconSplitCell)).toStrictEqual(frameOf(IconMergeCells));
-    expect(mergeRight).toEqual(mergeLeft.map(([x, y]) => [20 - x, y]));
-    expect(splitRight).toEqual(splitLeft.map(([x, y]) => [20 - x, y]));
-    // Merge: the apex points at the centre. Split: it points away.
-    expect(mergeLeft[1][0]).toBeGreaterThan(mergeLeft[0][0]);
-    expect(splitLeft[1][0]).toBeLessThan(splitLeft[0][0]);
-    // Split keeps one full divider; merge's divider stops at both edges, open in the middle.
-    expect(splitDivider).toEqual([[10, frameY], [10, frameY + frameHeight]]);
-    expect(mergeDivider.map(([start]) => start)).toEqual([[10, frameY], [10, frameY + frameHeight]]);
-    mergeDivider.forEach(([, end]) => {
-      expect(end[0]).toBe(10);
-      // The gap spans the chevrons' rows.
-      expect(Math.abs(end[1] - 10)).toBeGreaterThan(Math.abs(mergeLeft[0][1] - 10));
+    expect(svg.querySelector('rect')).toBeNull();
+    // The arrowhead tips the top of the stem.
+    expect(apex).toEqual(stemTop);
+    expect(stemBottom[0]).toBe(10);
+    expect(apex[0]).toBe(10);
+    expect(apex[1] - armStart[1]).toBe(armStart[0] - apex[0]);
+    expect(armEnd).toEqual([20 - armStart[0], armStart[1]]);
+    // Both legs leave the bottom of the stem and mirror each other.
+    expect(leftCurve.from).toEqual(stemBottom);
+    expect(rightCurve.from).toEqual(stemBottom);
+    expect(rightStart).toEqual(stemBottom);
+    expect(rightEnd).toEqual([20 - leftEnd[0], leftEnd[1]]);
+    expect(rightCurve.points[0]).toEqual([20 - leftCurve.points[0][0], leftCurve.points[0][1]]);
+    // Each leg starts steep and flattens outward, as the reference's legs do.
+    expect(leftCurve.points[0][1]).toBeGreaterThan(leftCurve.from[1]);
+    expect(leftCurve.points[0][0]).toBeLessThan(10);
+    expect(leftEnd[1] - leftCurve.points[0][1]).toBeLessThan(leftCurve.points[0][0] - leftEnd[0]);
+    // The arrowhead clears the legs, and everything stays in the 3–17 live area.
+    expect(stemBottom[1] - armStart[1] - STROKE).toBeGreaterThanOrEqual(CLEAR);
+    [stemTop, stemBottom, leftEnd, rightEnd, ...head].flat().forEach(value => {
+      expect(value).toBeGreaterThanOrEqual(3);
+      expect(value).toBeLessThanOrEqual(17);
     });
-    expect(10 - Math.max(...splitLeft.map(([x]) => x)) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    expect(Math.min(...mergeLeft.map(([x]) => x)) - frameX - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    expect(frameX + frameWidth).toBe(20 - frameX);
+  });
+
+  it('draws split as one stem that opens into two mirrored arrows with square heads', () => {
+    const [[stemBottom, fork, leftTip], [rightStart, rightTip], leftHead, rightHead] = subpathsOf(pathOf(IconSplitCell20));
+    const [leftCurve, rightCurve] = segmentsOf(pathOf(IconSplitCell20)).filter(segment => segment.cmd === 'C');
+    const [leftArmEnd, leftCorner, leftArmOther] = leftHead;
+
+    expect(svgOf(IconSplitCell20).querySelector('rect')).toBeNull();
+    expect(stemBottom[0]).toBe(10);
+    expect(fork[0]).toBe(10);
+    expect(stemBottom[1]).toBeGreaterThan(fork[1]);
+    expect(rightStart).toEqual(fork);
+    expect(rightTip).toEqual([20 - leftTip[0], leftTip[1]]);
+    expect(rightCurve.points.slice(0, 2)).toEqual(leftCurve.points.slice(0, 2).map(([x, y]) => [20 - x, y]));
+    // Each leg ends at 45°, so its head can be a square corner: one upright arm, one flat arm.
+    const [control] = leftCurve.points.slice(1, 2);
+
+    expect(control[0] - leftTip[0]).toBe(control[1] - leftTip[1]);
+    expect(leftCorner).toEqual(leftTip);
+    expect(rightHead[1]).toEqual(rightTip);
+    expect(leftArmEnd[0]).toBe(leftCorner[0]);
+    expect(leftArmOther[1]).toBe(leftCorner[1]);
+    expect(leftArmEnd[1] - leftCorner[1]).toBe(leftArmOther[0] - leftCorner[0]);
+    expect(rightHead).toEqual(leftHead.map(([x, y]) => [20 - x, y]));
+    // The two heads stay clear of each other, and everything sits in the 3–17 live area.
+    expect(rightHead[2][0] - leftArmOther[0] - STROKE).toBeGreaterThanOrEqual(CLEAR);
+    [stemBottom, fork, leftTip, rightTip, ...leftHead, ...rightHead].flat().forEach(value => {
+      expect(value).toBeGreaterThanOrEqual(3);
+      expect(value).toBeLessThanOrEqual(17);
+    });
   });
 });

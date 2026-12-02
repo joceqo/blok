@@ -1,5 +1,5 @@
 import { createCoverDownloadButton, coverGradientImage } from '../../utils/cover-download';
-import { IconImage } from '../../icons';
+import { IconImage16 } from '../../icons';
 import { DATA_ATTR } from '../../constants/data-attributes';
 import { safeImageSrc } from '../../../shared/sanitize-url';
 import { COVER_GALLERY } from '../../../shared/page-cover';
@@ -97,7 +97,7 @@ export const createCoverControl = (header: HTMLElement, host: CoverControlHost):
   addButton.setAttribute(DATA_ATTR.pageAddCover, '');
   addButton.setAttribute('data-blok-testid', 'page-header-add-cover');
   // A trusted constant from the icon module; the label goes in as text.
-  addButton.innerHTML = IconImage;
+  addButton.innerHTML = IconImage16;
   addButton.append(addLabel);
 
   const state: {

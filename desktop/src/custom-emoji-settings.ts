@@ -1,5 +1,5 @@
 import {shellText, shellLocale} from './shell-i18n';
-import {IconImage, IconTrash} from '../../src/components/icons';
+import {IconImage20, IconTrash20} from '../../src/components/icons';
 import {openModalDialog, type ModalDialogHandle} from '@blok/modal-dialog';
 import {styleTextField, wrapSearchField} from './components/dom';
 import {customEmojiStore, readEmojiImage, type CustomEmoji} from './custom-emojis';
@@ -41,7 +41,7 @@ export function mountCustomEmojiSettings(container:HTMLElement, ref:WorkspaceRef
     const shown=items.filter(item=>item.name.toLocaleLowerCase().includes(needle));
     if(!shown.length){
       const empty=el('div');empty.setAttribute('data-custom-emoji-empty','');
-      const icon=el('span');icon.innerHTML=IconImage;icon.setAttribute('aria-hidden','true');
+      const icon=el('span');icon.innerHTML=IconImage20;icon.setAttribute('aria-hidden','true');
       empty.append(icon,el('strong',needle?shellText("Aucun résultat"):shellText("Vos émojis, votre espace")),el('p',needle?shellText("Essayez un autre nom."):shellText("Ajoutez un logo, une mascotte ou une image pour personnaliser les icônes de vos pages.")));
       list.append(empty);return;
     }
@@ -52,7 +52,7 @@ export function mountCustomEmojiSettings(container:HTMLElement, ref:WorkspaceRef
       const row=el('tr');const imageCell=el('td');const image=el('img');image.src=item.url;image.alt=item.name;imageCell.append(image);
       const actions=el('td');
       const canDelete=ref.kind==='local'||ref.role==='admin'||(ref.role!=='viewer'&&item.createdBy===ref.accountId);
-      if(canDelete){const remove=button('');remove.innerHTML=IconTrash;remove.setAttribute('aria-label',shellText("Supprimer {v0}", {v0: item.name}));remove.disabled=busy;remove.addEventListener('click',()=>{void removeEmoji(item.id);});actions.append(remove);}
+      if(canDelete){const remove=button('');remove.innerHTML=IconTrash20;remove.setAttribute('aria-label',shellText("Supprimer {v0}", {v0: item.name}));remove.disabled=busy;remove.addEventListener('click',()=>{void removeEmoji(item.id);});actions.append(remove);}
       const date=item.createdAt?new Date(item.createdAt):null;
       row.append(imageCell,el('td',shellText(":{v0}:", {v0: item.name})),el('td',date&&!Number.isNaN(date.getTime())?date.toLocaleDateString(shellLocale()):'—'),actions);body.append(row);
     }
@@ -81,7 +81,7 @@ export function mountCustomEmojiSettings(container:HTMLElement, ref:WorkspaceRef
     const previewImages:HTMLImageElement[]=[];
     for(const [mode,label] of [['light','Clair'],['dark','Sombre']]){
       const sample=el('div');const tile=el('div');tile.setAttribute('data-emoji-preview-theme',mode);
-      const placeholder=el('span');placeholder.innerHTML=IconImage;placeholder.setAttribute('data-custom-emoji-placeholder','');placeholder.setAttribute('aria-hidden','true');
+      const placeholder=el('span');placeholder.innerHTML=IconImage20;placeholder.setAttribute('data-custom-emoji-placeholder','');placeholder.setAttribute('aria-hidden','true');
       const image=el('img');image.alt=shellText("Aperçu sur fond {v0}", {v0: mode==='light'?'clair':'sombre'});image.hidden=true;previewImages.push(image);
       tile.append(placeholder,image);sample.append(tile,el('span',label));previews.append(sample);
     }

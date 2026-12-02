@@ -72,10 +72,6 @@ vi.mock('../../../../src/tools/table/table-cell-color-picker', () => ({
   createCellColorPicker: () => ({ element: document.createElement('div') }),
 }));
 
-vi.mock('../../../../src/tools/table/table-cell-placement-picker', () => ({
-  createCellPlacementPicker: () => ({ element: document.createElement('div') }),
-}));
-
 import { TableCellSelection } from '../../../../src/tools/table/table-cell-selection';
 import { TableModel } from '../../../../src/tools/table/table-model';
 import type { CellContent } from '../../../../src/tools/table/types';
@@ -215,8 +211,17 @@ const mount = (model: TableModel): Harness => {
   const onMergeCells = vi.fn((range: Rect) => {
     model.mergeCells(range);
   });
-  const onSplitCell = vi.fn((row: number, col: number) => {
-    model.splitCell(row, col);
+  // Mirrors table-subsystems: unmerge every merge the range touches.
+  const onSplitCell = vi.fn((range: Rect) => {
+    const span = (min: number, max: number): number[] => Array.from({ length: max - min + 1 }, (_, i) => min + i);
+    const origins = new Map(
+      span(range.minRow, range.maxRow)
+        .flatMap(r => span(range.minCol, range.maxCol).map(c => model.getMergeOrigin(r, c)))
+        .filter((origin): origin is [number, number] => origin !== null)
+        .map(origin => [origin.join(':'), origin] as const)
+    );
+
+    origins.forEach(([r, c]) => model.splitCell(r, c));
   });
   const selection = new TableCellSelection({
     grid,
@@ -227,8 +232,6 @@ const mount = (model: TableModel): Harness => {
     onSplitCell,
     getCellSpan: (row, col) => model.getCellSpan(row, col),
     getMergeOrigin: (row, col) => model.getMergeOrigin(row, col),
-    getCellPlacement: (row, col) => model.getCellPlacement(row, col),
-    onPlacementChange: () => undefined,
   });
 
   return { grid, selection, onMergeCells, onSplitCell };
@@ -366,26 +369,26 @@ describe('merge audit — selection → Merge/Split menu gate', () => {
   });
 
   describe('pointer paths (REFUTED — work)', () => {
-    it('drag from a merged cell outward to an unmerged neighbour offers Merge', () => {
+    it('drag from a merged cell outward to an unmerged neighbour offers Merge and Unmerge', () => {
       const model = makeModel(2, 3, [{ minRow: 0, maxRow: 1, minCol: 0, maxCol: 1 }]);
 
       harness = mount(model);
       drag(harness.grid, [0, 0], [[0, 2]]);
 
-      expect(titles(openMenu(harness.grid))).toEqual([MERGE_TITLE]);
+      expect(titles(openMenu(harness.grid))).toEqual([MERGE_TITLE, SPLIT_TITLE]);
     });
 
-    it('drag from an unmerged cell into a merged cell offers Merge', () => {
+    it('drag from an unmerged cell into a merged cell offers Merge and Unmerge', () => {
       const model = makeModel(3, 3, [{ minRow: 0, maxRow: 1, minCol: 0, maxCol: 1 }]);
 
       harness = mount(model);
       drag(harness.grid, [2, 2], [[0, 0]]);
 
-      expect(titles(openMenu(harness.grid))).toEqual([MERGE_TITLE]);
+      expect(titles(openMenu(harness.grid))).toEqual([MERGE_TITLE, SPLIT_TITLE]);
       expect(selectedCoords(harness.grid)).toEqual(['0:0', '0:2', '1:2', '2:0', '2:1', '2:2']);
     });
 
-    it('drag covering two whole merged cells offers Merge, and merging combines them', () => {
+    it('drag covering two whole merged cells offers Merge and Unmerge, and merging combines them', () => {
       const model = makeModel(2, 4, [
         { minRow: 0, maxRow: 1, minCol: 0, maxCol: 1 },
         { minRow: 0, maxRow: 1, minCol: 2, maxCol: 3 },
@@ -396,9 +399,35 @@ describe('merge audit — selection → Merge/Split menu gate', () => {
 
       const items = openMenu(harness.grid);
 
-      expect(titles(items)).toEqual([MERGE_TITLE]);
+      expect(titles(items)).toEqual([MERGE_TITLE, SPLIT_TITLE]);
       findItem(items, MERGE_TITLE).onActivate?.();
       expect(model.getCellSpan(0, 0)).toEqual({ colspan: 4, rowspan: 2 });
+    });
+
+    it('Unmerge on a selection that is only partly merged unmerges every merge in it', () => {
+      const model = makeModel(3, 4, [
+        { minRow: 0, maxRow: 1, minCol: 0, maxCol: 1 },
+        { minRow: 0, maxRow: 0, minCol: 2, maxCol: 3 },
+      ]);
+
+      harness = mount(model);
+      drag(harness.grid, [2, 3], [[0, 0]]);
+
+      findItem(openMenu(harness.grid), SPLIT_TITLE).onActivate?.();
+
+      expect(model.getCellSpan(0, 0)).toEqual({ colspan: 1, rowspan: 1 });
+      expect(model.getCellSpan(0, 2)).toEqual({ colspan: 1, rowspan: 1 });
+      expect(harness.onSplitCell).toHaveBeenCalledTimes(1);
+      expect(harness.onSplitCell).toHaveBeenCalledWith({ minRow: 0, maxRow: 2, minCol: 0, maxCol: 3 });
+    });
+
+    it('a selection with no merged cell offers Merge only', () => {
+      const model = makeModel(2, 3, [{ minRow: 0, maxRow: 1, minCol: 0, maxCol: 1 }]);
+
+      harness = mount(model);
+      drag(harness.grid, [0, 2], [[1, 2]]);
+
+      expect(titles(openMenu(harness.grid))).toEqual([MERGE_TITLE]);
     });
 
     it('drag out of a merged cell and back onto it offers Split, not Merge', () => {
@@ -419,7 +448,7 @@ describe('merge audit — selection → Merge/Split menu gate', () => {
       expect(titles(openMenu(harness.grid))).toEqual([SPLIT_TITLE]);
     });
 
-    it('rect expansion reaches a fixpoint across a chain of staggered merges and offers Merge', () => {
+    it('rect expansion reaches a fixpoint across a chain of staggered merges and offers Merge and Unmerge', () => {
       /**
        *      c0 c1 c2 c3
        * r0  [A  A] .  .
@@ -437,7 +466,7 @@ describe('merge audit — selection → Merge/Split menu gate', () => {
       harness = mount(model);
       drag(harness.grid, [0, 2], [[1, 1]]);
 
-      expect(titles(openMenu(harness.grid))).toEqual([MERGE_TITLE]);
+      expect(titles(openMenu(harness.grid))).toEqual([MERGE_TITLE, SPLIT_TITLE]);
       expect(selectedCoords(harness.grid)).toEqual(['0:0', '0:2', '1:0', '1:1']);
     });
   });
@@ -577,7 +606,7 @@ describe('merge audit — selection → Merge/Split menu gate', () => {
       return last;
     };
 
-    it('Copy from the menu returns focus to the cell and keeps a pointer rectangle', () => {
+    it('closing the menu returns focus to the cell and keeps a pointer rectangle', () => {
       const model = makeModel(3, 3);
 
       harness = mount(model);
@@ -587,11 +616,10 @@ describe('merge audit — selection → Merge/Split menu gate', () => {
       editable.focus();
       drag(harness.grid, [0, 0], [[1, 1]]);
 
-      const items = openMenu(harness.grid);
+      openMenu(harness.grid);
 
-      // Pressing a menu item moves focus into the popover.
+      // Using the menu moves focus into the popover.
       popover().getElement().focus();
-      findItem(items, 'tools.table.copySelection').onActivate?.();
       popover().hide();
 
       expect(editable).toHaveFocus();
@@ -618,7 +646,7 @@ describe('merge audit — selection → Merge/Split menu gate', () => {
   });
 
   describe('keyboard paths', () => {
-    it('Shift+Right out of a merged cell offers Merge', () => {
+    it('Shift+Right out of a merged cell offers Merge and Unmerge', () => {
       const model = makeModel(2, 3, [{ minRow: 0, maxRow: 0, minCol: 0, maxCol: 1 }]);
 
       harness = mount(model);
@@ -629,7 +657,7 @@ describe('merge audit — selection → Merge/Split menu gate', () => {
       shiftArrow(editable, 'ArrowRight');
 
       expect(selectedCoords(harness.grid)).toEqual(['0:0', '0:2']);
-      expect(titles(openMenu(harness.grid))).toEqual([MERGE_TITLE]);
+      expect(titles(openMenu(harness.grid))).toEqual([MERGE_TITLE, SPLIT_TITLE]);
     });
 
     it('Shift+Right then Shift+Left from a merged cell returns to that cell and offers Split, not Merge', () => {

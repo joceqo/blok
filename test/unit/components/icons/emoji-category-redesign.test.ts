@@ -137,8 +137,8 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.restoreAllMocks());
 
 describe('expressive emoji categories', () => {
-  it.each(['Sparkles', 'Wink', 'Bowl', 'Gamepad', 'Map', 'Hearts'])('%s stays legible in the house icon frame', (name) => {
-    const svg = svgOf(`IconEmoji${name}`);
+  it.each(['Sparkles', 'Map'])('%s stays legible in the house icon frame', (name) => {
+    const svg = svgOf(`IconEmoji${name}20`);
 
     expect(svg.getAttribute('viewBox')).toBe('0 0 20 20');
     expect(svg.getAttribute('aria-hidden')).toBe('true');
@@ -151,7 +151,7 @@ describe('expressive emoji categories', () => {
   });
 
   it('draws two symmetric four-point sparkles and a twinkle dot, each clear of the others', () => {
-    const sparkles = svgOf('IconEmojiSparkles');
+    const sparkles = svgOf('IconEmojiSparkles20');
     const stars = [pathOf(sparkles, 0), pathOf(sparkles, 1)];
 
     for (const star of stars) {
@@ -171,126 +171,24 @@ describe('expressive emoji categories', () => {
     expect(nearest([[numeric(dot, 'cx'), numeric(dot, 'cy')]], [...big, ...small]) - numeric(dot, 'r') - STROKE / 2).toBeGreaterThanOrEqual(CLEAR);
   });
 
-  it('winks the smile: same frame, eye and mouth, with a closed eye mirrored across', () => {
-    const wink = svgOf('IconEmojiWink');
-    const smile = svgOf('IconEmojiSmile');
-    const [frame, eye] = Array.from(wink.querySelectorAll('circle'));
-    const [smileFrame, smileEye] = Array.from(smile.querySelectorAll('circle'));
-
-    for (const attribute of ['cx', 'cy', 'r']) {
-      expect(frame?.getAttribute(attribute)).toBe(smileFrame?.getAttribute(attribute));
-      expect(eye?.getAttribute(attribute)).toBe(smileEye?.getAttribute(attribute));
-    }
-    expect(wink.querySelectorAll('circle[fill="currentColor"]')).toHaveLength(1);
-    expect(pathOf(wink, 1)).toBe(pathOf(smile, 0));
-
-    const closedEye = segmentsOf(pathOf(wink, 0));
-    const [, lid] = closedEye;
-
-    expect(closedEye.map(({ command }) => command).join('')).toBe('MQ');
-    expect(round(((lid?.from[0] ?? 0) + (lid?.to[0] ?? 0)) / 2)).toBe(20 - numeric(eye, 'cx'));
-    expect(lid?.from[1]).toBe(lid?.to[1]);
-
-    const mouth = samplesOf(pathOf(wink, 1));
-    const top = Math.min(...mouth.map(([, y]) => y));
-
-    expect(top - numeric(eye, 'cy') - numeric(eye, 'r') - STROKE / 2).toBeGreaterThanOrEqual(CLEAR);
-    expect(numeric(frame, 'cy') + numeric(frame, 'r') - lowest(mouth) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-  });
-
-  it('centers the bowl, its foot and both steam wisps, with clear air above the rim', () => {
-    const bowl = svgOf('IconEmojiBowl');
-    const rim = pointsOf(pathOf(bowl, 0));
-    const steam = pathOf(bowl, 2).match(/M[^M]+/g) ?? [];
-
-    expectMirrored(rim, 10);
-    const [footX = 0, , footWidth = 0] = valuesOf(pathOf(bowl, 1));
-
-    expect(pathOf(bowl, 1)).toMatch(/^M[\d. ]+h[\d.]+$/);
-    expect(2 * footX + footWidth).toBe(20);
-    expect(steam).toHaveLength(2);
-    const [left, right] = steam.map(curl => valuesOf(curl));
-
-    expect((left?.[0] ?? 0) + (right?.[0] ?? 0)).toBe(20);
-    for (const curl of steam) {
-      expect((rim[0]?.[1] ?? 0) - lowest(pointsOf(curl)) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    }
-  });
-
-  it('draws a symmetric controller body with no cable, a d-pad and one button on its row', () => {
-    const controller = svgOf('IconEmojiGamepad');
-    const body = pathOf(controller, 0);
-
-    expect(controller.querySelectorAll('path')).toHaveLength(2);
-    expectMirrored(pointsOf(body), 10);
-
-    const buttons = Array.from(controller.querySelectorAll('circle'));
-
-    expect(buttons).toHaveLength(1);
-    const [button] = buttons;
-    const pad = pointsOf(pathOf(controller, 1));
-    const padRight = Math.max(...pad.map(([x]) => x));
-    const padRow = (Math.min(...pad.map(([, y]) => y)) + lowest(pad)) / 2;
-
-    expect(button?.getAttribute('fill')).toBe('currentColor');
-    expect(numeric(button, 'cy')).toBe(padRow);
-    expect(numeric(button, 'cx') - numeric(button, 'r') - padRight - STROKE / 2).toBeGreaterThanOrEqual(CLEAR);
-    expect(nearest(samplesOf(pathOf(controller, 1)), samplesOf(body)) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    expect(nearest([[numeric(button, 'cx'), numeric(button, 'cy')]], samplesOf(body)) - numeric(button, 'r') - STROKE / 2).toBeGreaterThanOrEqual(CLEAR);
-  });
-
-  it('plants a centered location pin in an open ground ring that never crosses the pin', () => {
-    const pin = svgOf('IconEmojiMap');
+  it('plants a centered location pin with an open hole and nothing under it, like the 16', () => {
+    const pin = svgOf('IconEmojiMap20');
     const outline = pathOf(pin, 0);
     const hole = pin.querySelector('circle');
-    const ground = pointsOf(pathOf(pin, 1));
 
+    expect(pin.querySelectorAll('path')).toHaveLength(1);
     expect(segmentsOf(outline).map(({ command }) => command).join('')).toBe('MCACZ');
     const [tipX, tipY] = valuesOf(outline);
 
     expect(tipX).toBe(10);
     expect(numeric(hole, 'cx')).toBe(10);
     expect(hole?.hasAttribute('fill')).toBe(false);
+    expectMirrored(pointsOf(outline), 10);
+    // The tip is the lowest point of the pin.
+    expect(tipY).toBe(lowest(pointsOf(outline)));
+    expect(tipY).toBeLessThanOrEqual(17);
+    const holeCentre: Point = [numeric(hole, 'cx'), numeric(hole, 'cy')];
 
-    expect(pathOf(pin, 1).endsWith('Z')).toBe(false);
-    expectMirrored(ground, 10);
-    const [start] = segmentsOf(pathOf(pin, 1)).map(({ to }) => to);
-
-    expect(tipY).toBeLessThan(lowest(ground));
-    // The ring breaks where the pin stands; its loose ends keep clear air from the pin.
-    expect(nearest([start ?? [0, 0], ground.at(-1) ?? [0, 0]], samplesOf(outline)) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    expect(nearest(samplesOf(pathOf(pin, 1)), samplesOf(outline)) - STROKE).toBeGreaterThanOrEqual(CLEAR);
-    expect(lowest(ground)).toBeLessThanOrEqual(17);
-  });
-
-  it('pairs an outlined heart with a smaller filled twin, both symmetric and clear of each other', () => {
-    const hearts = svgOf('IconEmojiHearts');
-    const paths = Array.from(hearts.querySelectorAll('path'));
-
-    expect(paths).toHaveLength(2);
-    const [outline, solid] = paths;
-
-    expect(outline?.getAttribute('stroke')).toBe('currentColor');
-    expect(outline?.hasAttribute('fill')).toBe(false);
-    // Keyline filled twin: fill added, stroke kept.
-    expect(solid?.getAttribute('fill')).toBe('currentColor');
-    expect(solid?.getAttribute('stroke')).toBe('currentColor');
-
-    const shapes = paths.map(path => pointsOf(path.getAttribute('d') ?? ''));
-
-    for (const [index, path] of paths.entries()) {
-      expect(path.getAttribute('d')?.endsWith('Z')).toBe(true);
-      const points = shapes[index] ?? [];
-      const [tipX] = points.at(-1) ?? [0, 0];
-
-      expectMirrored(points, tipX);
-    }
-    const big = shapes[0] ?? [];
-    const small = shapes[1] ?? [];
-    const widthOf = (points: Point[]): number => Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x));
-    const gap = nearest(samplesOf(outline?.getAttribute('d') ?? ''), samplesOf(solid?.getAttribute('d') ?? ''));
-
-    expect(widthOf(small)).toBeLessThan(widthOf(big));
-    expect(gap - STROKE).toBeGreaterThanOrEqual(CLEAR);
+    expect(nearest([holeCentre], samplesOf(outline)) - numeric(hole, 'r') - STROKE).toBeGreaterThanOrEqual(CLEAR);
   });
 });

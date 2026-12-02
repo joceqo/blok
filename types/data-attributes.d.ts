@@ -201,6 +201,13 @@ export const DATA_ATTR: {
    *  inside the toolbar. Public styling hook — the side it docks to is driven
    *  from the wrapper's `data-blok-toolbar-position`. */
   readonly toolbarActions: 'data-blok-toolbar-actions';
+  /** On a tool's sideways scroller, a direct child of its tool root: the + and
+   *  drag handles ride its scroll while the toolbar is open on the block. */
+  readonly toolbarScroller: 'data-blok-toolbar-scroller';
+  /** On the holder of the block the toolbar is open on. */
+  readonly toolbarTarget: 'data-blok-toolbar-target';
+  /** On the actions bar while it rides a toolbar scroller. */
+  readonly toolbarRiding: 'data-blok-toolbar-riding';
   /** Settings toggler button */
   readonly settingsToggler: 'data-blok-settings-toggler';
   /** Toolbox is open */
@@ -216,6 +223,7 @@ export const DATA_ATTR: {
   readonly popover: 'data-blok-popover';
   /** Popover container wrapper */
   readonly popoverContainer: 'data-blok-popover-container';
+  readonly conversionMenu: 'data-blok-conversion-menu';
   /** Popover items list */
   readonly popoverItems: 'data-blok-popover-items';
   /** An item's own scroll area inside the popover items: the popover scrollbar tracks it, and what sits above it stays put */
@@ -224,6 +232,10 @@ export const DATA_ATTR: {
   readonly popoverScrollbar: 'data-blok-popover-scrollbar';
   /** Stamped on the custom scrollbar thumb while it is being dragged (keeps it revealed) */
   readonly popoverScrollbarDragging: 'data-blok-dragging';
+  /** Blok's own scrollbar thumb, drawn over a card's edge (utils/scroll-thumb.ts) */
+  readonly scrollThumb: 'data-blok-scroll-thumb';
+  /** A scroll area whose native scrollbar is hidden because a scroll thumb stands in for it */
+  readonly thumbScroller: 'data-blok-thumb-scroller';
   /** Stamped on a scroll container while it is actively scrolling (reveals the auto-hidden scrollbar thumb) */
   readonly scrolling: 'data-blok-scrolling';
   /** Popover overlay element */

@@ -1,6 +1,6 @@
 /**
  * Table cell block wrapper overrides
- * Strip all nested spacing so only the cell's own padding (py-1 px-2) provides spacing.
+ * Strip all nested spacing so only the cell's own padding provides spacing.
  * Targets: block wrapper (py/my), .blok-block (py/px), and tool elements (mt/mb).
  */
 [data-blok-table-cell-blocks] > [data-blok-element] {
@@ -8,7 +8,31 @@
 }
 
 [data-blok-table-cell-blocks] .blok-block {
-  @apply p-0 m-0 min-h-[1.6em];
+  @apply p-0 m-0 min-h-[1.5em];
+}
+
+/* The reference grows a line holding an emoji by half a pixel at its bottom; the text
+   above stays put. Core-free: TableEmojiLines marks the block. */
+[data-blok-table-cell-blocks] > [data-blok-element] > [data-blok-element-content][data-blok-table-emoji-line] {
+  padding-bottom: var(--_blok-table-emoji-line-extra);
+}
+
+/* Chromium paints a row that starts on half a pixel half a pixel low, line above
+   included (TableRowSnap marks it). A transform and a gradient paint at device-pixel
+   precision, so they put both back where the layout has them. */
+[data-blok-table-row-half] > [data-blok-table-cell] > [data-blok-table-cell-blocks] {
+  transform: translateY(calc(-1 * var(--_blok-table-emoji-line-extra)));
+}
+[data-blok-table-row]:has(+ [data-blok-table-row-half]) > [data-blok-table-cell] {
+  border-bottom-color: transparent !important;
+  background-image: linear-gradient(
+    to top,
+    transparent var(--_blok-table-emoji-line-extra),
+    var(--blok-table-border) var(--_blok-table-emoji-line-extra),
+    var(--blok-table-border) calc(var(--_blok-table-emoji-line-extra) + 1px),
+    transparent calc(var(--_blok-table-emoji-line-extra) + 1px)
+  );
+  background-origin: border-box;
 }
 
 /* List items inside table cells use tight 2px top/bottom spacing */
@@ -49,6 +73,8 @@
  */
 [data-blok-table-cell] {
   font-size: var(--blok-table-font-size, 0.875rem);
+  color: var(--blok-table-text);
+  --_blok-table-emoji-line-extra: 0.5px;
 }
 
 /*
@@ -86,11 +112,11 @@
 [data-blok-table-cell-blocks] {
   text-align: var(--_blok-start-side, left);
   /* Off-screen cells skip style and layout: a 100x100 table has 10k of them.
-     `auto` keeps each cell's last rendered size while it is skipped. 1.6em is
+     `auto` keeps each cell's last rendered size while it is skipped. 1.5em is
      an empty paragraph's height here; another value moves every row that was
      never on screen when it first shows. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 1.6em;
+  contain-intrinsic-size: auto 1.5em;
 }
 
 [data-blok-table-cell-blocks][data-blok-cell-placement$="-center"] {
@@ -172,9 +198,9 @@
  */
 [data-blok-table-heading] [data-blok-table-cell],
 [data-blok-table-heading-col] {
-  @apply font-semibold;
+  font-weight: 500;
   background-color: var(--blok-table-heading-bg);
-  color: var(--blok-text-secondary);
+  color: var(--blok-table-text);
 }
 
 /*
@@ -189,21 +215,39 @@
  * line, so its arc meets the table's arc as one ring. The lines are physical
  * in both directions, so the split logical corners mirror in RTL.
  */
+/* The bleed vars stop here and the hang vars are not inherited (registered in
+   table-bleed.ts), so the cells never carry them. */
 [data-blok-table-scroll] > table {
+  --_blok-table-bleed-start: initial;
+  --_blok-table-bleed-end: initial;
+  --_blok-table-hang: inherit;
+  --_blok-table-end-room: inherit;
+
   border-radius: var(--blok-radius-table);
+  margin-inline-end: calc(var(--_blok-table-end-room) - var(--_blok-table-hang));
 }
 
 /*
- * The cell pill is centred on the cell's inline-end border, so in the last
- * column half of it hangs past the table. This room keeps the scroll box
- * from clipping that half without narrowing the table. 8px = half the
- * hovered pill's width (PILL_WIDTH in table-cell-selection.ts).
+ * A top-level table scrolls across the whole editor, like Notion: the scroller
+ * hangs out to the editor's edges (bleed vars, from table-bleed.ts) and pads
+ * the table back to the text column. Scrolled to the end, the table stops
+ * 32px before the editor's end. The end padding equals the hang, so a percent
+ * table stays as wide as the wrapper's content box; the table's negative end
+ * margin (above) then trims the scroll range to the end room. A grid scroller
+ * would not work: Chrome leaves a grid's end padding out of its scroll range.
+ * The end room never drops below the pill room: the cell pill is centred on
+ * the last column's end border, and 8px is half the hovered pill's width
+ * (PILL_WIDTH in table-cell-selection.ts).
  */
 [data-blok-table-scroll] {
   --_blok-table-pill-room: 8px;
+  --_blok-table-hang: max(var(--_blok-table-pill-room), var(--_blok-table-bleed-end, 0px));
+  --_blok-table-end-room: max(var(--_blok-table-pill-room), min(var(--_blok-table-bleed-end, 0px), 32px));
 
-  margin-inline-end: calc(-1 * var(--_blok-table-pill-room));
-  padding-inline-end: var(--_blok-table-pill-room);
+  margin-inline-start: calc(-1 * var(--_blok-table-bleed-start, 0px));
+  padding-inline-start: var(--_blok-table-bleed-start, 0px);
+  margin-inline-end: calc(-1 * var(--_blok-table-hang));
+  padding-inline-end: var(--_blok-table-hang);
   /* No rubber-band at the scroll ends. The bounce moves the grid by a compositor
      transform that no scroll event or rect reports, so the add bars and grips,
      placed from those in JS, would stay behind while the table swings away. */
@@ -234,38 +278,91 @@
   @apply opacity-100;
 }
 
+/*
+ * Grips and the cell pill. The bg-gray-300 / bg-gray-200 / bg-blue-500 classes
+ * the controls toggle are state hooks (idle, hovered, active); the paint comes
+ * from tokens here, which every theme sets. These un-layered rules beat the
+ * layered utilities.
+ */
+[data-blok-table-grip]:not(.bg-gray-200):not(.bg-blue-500) {
+  background-color: var(--blok-table-grip-bg);
+}
+[data-blok-table-grip].bg-gray-200 {
+  background-color: var(--blok-table-grip-hover-bg);
+  box-shadow: inset 0 0 0 1px var(--blok-table-grip-hover-border);
+}
+/* Not the active grip: its dots stay text-white. */
+[data-blok-table-grip]:not(.bg-blue-500) svg {
+  color: var(--blok-table-grip-dot);
+}
+[data-blok-table-grip].bg-blue-500,
+[data-blok-table-selection-pill] {
+  background-color: var(--blok-table-accent);
+}
+
+/*
+ * Table menus (grip and cell pill): 265 wide, regular 14px labels, a glyph-free search field.
+ * Spacing is the shared menu geometry (popover-animation.css). Colors derive from table tokens so the dark theme follows.
+ */
+[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu'] {
+  --blok-search-input-placeholder: color-mix(in srgb, var(--blok-table-text) 40%, transparent);
+}
+[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu'] [data-blok-popover-container] {
+  width: 265px;
+}
+/* The Header column switch row is not a shared item, so it takes the row geometry here. */
+[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu'] [data-blok-table-heading-toggle] {
+  min-height: var(--blok-menu-row);
+  padding-block: 0;
+  padding-inline: var(--blok-menu-plate-pad);
+}
+[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu'] :is([data-blok-popover-item-title], [data-blok-table-heading-toggle] > span) {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--blok-table-text);
+}
+[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu'] [data-blok-table-heading-toggle] > div:first-child {
+  width: var(--blok-menu-icon-box);
+  height: var(--blok-menu-icon-box);
+  margin-inline-end: var(--blok-menu-icon-gap);
+}
+[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu'] [data-blok-popover-item-secondary-title] {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--blok-table-text) 45%, transparent);
+}
+[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu'] [data-blok-popover-item-icon-chevron-right] {
+  color: color-mix(in srgb, var(--blok-table-text) 55%, transparent);
+}
+[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu'] [data-blok-field='search'] {
+  background-color: color-mix(in srgb, var(--blok-table-heading-bg) 75%, transparent);
+}
+[data-blok-popover][data-blok-popover-custom-class~='blok-table-menu'] [data-blok-field='search']::before {
+  display: none;
+}
+
+/* Add row/col bars. border-gray-300 is the hook; every theme sets the tokens. */
+:is([data-blok-table-add-row], [data-blok-table-add-col]) .border-gray-300 {
+  border-color: var(--blok-table-add-pill-border);
+  background-color: var(--blok-table-add-pill-bg);
+}
+:is([data-blok-table-add-row], [data-blok-table-add-col]):hover .border-gray-300 {
+  background-color: var(--blok-table-add-pill-bg-hover);
+}
+:is([data-blok-table-add-row], [data-blok-table-add-col]) .border-gray-300 svg {
+  color: var(--blok-table-add-pill-icon);
+}
+
+/* A table that spans the editor ends at the editor's edges, which fade nothing, like Notion. */
+[data-blok-table-bleed] > [data-blok-table-root] > [data-blok-table-haze] {
+  display: none;
+}
+
 /**
  * Dark theme overrides for table UI chrome.
- * Grip handles, add-row/col pills, and scroll haze all use hardcoded
- * Tailwind light-gray/white classes that are too bright on dark backgrounds.
+ * The scroll haze uses a hardcoded white gradient that is too bright on dark backgrounds.
  * Rules are written for both dark entry points (media query + explicit attr).
  */
 @media (prefers-color-scheme: dark) {
-  /* Grip pills — collapsed/idle state */
-  :root:not([data-blok-theme="light"]) [data-blok-interface] [data-blok-table-grip]:not(.bg-gray-200):not(.bg-blue-500) {
-    background-color: var(--blok-table-grip-bg);
-  }
-  /* Grip pills — hover-expanded state */
-  :root:not([data-blok-theme="light"]) [data-blok-interface] [data-blok-table-grip].bg-gray-200 {
-    background-color: var(--blok-table-grip-hover-bg);
-  }
-  /* Grip dot SVG (exclude active/blue state — text-white must win there) */
-  :root:not([data-blok-theme="light"]) [data-blok-interface] [data-blok-table-grip]:not(.bg-blue-500) svg {
-    color: var(--blok-table-grip-dot);
-  }
-  /* Add row/col pill: border + subtle rest-state fill */
-  :root:not([data-blok-theme="light"]) [data-blok-interface] :is([data-blok-table-add-row], [data-blok-table-add-col]) .border-gray-300 {
-    border-color: var(--blok-table-add-pill-border);
-    background-color: var(--blok-table-add-pill-bg);
-  }
-  /* Add row/col pill hover background */
-  :root:not([data-blok-theme="light"]) [data-blok-interface] :is([data-blok-table-add-row], [data-blok-table-add-col]):hover .border-gray-300 {
-    background-color: var(--blok-table-add-pill-bg-hover);
-  }
-  /* Add row/col icon color */
-  :root:not([data-blok-theme="light"]) [data-blok-interface] :is([data-blok-table-add-row], [data-blok-table-add-col]) .border-gray-300 svg {
-    color: var(--blok-table-add-pill-icon);
-  }
   /* Scroll haze: dark background gradient instead of white */
   :root:not([data-blok-theme="light"]) [data-blok-interface] [data-blok-table-haze="left"] {
     background-image: linear-gradient(to right, var(--blok-dark), transparent);
@@ -276,25 +373,6 @@
 }
 
 /* Explicit dark theme attribute — same overrides */
-[data-blok-theme="dark"] [data-blok-interface] [data-blok-table-grip]:not(.bg-gray-200):not(.bg-blue-500) {
-  background-color: var(--blok-table-grip-bg);
-}
-[data-blok-theme="dark"] [data-blok-interface] [data-blok-table-grip].bg-gray-200 {
-  background-color: var(--blok-table-grip-hover-bg);
-}
-[data-blok-theme="dark"] [data-blok-interface] [data-blok-table-grip]:not(.bg-blue-500) svg {
-  color: var(--blok-table-grip-dot);
-}
-[data-blok-theme="dark"] [data-blok-interface] :is([data-blok-table-add-row], [data-blok-table-add-col]) .border-gray-300 {
-  border-color: var(--blok-table-add-pill-border);
-  background-color: var(--blok-table-add-pill-bg);
-}
-[data-blok-theme="dark"] [data-blok-interface] :is([data-blok-table-add-row], [data-blok-table-add-col]):hover .border-gray-300 {
-  background-color: var(--blok-table-add-pill-bg-hover);
-}
-[data-blok-theme="dark"] [data-blok-interface] :is([data-blok-table-add-row], [data-blok-table-add-col]) .border-gray-300 svg {
-  color: var(--blok-table-add-pill-icon);
-}
 [data-blok-theme="dark"] [data-blok-interface] [data-blok-table-haze="left"] {
   background-image: linear-gradient(to right, var(--blok-dark), transparent);
 }
@@ -353,13 +431,16 @@
 
 /*
   The scroller reaches the box's start edge and holds the start gap itself, so the gap
-  scrolls away like the top one. The end holds the add-column bar's room: its 32px + 4px
+  scrolls away like the top one. The end holds the add-column bar's room: its 32px + 6px
   gap (table-add-controls.ts).
 */
 [data-blok-table-fullscreen] [data-blok-table-scroll] {
+  --_blok-table-bleed-start: 0px;
+  --_blok-table-bleed-end: 0px;
+
   margin-inline-start: calc(-1 * var(--blok-space-4));
   padding-inline-start: var(--blok-space-4);
-  padding-inline-end: calc(var(--_blok-table-pill-room) + 36px);
+  padding-inline-end: calc(var(--_blok-table-pill-room) + 38px);
 }
 
 [data-blok-table-fullscreen] > [data-blok-table-root]::after {
@@ -415,8 +496,8 @@
 
 [data-blok-table-fullscreen-header] svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 [data-blok-table-fullscreen-title] {
@@ -482,7 +563,7 @@
 }
 
 /* The padding insets each step chip, so its fill never touches the border.
-   Chip radius is the frame's minus that inset: --blok-radius-control. */
+   Chip radius is the frame's minus that inset. */
 [data-blok-table-fullscreen-stepper] {
   box-sizing: border-box;
   display: flex;
@@ -490,7 +571,8 @@
   height: 28px;
   padding: var(--blok-space-0-5);
   border: 1px solid var(--blok-border-primary);
-  border-radius: var(--blok-radius-field);
+  border-radius: var(--blok-radius-control);
+  --blok-radius-inner: max(var(--blok-radius-floor), calc(var(--blok-radius-control) - var(--blok-space-0-5)));
 
   /* Notion's 2px focus ring, as on every field (field.css). */
   &:has(input:focus) {
@@ -508,7 +590,7 @@
   height: 22px;
   padding: 0;
   border: 0;
-  border-radius: var(--blok-radius-control);
+  border-radius: var(--blok-radius-inner, var(--blok-radius-control));
   background: transparent;
   color: var(--blok-text-primary);
   cursor: pointer;
@@ -557,7 +639,7 @@
   justify-self: end;
   padding: var(--blok-space-1) var(--blok-space-2-5);
   border: 0;
-  border-radius: var(--blok-radius-control-sm);
+  border-radius: var(--blok-radius-control);
   background-color: var(--blok-text-primary);
   color: var(--blok-bg-primary);
   font: inherit;
@@ -579,7 +661,8 @@
   margin-inline-start: calc(-1 * var(--blok-space-1-5));
   padding: var(--blok-space-1) var(--blok-space-1-5);
   border: 0;
-  border-radius: var(--blok-radius-control-sm);
+  /* It bleeds 6px into the card's 12px padding, so it sits 6px from the card's corner. */
+  border-radius: max(var(--blok-radius-floor), calc(var(--blok-radius-surface) - var(--blok-space-1-5)));
   background: transparent;
   color: var(--blok-text-secondary);
   font: inherit;
@@ -592,8 +675,8 @@
   }
 
   & svg {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
   }
 }
 
@@ -612,7 +695,7 @@
   grid-template-columns: repeat(10, 18px);
   gap: var(--blok-space-0-5);
   justify-content: start;
-  border-radius: var(--blok-radius-control-sm);
+  border-radius: var(--blok-radius-control-lg);
   cursor: pointer;
   touch-action: none;
   user-select: none;
@@ -650,7 +733,7 @@
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: var(--blok-radius-control-sm);
+  border-radius: var(--blok-radius-control);
   color: var(--blok-text-secondary);
   background-color: var(--blok-bg-primary);
   box-shadow: 0 0 0 1px var(--blok-border-subtle);
@@ -660,8 +743,8 @@
 }
 
 [data-blok-table-fullscreen-toggle] svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 [data-blok-table-fullscreen-toggle] kbd {

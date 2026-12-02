@@ -45,6 +45,9 @@ span[data-blok-slash-search] {
   vertical-align: baseline;
 }
 
+/* The long selector outranks the empty editable's zero-width ::after in
+   main.css, which would hide the placeholder of an empty search. */
+[data-blok-redactor] [data-blok-slash-search][contenteditable]:not([contenteditable="false"]):empty::after,
 [data-blok-slash-search]::after {
   content: attr(data-blok-slash-search);
   @apply text-gray-text font-medium pointer-events-none;
@@ -69,9 +72,9 @@ span[data-blok-slash-search] {
  * thumb (`[data-blok-popover-scrollbar]`, sized and positioned in JS from the
  * scroll metrics — see popover-abstract `updateScrollbar`). The 4px content
  * indent comes entirely from the container padding (--blok-space-1); the 4px
- * thumb is an overlay 1px from the popover edge. While it shows, the list
- * gains a right gutter so rows and sticky labels end before the thumb instead
- * of running under it. The geometry and the auto-hide behavior are identical
+ * thumb is an overlay 1px from the popover edge. Rows keep their 4px plate
+ * inset while it shows (menu geometry mantra), so the thumb floats over the
+ * plate's edge only while hovered. The geometry and the auto-hide behavior are identical
  * on Chromium, WebKit, Firefox, desktop and mobile.
  */
 [data-blok-popover-items] {
@@ -87,19 +90,27 @@ span[data-blok-slash-search] {
 [data-blok-popover-scroller]::-webkit-scrollbar {
   display: none;
 }
-/* Physical right, like the thumb's own `right`. */
-[data-blok-popover-items]:has(~ [data-blok-popover-scrollbar]:not([hidden])) {
-  padding-right: var(--blok-space-1);
+
+/* A scroll area with a thumb of its own (utils/scroll-thumb.ts) hides its
+   native scrollbar in every engine, as the popover list does. */
+[data-blok-thumb-scroller] {
+  scrollbar-width: none;
+}
+[data-blok-thumb-scroller]::-webkit-scrollbar {
+  display: none;
 }
 
-/* The custom thumb. Transparent at rest — revealed while the popover is
-   hovered, while the list is actively scrolling ([data-blok-scrolling] is
-   stamped by the popover on scroll, so keyboard scrolling reveals it too), or
-   while being dragged. */
-[data-blok-popover-scrollbar] {
+/* The custom thumb (utils/scroll-thumb.ts): the popover's and every other
+   card's. Its host must be positioned. Transparent at rest — revealed while
+   the host is hovered, while the list is actively scrolling
+   ([data-blok-scrolling], so keyboard scrolling reveals it too), or while
+   being dragged. */
+[data-blok-scroll-thumb] {
   position: absolute;
   top: 0;
   right: var(--blok-space-0-25);
+  /* Over rows that are positioned themselves. */
+  z-index: 1;
   width: var(--blok-space-1);
   border-radius: var(--blok-radius-pill);
   background: var(--blok-popover-border);
@@ -108,13 +119,19 @@ span[data-blok-slash-search] {
   pointer-events: auto;
   cursor: default;
 }
+/* The thumb is placed against its host. A top-layer popover is fixed already. */
+:where(:has(> [data-blok-scroll-thumb]):not([popover])) {
+  position: relative;
+}
 [data-blok-popover-container]:hover [data-blok-popover-scrollbar],
 [data-blok-scrolling] ~ [data-blok-popover-scrollbar],
-[data-blok-popover-scrollbar][data-blok-dragging] {
+:hover > [data-blok-scroll-thumb],
+[data-blok-scroll-thumb][data-blok-scrolling],
+[data-blok-scroll-thumb][data-blok-dragging] {
   opacity: 1;
 }
-[data-blok-popover-scrollbar]:hover,
-[data-blok-popover-scrollbar][data-blok-dragging] {
+[data-blok-scroll-thumb]:hover,
+[data-blok-scroll-thumb][data-blok-dragging] {
   background: var(--blok-gray-text);
 }
 

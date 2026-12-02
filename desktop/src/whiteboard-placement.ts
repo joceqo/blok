@@ -1,5 +1,5 @@
 import {shellText} from './shell-i18n';
-import { IconBoard } from '../../src/components/icons';
+import { IconBoard20 } from '../../src/components/icons';
 import type { BlockAPI, MenuConfig } from '../../types';
 
 class WhiteboardPlacement {
@@ -16,7 +16,7 @@ class WhiteboardPlacement {
   render(): MenuConfig {
     return {
       name: 'whiteboard-placement',
-      icon: IconBoard,
+      icon: IconBoard20,
       title: shellText("Ouvrir dans le tableau blanc"),
       onActivate: () => this.block.holder.dispatchEvent(new CustomEvent('blok:whiteboard-place', { bubbles: true })),
       closeOnActivate: true,

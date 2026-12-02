@@ -166,7 +166,7 @@
           "note": "In a framework, prefer the adapter wrappers: `useBlokReady()` in @bloklabs/react and @bloklabs/vue, `injectBlokReady()` in @bloklabs/angular. They wrap this subscription and the scope lookup."
         },
         "icons": {
-          "description": "Named exports of the `@bloklabs/core/icons` subpath, not members of the Blok class. They are Blok's own glyphs as SVG strings, one `Icon*` constant per glyph (`IconBold`, `IconPlus`, `IconTrash`, `IconWarning`, …).\n\nThey are plain strings, so they drop straight into the places a tool must supply markup: a tool's `static get toolbox()` icon and the entries returned by `renderSettings()`. The subpath ships a generated, self-contained declaration file (`types/icons.d.ts`) that lists every constant, so editor autocomplete is the reference for the full set."
+          "description": "Named exports of the `@bloklabs/core/icons` subpath, not members of the Blok class. They are Blok's own glyphs as SVG strings, two `Icon*` constants per glyph: `Icon<Name>20` for 20 and 24 px, and `Icon<Name>16` for 16 px (`IconBold20`, `IconBold16`, `IconPlus20`, `IconTrash20`, …).\n\nThey are plain strings, so they drop straight into the places a tool must supply markup: a tool's `static get toolbox()` icon and the entries returned by `renderSettings()`. The subpath ships a generated, self-contained declaration file (`types/icons.d.ts`) that lists every constant, so editor autocomplete is the reference for the full set."
         },
         "createSelector": {
           "description": "A named export of the package root, not a member of the Blok class. It builds a CSS selector from a `DATA_ATTR` value.\n\n- With no `value` it produces a presence selector.\n- With one it produces an equality selector.\n\nUse it together with `Blok.DATA_ATTR` instead of matching Blok's internal class names, which are not part of the public surface."
@@ -2504,6 +2504,9 @@
           "adapter": {
             "description": "Optional backend sync adapter for persisting schema, row, and view changes to an external data source."
           },
+          "peekPush": {
+            "description": "How far the page moves aside when a row opens in a side peek, in px. The page keeps its width. The part the peek still covers scrolls sideways.\n\n`'all'` moves it as far as the window allows. People using the editor cannot change it."
+          },
           "openFullPage": {
             "description": "Runs when someone clicks ⤢ \"Open as full page\" on an inline database. Use it to show the database on its own page in your app.\n\nWithout it, the database fills the editor and the URL gets `#<databaseId>?full`. Back returns, and a reload opens it again. Nothing in the document changes."
           }
@@ -2561,7 +2564,7 @@
             "description": "How many times a rendered image silently re-fetches its `src` after a load error before showing the broken-image state. Set 0 to disable auto-retry."
           },
           "filters": {
-            "description": "The looks the image editor's Filters tab offers, in order. Original always comes first.\n\n- A string picks a built-in, such as `'vivid'`, `'noir'` or `'film'`. There are 23.\n- An object `{ name, title, css }` adds your own look. `name` is saved in `filter`, `title` is the label, and `css` is a CSS filter value.\n  - Only `brightness`, `contrast`, `saturate`, `grayscale`, `sepia`, `invert` and `hue-rotate` are kept.\n  - Reusing a built-in name retunes that built-in.\n- `[]` hides the Filters tab.\n\nA built-in you leave out still renders on images that already use it. A saved name this editor does not know renders unfiltered and is kept on save."
+            "description": "The looks the image editor's Looks section offers, in order. Original always comes first.\n\n- A string picks a built-in, such as `'vivid'`, `'noir'` or `'film'`. There are 23.\n- An object `{ name, title, css }` adds your own look. `name` is saved in `filter`, `title` is the label, and `css` is a CSS filter value.\n  - Only `brightness`, `contrast`, `saturate`, `grayscale`, `sepia`, `invert` and `hue-rotate` are kept.\n  - Reusing a built-in name retunes that built-in.\n- `[]` hides the Looks section.\n\nA built-in you leave out still renders on images that already use it. A saved name this editor does not know renders unfiltered and is kept on save."
           }
         }
       },
@@ -2705,7 +2708,7 @@
         }
       },
       "video": {
-        "description": "A video player block. It renders an uploaded or linked video with a custom control bar.\n\nThe bar has play/pause, a scrubber with buffered range and hover preview, volume, playback speed, loop, picture-in-picture, theater and fullscreen modes. It can also show a caption and an ambient glow behind the player.\n\nVideos are sent through a consumer-supplied uploader. When none is provided, the tool falls back to a local blob URL (uploadByFile) or the pasted URL (uploadByUrl). An optional MIME allowlist and max size gate what is accepted.",
+        "description": "A video player block. It renders an uploaded or linked video with a custom control bar.\n\nThe bar has play/pause, a scrubber with buffered range and hover preview, volume, playback speed, loop, picture-in-picture, theater and fullscreen modes. It can also show a caption.\n\nVideos are sent through a consumer-supplied uploader. When none is provided, the tool falls back to a local blob URL (uploadByFile) or the pasted URL (uploadByUrl). An optional MIME allowlist and max size gate what is accepted.",
         "options": {
           "uploader": {
             "description": "Consumer-supplied uploader with optional `uploadByFile(file, ctx)` (resolving to `{ url, fileName? }`) and `uploadByUrl(url, ctx)` (resolving to `{ url }`) methods. The `ctx.onProgress(percent)` callback reports upload progress.\n\nWhen omitted, videos fall back to a blob URL or the entered URL. That URL then has to be a direct media file (`.mp4`, `.webm`, `.ogg`, `.mov`, `.m4v`), because it becomes the `<video src>` verbatim. Provide `uploadByUrl` to accept any URL and resolve it yourself."
@@ -2724,9 +2727,6 @@
           },
           "captionPlaceholder": {
             "description": "Placeholder text shown in the caption field."
-          },
-          "glow": {
-            "description": "Ambient glow intensity rendered behind every player."
           }
         }
       },

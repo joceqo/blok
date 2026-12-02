@@ -5,7 +5,7 @@ import type { CellEditorContext } from '../../../../../src/tools/database/cells/
 import { PopoverRegistry } from '../../../../../src/components/utils/popover/popover-registry';
 import type { SelectOption } from '../../../../../src/tools/database/types';
 import { editorRoot, makeAnchor, makeEditorContext, makeProperty, press, pressOutside } from './helpers';
-import { IconSliders } from '../../../../../src/components/icons';
+import { IconSliders20 } from '../../../../../src/components/icons';
 import { DATA_ATTR, TOOLTIP_INTERFACE_VALUE } from '../../../../../src/components/constants';
 import { HINT_DELAY, destroy as destroyTooltip } from '../../../../../src/components/utils/tooltip';
 import { PopoverDesktop } from '../../../../../src/components/utils/popover';
@@ -86,6 +86,12 @@ describe('select cell editor', () => {
   });
 
   // notion-spec-2 §19.14: the current value shows only as the pill in the top field, never as a check.
+  it('hands its scrolling to the popover thumb, which stays out of the rounded corners', () => {
+    openSelect('o2');
+
+    expect(document.querySelector('[data-blok-database-select-list]')?.hasAttribute('data-blok-popover-scroller')).toBe(true);
+  });
+
   it('lists options in position order and draws no check mark on the selected one', () => {
     openSelect('o2');
 
@@ -826,7 +832,7 @@ describe('status cell editor', () => {
 
     const glyph = document.createElement('div');
 
-    glyph.innerHTML = IconSliders;
+    glyph.innerHTML = IconSliders20;
     expect(q('[data-blok-database-select-edit-property] svg').innerHTML).toBe(glyph.querySelector('svg')?.innerHTML);
   });
 });

@@ -1,6 +1,6 @@
 import {shellText} from '../shell-i18n';
 import { openModalDialog } from '@blok/modal-dialog';
-import { IconCross, IconPeople } from '../../../src/components/icons';
+import { IconCross20, IconPeople20 } from '../../../src/components/icons';
 import { nativeSessionAdapter } from '../native-session';
 import { createChoice, styleTextField, type ChoiceControl } from '../components/dom';
 import type { RemoteWorkspace } from '../workspace-registry';
@@ -90,7 +90,7 @@ export function openTeamspaces(ref: RemoteWorkspace, navigation: TeamPageNavigat
   titles.append(heading, el('p', ref.name));
   const close = action(shellText("Fermer"), () => dismiss());
   close.setAttribute('aria-label', shellText("Fermer"));
-  close.innerHTML = IconCross;
+  close.innerHTML = IconCross20;
   header.append(titles);
   header.append(close);
   const layout = el('div');
@@ -147,7 +147,7 @@ export function openTeamspaces(ref: RemoteWorkspace, navigation: TeamPageNavigat
       const open = action(team.name, () => { void openTeam(team, true); });
       open.className = 'teamspaces-item';
       open.setAttribute('aria-current', team.id === selected?.id ? 'true' : 'false');
-      const mark = el('span'); mark.innerHTML = IconPeople; mark.setAttribute('aria-hidden', 'true');
+      const mark = el('span'); mark.innerHTML = IconPeople20; mark.setAttribute('aria-hidden', 'true');
       const row = el('li'); open.prepend(mark); row.append(open);
       return {name:team.name, row, open};
     });

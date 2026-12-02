@@ -1,16 +1,16 @@
 import type { AgentAssistantAction } from '../../../../types/api';
 import {
-  IconAskAiActionItems,
-  IconAskAiAsciiDiagram,
-  IconAskAiContinue,
-  IconAskAiDiagram,
-  IconAskAiExplain,
-  IconAskAiImprove,
-  IconAskAiLonger,
-  IconAskAiProofread,
-  IconAskAiShorter,
-  IconAskAiSimplify,
-  IconAskAiSummarize,
+  IconAskAiActionItems20,
+  IconAskAiAsciiDiagram20,
+  IconAskAiContinue20,
+  IconAskAiDiagram20,
+  IconAskAiExplain20,
+  IconAskAiImprove20,
+  IconAskAiLonger20,
+  IconAskAiProofread20,
+  IconAskAiShorter20,
+  IconAskAiSimplify20,
+  IconAskAiSummarize20,
 } from '../../icons';
 import { skillDestination, skillsFor } from '../../../shared/skills';
 import type { SkillDestination, SkillId } from '../../../shared/skills';
@@ -48,17 +48,17 @@ export interface AssistantAction {
 const INSERTS: Partial<Record<SkillId, AssistantInsert>> = { summarize: 'calloutAtTop', actionItems: 'checklist' };
 
 const ICONS: Record<SkillId, string> = {
-  improve: IconAskAiImprove,
-  proofread: IconAskAiProofread,
-  shorter: IconAskAiShorter,
-  longer: IconAskAiLonger,
-  simplify: IconAskAiSimplify,
-  explain: IconAskAiExplain,
-  summarize: IconAskAiSummarize,
-  actionItems: IconAskAiActionItems,
-  continue: IconAskAiContinue,
-  diagram: IconAskAiDiagram,
-  asciiDiagram: IconAskAiAsciiDiagram,
+  improve: IconAskAiImprove20,
+  proofread: IconAskAiProofread20,
+  shorter: IconAskAiShorter20,
+  longer: IconAskAiLonger20,
+  simplify: IconAskAiSimplify20,
+  explain: IconAskAiExplain20,
+  summarize: IconAskAiSummarize20,
+  actionItems: IconAskAiActionItems20,
+  continue: IconAskAiContinue20,
+  diagram: IconAskAiDiagram20,
+  asciiDiagram: IconAskAiAsciiDiagram20,
 };
 
 /**

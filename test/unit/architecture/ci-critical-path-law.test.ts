@@ -315,7 +315,7 @@ describe('CI critical-path law', () => {
       {
         name: 'Setup Go',
         if: '${{ !inputs.unit_only }}',
-        uses: 'actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e',
+        uses: 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5',
         with: {
           'go-version-file': 'packages/server/go/go.mod',
           'cache-dependency-path': 'packages/server/go/go.sum',
@@ -345,7 +345,7 @@ describe('CI critical-path law', () => {
       setupNodeDependencies,
       {
         name: 'Setup .NET',
-        uses: 'actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68',
+        uses: 'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73',
         with: {
           'dotnet-version': '10.0.x',
         },
@@ -394,7 +394,7 @@ describe('CI critical-path law', () => {
       setupNodeDependencies,
       {
         name: 'Setup .NET',
-        uses: 'actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68',
+        uses: 'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73',
         with: {
           'dotnet-version': '10.0.x',
         },
@@ -410,7 +410,7 @@ describe('CI critical-path law', () => {
       },
       {
         name: 'Setup Go',
-        uses: 'actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e',
+        uses: 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5',
         with: {
           'go-version-file': 'packages/server/go/go.mod',
           'cache-dependency-path': 'packages/server/go/go.sum',
@@ -479,7 +479,7 @@ describe('CI critical-path law', () => {
       // The live suite's sync host is the Go conformance build, for every target.
       {
         name: 'Setup Go',
-        uses: 'actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e',
+        uses: 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5',
         with: {
           'go-version-file': 'packages/server/go/go.mod',
           'cache-dependency-path': 'packages/server/go/go.sum',
@@ -488,7 +488,7 @@ describe('CI critical-path law', () => {
       {
         name: 'Setup .NET',
         if: "matrix.target == 'csharp'",
-        uses: 'actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68',
+        uses: 'actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73',
         with: {
           'dotnet-version': '10.0.x',
         },
@@ -544,7 +544,7 @@ describe('CI critical-path law', () => {
       setupNodeDependencies,
       {
         name: 'Setup Go',
-        uses: 'actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e',
+        uses: 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5',
         with: {
           'go-version-file': 'packages/server/go/go.mod',
           'cache-dependency-path': 'packages/server/go/go.sum',
@@ -575,7 +575,7 @@ describe('CI critical-path law', () => {
         if: '${{ !inputs.unit_only }}',
         'working-directory': 'packages/server/go',
         run: [
-          'go test -p 2 -covermode=atomic -coverprofile="$RUNNER_TEMP/go-coverage.out" ./...',
+          'go test -p 3 -covermode=atomic -coverprofile="$RUNNER_TEMP/go-coverage.out" ./...',
           'go tool cover -func="$RUNNER_TEMP/go-coverage.out" | tail -n 1',
           'node ../../../scripts/check-server-coverage.mjs --go "$RUNNER_TEMP/go-coverage.out"',
         ].join('\n'),
@@ -849,7 +849,7 @@ describe('CI critical-path law', () => {
       // unit tests fill Server Security.
       {
         name: 'Setup Go',
-        uses: 'actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e',
+        uses: 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5',
         with: {
           'go-version-file': 'packages/server/go/go.mod',
           'cache-dependency-path': 'packages/server/go/go.sum',

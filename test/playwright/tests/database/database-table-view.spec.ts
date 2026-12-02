@@ -134,8 +134,8 @@ test.describe('layout', () => {
     expect((await row(page, 'r3').boundingBox())?.height).toBe(37);
     await expect(page.locator('[data-blok-database-table-grid]')).toHaveAttribute('data-blok-keyboard-owner', 'select-all');
   });
-  // notion-motion.md Round 59 §8: Notion's row page glyph inks 14x18. The glyph grows to 23 inside the same 22 box, so the name stays put.
-  test('draws the row page glyph at 23px in a 22px box, the name 3px after the box', async ({ page }) => {
+  // notion-motion.md Round 59 §8: Notion's row page glyph inks 14x18. The glyph grows to 24 inside the same 22 box, so the name stays put.
+  test('draws the row page glyph at 24px in a 22px box, the name 3px after the box', async ({ page }) => {
     await mount(page, blocks());
     const glyph = cell(page, 'r3', 'p-title').locator('[data-blok-database-page-icon-placeholder]');
     const glyphBox = await glyph.boundingBox();
@@ -149,8 +149,8 @@ test.describe('layout', () => {
     });
 
     expect(glyphBox?.width).toBe(22);
-    expect(svgBox?.width).toBe(23);
-    expect(svgBox?.height).toBe(23);
+    expect(svgBox?.width).toBe(24);
+    expect(svgBox?.height).toBe(24);
     expect(textX).toBeCloseTo((glyphBox?.x ?? 0) + 22 + 3, 0);
   });
 });
@@ -860,19 +860,11 @@ test.describe('property and row menus', () => {
     await expect.poll(async () => Math.round((await rect(box)).y)).toBe(point.y + 1);
     expect(Math.round((await rect(box)).x)).toBe(point.x);
 
-    // At rest: 453 tall whatever it holds, rows 330 wide edge to edge with no rounding, a 14px field.
+    // At rest: 453 tall whatever it holds, rows 322 wide at +4 (menu geometry), a 14px field.
     expect((await rect(box)).height).toBeCloseTo(453, 0);
-    expect((await rect(option)).width).toBeCloseTo(330, 0);
-    expect((await rect(option)).x).toBeCloseTo((await rect(box)).x, 0);
-    // The scrolling list clips its rows, so it must span the box too.
-    expect((await rect(page.locator('[data-blok-database-move-picker] [data-blok-popover-items]'))).width).toBeCloseTo(330, 0);
-    expect(await option.evaluate((element) => getComputedStyle(element).borderRadius)).toBe('0px');
+    expect((await rect(option)).width).toBeCloseTo(322, 0);
+    expect((await rect(option)).x).toBeCloseTo((await rect(box)).x + 4, 0);
     expect(await page.getByPlaceholder('Move page to…').evaluate((element) => getComputedStyle(element).fontSize)).toBe('14px');
-
-    // A keyboard ring on a full-bleed row is drawn inside it, or the list clips its sides.
-    await page.keyboard.press('ArrowDown');
-    expect(await option.evaluate((element) => getComputedStyle(element).outlineOffset)).toBe('-2px');
-    await page.keyboard.press('ArrowUp');
 
     // A query: rows inset 322 at +4, radius 6; the box fits its content, its top 1px under the point.
     await page.keyboard.type('Arch');
@@ -1049,7 +1041,7 @@ test.describe('property and row menus', () => {
     });
   });
 
-  // notion-motion.md Round 62 §1 and Round 63 §2: Workspace rows 330x28, chevron 20 at +14, icon 16 at +37, title at +60; a level is +14.
+  // Workspace rows 322x28 at +4, chevron box 20 on the 12 edge, icon 16 at +35, title at +58; a level is +14 (Round 63 §2).
   test('the Move to picker\'s Workspace tree opens a page\'s children 14px further in', async ({ page }) => {
     await page.setViewportSize({ width: 1512, height: 717 });
     await page.evaluate(async (input) => {
@@ -1114,9 +1106,9 @@ test.describe('property and row menus', () => {
     await expect(page.locator('[data-blok-database-move-picker] [data-blok-page-picker-section="workspace"]')).toHaveText('Workspace');
     await box.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined))));
 
-    expect(await offsets('Home')).toEqual([14, 37, 60]);
+    expect(await offsets('Home')).toEqual([12, 35, 58]);
     expect(Math.round((await rect(treeRow('Home'))).height)).toBe(28);
-    expect(Math.round((await rect(treeRow('Home'))).width)).toBe(330);
+    expect(Math.round((await rect(treeRow('Home'))).width)).toBe(322);
     expect(Math.round((await rect(treeRow('Home').getByTestId('page-picker-tree-chevron'))).width)).toBe(20);
     expect(Math.round((await rect(treeRow('Home').getByTestId('page-picker-option-icon'))).width)).toBe(16);
 
@@ -1160,7 +1152,7 @@ test.describe('property and row menus', () => {
       keyframes: [{ rotate: 'none' }, { rotate: '90deg' }],
       options: { duration: 200, easing: 'ease-out' },
     });
-    expect(await offsets('Plans')).toEqual([28, 51, 74]);
+    expect(await offsets('Plans')).toEqual([26, 49, 72]);
     // The chevron turns down while the row is open.
     await expect.poll(angle).toBe(90);
     await expect(treeRow('Home').getByTestId('page-picker-tree-chevron')).toBeFocused();

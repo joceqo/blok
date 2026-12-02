@@ -165,12 +165,12 @@ describe('form preview cover and icon', () => {
 describe('form builder question card (research/21 §1k)', () => {
   const card = '[data-blok-database-form-question]:has(> [data-blok-database-form-question-header])';
 
-  it('draws an editable question as a 12px card with a 0.5px inset ring, builder only', () => {
+  it('draws an editable question as a block card with a 0.5px inset ring, builder only', () => {
     const body = ruleBody(card);
 
     expect(body).toContain('background-color: var(--blok-database-form-question-bg)');
     expect(body).toContain('box-shadow: var(--blok-database-form-question-ring) 0 0 0 0, var(--blok-database-form-question-ring) 0 0 0 0.5px inset');
-    expect(body).toContain('border-radius: var(--blok-radius-dialog)');
+    expect(body).toContain('border-radius: var(--blok-radius-block)');
     expect(body).toContain('padding: var(--blok-space-3)');
     // notion-motion.md Round 65 §4: the title sits 22 under the card top (Round 31's 144 pitch: 120-tall cards).
     expect(body).toContain('padding-block-start: 22px');
@@ -323,7 +323,7 @@ describe('form builder question card (research/21 §1k)', () => {
     expect(text).toContain('padding-block: calc(var(--blok-space-2-25) - var(--blok-border-width-hairline))');
     expect(text).toContain('padding-inline: calc(var(--blok-space-2-5) - var(--blok-border-width-hairline))');
     expect(ruleBody('[data-blok-database-form-question] :is(input:not([type="checkbox"], [type="radio"], [data-blok-database-form-question-name], [data-blok-database-form-option-name]), textarea, select, [data-blok-database-form-provider-answer]):not([data-blok-database-form-checkbox-label])'))
-      .toContain('border-radius: var(--blok-radius-control)');
+      .toContain('border-radius: var(--blok-radius-field)');
   });
 
   // notion-motion.md Round 75 §2 (r75-n-form-answers.raw): Date, Select and Multi-select answers start 62 under the card top,
@@ -364,7 +364,7 @@ describe('form builder question card (research/21 §1k)', () => {
     expect(mark).toContain('box-shadow: 0 0 0 1.5px var(--blok-database-form-mark-ring, var(--blok-database-table-border))');
     // Round 77 §4 "Dark marks": the fill is the page colour, white in light and rgb(25,25,25) in dark.
     expect(mark).toContain('background-color: var(--blok-bg-primary)');
-    expect(mark).toContain('border-radius: var(--blok-radius-mark)');
+    expect(mark).toContain('border-radius: var(--blok-radius-checkbox)');
     expect(ruleBody('[data-blok-database-form-option] input[type="radio"]')).toContain('border-radius: 50%');
   });
 
@@ -387,7 +387,7 @@ describe('form builder question card (research/21 §1k)', () => {
     expect(remove).toContain('inset-inline-end: var(--blok-space-1)');
   });
 
-  // Round 77 §4: the handle's glyph is a 20 box in ink 173,169,163 (dark 125,122,117); the delete glyph is 18 in 142,139,134 (dark 173,169,163).
+  // Round 77 §4: the handle's glyph is a 20 box in ink 173,169,163 (dark 125,122,117); the delete glyph is 20 in 142,139,134 (dark 173,169,163).
   it('draws the option row glyphs in Notion\'s sizes and inks', () => {
     const handleSvg = ruleBody('[data-blok-database-form-option-handle] svg');
     const removeSvg = ruleBody('[data-blok-database-form-option-delete] svg');
@@ -395,8 +395,8 @@ describe('form builder question card (research/21 §1k)', () => {
     expect(handleSvg).toContain('inline-size: 20px');
     expect(handleSvg).toContain('block-size: 20px');
     expect(handleSvg).toContain('flex: none');
-    expect(removeSvg).toContain('inline-size: 18px');
-    expect(removeSvg).toContain('block-size: 18px');
+    expect(removeSvg).toContain('inline-size: 20px');
+    expect(removeSvg).toContain('block-size: 20px');
     expect(ruleBody('[data-blok-database-form-option-handle]')).toContain('color: var(--blok-database-table-gutter-icon)');
     expect(ruleBody('[data-blok-database-form-option-delete]')).toContain('color: var(--blok-database-table-header-icon)');
     expect(tokenValues('--blok-database-table-gutter-icon')).toEqual(['rgb(173, 169, 163)', 'rgb(125, 122, 117)', 'rgb(125, 122, 117)']);
@@ -425,7 +425,7 @@ describe('form builder question card (research/21 §1k)', () => {
     expect(ruleBody('[data-blok-database-form-checkbox-text]')).toContain('color: var(--blok-database-ink)');
   });
 
-  // Round 78 §3 "Respondent checkbox": an 18 box holding a 15x15 white mark at +1.5, r2, ring rgba(27,21,0,0.19) 1.5px.
+  // Round 78 §3 "Respondent checkbox": an 18 box holding a 15x15 white mark at +1.5, ring rgba(27,21,0,0.19) 1.5px.
   // Dark is unmeasured: the builder mark's dark ring (Round 77 §4).
   it('draws a respondent\'s checkbox as the builder\'s 18px box and 15px mark, with a darker ring', () => {
     const slot = ruleBody(':is([data-blok-database-form-option], [data-blok-database-form-checkbox-row], [data-blok-database-form-checkbox-answer]) input:is([type="radio"], [type="checkbox"])');
@@ -434,7 +434,7 @@ describe('form builder question card (research/21 §1k)', () => {
     expect(slot).toContain('inline-size: 18px');
     expect(mark).toContain('inline-size: 15px');
     expect(mark).toContain('margin: 1.5px');
-    expect(mark).toContain('border-radius: var(--blok-radius-mark)');
+    expect(mark).toContain('border-radius: var(--blok-radius-checkbox)');
     expect(mark).toContain('box-shadow: 0 0 0 1.5px var(--blok-database-form-mark-ring, var(--blok-database-table-border))');
     expect(ruleBody('[data-blok-database-form-checkbox-answer]')).toContain('--blok-database-form-mark-ring: var(--blok-database-form-answer-mark-ring)');
     expect(tokenValues('--blok-database-form-answer-mark-ring')).toEqual(['rgba(27, 21, 0, 0.19)', 'rgba(255, 255, 243, 0.082)', 'rgba(255, 255, 243, 0.082)']);
@@ -488,17 +488,17 @@ describe('form builder question card (research/21 §1k)', () => {
     expect(database).not.toContain('[data-blok-database-form-required-toggle]');
   });
 
-  it('draws the insert slot 36 tall and 12 round, and Select type rows 44 tall with a framed 32px icon', () => {
+  it('draws the insert slot 36 tall and block round, and Select type rows 44 tall with a framed 32px icon', () => {
     const slot = ruleBody('[data-blok-database-form-slot]');
     const icon = ruleBody('[data-blok-database-form-type-row] > [data-blok-database-panel-icon]');
 
     expect(slot).toContain('block-size: 36px');
-    expect(slot).toContain('border-radius: var(--blok-radius-dialog)');
+    expect(slot).toContain('border-radius: var(--blok-radius-block)');
     expect(slot).not.toMatch(/35, 131, 226/);
     expect(ruleBody('[data-blok-database-form-type-row]')).toContain('min-height: 44px');
     expect(icon).toContain('inline-size: 32px');
     expect(icon).toContain('block-size: 32px');
-    expect(icon).toContain('border-radius: var(--blok-radius-control-sm)');
+    expect(icon).toContain('border-radius: var(--blok-radius-control)');
     expect(icon).toContain('border: 1px solid var(--blok-database-form-type-frame)');
     expect(tokenValues('--blok-database-form-type-frame')[0]).toBe('rgba(84, 72, 49, 0.15)');
   });
@@ -544,7 +544,7 @@ describe('form builder question card (research/21 §1k)', () => {
   });
 
   // notion-motion.md Round 89 §1 #5 (r89-n-formtype-existing.raw): an existing-property row has a 32 tile at +6
-  // (white, r4, 1px frame) around a 19.2 glyph, and its text at +46.
+  // (white, r4, 1px frame) around a 20 glyph, and its text at +46.
   it('frames the existing-property glyph in a 32px tile 6 in from the row edge', () => {
     const tile = ruleBody('[data-blok-database-form-existing-row] > [data-blok-database-panel-icon]');
 
@@ -552,9 +552,9 @@ describe('form builder question card (research/21 §1k)', () => {
     expect(tile).toContain('inline-size: 32px');
     expect(tile).toContain('block-size: 32px');
     expect(tile).toContain('border: 1px solid var(--blok-database-form-type-frame)');
-    expect(tile).toContain('border-radius: var(--blok-radius-control-sm)');
+    expect(tile).toContain('border-radius: var(--blok-radius-control)');
     expect(tile).toContain('background-color: var(--blok-database-form-type-bg)');
-    expect(ruleBody('[data-blok-database-form-existing-row] > [data-blok-database-panel-icon] svg')).toContain('width: 19.2px');
+    expect(ruleBody('[data-blok-database-form-existing-row] > [data-blok-database-panel-icon] svg')).toContain('width: 20px');
   });
 
   // notion-motion.md Round 88 §1 #8, Round 89 §5 (r89-n-formtype.raw): new-question glyphs are 20, not 16.
@@ -668,9 +668,10 @@ describe('form builder question card (research/21 §1k)', () => {
       const withIcon = `${header} > [data-blok-database-form-header-row]:has(> [data-blok-page-icon])`;
       const withCover = `${header}:has(> [data-blok-page-cover])`;
 
-      it('draws the icon as a 78 box with radius 4 and no hover fill, 8 right of the title', () => {
+      // A 78px box takes the large corner (corner rules).
+      it('draws the icon as a 78 box with radius 10 and no hover fill, 8 right of the title', () => {
         expect(ruleBody('[data-blok-database-form-header]')).toContain('--blok-page-icon-box: 78px');
-        expect(ruleBody('[data-blok-database-form-header] [data-blok-page-icon]')).toContain('border-radius: var(--blok-radius-control-sm)');
+        expect(ruleBody('[data-blok-database-form-header] [data-blok-page-icon]')).toContain('border-radius: var(--blok-radius-control-lg)');
         expect(ruleBody('[data-blok-database-form-header] [data-blok-page-icon]:hover:not(:disabled)')).toContain('background: transparent');
         expect(ruleBody(`${withIcon} > [data-blok-page-icon]`)).toContain('margin-inline-start: calc(var(--blok-space-2) - var(--blok-space-1-25))');
       });
@@ -749,7 +750,7 @@ describe('form builder question card (research/21 §1k)', () => {
   });
 
   // notion-motion.md Round 88 (r88-n-addopt-ink.raw): the plus takes 12.8 of the row with 12.8 of ink, label 10 after.
-  // Blok's plus inks 10.5 of a 16 box, so at 19.3 it inks 12.8 (measured) and its sides tuck in to a 12.8 slot.
+  // Blok's plus is drawn at 20 and its sides tuck in to a 12.8 slot.
   it('sizes Add option\'s plus as Notion\'s 12.8 glyph with the label 10 after', () => {
     const glyph = ruleBody('[data-blok-database-form-add-option] svg');
 
@@ -757,6 +758,6 @@ describe('form builder question card (research/21 §1k)', () => {
     expect(glyph).toContain('inline-size: var(--blok-database-form-add-option-glyph)');
     expect(glyph).toContain('block-size: var(--blok-database-form-add-option-glyph)');
     expect(glyph).toContain('margin-inline: calc((12.8px - var(--blok-database-form-add-option-glyph)) / 2)');
-    expect(tokenValues('--blok-database-form-add-option-glyph')).toEqual(['19.3px']);
+    expect(tokenValues('--blok-database-form-add-option-glyph')).toEqual(['20px']);
   });
 });

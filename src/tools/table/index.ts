@@ -14,14 +14,14 @@ import type { ToolSanitizerConfig } from '../../../types/configs/sanitizer-confi
 import type { MenuConfig } from '../../../types/tools/menu-config';
 import { DATA_ATTR } from '../../components/constants';
 import {
-  IconCollapseFullscreen,
-  IconExpandDiagonal,
-  IconExpandFullscreen,
-  IconHeaderColumn,
-  IconHeaderRow,
-  IconTable,
-  IconTextSizeLarge,
-  IconTextSizeSmall,
+  IconCollapseFullscreen20,
+  IconExpandDiagonal20,
+  IconExpandFullscreen20,
+  IconHeaderColumn20,
+  IconHeaderRow20,
+  IconTable20,
+  IconTextSizeLarge20,
+  IconTextSizeSmall20,
 } from '../../components/icons';
 import { findOwn } from '../../components/utils/own-element';
 import { twMerge } from '../../components/utils/tw';
@@ -62,6 +62,8 @@ import { renderTablePreview } from './preview';
 import { ownPastedCells, ownPastedRows } from './table-cell-paste';
 import { registerAdditionalRestrictedTools } from './table-restrictions';
 import { TableFullscreen } from './table-fullscreen';
+import { watchTableBleed } from './table-bleed';
+import { watchTableTint } from './table-selection-tint';
 import { TableSubsystems } from './table-subsystems';
 import type { TableHost } from './table-subsystems';
 import type { LegacyCellContent, TableData, TableConfig, TableTextSize } from './types';
@@ -133,6 +135,8 @@ export class Table implements BlockTool {
   private isNewTable = false;
   private unregisterRestrictedTools: (() => void) | null = null;
   private keyboardNavCleanup: (() => void) | null = null;
+  private bleedCleanup: (() => void) | null = null;
+  private tintCleanup: (() => void) | null = null;
 
   /**
    * Generation counter for setData calls.
@@ -538,7 +542,7 @@ export class Table implements BlockTool {
 
   public static get toolbox(): ToolboxConfig {
     return {
-      icon: IconTable,
+      icon: IconTable20,
       titleKey: 'tools.table.title',
       searchTerms: ['table', 'grid', 'spreadsheet'],
       searchTermKeys: ['table', 'grid', 'spreadsheet'],
@@ -549,6 +553,11 @@ export class Table implements BlockTool {
 
   public static get isReadOnlySupported(): boolean {
     return true;
+  }
+
+  /** The tint fits the grid (table-selection-tint.ts), so it takes the grid's corners. */
+  public static get frameRadius(): string {
+    return 'var(--blok-radius-table)';
   }
 
   /**
@@ -619,6 +628,8 @@ export class Table implements BlockTool {
     const sc = document.createElement('div');
 
     sc.setAttribute('data-blok-table-scroll', '');
+    // The + and drag handles ride this scroll (main.css).
+    sc.setAttribute(DATA_ATTR.toolbarScroller, '');
     sc.tabIndex = 0;
 
     const grid = this.gridElement;
@@ -679,11 +690,16 @@ export class Table implements BlockTool {
     const sc = document.createElement('div');
 
     sc.setAttribute('data-blok-table-scroll', '');
+    sc.setAttribute(DATA_ATTR.toolbarScroller, '');
     sc.tabIndex = 0;
     sc.classList.add(...SCROLL_OVERFLOW_CLASSES);
     sc.appendChild(gridEl);
     wrapper.appendChild(sc);
     this.scrollContainer = sc;
+    this.bleedCleanup?.();
+    this.bleedCleanup = watchTableBleed(wrapper);
+    this.tintCleanup?.();
+    this.tintCleanup = watchTableTint(wrapper, sc);
 
     if (!this.readOnly) {
       const overlay = document.createElement('div');
@@ -759,7 +775,7 @@ export class Table implements BlockTool {
 
     return [
       {
-        icon: IconHeaderRow,
+        icon: IconHeaderRow20,
         title: i18n.t('tools.table.headerRow'),
         name: 'table-heading-row',
         // A switch: it toggles in place and the menu stays open (Notion U161).
@@ -767,7 +783,7 @@ export class Table implements BlockTool {
         onActivate: (): void => this.toggleHeadingRow(),
       },
       {
-        icon: IconHeaderColumn,
+        icon: IconHeaderColumn20,
         title: i18n.t('tools.table.headerColumn'),
         name: 'table-heading-column',
         // A switch: it toggles in place and the menu stays open (Notion U161).
@@ -775,14 +791,14 @@ export class Table implements BlockTool {
         onActivate: (): void => this.toggleHeadingColumn(),
       },
       {
-        icon: IconCollapseFullscreen,
+        icon: IconCollapseFullscreen20,
         title: i18n.t('tools.table.fitToPageWidth'),
         name: 'table-fit-to-page-width',
         closeOnActivate: true,
         onActivate: (): void => this.fitToPageWidth(),
       },
       {
-        icon: IconExpandFullscreen,
+        icon: IconExpandFullscreen20,
         title: i18n.t('tools.table.fullWidth'),
         name: 'table-full-width',
         isActive: this.model.stretched,
@@ -790,20 +806,20 @@ export class Table implements BlockTool {
         onActivate: (): void => this.toggleFullWidth(),
       },
       {
-        icon: IconExpandDiagonal,
+        icon: IconExpandDiagonal20,
         title: i18n.t('tools.table.openFullScreen'),
         name: 'table-open-fullscreen',
         closeOnActivate: true,
         onActivate: (): void => this.fullscreen.open(),
       },
       {
-        icon: IconTextSizeLarge,
+        icon: IconTextSizeLarge20,
         title: i18n.t('tools.table.textSize'),
         name: 'table-text-size',
         children: {
           items: [
             {
-              icon: IconTextSizeSmall,
+              icon: IconTextSizeSmall20,
               title: i18n.t('tools.table.compactText'),
               name: 'table-text-compact',
               isActive: this.model.textSize === 'compact',
@@ -811,7 +827,7 @@ export class Table implements BlockTool {
               onActivate: (): void => this.setTextSize('compact'),
             },
             {
-              icon: IconTextSizeLarge,
+              icon: IconTextSizeLarge20,
               title: i18n.t('tools.table.comfortableText'),
               name: 'table-text-comfortable',
               isActive: this.model.textSize === 'comfortable',
@@ -1112,16 +1128,20 @@ export class Table implements BlockTool {
   }
 
   /**
-   * Moves ghost children to the root right after the table: a repair written
-   * to the doc, not an undo step of its own.
+   * Moves ghost children out of the table to right after it, under the
+   * table's own parent (the root only when the table is at the root), so a
+   * table in a toggle keeps them in the toggle. A repair written to the doc,
+   * not an undo step of its own.
    */
   private promoteGhostChildren(ids: string[]): void {
     if (ids.length === 0) {
       return;
     }
 
+    const tableParentId = this.blockId === undefined ? null : this.api.blocks.getById(this.blockId)?.parentId ?? null;
+
     // Last first: each one lands right after the table, so order is kept.
-    const promote = (): void => [...ids].reverse().forEach(id => this.api.blocks.setBlockParent(id, null));
+    const promote = (): void => [...ids].reverse().forEach(id => this.api.blocks.setBlockParent(id, tableParentId));
 
     if (this.api.blocks.transactWithoutCapture) {
       this.api.blocks.transactWithoutCapture(promote);
@@ -1589,6 +1609,10 @@ export class Table implements BlockTool {
 
   public destroy(): void {
     this.fullscreen.destroy();
+    this.bleedCleanup?.();
+    this.bleedCleanup = null;
+    this.tintCleanup?.();
+    this.tintCleanup = null;
     this.unregisterRestrictedTools?.();
     this.unregisterRestrictedTools = null;
 

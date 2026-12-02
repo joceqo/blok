@@ -1,7 +1,7 @@
 import type { AgentThinkingLevel } from '../../../../types/api';
 import { PopoverEvent } from '../../../../types/utils/popover/popover-event';
 import { DATA_ATTR } from '../../constants/data-attributes';
-import { IconArrowUp, IconCheck, IconPlayerSpeed, IconRose, IconUndo } from '../../icons';
+import { IconArrowUp16, IconCheck20, IconCheck16, IconPlayerSpeed20, IconRose20, IconUndo16 } from '../../icons';
 import { generateBlockId } from '../../utils/id-generator';
 import { loadSheet } from '../../utils/lazy-styles';
 import { PopoverDesktop } from '../../utils/popover';
@@ -278,8 +278,8 @@ export class AssistantBar {
     const icon = build('span', { [ATTR.icon]: '', 'aria-hidden': 'true' });
     const field = build('div', { [ATTR.field]: '' });
 
-    headIcon.innerHTML = IconRose;
-    icon.innerHTML = IconRose;
+    headIcon.innerHTML = IconRose20;
+    icon.innerHTML = IconRose20;
     addLight(headIcon);
     addLight(icon);
     this.field = build('textarea', {
@@ -305,7 +305,7 @@ export class AssistantBar {
     answer.append(this.summary, this.alert, this.approval);
 
     this.send = build('button', { type: 'button', [ATTR.send]: '', 'aria-label': t('assistant.send') });
-    this.send.innerHTML = IconArrowUp;
+    this.send.innerHTML = IconArrowUp16;
     this.stop = this.iconButton(ATTR.stop, `<span ${ATTR.stopGlyph} aria-hidden="true"></span>`, t('assistant.stop'));
     this.thinking = build('button', {
       type: 'button',
@@ -314,10 +314,10 @@ export class AssistantBar {
       'aria-haspopup': 'menu',
       'aria-expanded': 'false',
     });
-    this.thinking.innerHTML = IconPlayerSpeed;
+    this.thinking.innerHTML = IconPlayerSpeed20;
     this.thinking.hidden = true;
-    this.undo = this.labelledButton(ATTR.undo, IconUndo, t('assistant.discard'));
-    this.keep = this.labelledButton(ATTR.keep, IconCheck, t('assistant.keep'));
+    this.undo = this.labelledButton(ATTR.undo, IconUndo16, t('assistant.discard'));
+    this.keep = this.labelledButton(ATTR.keep, IconCheck16, t('assistant.keep'));
     this.resume = build('button', { type: 'button', [ATTR.button]: '', [ATTR.continue]: '' });
     this.resume.textContent = t('assistant.continue');
     this.insert = build('button', { type: 'button', [ATTR.button]: '', [ATTR.insert]: '' });
@@ -720,7 +720,7 @@ export class AssistantBar {
       items: view.levels.map((level) => ({
         title: this.t(`assistant.thinking.${level}`),
         name: level,
-        trailingIcon: level === view.current ? IconCheck : undefined,
+        trailingIcon: level === view.current ? IconCheck20 : undefined,
         // One toggle group makes the rows a radio group, so assistive tech hears which is chosen.
         toggle: 'thinking',
         isActive: level === view.current,

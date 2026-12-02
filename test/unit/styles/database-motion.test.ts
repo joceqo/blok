@@ -209,38 +209,11 @@ describe('side peek', () => {
     expect(body(outsideReducedMotion, '[dir="rtl"] [data-blok-database-drawer]')).toContain('transform: translateX(-100%)');
   });
 
-  it('narrows the page beside it over the same 200ms', () => {
-    // The host is the editor wrapper; its `all: initial !important` reset beats anything weaker.
-    const host = body(outsideReducedMotion, '[data-blok-interface=blok][data-blok-database-peek]');
-
-    expect(host).toContain('padding-inline-end: var(--_blok-peek-inset, 0px) !important');
-    expect(host).toContain('transition: padding-inline-end 200ms ease !important');
-    expect(host).not.toContain('inset-inline-start');
-  });
-
-  it('keeps the database toolbar of the narrowed page clear of the peek, but not one inside the peek', () => {
-    const bar = body(outsideReducedMotion, '[data-blok-database-peek] [data-blok-database-view-bar]:not([data-blok-database-drawer] *)');
-
-    expect(bar).toContain('margin-inline-end: var(--_blok-peek-gap, 0px)');
-    expect(bar).toContain('transition: margin-inline-end 200ms ease');
-  });
-
-  // peek-top.png: with one view the toolbar sits in the title row, and New ⌄ still ends 24px short of the peek.
-  it('keeps a one-view title row toolbar clear of the peek too, and still under reduced motion', () => {
-    const row = '[data-blok-database-peek] [data-blok-database-title-row][data-single-view]:not([data-blok-database-drawer] *)';
-
-    expect(body(outsideReducedMotion, row)).toContain('margin-inline-end: var(--_blok-peek-gap, 0px)');
-    expect(body(outsideReducedMotion, row)).toContain('transition: margin-inline-end 200ms ease');
-    expect(body(reducedMotion, row)).toContain('transition: none');
-  });
-
-  it('lets the page follow a resize drag at once', () => {
-    expect(body(outsideReducedMotion, '[data-blok-interface=blok][data-blok-database-peek][data-blok-database-peek-resizing]'))
-      .toContain('transition: none !important');
-  });
-
-  it('has no pan scrollbar', () => {
-    expect(database).not.toContain('data-blok-database-peek-scrollbar');
+  // The side peek floats over the page: it is `position: fixed` with its own z-index, so no
+  // rule narrows or offsets the page, and opening a row reflows nothing.
+  it('never narrows nor offsets the page beside the peek', () => {
+    expect(database).not.toContain('--_blok-peek-inset');
+    expect(database).not.toContain('--_blok-peek-gap');
     expect(database).not.toContain('--_blok-peek-offset');
   });
 
@@ -266,10 +239,8 @@ describe('side peek', () => {
     expect(database).not.toMatch(/\[data-blok-database-table-row\][^{}]*::before \{[^}]*transition-delay/);
   });
 
-  it('neither slides nor narrows gradually under reduced motion', () => {
+  it('does not slide under reduced motion', () => {
     expect(body(reducedMotion, '[data-blok-database-drawer]')).toContain('transition: none');
-    expect(body(reducedMotion, '[data-blok-interface=blok][data-blok-database-peek]')).toContain('transition: none !important');
-    expect(body(reducedMotion, '[data-blok-database-peek] [data-blok-database-view-bar]:not([data-blok-database-drawer] *)')).toContain('transition: none');
   });
 });
 
@@ -357,13 +328,13 @@ describe('database toolbar search', () => {
 describe('database Locked button', () => {
   const LOCK = '[data-blok-database-view-toolbar] > [data-blok-database-lock-badge]';
 
-  it('is a 24px text button with a 20px glyph, radius 4, padding 0 6 and gap 4', () => {
+  it('is a 24px text button with a 20px glyph, radius 6, padding 0 6 and gap 4', () => {
     const rest = lastBody(database, LOCK);
 
     expect(rest).toContain('height: 24px');
     expect(rest).toContain('padding: 0 var(--blok-space-1-5)');
     expect(rest).toContain('gap: var(--blok-space-1)');
-    expect(rest).toContain('border-radius: var(--blok-radius-control-sm)');
+    expect(rest).toContain('border-radius: var(--blok-radius-control)');
     expect(rest).toContain('transition: background-color 0.02s ease-in');
     expect(lastBody(database, `${LOCK} svg`)).toContain('width: 20px');
     expect(lastBody(database, `${LOCK} svg`)).toContain('height: 20px');

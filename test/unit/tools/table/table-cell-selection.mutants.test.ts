@@ -72,19 +72,6 @@ vi.mock('../../../../src/tools/table/table-cell-color-picker', () => ({
   },
 }));
 
-/** The options the pill menu's placement picker was built with. */
-const placementPickerState = vi.hoisted(() => ({
-  lastOptions: null as null | Record<string, unknown>,
-}));
-
-vi.mock('../../../../src/tools/table/table-cell-placement-picker', () => ({
-  createCellPlacementPicker: (options: Record<string, unknown>) => {
-    placementPickerState.lastOptions = options;
-
-    return { element: document.createElement('div') };
-  },
-}));
-
 /** Flipped per test so the pointerup branch on an inner cross-host range is reachable. */
 const crossHost = vi.hoisted(() => ({ active: false }));
 
@@ -115,7 +102,6 @@ vi.mock('../../../../src/components/utils/caret', () => ({
 import type { CellMark, FillDirection, SelectionRange } from '../../../../src/tools/table/table-cell-selection';
 import { TableCellSelection } from '../../../../src/tools/table/table-cell-selection';
 import { setGridBusy } from '../../../../src/tools/table/table-grid-busy';
-import { MODIFIER_KEY } from '../../../../src/components/constants';
 
 const mockI18n = {
   t: (key: string): string => key,
@@ -2392,14 +2378,14 @@ describe('TableCellSelection — mutation gaps', () => {
       expect(overlay?.style.position).toBe('absolute');
       expect(overlay?.style.pointerEvents).toBe('none');
       expect(overlay?.style.boxSizing).toBe('border-box');
-      expect(overlay?.style.borderRadius).toBe('var(--blok-radius-mark)');
-      expect(overlay?.style.border).toBe('2px solid rgb(59, 130, 246)');
+      expect(overlay?.style.borderRadius).toBe('var(--blok-radius-control-lg)');
+      expect(overlay?.style.border).toBe('2px solid var(--blok-table-accent)');
       expect(pill?.getAttribute('data-blok-table-cell-menu')).toBe('');
       expect(pill?.getAttribute('contenteditable')).toBe('false');
       expect(pill?.style.pointerEvents).toBe('auto');
       expect(pill?.style.transform).toBe('translate(-50%, -50%)');
-      expect(pill?.style.height).toBe('20px');
-      expect(pill?.style.width).toBe('4px');
+      expect(pill?.style.height).toBe('8px');
+      expect(pill?.style.width).toBe('2px');
     });
 
     it('draws the pill menu dots as a cropped three-dot glyph', () => {
@@ -2798,38 +2784,18 @@ describe('TableCellSelection — mutation gaps', () => {
       (item?.onActivate as () => void)();
     };
 
-    it('offers only copy and clear when nothing else is wired up', () => {
+    it('offers only clear when nothing else is wired up', () => {
       openMenu();
 
-      expect(itemTitles()).toStrictEqual([
-        'tools.table.copySelection',
-        'tools.table.clearSelection',
-      ]);
+      expect(itemTitles()).toStrictEqual(['tools.table.clearSelection']);
     });
 
-    it('labels copy with the platform modifier and closes on activate', () => {
-      const onCopyViaButton = vi.fn();
-
-      openMenu({ onCopyViaButton });
-
-      const copy = itemNamed('tools.table.copySelection');
-
-      expect(copy?.secondaryLabel).toBe(MODIFIER_KEY === 'Meta' ? '⌘C' : 'Ctrl+C');
-      expect(copy?.closeOnActivate).toBe(true);
-      expect(copy?.icon).toBeDefined();
-
-      activate('tools.table.copySelection');
-
-      expect(onCopyViaButton).toHaveBeenCalledTimes(1);
-      expect(onCopyViaButton.mock.calls[0][0]).toHaveLength(2);
-    });
-
-    it('labels clear with Del and clears both content and selection', () => {
+    it('shows clear without a shortcut hint and clears both content and selection', () => {
       const onClearContent = vi.fn();
 
       openMenu({ onClearContent });
 
-      expect(itemNamed('tools.table.clearSelection')?.secondaryLabel).toBe('Del');
+      expect(itemNamed('tools.table.clearSelection')?.secondaryLabel).toBeUndefined();
 
       activate('tools.table.clearSelection');
 
@@ -2919,57 +2885,6 @@ describe('TableCellSelection — mutation gaps', () => {
       expect(focusActiveSwatch).toHaveBeenCalledTimes(1);
     });
 
-    it('adds a placement entry only when a placement handler exists', () => {
-      openMenu();
-
-      expect(itemNamed('tools.table.placement')).toBeUndefined();
-
-      openMenu({ onPlacementChange: vi.fn() });
-
-      const children = itemNamed('tools.table.placement')?.children as {
-        items: Array<{ type: string }>;
-        isFlippable: boolean;
-      };
-
-      expect(children.items).toHaveLength(1);
-      expect(children.items[0].type).toBe('html');
-      expect(children.isFlippable).toBe(false);
-    });
-
-    it('seeds the placement picker from the origin cell', () => {
-      openMenu(
-        {
-          onPlacementChange: vi.fn(),
-          getCellPlacement: (row, col) => (row === 1 && col === 1 ? 'bottom-right' : 'top-left'),
-        },
-        { minRow: 1, maxRow: 1, minCol: 1, maxCol: 1 }
-      );
-
-      expect(placementPickerState.lastOptions?.currentPlacement).toBe('bottom-right');
-    });
-
-    it('leaves the placement unset when no probe is wired up', () => {
-      openMenu({ onPlacementChange: vi.fn() });
-
-      expect(placementPickerState.lastOptions?.currentPlacement).toBeUndefined();
-    });
-
-    it('applies a picked placement to every selected cell', () => {
-      const onPlacementChange = vi.fn();
-
-      openMenu({ onPlacementChange });
-
-      const options = placementPickerState.lastOptions as {
-        onPlacementSelect: (placement: string) => void;
-      };
-
-      options.onPlacementSelect('middle-center');
-
-      expect(onPlacementChange).toHaveBeenCalledTimes(1);
-      expect(onPlacementChange.mock.calls[0][0]).toHaveLength(2);
-      expect(onPlacementChange.mock.calls[0][1]).toBe('middle-center');
-    });
-
     it('offers merge for a multi-cell rectangle and merges it', () => {
       const onMergeCells = vi.fn();
 
@@ -3017,7 +2932,7 @@ describe('TableCellSelection — mutation gaps', () => {
 
       activate('tools.table.splitCell');
 
-      expect(onSplitCell).toHaveBeenCalledWith(0, 0);
+      expect(onSplitCell).toHaveBeenCalledWith({ minRow: 0, maxRow: 1, minCol: 0, maxCol: 1 });
       expect(selection.getSelectedRange()).toBeNull();
     });
 
@@ -3030,10 +2945,10 @@ describe('TableCellSelection — mutation gaps', () => {
       expect(itemNamed('tools.table.splitCell')).toBeUndefined();
     });
 
-    it('hides split for a multi-cell rectangle whose origin is merged', () => {
+    it('offers split for a multi-cell rectangle that holds a merge', () => {
       openMenu({ onSplitCell: vi.fn(), isMergedCell: () => true });
 
-      expect(itemNamed('tools.table.splitCell')).toBeUndefined();
+      expect(itemNamed('tools.table.splitCell')).toBeDefined();
     });
 
     it('hides split without a split handler', () => {
@@ -3065,13 +2980,13 @@ describe('TableCellSelection — mutation gaps', () => {
 
       pill.dispatchEvent(new MouseEvent('mouseenter'));
 
-      expect(pill.style.width).toBe('16px');
+      expect(pill.style.width).toBe('12px');
       expect(svg.classList.contains('opacity-100')).toBe(true);
       expect(svg.classList.contains('opacity-0')).toBe(false);
 
       pill.dispatchEvent(new MouseEvent('mouseleave'));
 
-      expect(pill.style.width).toBe('4px');
+      expect(pill.style.width).toBe('2px');
       expect(svg.classList.contains('opacity-0')).toBe(true);
       expect(svg.classList.contains('opacity-100')).toBe(false);
     });
@@ -3091,11 +3006,11 @@ describe('TableCellSelection — mutation gaps', () => {
       const pill = paintSingleCell();
 
       sendPointer('pointerdown', pill);
-      expect(pill.style.width).toBe('16px');
+      expect(pill.style.width).toBe('12px');
 
       pill.dispatchEvent(new MouseEvent('mouseleave'));
 
-      expect(pill.style.width).toBe('16px');
+      expect(pill.style.width).toBe('12px');
     });
 
     it('dismisses an open menu when the user clicks away', () => {
@@ -4258,7 +4173,7 @@ describe('TableCellSelection — mutation gaps', () => {
       expect(selection.getSelectedRange()).toBeNull();
     });
 
-    it('activates the menu entries that have no handlers', () => {
+    it('activates the clear entry with no handler', () => {
       grid = createPlainGrid();
       mockRects(grid, PAINT_ROW_HEIGHT, 2, 2);
       selection = makeSelection();
@@ -4266,7 +4181,6 @@ describe('TableCellSelection — mutation gaps', () => {
       openPillMenu(grid);
 
       expect(() => {
-        (itemNamed('tools.table.copySelection')?.onActivate as () => void)();
         (itemNamed('tools.table.clearSelection')?.onActivate as () => void)();
       }).not.toThrow();
     });
@@ -4348,7 +4262,7 @@ describe('TableCellSelection — mutation gaps', () => {
     const openMenu = (): HTMLElement => {
       grid = createPlainGrid();
       mockRects(grid, PAINT_ROW_HEIGHT, 2, 2);
-      selection = makeSelection({ onPlacementChange: vi.fn() });
+      selection = makeSelection();
       selection.selectRange({ minRow: 0, maxRow: 0, minCol: 0, maxCol: 1 });
       openPillMenu(grid);
 
@@ -4360,12 +4274,6 @@ describe('TableCellSelection — mutation gaps', () => {
 
       expect(popoverState.params?.trigger).toBe(pill);
       expect(popoverState.params?.flippable).toBe(true);
-    });
-
-    it('names the placement entry', () => {
-      openMenu();
-
-      expect(itemNamed('tools.table.placement')?.name).toBe('cellPlacement');
     });
 
     it('closes the menu when clear is activated', () => {
@@ -4392,7 +4300,7 @@ describe('TableCellSelection — mutation gaps', () => {
       (popoverState.closed as () => void)();
 
       expect(popoverState.destroyed).toBe(1);
-      expect(pill.style.width).toBe('4px');
+      expect(pill.style.width).toBe('2px');
     });
 
     it('keeps the pill press away from the document listeners', () => {
@@ -5169,7 +5077,6 @@ describe('TableCellSelection — mutation gaps', () => {
       );
 
       expect(itemTitles()).toStrictEqual([
-        'tools.table.copySelection',
         'tools.table.clearSelection',
       ]);
     });
@@ -5183,17 +5090,11 @@ describe('TableCellSelection — mutation gaps', () => {
 
       expect(itemTitles()).toStrictEqual([
         'tools.table.mergeCells',
-        'tools.table.copySelection',
         'tools.table.clearSelection',
       ]);
     });
 
-    /**
-     * A rectangle the user dragged across two rows is not a single cell, so the
-     * merged cell inside it must not offer Split — the gesture would undo a
-     * merge the user only brushed past.
-     */
-    it('offers no split entry for a dragged rectangle that merely contains a merge', () => {
+    it('offers a split entry for a dragged rectangle that only partly holds a merge', () => {
       grid = createGrid(3, 3);
       mockRects(grid, PAINT_ROW_HEIGHT, 3, 3);
       selection = makeSelection({
@@ -5216,7 +5117,7 @@ describe('TableCellSelection — mutation gaps', () => {
       openPillMenu(grid);
 
       expect(itemTitles()).toStrictEqual([
-        'tools.table.copySelection',
+        'tools.table.splitCell',
         'tools.table.clearSelection',
       ]);
     });
@@ -5230,7 +5131,6 @@ describe('TableCellSelection — mutation gaps', () => {
 
       expect(itemTitles()).toStrictEqual([
         'tools.table.splitCell',
-        'tools.table.copySelection',
         'tools.table.clearSelection',
       ]);
     });

@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as icons from '../../../../src/components/icons';
 
-const entries = Object.entries(icons).filter(
+const entries = Object.entries<unknown>(icons).filter(
   (entry): entry is [string, string] => entry[0].startsWith('Icon') && typeof entry[1] === 'string'
 );
 
-const overlays = new Set([
-  'IconImageBroken', 'IconUploadFailed', 'IconLinkExternal', 'IconArrowDownLine',
-]);
+/** Rules name an icon by its 20 drawing, `Icon<Name>20`, and apply to its `Icon<Name>16` too. */
+const baseName = (name: string): string => name.replace(/16$/, '20');
 
 const parse = (markup: string): SVGSVGElement => {
   const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
@@ -83,7 +82,7 @@ describe('Blok Line authoring contract', () => {
 
   it.each(entries)('%s keeps its intrinsic grid and decorative accessibility', (name, markup) => {
     const svg = parse(markup);
-    const grid = overlays.has(name) ? 24 : 20;
+    const grid = name.endsWith('16') ? 16 : 20;
 
     expect(svg.getAttribute('viewBox')).toBe(`0 0 ${grid} ${grid}`);
     expect(svg.getAttribute('aria-hidden')).toBe('true');
@@ -101,23 +100,32 @@ describe('Blok Line authoring contract', () => {
     }
   });
 
-  it.each(entries)('%s uses the Keyline weight: 1.25 on the 20 grid, 1.5 on 24-grid overlays and the emoji category row', (name, markup) => {
+  it.each(entries)('%s uses the one Keyline weight, 1.25, on both canvases', (name, markup) => {
     const svg = parse(markup);
     const widths = [svg, ...svg.querySelectorAll('[stroke-width]')]
       .map(node => node.getAttribute('stroke-width'))
       .filter((width): width is string => width !== null)
       .map(Number);
-    // The emoji picker's category row is read at 18-20 px only; 1.25 smudges there.
-    const allowed = overlays.has(name) || name.startsWith('IconEmojiNav') ? [1.5] : [1.25];
+    // A toggle heading fits a triangle, an H and a digit in 16 units; the digit is drawn lighter to stay open.
+    const allowed = /^IconToggleH[1-6]16$/.test(name) ? [1.25, 1.1] : [1.25];
+
+    // The block toolbar plus is Notion's, line and all (USER, 2026-12-01).
+    if (name === 'IconBlockAdd20' || name === 'IconBlockAdd16') {
+      allowed.push(1.32);
+    }
 
     const solidControls = [
-      'IconMenu', 'IconRowGrip', 'IconDotsHorizontal', 'IconPlacement',
-      'IconPlayerPlay', 'IconPlayerPause', 'IconPlayerBackward', 'IconPlayerForward',
+      'IconMenu20', 'IconBlockHandle20', 'IconRowGrip20', 'IconDotsHorizontal20', 'IconPlacement',
+      'IconPlayerPlay20', 'IconPlayerPause20', 'IconPlayerBackward20', 'IconPlayerForward20',
       // Quotation marks are printed punctuation; an outline reads as the digits "66".
-      'IconQuote',
+      'IconQuote20',
+      // The reference table menu marks Clear contents with a solid disc.
+      'IconClearContentsFilled20',
+      // Table grip and cell-menu dots, sized from the reference.
+      'IconTableGripDots20', 'IconTableCellMenuDots20',
     ];
 
-    if (!solidControls.includes(name)) {
+    if (!solidControls.includes(baseName(name))) {
       expect(widths.length, `${name}: outlines must not become solid silhouettes`).toBeGreaterThan(0);
     }
 
@@ -127,23 +135,23 @@ describe('Blok Line authoring contract', () => {
   });
 
   it('uses rotationally equivalent disclosure chevrons', () => {
-    const right = pointsOf(icons.IconChevronRight);
+    const right = pointsOf(icons.IconChevronRight20);
 
     expect(right).toEqual([[8.25, 6.5], [11.75, 10], [8.25, 13.5]]);
     // Left mirrors right across x 10; down is right turned a quarter about (10, 10).
-    expect(sorted(pointsOf(icons.IconChevronLeft))).toEqual(sorted(right.map(([x, y]) => [20 - x, y])));
-    expect(sorted(pointsOf(icons.IconChevronDown))).toEqual(sorted(right.map(([x, y]) => [20 - y, x])));
+    expect(sorted(pointsOf(icons.IconChevronLeft20))).toEqual(sorted(right.map(([x, y]) => [20 - x, y])));
+    expect(sorted(pointsOf(icons.IconChevronDown20))).toEqual(sorted(right.map(([x, y]) => [20 - y, x])));
   });
 
   it('rounds the exposed ends of the rear copy sheet', () => {
-    const path = parse(icons.IconCopy).querySelector('path');
+    const path = parse(icons.IconCopy20).querySelector('path');
 
     expect(path?.getAttribute('stroke-linecap')).toBe('round');
-    expect(parse(icons.IconCopy).querySelector('rect')?.getAttribute('rx')).toBe('2');
+    expect(parse(icons.IconCopy20).querySelector('rect')?.getAttribute('rx')).toBe('2');
   });
 
   it('keeps a full stroke of space between the trash ribs and body', () => {
-    const svg = parse(icons.IconTrash);
+    const svg = parse(icons.IconTrash20);
     const body = svg.querySelector(':scope > path');
     const ribs = svg.querySelector(':scope > path:last-of-type');
 

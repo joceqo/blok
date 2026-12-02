@@ -2,7 +2,7 @@ import {shellText} from '../shell-i18n';
 import {useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {openModalDialog} from '@blok/modal-dialog';
-import {IconCross} from '../../../src/components/icons';
+import {IconCross20} from '../../../src/components/icons';
 
 export function TeamspaceDialog({title, variant, children, onClose, busy = false}: {
   title: string; variant: 'editor' | 'invite' | 'detail'; children: ReactNode; onClose(): void; busy?: boolean;
@@ -29,7 +29,7 @@ export function TeamspaceDialog({title, variant, children, onClose, busy = false
   }, [surface, variant]);
   useLayoutEffect(() => {surface.setAttribute('aria-label', title);}, [surface, title]);
   return <><span ref={anchor} hidden/>{createPortal(<>
-    <button type="button" className="teamspace-close" aria-label={shellText("Fermer la fenêtre")} disabled={busy} onClick={onClose} dangerouslySetInnerHTML={{__html: IconCross}}/>
+    <button type="button" className="teamspace-close" aria-label={shellText("Fermer la fenêtre")} disabled={busy} onClick={onClose} dangerouslySetInnerHTML={{__html: IconCross20}}/>
     {children}
   </>, surface)}</>;
 }

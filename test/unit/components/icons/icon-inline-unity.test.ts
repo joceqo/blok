@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
-  IconBold,
-  IconItalic,
-  IconUnderline,
-  IconClearFormat,
-  IconLink,
-  IconStrikethrough,
-  IconCode,
-  IconEquation,
-  IconSuperscript,
-  IconSubscript,
-  IconH2,
+  IconBold20,
+  IconItalic20,
+  IconUnderline20,
+  IconClearFormat20,
+  IconLink20,
+  IconStrikethrough20,
+  IconCode20,
+  IconEquation20,
+  IconSuperscript20,
+  IconSubscript20,
+  IconH220,
 } from '../../../../src/components/icons';
 
 type Point = { x: number; y: number };
@@ -143,20 +143,23 @@ const boxOf = (points: Point[]): Box => {
 
 // Keyline coordinates snap to 0.25, so curved ink may miss a keyline by up to one step.
 const SNAP = 0.25;
-const CAP = 4.5;
-const BASELINE = 15.5;
+const CAP = 4;
+const BASELINE = 16;
+// Lone letters fill the box; the heading H and the digits keep the shorter band.
+const LETTER_CAP = 3.5;
+const LETTER_BASELINE = 16.5;
 
 const INLINE_ICONS = {
-  IconBold,
-  IconItalic,
-  IconUnderline,
-  IconClearFormat,
-  IconLink,
-  IconStrikethrough,
-  IconCode,
-  IconEquation,
-  IconSuperscript,
-  IconSubscript,
+  IconBold20,
+  IconItalic20,
+  IconUnderline20,
+  IconClearFormat20,
+  IconLink20,
+  IconStrikethrough20,
+  IconCode20,
+  IconEquation20,
+  IconSuperscript20,
+  IconSubscript20,
 };
 
 const svgOf = (icon: string): Document => new DOMParser().parseFromString(icon, 'image/svg+xml');
@@ -185,24 +188,24 @@ describe('inline-toolbar icon unity', () => {
     }
   });
 
-  it.each(Object.entries({ IconBold, IconItalic, IconUnderline, IconStrikethrough }))(
-    '%s sits on the shared cap line (y4.5) and baseline (y15.5)',
+  it.each(Object.entries({ IconBold20, IconItalic20, IconUnderline20, IconStrikethrough20 }))(
+    '%s sits on the shared letter cap line (y3.5) and baseline (y16.5)',
     (_name, icon) => {
       const box = boxOf(dsOf(icon).flatMap(inkOf));
 
-      expect(box.top).toBeCloseTo(CAP, 10);
-      expect(box.bottom).toBeCloseTo(BASELINE, 10);
+      expect(box.top).toBeCloseTo(LETTER_CAP, 10);
+      expect(box.bottom).toBeCloseTo(LETTER_BASELINE, 10);
     },
   );
 
-  it('the T of clear-format sits on the shared cap line and baseline', () => {
-    const box = boxOf(inkOf(dsOf(IconClearFormat)[0]));
+  it('the T of clear-format sits on the shared letter cap line and baseline', () => {
+    const box = boxOf(inkOf(dsOf(IconClearFormat20)[0]));
 
-    expect([box.top, box.bottom]).toStrictEqual([CAP, BASELINE]);
+    expect([box.top, box.bottom]).toStrictEqual([LETTER_CAP, LETTER_BASELINE]);
   });
 
   it('symbol outlines stay centred on (10,10) inside the letterform band', () => {
-    for (const icon of [IconCode, IconEquation]) {
+    for (const icon of [IconCode20, IconEquation20]) {
       const points = inkOf(dsOf(icon)[0]);
       const box = boxOf(points);
 
@@ -217,22 +220,22 @@ describe('inline-toolbar icon unity', () => {
     }
   });
 
-  it('the small × subglyphs of Tx and √x are the same 3.5-unit glyph', () => {
-    for (const icon of [IconClearFormat, IconEquation]) {
-      const box = lastBox(icon);
+  it('the small × of Tx is a 4.5-unit square on the letter baseline, the × of √x a 4-unit square', () => {
+    const clear = lastBox(IconClearFormat20);
+    const root = lastBox(IconEquation20);
 
-      expect(box.right - box.left).toBe(3.5);
-      expect(box.bottom - box.top).toBe(3.5);
-    }
+    expect([clear.right - clear.left, clear.bottom - clear.top]).toStrictEqual([4.5, 4.5]);
+    expect(clear.bottom).toBe(LETTER_BASELINE);
+    expect([root.right - root.left, root.bottom - root.top]).toStrictEqual([4, 4]);
   });
 
-  it('sup/sub × crosses are the same 6.5-unit glyph, one on the baseline, one under the cap', () => {
-    const sup = boxOf(inkOf(dsOf(IconSuperscript)[0]));
-    const sub = boxOf(inkOf(dsOf(IconSubscript)[0]));
+  it('sup/sub × crosses are the same 6-unit glyph, one on the baseline, one under the cap', () => {
+    const sup = boxOf(inkOf(dsOf(IconSuperscript20)[0]));
+    const sub = boxOf(inkOf(dsOf(IconSubscript20)[0]));
 
     for (const box of [sup, sub]) {
-      expect(box.right - box.left).toBe(6.5);
-      expect(box.bottom - box.top).toBe(6.5);
+      expect(box.right - box.left).toBe(6);
+      expect(box.bottom - box.top).toBe(6);
     }
     expect(sub.left).toBe(sup.left);
     expect(sup.bottom).toBe(BASELINE);
@@ -240,9 +243,9 @@ describe('inline-toolbar icon unity', () => {
   });
 
   it('the ²/₂ digits are the heading digit 2, moved up or kept in place', () => {
-    const source = inkOf(dsOf(IconH2).at(-1) ?? '');
-    const sup = inkOf(dsOf(IconSuperscript).at(-1) ?? '');
-    const sub = inkOf(dsOf(IconSubscript).at(-1) ?? '');
+    const source = inkOf(dsOf(IconH220).at(-1) ?? '');
+    const sup = inkOf(dsOf(IconSuperscript20).at(-1) ?? '');
+    const sub = inkOf(dsOf(IconSubscript20).at(-1) ?? '');
     const lift = sup[0].y - source[0].y;
 
     expect(sup).toHaveLength(source.length);
@@ -258,8 +261,8 @@ describe('inline-toolbar icon unity', () => {
   });
 
   it('the ² hangs from the cap line and the ₂ stands on the baseline', () => {
-    expect(Math.abs(lastBox(IconSubscript).bottom - BASELINE)).toBeLessThanOrEqual(SNAP);
-    expect(Math.abs(lastBox(IconSuperscript).top - CAP)).toBeLessThanOrEqual(SNAP);
-    expect(lastBox(IconSuperscript).right).toBeLessThanOrEqual(17);
+    expect(Math.abs(lastBox(IconSubscript20).bottom - BASELINE)).toBeLessThanOrEqual(SNAP);
+    expect(Math.abs(lastBox(IconSuperscript20).top - CAP)).toBeLessThanOrEqual(SNAP);
+    expect(lastBox(IconSuperscript20).right).toBeLessThanOrEqual(17);
   });
 });

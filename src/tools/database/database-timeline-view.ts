@@ -46,7 +46,7 @@ import { createRowGutter } from './database-row-gutter';
 import { openNoDatePanel } from './database-no-date';
 import type { NoDateControl } from './database-no-date';
 import type { DatabasePanel } from './database-panel';
-import { IconArrowLeftSmall, IconArrowRightSmall, IconCalendar, IconChevronDoubleRight, IconChevronDown, IconChevronLeft, IconChevronRight, IconMenu, IconPlus } from '../../components/icons';
+import { IconChevronDown20, IconChevronLeft20, IconChevronRight20, IconArrowLeftSmall16, IconArrowRightSmall16, IconCalendar16, IconChevronDoubleRight16, IconMenu16, IconPlus16 } from '../../components/icons';
 
 export interface TimelineGroup {
   /** '' when the timeline is not grouped. */
@@ -389,14 +389,14 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
     toggle.setAttribute('data-blok-database-timeline-table-toggle', '');
     toggle.setAttribute('aria-pressed', String(shown));
     toggle.setAttribute('aria-label', this.t(shown ? 'tools.database.timelineHideTable' : 'tools.database.timelineShowTable'));
-    toggle.innerHTML = IconChevronDoubleRight;
+    toggle.innerHTML = IconChevronDoubleRight16;
     if (this.options.tableSwapped === true) {
       const out = document.createElement('span');
 
       toggle.setAttribute('data-swapped', '');
       out.setAttribute('data-blok-database-timeline-toggle-out', '');
       out.setAttribute('aria-hidden', 'true');
-      out.innerHTML = IconChevronDoubleRight;
+      out.innerHTML = IconChevronDoubleRight16;
       toggle.appendChild(out);
     }
 
@@ -415,7 +415,7 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
     zoom.setAttribute('data-blok-database-timeline-zoom', '');
     zoom.setAttribute('aria-haspopup', 'menu');
     zoom.textContent = this.t(ZOOM_KEYS[this.zoom]);
-    zoom.insertAdjacentHTML('beforeend', IconChevronDown);
+    zoom.insertAdjacentHTML('beforeend', IconChevronDown20);
 
     const today = document.createElement('button');
 
@@ -442,7 +442,7 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
 
       manage.type = 'button';
       manage.setAttribute('data-blok-database-timeline-manage-calendar', '');
-      manage.innerHTML = IconCalendar;
+      manage.innerHTML = IconCalendar16;
       manage.append(calendar.label);
       // Its own listener: the root's click handling needs edit handlers, and read-only has none.
       manage.addEventListener('click', () => calendar.onClick());
@@ -450,9 +450,9 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
     }
     bar.append(
       zoom,
-      step('data-blok-database-timeline-prev', 'tools.database.timelinePrevious', IconChevronLeft),
+      step('data-blok-database-timeline-prev', 'tools.database.timelinePrevious', IconChevronLeft20),
       today,
-      step('data-blok-database-timeline-next', 'tools.database.timelineNext', IconChevronRight)
+      step('data-blok-database-timeline-next', 'tools.database.timelineNext', IconChevronRight20)
     );
 
     return bar;
@@ -551,7 +551,7 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
       cell.setAttribute('data-property-id', property.id);
       glyph.setAttribute('data-blok-database-timeline-table-header-icon', '');
       glyph.setAttribute('aria-hidden', 'true');
-      glyph.innerHTML = propertyTypeMeta(property.type).icon;
+      glyph.innerHTML = propertyTypeMeta(property.type).icon16;
       cell.append(glyph, property.name);
       header.appendChild(cell);
     }
@@ -571,7 +571,7 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
 
       add.type = 'button';
       add.setAttribute('data-blok-database-timeline-table-new', '');
-      add.innerHTML = IconPlus;
+      add.innerHTML = IconPlus16;
       add.append(this.t('tools.database.timelineNew'));
       panel.appendChild(add);
     }
@@ -753,7 +753,7 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
     }
     add.type = 'button';
     add.setAttribute('data-blok-database-timeline-new', '');
-    add.innerHTML = IconPlus;
+    add.innerHTML = IconPlus16;
     add.append(this.t('tools.database.timelineNew'));
 
     // notion-motion.md Round 24 §4 Timeline: a hovered lane shows a ghost bar at the pointer's day.
@@ -1177,7 +1177,7 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
 
       handle.setAttribute('data-blok-database-timeline-row-handle', '');
       handle.setAttribute('aria-hidden', 'true');
-      handle.innerHTML = IconMenu;
+      handle.innerHTML = IconMenu16;
       edge.appendChild(handle);
     }
     edge.appendChild(this.createOffscreenArrow('before'));
@@ -1204,7 +1204,7 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
     arrow.tabIndex = -1;
     arrow.setAttribute('data-blok-database-timeline-offscreen', side);
     arrow.setAttribute('aria-label', this.t(side === 'before' ? 'tools.database.timelineJumpBack' : 'tools.database.timelineJumpForward'));
-    arrow.innerHTML = side === 'before' ? IconArrowLeftSmall : IconArrowRightSmall;
+    arrow.innerHTML = side === 'before' ? IconArrowLeftSmall16 : IconArrowRightSmall16;
 
     return arrow;
   }
@@ -1267,7 +1267,7 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
       // Just past the end edge, so it never takes the resize zone.
       link.setAttribute('data-blok-database-timeline-link-handle', '');
       link.setAttribute('aria-hidden', 'true');
-      link.innerHTML = IconChevronRight;
+      link.innerHTML = IconChevronRight20;
       el.appendChild(link);
     }
 
@@ -1279,7 +1279,7 @@ export class DatabaseTimelineView implements DatabaseViewRenderer {
 
     chip.setAttribute('data-blok-database-timeline-bar-chip', side);
     chip.setAttribute('aria-hidden', 'true');
-    chip.innerHTML = side === 'start' ? IconArrowLeftSmall : IconArrowRightSmall;
+    chip.innerHTML = side === 'start' ? IconArrowLeftSmall16 : IconArrowRightSmall16;
 
     return chip;
   }

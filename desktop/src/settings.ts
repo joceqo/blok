@@ -6,7 +6,7 @@ import { footerIconPaths } from './components/shell/footer-icon-paths';
 import { mountSidebarInbox } from './sidebar/sidebar-inbox';
 import { mountFooterSurface, type FooterChoices } from './sidebar/sidebar-footer';
 import { createSidebarPreferences, type SidebarPreferences } from '../../src/shell/sidebar-preferences';
-import { IconBell, IconBuilding, IconCalendar, IconLibrary, IconDownload, IconSidebarRight, IconSliders, IconTrash } from '../../src/components/icons';
+import { IconBell20, IconBuilding20, IconCalendar20, IconLibrary20, IconDownload20, IconSidebarRight20, IconSliders20, IconTrash20 } from '../../src/components/icons';
 import {mountShellNavigationSettings} from './shell-navigation-settings';
 import {mountCalendarImportSettings} from './settings-calendar-import';
 import {openTeamspaces, type TeamPageNavigation} from './cloud/teamspaces';
@@ -330,9 +330,9 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
     ];
   };
   const destinationsItems = () => [
-      {name: 'library', icon: IconLibrary, title: shellText("Bibliothèque"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-library', {bubbles:true}))},
-      {name: 'calendar', icon: IconCalendar, title: shellText("Calendrier"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-agenda', {bubbles:true}))},
-      ...(currentWorkspace.kind === 'remote' ? [{name: 'trash', icon: IconTrash, title: shellText("Corbeille"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-trash', {bubbles:true}))}] : []),
+      {name: 'library', icon: IconLibrary20, title: shellText("Bibliothèque"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-library', {bubbles:true}))},
+      {name: 'calendar', icon: IconCalendar20, title: shellText("Calendrier"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-agenda', {bubbles:true}))},
+      ...(currentWorkspace.kind === 'remote' ? [{name: 'trash', icon: IconTrash20, title: shellText("Corbeille"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-trash', {bubbles:true}))}] : []),
     ];
   const openFooterPopup = (trigger: HTMLButtonElement): void => {
     const alreadyOpen = trigger.getAttribute('aria-expanded') === 'true';
@@ -551,16 +551,16 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
     initial.dataset.initial = Array.from(name)[0]?.toLocaleUpperCase();
     filterNav();
   }
-  tab('preferences',shellText("Préférences"),'settings','apparence thème clair sombre contraste entrée conversation',IconSliders);
-  if (client) tab('notifications',shellText("Notifications"),'help','boîte de réception inbox compteur épinglage alertes mentions commentaires',IconBell);
-  tab('calendar',shellText("Calendrier"),'connections','agenda google abonnements disponibilités mail ical',IconCalendar);
+  tab('preferences',shellText("Préférences"),'settings','apparence thème clair sombre contraste entrée conversation',IconSliders20);
+  if (client) tab('notifications',shellText("Notifications"),'help','boîte de réception inbox compteur épinglage alertes mentions commentaires',IconBell20);
+  tab('calendar',shellText("Calendrier"),'connections','agenda google abonnements disponibilités mail ical',IconCalendar20);
   group(shellText("Espace de travail"));
   tab('general',shellText("Général"),'settings','espace nom stockage');
   if (admin && onDevice && currentWorkspace.device && options.flushForBackup)
     tab('backups',shellText("Sauvegardes"),'storage','git github gitlab lfs dépôt dossier nas s3 backup restauration');
   if (admin && !onDevice) tab('members',shellText("Membres"),'people','personnes invitations accès rôles');
-  tab('sidebar',shellText("Barre latérale"),'storage','navigation personnaliser favoris sections',IconSidebarRight);
-  tab('import',shellText("Importer"),'storage',options.importMarkdown ? 'fichiers notion archive zip markdown csv agenda calendrier ics' : 'fichiers agenda calendrier ics',IconDownload);
+  tab('sidebar',shellText("Barre latérale"),'storage','navigation personnaliser favoris sections',IconSidebarRight20);
+  tab('import',shellText("Importer"),'storage',options.importMarkdown ? 'fichiers notion archive zip markdown csv agenda calendrier ics' : 'fichiers agenda calendrier ics',IconDownload20);
   group(shellText("Fonctionnalités"));
   tab('ai',shellText("Assistant IA"),'ai','assistant openai modèle clé api');
   tab('connections',shellText("Connexions"),'apps',client ? 'comptes serveur distant espace' : 'comptes serveur distant espace mcp');
@@ -568,7 +568,7 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
   tab('emojis',shellText("Émojis"),'emoji','emoji image icône logo');
   if (currentWorkspace.kind === 'remote' && options.teamPages) {
     group(shellText("Organisation"));
-    tab('teams',shellText("Espaces d’équipe"),'people','teamspaces groupes membres équipes propriétaires accès',IconBuilding);
+    tab('teams',shellText("Espaces d’équipe"),'people','teamspaces groupes membres équipes propriétaires accès',IconBuilding20);
   }
   const filterNav = (): void => {
     const query = search.value.trim();

@@ -7,7 +7,7 @@ import { createSidebarPreferences, type SidebarPreferences, type SidebarSection 
  * document, and the plus button asks the host to create one.
  */
 
-import { IconCheck } from '../components/icons';
+import { IconCheck20 } from '../components/icons';
 import { PopoverDesktop } from '../components/utils/popover';
 import { PopoverEvent } from '../../types/utils/popover/popover-event';
 import { onHover } from '../components/utils/tooltip';
@@ -449,7 +449,7 @@ export function createPageFrame(options: PageFrameOptions): PageFrame {
         trigger: customize, width: 'auto', minWidth: '210px', flippable: true, autoFocusFirstItem: true,
         items: rows.map(([section, title]) => ({
           name: section, title, toggle: true, isActive: () => sidebarPreferences.getSnapshot()[section], closeOnActivate: true,
-          trailingIcon: sidebarPreferences.getSnapshot()[section] ? IconCheck : undefined,
+          trailingIcon: sidebarPreferences.getSnapshot()[section] ? IconCheck20 : undefined,
           onActivate: () => sidebarPreferences.set(section, !sidebarPreferences.getSnapshot()[section]),
         })),
       });

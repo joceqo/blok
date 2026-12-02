@@ -1,7 +1,7 @@
 import type { I18n } from '../../../types/api';
 import { DATA_ATTR } from '../constants/data-attributes';
 import { parseColor } from '../utils/color-mapping';
-import { IconCheck } from '../icons';
+import { IconCheck16 } from '../icons';
 import { generateId } from '../utils/id-generator';
 import { isKeyboardModality } from '../utils/input-modality';
 import { onHover } from '../utils/tooltip';
@@ -213,8 +213,8 @@ export function createColorPicker(options: ColorPickerOptions): ColorPickerHandl
 
   wrapper.setAttribute('data-blok-testid', `${testIdPrefix}-picker`);
   wrapper.setAttribute(DATA_ATTR.keyboardOwner, '');
-  // The popover pads its content 6px. 2px more makes the 8px the rows are spaced for.
-  wrapper.className = 'grid w-76 grid-cols-2 gap-x-5.25 gap-y-2.5 p-0.5 mobile:w-full';
+  // The card's own 4px holds the plates (menu geometry mantra); the columns sit 8px apart.
+  wrapper.className = 'grid w-76 grid-cols-2 gap-x-2 gap-y-2.5 p-0 mobile:w-full';
   const pickerId = generateId('blok-color-picker-');
   const sectionGrids: HTMLDivElement[] = [];
 
@@ -223,15 +223,15 @@ export function createColorPicker(options: ColorPickerOptions): ColorPickerHandl
    * A line in the middle of the column gap. Without it a row's checkmark
    * reads as the mark of the next column's tile.
    */
-  const columnLineClassName = "relative after:absolute after:inset-y-0 after:-end-2.75 after:w-px after:bg-popover-border after:content-['']";
-  const titleClassName = 'text-xs font-medium text-text-secondary px-0.5';
+  const columnLineClassName = "relative after:absolute after:inset-y-0 after:-end-[4.5px] after:w-px after:bg-popover-border after:content-['']";
+  const titleClassName = 'text-xs font-medium text-text-secondary px-2';
   const focusRingClassName = 'ring-inset focus-visible:ring-2 focus-visible:ring-focus-ring';
 
   /**
-   * -ml-1 puts the tile on the title's left edge; the hover fill hangs past it.
+   * The row is the plate: tile on 12, name on 40, check ending on 12.
    */
   const rowClassName = twMerge(
-    '-ml-1 flex h-7 w-[calc(100%+0.25rem)] items-center gap-2 px-1.5 text-left',
+    'flex h-7 w-full items-center gap-2 px-2 text-left',
     'rounded-(--blok-radius-control) cursor-pointer border-none outline-hidden bg-transparent',
     'hover:bg-item-hover-bg active:bg-swatch-ring-hover',
     focusRingClassName,
@@ -242,17 +242,16 @@ export function createColorPicker(options: ColorPickerOptions): ColorPickerHandl
     'text-[13px] leading-none font-semibold'
   );
   const rowNameClassName = 'min-w-0 flex-1 truncate text-sm font-normal text-text-primary';
-  // 2.25 on the icon's 20-unit box is about 1.6px here, the weight of the name beside it.
-  const rowCheckClassName = 'flex size-3.5 shrink-0 text-text-primary [&>svg]:size-full [&_path]:stroke-[2.25]';
+  const rowCheckClassName = 'flex size-4 shrink-0 text-text-primary [&>svg]:size-full';
 
   /**
    * The tile fills its button's width, so the hover fill is a wider layer under it.
    */
   const recentClassName = twMerge(
     'relative flex h-8.5 w-7 shrink-0 items-center justify-center p-0',
-    'rounded-(--blok-radius-control-lg) cursor-pointer border-none outline-hidden bg-transparent',
+    'rounded-(--blok-radius-control) cursor-pointer border-none outline-hidden bg-transparent',
     "before:absolute before:inset-y-0 before:-inset-x-0.75 before:content-['']",
-    'before:rounded-(--blok-radius-control-lg) before:transition-colors before:duration-150',
+    'before:rounded-(--blok-radius-control) before:transition-colors before:duration-150',
     'hover:before:bg-item-hover-bg active:before:bg-swatch-ring-hover motion-reduce:before:transition-none',
     focusRingClassName
   );
@@ -325,7 +324,7 @@ export function createColorPicker(options: ColorPickerOptions): ColorPickerHandl
     const grid = document.createElement('div');
 
     // 8 tiles of 1.75rem fill the row: the gap is what is left, split in 7.
-    grid.className = 'flex gap-[calc((100%-14rem)/7)] px-0.5';
+    grid.className = 'flex gap-[calc((100%-14rem)/7)] px-2';
 
     for (const { entry, mode, preset } of recents) {
       if (mode === undefined || preset === undefined) {
@@ -379,7 +378,7 @@ export function createColorPicker(options: ColorPickerOptions): ColorPickerHandl
     section.setAttribute('aria-labelledby', title.id);
     section.className = modeIndex === 0 ? twMerge(sectionClassName, columnLineClassName) : sectionClassName;
 
-    grid.className = 'flex flex-col';
+    grid.className = 'flex flex-col gap-px';
     sectionGrids.push(grid);
     section.append(title, grid);
     wrapper.appendChild(section);
@@ -403,7 +402,7 @@ export function createColorPicker(options: ColorPickerOptions): ColorPickerHandl
     name.textContent = presetName === null ? i18n.t('tools.marker.default') : i18n.t('tools.colorPicker.color.' + presetName);
     check.className = rowCheckClassName;
     check.setAttribute('data-blok-testid', `${testIdPrefix}-check`);
-    check.innerHTML = IconCheck;
+    check.innerHTML = IconCheck16;
     row.append(tile, name, check);
 
     // Recents are not re-rendered here: the row must not shuffle under the pointer.

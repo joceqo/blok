@@ -78,7 +78,7 @@
 }
 
 @keyframes blok-assistant-draw {
-  from { stroke-dashoffset: 17 }
+  from { stroke-dashoffset: 19 }
 }
 
 @keyframes blok-assistant-in {
@@ -413,6 +413,10 @@
   to { --blok-image-mend-surface: var(--blok-image-mend-neutral) }
 }
 
+@keyframes blok-image-mend-crack {
+  to { opacity: 0 }
+}
+
 @keyframes blok-image-mend-fade-in {
   to { opacity: 0.92 }
 }
@@ -421,20 +425,12 @@
   to { opacity: 0 }
 }
 
-@keyframes blok-image-mend-left {
-  to { transform: translateX(1.6px) }
-}
-
 @keyframes blok-image-mend-orbit {
   to { --blok-image-mend-angle: 360deg }
 }
 
 @keyframes blok-image-mend-pop {
   40% { transform: scale(1.08) }
-}
-
-@keyframes blok-image-mend-right {
-  to { transform: translateX(-1.6px) }
 }
 
 @keyframes blok-image-mend-seam {
@@ -479,16 +475,8 @@
   from { background-color: color-mix(in srgb, var(--blok-text-primary) 3%, var(--blok-bg-secondary)); border-color: var(--blok-border-subtle) }
 }
 
-@keyframes blok-image-unmend-left {
-  from { transform: translateX(1.6px) }
-  40% { transform: translateX(-0.7px) }
-  to { transform: translateX(0) }
-}
-
-@keyframes blok-image-unmend-right {
-  from { transform: translateX(-1.6px) }
-  40% { transform: translateX(0.7px) }
-  to { transform: translateX(0) }
+@keyframes blok-image-unmend-crack {
+  from { opacity: 0 }
 }
 
 @keyframes blok-image-unmend-tile {
@@ -540,6 +528,11 @@
   from { opacity: 0; stroke-dasharray: 1 1; stroke-dashoffset: 1 }
   12% { opacity: 1 }
   to { stroke-dasharray: 1 1; stroke-dashoffset: 0 }
+}
+
+@keyframes blok-markup-wipe {
+  from { stroke-dashoffset: 1 }
+  to { stroke-dashoffset: 0 }
 }
 
 @keyframes blok-media-preview-breathe {
@@ -1099,18 +1092,40 @@
   from { opacity: 0; translate: 0 0.25rem }
 }
 
-@keyframes blok-video-burst {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.66) }
-  18% { opacity: 1; transform: translate(-50%, -50%) scale(1.06) }
-  36% { transform: translate(-50%, -50%) scale(0.98) }
-  70% { opacity: 1; transform: translate(-50%, -50%) scale(1.02) }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.16) }
+@keyframes blok-toolbar-ride {
+  to { translate: -100000px 0 }
 }
 
-@keyframes blok-video-burst-glyph {
-  0% { transform: scale(0.6) }
-  55% { transform: scale(1.08) }
-  100% { transform: scale(1) }
+@keyframes blok-toolbar-ride-rtl {
+  to { translate: 100000px 0 }
+}
+
+@keyframes blok-video-burst {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7) }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1.04) }
+  38% { transform: translate(-50%, -50%) scale(1) }
+  70% { opacity: 1; transform: translate(-50%, -50%) scale(1) }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.9) }
+}
+
+@keyframes blok-video-center-in {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(0.6) }
+}
+
+@keyframes blok-video-center-out {
+  to { opacity: 0; transform: translate(-50%, -50%) scale(0.6) }
+}
+
+@keyframes blok-video-ctx-in {
+  from { opacity: 0; transform: scale(0.96) }
+}
+
+@keyframes blok-video-ctx-out {
+  to { opacity: 0; transform: scale(0.98) }
+}
+
+@keyframes blok-video-ctx-page-in {
+  from { opacity: 0; transform: translateX(calc(var(--_blok-ctx-from) * var(--_blok-inline-sign, 1))) }
 }
 
 @keyframes blok-video-loop-spin {
@@ -1151,6 +1166,10 @@
   to { opacity: 1; transform: none }
 }
 
+@keyframes blok-video-row-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.96) }
+}
+
 @keyframes blok-video-seek-flash-back {
   0% { opacity: 0; transform: translate(-16px, -50%) scale(0.9) }
   18% { opacity: 1; transform: translate(3px, -50%) scale(1.03) }
@@ -1175,28 +1194,6 @@
 @keyframes blok-video-seek-glyph-forward {
   0%, 100% { transform: translateX(-2px); opacity: 0.8 }
   50% { transform: translateX(3px); opacity: 1 }
-}
-
-@keyframes blok-video-sheet-fade {
-  from { opacity: 0 }
-}
-
-@keyframes blok-video-sheet-grow {
-  from { transform: scale(0.97) }
-}
-
-@keyframes blok-video-sheet-rise {
-  from { transform: translateY(14px) scale(0.97) }
-}
-
-@keyframes blok-video-speed-roll-down {
-  from { opacity: 0; transform: translateY(-0.45em) }
-  to { opacity: 1; transform: translateY(0) }
-}
-
-@keyframes blok-video-speed-roll-up {
-  from { opacity: 0; transform: translateY(0.45em) }
-  to { opacity: 1; transform: translateY(0) }
 }
 
 @keyframes blok-video-spin {
