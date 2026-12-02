@@ -31,7 +31,13 @@ interface HostedMcpModule { hostedMcp(options: HostedMcpOptions): Runtime }
 const text = (value: unknown): ToolResult => ({content:[{type:'text',text:JSON.stringify(value)}]});
 const denied = (message: string): ToolResult => ({isError:true,content:[{type:'text',text:message}]});
 
-export function mcpBackend(pool: PgPool) {
+// The URL that opens a page in the app. Callers get an id and a slug; the address bar wants the
+// workspace uuid and the port, and neither travels in the protocol — so every answer that names a
+// page carries the link, or the caller leaves to rebuild it out of band.
+const pageUrl = (origin: string, workspace: string, page: string) =>
+  `${origin}/?page=${page}&workspace=${workspace}`;
+
+export function mcpBackend(pool: PgPool, origin: string) {
   async function authorize(principal: string, doc: string, write: boolean) {
     if (!/^mcp:[a-f0-9]{64}$/.test(principal)) return false;
     const access = await documentAccess(pool,principal,doc);
@@ -54,7 +60,7 @@ export function mcpBackend(pool: PgPool) {
       if (name === 'blok_list_workspaces') {
         const {rows} = await db.query(`SELECT w.id,w.slug,w.name,m.role FROM workspaces w JOIN memberships m ON m.workspace_id=w.id
           WHERE m.user_id=$1 ORDER BY w.name,w.id`,[account.user_id]);
-        return text({workspaces:rows});
+        return text({workspaces:rows.map(row => ({...row,url:`${origin}/?workspace=${row.id}`}))});
       }
       if (typeof args.workspace !== 'string') return denied('Workspace unavailable');
       const write = name === 'blok_create_page' || name === 'blok_upload_image' || name === 'blok_rename_page';
@@ -86,7 +92,7 @@ export function mcpBackend(pool: PgPool) {
         const stamps = new Map(activity.map(row => [row.id,row]));
         return text({pages:index.pages.map(page => {
           const stamp = stamps.get(String(page.id));
-          return {...page,access:index.access[String(page.id)]?.level,
+          return {...page,access:index.access[String(page.id)]?.level,url:pageUrl(origin,ws.id,String(page.id)),
             ...(stamp?.createdAt && {createdAt:stamp.createdAt.toISOString()}),
             ...(stamp?.createdBy && {createdBy:stamp.createdBy}),
             ...(stamp?.editedAt && {editedAt:stamp.editedAt.toISOString()}),
@@ -110,7 +116,8 @@ export function mcpBackend(pool: PgPool) {
         const {rows:[bumped]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
         await db.query('COMMIT');
         committed = true;
-        return text({id:args.page,title:args.title,workspace:ws.slug,revision:Number(bumped.revision)});
+        return text({id:args.page,title:args.title,workspace:ws.slug,url:pageUrl(origin,ws.id,args.page),
+          revision:Number(bumped.revision)});
       }
       if (name === 'blok_upload_image') {
         if (typeof args.dataUrl !== 'string') return denied('Image required');
@@ -137,7 +144,8 @@ export function mcpBackend(pool: PgPool) {
       const {rows:[revision]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
       await db.query('COMMIT');
       committed = true;
-      return text({id,title:args.title,workspace:ws.slug,revision:Number(revision.revision)});
+      return text({id,title:args.title,workspace:ws.slug,url:pageUrl(origin,ws.id,id),
+        revision:Number(revision.revision)});
     } catch (error) {
       if (error instanceof WorkspaceError || error instanceof DatabaseInputError) return denied(error.message);
       throw error;
@@ -175,7 +183,7 @@ export function createHostedMcp(pool: PgPool, editors?: EditorSelections) {
       // The editor command engine and protocol SDK share one runtime across stateless HTTP requests.
       const url = new URL('../../dist/shell/mcp-runtime.mjs',import.meta.url);
       runtime = (import(url.href) as Promise<HostedMcpModule>)
-        .then(mod => mod.hostedMcp({...mcpBackend(pool),
+        .then(mod => mod.hostedMcp({...mcpBackend(pool,new URL(origin).origin),
           selection:editors && (async (principal,owner,page) => {
             let found;
             try { found = await editors.read(owner,page); }

@@ -17,7 +17,7 @@ type OkResult = Extract<AgentResult, { ok: true }>;
 
 const ACTOR: AgentActor = { id: 'bot', name: 'Bot', kind: 'agent' };
 const VIEW: DocumentView = { revision: 'r1', rootId: null, blocks: [{ id: 'p', type: 'paragraph', depth: 0, text: 'Hello' }] };
-const INDEX: ContractSlice = { index: { tools: [], commands: [], guidance: 'Read before writing.' } };
+const INDEX: ContractSlice = { index: { tools: [], commands: [], counts: { tools: 0, commands: 0 }, guidance: 'Read before writing.' } };
 const BATCH: AgentBatch = {
   commands: [{ name: 'block.insert', args: { type: 'paragraph' }, ref: 'newBlock' }],
   expectRevision: 'r0',

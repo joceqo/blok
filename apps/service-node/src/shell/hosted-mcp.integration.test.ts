@@ -62,6 +62,19 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
     } finally { await reader.cancel(); }
   });
 
+  it('gives every named page the URL that opens it, so the caller never rebuilds one',async()=>{
+    // Without this an agent ends on "it is written" and cannot say where: the slug it gets back
+    // is not what the URL takes, and the port lives nowhere in the protocol.
+    const created=await payload('blok_create_page',{workspace:'demo',title:'Ou est-ce'});
+    expect(created.url).toBe('http://127.0.0.1:17777/?page='+created.id+'&workspace=w');
+    const renamed=await payload('blok_rename_page',{workspace:'demo',page:created.id,title:'La meme page'});
+    expect(renamed.url).toBe(created.url);
+    const listed=await payload('blok_list_pages',{workspace:'demo'});
+    expect(listed.pages.find((p:{id:string})=>p.id===created.id).url).toBe(created.url);
+    const spaces=await payload('blok_list_workspaces',{});
+    expect(spaces.workspaces.find((w:{slug:string})=>w.slug==='demo').url).toBe('http://127.0.0.1:17777/?workspace=w');
+  });
+
   it('writes the title into the stored document, not only into the index metadata',async()=>{
     const created=await payload('blok_create_page',{workspace:'demo',title:'Spec API'});
     const {rows:[page]}=await pool.query('SELECT metadata,content FROM pages WHERE id=$1',[created.id]);

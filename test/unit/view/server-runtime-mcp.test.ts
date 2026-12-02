@@ -201,7 +201,7 @@ const nodeDispatch = (input: { lists?: ListResult[]; session?: Partial<HandleSes
   const session: HandleSession = {
     mode: 'stored', write: true, durability: 'saved-on-execute', contractRevision: 'rev-1', exists: false,
     read: async () => ({ revision: 'r', rootId: null, blocks: [] }),
-    describe: () => ({ index: { tools: [], commands: [], guidance: '' } }),
+    describe: () => ({ index: { tools: [], commands: [], counts: { tools: 0, commands: 0 }, guidance: '' } }),
     execute: async () => ({ ok: true, revision: 'r', results: [], refs: {}, changed: { created: [], updated: [], moved: [], removed: [] }, warnings: [], delivery: { durable: false, pending: false, serverSequence: null, savedVersion: null } }),
     close: async () => ({ unsavedBatches: 0, hostRecordLags: false }),
     ...input.session,

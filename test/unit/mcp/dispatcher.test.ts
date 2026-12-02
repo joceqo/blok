@@ -28,6 +28,7 @@ const index: ContractSlice = {
   index: {
     tools: [{ name: 'paragraph', summary: 'Text' }],
     commands: [{ name: 'block.insert', summary: 'Insert a block' }],
+    counts: { tools: 1, commands: 1 },
     guidance: 'Read before editing.',
   },
 };
