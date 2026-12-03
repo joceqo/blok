@@ -36,6 +36,27 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
   beforeEach(async()=>{await pool.query('DELETE FROM page_shares');await pool.query('DELETE FROM pages');});
   afterAll(async()=>{vi.unstubAllEnvs();await pool.end();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();});
 
+  // blok_list_workspaces answers with an id first and a url built from that id,
+  // so an agent passes the id back. Taking only the slug refused it as
+  // "Workspace unavailable" — the account HAS the workspace, and nothing said
+  // which of the two names the tool wanted.
+  it('takes a workspace by the id it just listed, as well as by slug', async () => {
+    const listed=await payload('blok_list_workspaces',{});
+    const space=listed.workspaces[0];
+    expect(space.id).toBe('w');
+
+    const byId=await payload('blok_create_page',{workspace:space.id,title:'Par identifiant'});
+    expect(byId.id).toBeTruthy();
+
+    const bySlug=await payload('blok_create_page',{workspace:space.slug,title:'Par slug'});
+    expect(bySlug.id).toBeTruthy();
+  });
+
+  it('still refuses a workspace the account is not a member of', async () => {
+    const result=await callTool('blok_create_page',{workspace:'nowhere',title:'Non'});
+    expect(result.isError).toBe(true);
+  });
+
   it('reads a selection across the embedded editor channel and a real MCP tools/call', async () => {
     const editors = new EditorSelections();
     const embedded = new Hono().route('/mcp',createHostedMcp(pool,editors));

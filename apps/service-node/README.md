@@ -211,6 +211,18 @@ Mounted in `src/app.ts`. Paths are flat (Go-style). `:id` / `:workspaceId` are U
 | GET | `/api/workspaces/:workspaceId/assets/:assetId` | user |
 | DELETE | `/api/workspaces/:workspaceId/assets/:assetId` | user |
 
+### Workspace images
+
+Branding uploads referenced by `storage_key` (icon/cover metadata; bytes live in object storage).
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/workspaces/:workspaceId/images` | user | List |
+| POST | `/api/workspaces/:workspaceId/images` | user | `{ storageKey, byteSize }` |
+| GET | `/api/workspaces/:workspaceId/images/:imageId` | user | |
+| PATCH | `/api/workspaces/:workspaceId/images/:imageId` | user | `{ storageKey?, byteSize? }` |
+| DELETE | `/api/workspaces/:workspaceId/images/:imageId` | user | |
+
 ### Admin
 
 All under `/api/admin/*`: signed-in user + `requireAdmin` (`ADMIN_USER_IDS` when non-empty).

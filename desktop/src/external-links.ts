@@ -42,4 +42,37 @@ export function installExternalLinkOpener(): void {
     void bridge.invoke('open_external', { url: destination }).catch(() => { /* nothing to show */ });
     return null;
   };
+  installAnchorOpener();
+}
+
+/**
+ * Routes clicks on real `target="_blank"` anchors to the system browser.
+ *
+ * Patching `window.open` is not enough: a user clicking an anchor never calls
+ * it. The webview handles that navigation itself and Tauri swallows it, so the
+ * click did nothing at all — this is what a database's Source cell hit.
+ *
+ * Only `_blank` is relayed. A same-window link is the app navigating inside
+ * itself, and must stay in the window.
+ */
+function installAnchorOpener(): void {
+  document.addEventListener('click', (event) => {
+    // Read the bridge per click, not once: a page that is not native any more
+    // must leave the click alone.
+    const bridge = nativeBridge();
+    const target = event.target;
+    const anchor = target instanceof Element ? target.closest('a') : null;
+
+    if (!bridge || anchor === null || event.defaultPrevented || event.button !== 0) return;
+    if (anchor.target !== '_blank') return;
+
+    // The raw attribute, so `javascript:` and friends are still refused — the
+    // `href` property would have resolved them into something that looks safe.
+    const destination = externalDestination(anchor.getAttribute('href') ?? undefined, '_blank');
+
+    if (destination === undefined) return;
+    // Nothing would happen otherwise, but a swallowed navigation still blurs the caret.
+    event.preventDefault();
+    void bridge.invoke('open_external', { url: destination }).catch(() => { /* nothing to show */ });
+  }, true);
 }

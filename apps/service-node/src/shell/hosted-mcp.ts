@@ -64,8 +64,12 @@ export function mcpBackend(pool: PgPool, origin: string) {
       }
       if (typeof args.workspace !== 'string') return denied('Workspace unavailable');
       const write = name === 'blok_create_page' || name === 'blok_upload_image' || name === 'blok_rename_page';
+      // By slug or by id: blok_list_workspaces answers with both, and names the id first
+      // in every row and url it builds, so that is what a caller hands back. The slug wins
+      // a tie, which is what this took before.
       const {rows:[ws]} = await db.query<{id:string;slug:string;revision:string;role:Role}>(`SELECT w.id,w.slug,w.revision,m.role
-        FROM workspaces w JOIN memberships m ON m.workspace_id=w.id WHERE w.slug=$1 AND m.user_id=$2
+        FROM workspaces w JOIN memberships m ON m.workspace_id=w.id WHERE (w.slug=$1 OR w.id=$1) AND m.user_id=$2
+        ORDER BY (w.slug=$1) DESC LIMIT 1
         ${write ? 'FOR UPDATE OF w FOR SHARE OF m' : ''}`,[args.workspace,account.user_id]);
       if (!ws) return denied('Workspace unavailable');
       if (databaseTool) return text(await readWorkspaceDatabases(db,ws.id,account.user_id,ws.role,

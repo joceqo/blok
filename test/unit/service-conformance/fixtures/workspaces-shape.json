@@ -15,6 +15,21 @@
           "error": "database_not_configured"
         }
       }
+    },
+    {
+      "name": "PATCH /api/workspaces/:workspaceId/images/:imageId (no DB)",
+      "method": "PATCH",
+      "path": "/api/workspaces/00000000-0000-0000-0000-000000000001/images/00000000-0000-0000-0000-000000000002",
+      "body": {
+        "storageKey": "images/icon.png"
+      },
+      "noDb": true,
+      "expect": {
+        "status": 503,
+        "body": {
+          "error": "database_not_configured"
+        }
+      }
     }
   ]
 }

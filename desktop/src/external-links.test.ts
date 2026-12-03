@@ -77,6 +77,99 @@ describe('clicking a link in the desktop app', () => {
   });
 });
 
+describe('clicking a real anchor in the desktop app', () => {
+  function anchor(attributes: Record<string, string>): HTMLAnchorElement {
+    const element = document.createElement('a');
+
+    for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+    document.body.append(element);
+
+    return element;
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+  });
+
+  // Le cas de la cellule Source d'une base : une vraie ancre target="_blank",
+  // cliquée à la souris. Elle ne passe jamais par window.open, donc le patch
+  // de window.open ne la voyait pas et le clic ne faisait rien du tout.
+  it('hands a target="_blank" anchor to the system browser', () => {
+    goNative();
+    installExternalLinkOpener();
+    const link = anchor({ href: 'https://github.com/joceqo/blok', target: '_blank', rel: 'noopener noreferrer' });
+
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+
+    link.dispatchEvent(event);
+
+    expect(invoke).toHaveBeenCalledWith('open_external', { url: 'https://github.com/joceqo/blok' });
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  // Le clic part souvent d'un élément à l'intérieur du lien, pas du lien lui-même.
+  it('finds the anchor when the click lands on something inside it', () => {
+    goNative();
+    installExternalLinkOpener();
+    const link = anchor({ href: 'https://example.test/a', target: '_blank' });
+    const inner = document.createElement('span');
+
+    link.append(inner);
+
+    inner.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    expect(invoke).toHaveBeenCalledWith('open_external', { url: 'https://example.test/a' });
+  });
+
+  // Un lien interne au document doit rester dans la fenêtre de l'app.
+  it('leaves a same-window link alone', () => {
+    goNative();
+    installExternalLinkOpener();
+    const link = anchor({ href: 'https://example.test/a' });
+
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+
+    link.dispatchEvent(event);
+
+    expect(invoke).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('never hands a script-bearing anchor to the system', () => {
+    goNative();
+    installExternalLinkOpener();
+    const link = anchor({ href: 'javascript:alert(1)', target: '_blank' });
+
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  // Un clic droit ou molette n'est pas une ouverture : le menu contextuel doit
+  // encore pouvoir proposer « copier l'adresse du lien ».
+  it('ignores anything that is not a plain left click', () => {
+    goNative();
+    installExternalLinkOpener();
+    const link = anchor({ href: 'https://example.test/a', target: '_blank' });
+
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 2 }));
+
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('leaves the browser alone, where the anchor already works', () => {
+    installExternalLinkOpener();
+    const link = anchor({ href: 'https://example.test/a', target: '_blank' });
+
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+
+    link.dispatchEvent(event);
+
+    expect(invoke).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+});
+
 describe('externalDestination', () => {
   it('accepts the schemes a browser would hand to the system', () => {
     expect(externalDestination('https://example.test/a', '_blank')).toBe('https://example.test/a');

@@ -125,6 +125,42 @@ describe('createApp integration (no PostgreSQL)', () => {
     await expect(deleteResponse.json()).resolves.toEqual({ error: 'database_not_configured' });
   });
 
+  it('workspace image routes return 503 when DATABASE is not wired into createApp', async () => {
+    const app = appWithoutDb();
+    const workspaceId = '00000000-0000-0000-0000-000000000001';
+    const imageId = '00000000-0000-0000-0000-000000000002';
+    const imageBase = `http://localhost/api/workspaces/${workspaceId}/images`;
+    const imageOne = `${imageBase}/${imageId}`;
+
+    const getList = await app.request(imageBase);
+    expect(getList.status).toBe(503);
+    await expect(getList.json()).resolves.toEqual({ error: 'database_not_configured' });
+
+    const postImage = await app.request(imageBase, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storageKey: 'images/icon.png', byteSize: 1 }),
+    });
+    expect(postImage.status).toBe(503);
+    await expect(postImage.json()).resolves.toEqual({ error: 'database_not_configured' });
+
+    const getOne = await app.request(imageOne);
+    expect(getOne.status).toBe(503);
+    await expect(getOne.json()).resolves.toEqual({ error: 'database_not_configured' });
+
+    const patchImage = await app.request(imageOne, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ storageKey: 'images/renamed.png' }),
+    });
+    expect(patchImage.status).toBe(503);
+    await expect(patchImage.json()).resolves.toEqual({ error: 'database_not_configured' });
+
+    const deleteImage = await app.request(imageOne, { method: 'DELETE' });
+    expect(deleteImage.status).toBe(503);
+    await expect(deleteImage.json()).resolves.toEqual({ error: 'database_not_configured' });
+  });
+
   it('teamspace routes return 503 when DATABASE is not wired into createApp', async () => {
     const app = appWithoutDb();
     const workspaceId = '00000000-0000-0000-0000-000000000001';

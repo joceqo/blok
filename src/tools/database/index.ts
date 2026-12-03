@@ -4629,29 +4629,22 @@ export class DatabaseTool implements BlockTool {
   }
 
   /**
+   * The row already carries a body of child blocks, as `rowBodyBlocks` reads
+   * it and as an agent writes it. A host that keeps row pages in its own
+   * documents must still show such a body; its legacy editor would hide it.
+   * Only what is there counts: a row with no child block is left to the host
+   * page flow, which the legacy-body migration still owns.
+   */
+  private rowBodyInBlocks(rowId: string): boolean {
+    return this.api.blocks.getChildren(rowId)
+      .some((child) => child.name !== 'database-row' && !isAnnotationBlock(child));
+  }
+
+  /**
    * Shows the row's child blocks in `host`. A legacy body blob is turned into
    * child blocks first. A read-only viewer cannot write, so for an unconverted
    * blob it gets false and the drawer shows the blob read-only.
    */
-  /**
-   * The row's body already lives in its child blocks: it has some, or a
-   * legacy blob was converted once. A host that keeps row pages in its own
-   * documents must still show such a body; the legacy editor would hide it.
-   */
-  private rowBodyInBlocks(rowId: string): boolean {
-    const children = this.api.blocks.getChildren(rowId)
-      .filter((child) => child.name !== 'database-row' && !isAnnotationBlock(child));
-
-    if (children.length > 0) {
-      return true;
-    }
-    const live: DatabaseRowData[] = [];
-
-    this.api.blocks.getById(rowId, { warnIfMissing: false })?.call('readData', { receive: (data: DatabaseRowData) => live.push(data) });
-
-    return live[0]?.bodyBlocks === true;
-  }
-
   private attachRowBody(rowId: string, host: HTMLElement, writable: () => boolean): boolean {
     const block = this.api.blocks.getById(rowId) ?? undefined;
     const row = this.rowOrTemplate(rowId);

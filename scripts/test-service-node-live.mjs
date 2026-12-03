@@ -1,12 +1,16 @@
 /**
  * Optional live PostgreSQL conformance for apps/service-node.
  *
- * When DATABASE_URL is set, spawns `npm run dev` in apps/service-node with
- * TEST_DATABASE_URL, waits for GET /health (ephemeral http://127.0.0.1:PORT),
- * sets BLOK_SERVICE_CONFORMANCE_URL, then runs scripts/test-service-conformance.mjs
+ * Requires DATABASE_URL — a reachable Postgres instance the dev app can migrate
+ * on boot (APPLY_SCHEMA_ON_BOOT defaults to 1). The child process receives it as
+ * TEST_DATABASE_URL; parent DATABASE_URL is stripped so local .env does not leak.
+ *
+ * When DATABASE_URL is set, spawns `npm run dev` in apps/service-node, waits for
+ * GET /health, smokes GET /api/setup/status (DB-backed, no session), sets
+ * BLOK_SERVICE_CONFORMANCE_URL, then runs scripts/test-service-conformance.mjs
  * for harness-contract and every *-shape.json suite that declares liveOnly cases.
  *
- *   DATABASE_URL=postgres://… node scripts/test-service-node-live.mjs
+ *   DATABASE_URL=postgres://blok:blok@127.0.0.1:5432/blok node scripts/test-service-node-live.mjs
  *
  * Without DATABASE_URL the runner exits 0 immediately (no server start).
  */
@@ -55,6 +59,18 @@ function liveOnlySuites() {
   }
 
   return [...suites];
+}
+
+async function smokeApi(baseUrl) {
+  const setup = await fetch(new URL('/api/setup/status', baseUrl).toString());
+  if (!setup.ok) {
+    throw new Error(`setup smoke failed: GET /api/setup/status → ${setup.status}`);
+  }
+  const body = await setup.json();
+  if (typeof body !== 'object' || body === null || !('needsSetup' in body)) {
+    throw new Error('setup smoke failed: /api/setup/status missing needsSetup flag');
+  }
+  console.log('service-node live: smoke GET /api/setup/status ok');
 }
 
 function runConformance(baseUrl, suites) {
@@ -110,6 +126,7 @@ let exitCode = 0;
 
 try {
   await waitForServer(running, new URL('/health', baseUrl));
+  await smokeApi(baseUrl);
   exitCode = runConformance(baseUrl, liveOnlySuites());
 } catch (error) {
   console.error(
