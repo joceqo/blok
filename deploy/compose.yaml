@@ -112,6 +112,10 @@ services:
       dockerfile: deploy/Dockerfile
       target: web
     restart: unless-stopped
+    # nginx's image stops on SIGQUIT, a graceful shutdown that waits for open
+    # connections — with a collaboration WebSocket per editor it never drains,
+    # Docker kills it, and `backup.sh` refuses a backup whose web exited 137.
+    stop_signal: SIGTERM
     networks:
       default:
         ipv4_address: ${CADDY_IP:-172.30.87.3}

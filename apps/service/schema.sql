@@ -633,9 +633,13 @@ BEGIN
   -- fera tourner pour de bon.
   IF NOT coalesce((SELECT row_body_pages FROM instance_settings),false) THEN RETURN; END IF;
 
+  -- `NOT trashed` autant que `NOT deleted` : la room refuse TOUTE ecriture sur
+  -- une page a la corbeille (403), donc `blokctl rowbodies settle` ne pourrait
+  -- jamais la recaler. Sa projection resterait divergente, et la sortir de la
+  -- corbeille rendrait un document qui refuse de s'ouvrir.
   FOR target IN
     SELECT id, workspace_id, content FROM pages
-    WHERE NOT deleted AND jsonb_typeof(content->'blocks')='array'
+    WHERE NOT deleted AND NOT trashed AND jsonb_typeof(content->'blocks')='array'
   LOOP
     blocks := target.content->'blocks';
 
@@ -711,6 +715,12 @@ BEGIN
   END IF;
   IF jsonb_typeof(NEW.content->'icon') = 'string' THEN
     NEW.metadata := jsonb_set(NEW.metadata,'{icon}',NEW.content->'icon');
+  -- L'import Markdown ecrit l'emoji en objet {type,value} (markdown-import.ts),
+  -- l'editeur en chaine. Les deux disent la meme chose; ne lire que la chaine
+  -- faisait tomber la branche suivante et EFFACAIT l'icone de chaque page
+  -- importee.
+  ELSIF NEW.content->'icon'->>'type' = 'emoji' AND jsonb_typeof(NEW.content->'icon'->'value') = 'string' THEN
+    NEW.metadata := jsonb_set(NEW.metadata,'{icon}',NEW.content->'icon'->'value');
   ELSIF jsonb_typeof(NEW.content->'blocks') = 'array' THEN
     -- Un emoji retire disparait de la cle: l'absence est l'information, et elle
     -- ne vaut que pour un document complet (il a ses blocs). Le titre, lui,
