@@ -1008,6 +1008,11 @@
                         "minLength": 1,
                         "description": "Id of a database-row child block."
                       },
+                      "at": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Where the row lands among the rows already there, counting from 0. Past the last one it goes last. Saves reading the table to learn a neighbour's id. Not with before or after."
+                      },
                       "template": {
                         "anyOf": [
                           {
@@ -1023,6 +1028,130 @@
                         "type": "string",
                         "minLength": 1,
                         "description": "The row whose page shows this view (a tab of its database's page layout)."
+                      },
+                      "id": {
+                        "type": "string",
+                        "description": "Id of the block to act on."
+                      }
+                    }
+                  },
+                  "ref": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "args"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "const": "database.addRows"
+                  },
+                  "args": {
+                    "type": "object",
+                    "required": [
+                      "id",
+                      "rows"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "columns": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "description": "What each place in a row's list of values holds: a property id, or its name."
+                      },
+                      "rows": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 500,
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "array",
+                              "description": "Values in the order columns names them."
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "values"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "values": {
+                                  "oneOf": [
+                                    {
+                                      "type": "array"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "additionalProperties": true,
+                                      "description": "Values keyed by property id, in the shapes schema describes. A select, status or multiSelect takes an option id or its label, so a bulk write needs no schema read; an unknown label is refused with the labels it knows."
+                                    }
+                                  ],
+                                  "description": "A list following columns, or values keyed by property id or name."
+                                },
+                                "body": {
+                                  "type": "array",
+                                  "description": "The row page body: blocks, as block.insert takes them. They become the row's child blocks.",
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "type"
+                                    ],
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "data": {
+                                        "type": "object"
+                                      },
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "children": {
+                                        "type": "array"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "before": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Id of a database-row child block."
+                      },
+                      "after": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "Id of a database-row child block."
+                      },
+                      "at": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Where the row lands among the rows already there, counting from 0. Past the last one it goes last. Saves reading the table to learn a neighbour's id. Not with before or after."
+                      },
+                      "template": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "id": {
                         "type": "string",

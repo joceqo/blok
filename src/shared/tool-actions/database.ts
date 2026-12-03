@@ -1102,7 +1102,32 @@ interface AddRowArgs extends Placement {
   group?: string;
   template?: string | null;
   page?: string;
+  at?: number;
 }
+
+/**
+ * `at` as a before/after: the row lands at that index among the rows already
+ * there. Without it, putting a row sixth costs a read of the whole table to
+ * learn the fifth row's id.
+ */
+const placementAt = (ctx: ToolActionContext, dataId: string, at: number | undefined, given: Placement): Placement => {
+  if (at === undefined) {
+    return given;
+  }
+  if (given.before !== undefined || given.after !== undefined) {
+    return ctx.fail('INVALID_ARGS', 'Pass at, before or after, not two of them.');
+  }
+  if (!Number.isInteger(at) || at < 0) {
+    return ctx.fail('INVALID_ARGS', 'at is the index the row lands on: a whole number, 0 or more.');
+  }
+  const rows = sortedByPosition(rowsOf(ctx, dataId));
+
+  if (at >= rows.length) {
+    return {};
+  }
+
+  return at === 0 ? { before: rows[0]?.id } : { after: rows[at - 1]?.id };
+};
 
 /**
  * The database whose row pages show `blockId`, as the editor's attachLayoutTab
@@ -1183,6 +1208,7 @@ const addRow: ToolActionImpl<AddRowArgs, undefined, { rowId: string }> = {
       ctx.fail('INVALID_ARGS', 'Pass before or after, not both.');
     }
     const { block, dataId, state } = rowHome(ctx);
+    const placed = placementAt(ctx, dataId, args.at, { before: args.before, after: args.after });
     const titleId = state.schema.find(property => property.type === 'title')?.id;
     const defaultId = state.schema.find(property => property.type === 'title')?.defaultTemplateId;
     const pick = args.template === undefined ? templatesOf(ctx, dataId).find(template => template.id === defaultId) : undefined;
@@ -1200,8 +1226,8 @@ const addRow: ToolActionImpl<AddRowArgs, undefined, { rowId: string }> = {
     const page = template === undefined ? {} : rawData(ctx, template.id);
     const reminders = template === undefined ? undefined : copiedReminders(isRecord(page.reminders) ? page.reminders as Record<string, DateReminder> : undefined, properties, context.now);
     const rows = rowsOf(ctx, dataId);
-    const placement = { before: args.before, after: args.after };
-    const anchored = args.before !== undefined || args.after !== undefined;
+    const placement = placed;
+    const anchored = placed.before !== undefined || placed.after !== undefined;
     // As createRowData: past every own order's keys too, so the row goes last in every view.
     const position = anchored ? positionAround(ctx, rows, placement) : positionBetween(lastRowKey(rows, state.views.map(view => view.rowOrder)), null);
     const { view, order } = openOrder(state);
@@ -1233,6 +1259,88 @@ const addRow: ToolActionImpl<AddRowArgs, undefined, { rowId: string }> = {
     }
 
     return { rowId };
+  },
+};
+
+interface AddRowsEntry {
+  values: unknown[] | Record<string, unknown>;
+  body?: InsertSpec[];
+}
+
+interface AddRowsArgs extends Placement {
+  columns?: string[];
+  rows: Array<unknown[] | AddRowsEntry>;
+  at?: number;
+  template?: string | null;
+}
+
+/** A property named by its id, or by its name as the table's header shows it. */
+const propertyIdNamed = (ctx: ToolActionContext, state: DatabaseState, named: string): string => {
+  const byId = state.schema.find(property => property.id === named);
+
+  if (byId !== undefined) {
+    return byId.id;
+  }
+  const byName = state.schema.filter(property => property.name === named);
+
+  if (byName.length > 1) {
+    return ctx.fail('PRECONDITION_FAILED', `This database has ${byName.length} properties named "${named}": name the one you mean by its id.`);
+  }
+
+  return byName[0]?.id ?? ctx.fail('PRECONDITION_FAILED',
+    `This database has no property "${named}". Its properties are ${state.schema.map(property => `"${property.name}" (${property.id})`).join(', ')}.`);
+};
+
+/** One entry's values, keyed by property id: a list follows `columns`, an object names its own. */
+const entryValues = (ctx: ToolActionContext, columns: string[], values: unknown[] | Record<string, unknown>, state: DatabaseState): Record<string, unknown> => {
+  if (!Array.isArray(values)) {
+    return Object.fromEntries(Object.entries(values).map(([named, value]) => [propertyIdNamed(ctx, state, named), value]));
+  }
+  if (columns.length === 0) {
+    return ctx.fail('INVALID_ARGS', 'A row given as a list needs columns, which say what each place holds.');
+  }
+  if (values.length > columns.length) {
+    return ctx.fail('INVALID_ARGS', `A row holds ${values.length} values where columns names ${columns.length}.`);
+  }
+
+  return Object.fromEntries(values.flatMap((value, index) => {
+    const id = columns[index];
+
+    return value === undefined || id === undefined ? [] : [[id, value] as const];
+  }));
+};
+
+/**
+ * Many rows, and the body of each page, in one command. Row by row it is what
+ * database.addRow does — templates, view prefill, status defaults — so a
+ * hundred rows cost one command instead of a hundred, and their bodies need no
+ * second batch carrying a hundred ids.
+ */
+const addRows: ToolActionImpl<AddRowsArgs, undefined, { rowIds: string[] }> = {
+  run: (ctx, args) => {
+    const { dataId, state } = rowHome(ctx);
+    const columns = (args.columns ?? []).map(named => propertyIdNamed(ctx, state, named));
+    const start = placementAt(ctx, dataId, args.at, { before: args.before, after: args.after });
+    const rowIds: string[] = [];
+
+    args.rows.forEach((entry, index) => {
+      const given: AddRowsEntry = Array.isArray(entry) ? { values: entry } : entry;
+      // The first row lands where the caller asked; each next one follows it, so the batch keeps its order.
+      const previous = rowIds[index - 1];
+      const placement: Placement = index === 0 ? start : { after: previous };
+      const { rowId } = addRow.run(ctx, {
+        values: entryValues(ctx, columns, given.values, state),
+        ...(args.template === undefined ? {} : { template: args.template }),
+        ...placement,
+      }, undefined);
+
+      rowIds.push(rowId);
+      (given.body ?? []).forEach(spec => {
+        ctx.insert({ ...spec, parentId: rowId, position: 'end', checked: true });
+      });
+    });
+
+    return { rowIds };
   },
 };
 
@@ -2334,7 +2442,7 @@ const changePropertyType: ToolActionImpl<{ propertyId: string; type: PropertyTyp
 export const DATABASE_ACTION_HANDLERS: Readonly<Record<string, ToolActionImpl>> = {
   create, addView, renameView, duplicateView, deleteView, moveView, updateView, setLayout, setLock,
   addProperty, addOption, renameOption, moveOption, deleteOption,
-  addRow, moveRow, setRowValues, deleteRow, applyTemplate, duplicateRow, moveRowTo,
+  addRow, addRows, moveRow, setRowValues, deleteRow, applyTemplate, duplicateRow, moveRowTo,
   updateProperty, duplicateProperty, deleteProperty, restoreProperty, deletePropertyPermanently, recolorOption,
   addTemplate, setDefaultTemplate, setTemplateRepeat, changePropertyType, submitForm, pressButton,
 };
