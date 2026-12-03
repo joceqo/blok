@@ -1,6 +1,65 @@
 import type {I18n} from '../../../types';
+import type {ToolsConfig} from '../../../types/api/tools';
+import type {Blok} from '../../blok';
 import {loadSheet} from '../../components/utils/lazy-styles';
 import {DatabaseCardDrawer} from './database-card-drawer';
+import type {DatabaseRow, PropertyDefinition} from './types';
+
+export interface HostRowSheetOptions {
+  i18n: I18n;
+  titlePropertyId: string;
+  descriptionPropertyId?: string;
+  toolsConfig?: ToolsConfig;
+  editorConstructor?: typeof Blok;
+  onPeek(rowId?: string): void;
+  editableCheckbox?: string;
+  onToggleCheckbox?(rowId: string, checked: boolean): void;
+}
+
+/** Use the database's native row page for a projected, read-only record. */
+export function mountHostRowSheet(wrapper: HTMLElement, options: HostRowSheetOptions) {
+  let rows: DatabaseRow[] = [];
+  const editor = options.editorConstructor;
+  const drawer = new DatabaseCardDrawer({
+    wrapper,
+    i18n: options.i18n,
+    readOnly: true,
+    schema: [],
+    titlePropertyId: options.titlePropertyId,
+    descriptionPropertyId: options.descriptionPropertyId,
+    toolsConfig: options.toolsConfig,
+    loadEditor: editor ? async () => editor : undefined,
+    onTitleChange() {},
+    onDescriptionChange() {},
+    editableProperty: property => property.type === 'checkbox' && property.id === options.editableCheckbox,
+    onPropertyValueChange: (id, property, value) => {
+      if (property === options.editableCheckbox) options.onToggleCheckbox?.(id, value === true);
+    },
+    onShown: () => options.onPeek(drawer.openRowId ?? undefined),
+    onClose: () => options.onPeek(),
+    adjacentRow(id, direction) {
+      const index = rows.findIndex(row => row.id === id);
+      return index < 0 ? undefined : rows[index + direction];
+    },
+  });
+  return {
+    open(id: string) {
+      const row = rows.find(item => item.id === id);
+      if (row && id !== drawer.openRowId) drawer.open(row);
+    },
+    close: () => drawer.close(),
+    update(schema: PropertyDefinition[], nextRows: DatabaseRow[]) {
+      const openId = drawer.openRowId;
+      const previous = rows.find(row => row.id === openId);
+      const next = nextRows.find(row => row.id === openId);
+      rows = nextRows;
+      drawer.setSchema(schema);
+      if (openId && previous !== next) drawer.syncOpenRow(next);
+      drawer.syncStepButtons();
+    },
+    destroy: () => drawer.destroy(),
+  };
+}
 
 export interface HostPageSheetOptions {
   pageId: string;

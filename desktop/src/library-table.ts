@@ -3,8 +3,8 @@ import type {PageTableData} from '@blok/page-table';
 import type {DesktopPage} from './storage';
 import {shellI18n} from './shell-i18n';
 
-export function libraryTable(host: HTMLElement, open: (id: string) => void, close: () => void) {
-  const grid = mountPageTable(host, {i18n:shellI18n, open, close});
+export function libraryTable(host: HTMLElement, open: (id: string) => void, close: () => void, publishRows: (ids: string[]) => void) {
+  const grid = mountPageTable(host, {i18n:shellI18n, open, close, onVisibleRowsChange: rows => publishRows(rows.map(row => row.id))});
   let previous: PageTableData | undefined;
   return {
     update(label: string, pages: DesktopPage[], location: ((page: DesktopPage) => string) | undefined, peekedId?: string) {

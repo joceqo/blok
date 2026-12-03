@@ -20,6 +20,7 @@ export interface ChatDraftTools { skill?: string; web?: boolean }
 
 export interface ChatComposerOptions {
   skills?: readonly ChatSkill[];
+  getSkills?(provider: string): readonly ChatSkill[];
   supportsWebSearch?: (provider: string) => boolean;
   providers: readonly ChatProvider[];
   selectedProvider?: string;
@@ -62,6 +63,7 @@ export const createChatComposer = (options: ChatComposerOptions): ChatComposerHa
   const labelId = 'blok-chat-model-' + crypto.randomUUID();
   let providers = options.providers;
   let selected = options.selectedProvider ?? '';
+  const availableSkills = () => options.getSkills?.(selected) ?? options.skills ?? [];
   let running = false;
   let hasText = false;
   let destroyed = false;
@@ -134,7 +136,7 @@ export const createChatComposer = (options: ChatComposerOptions): ChatComposerHa
     if (destroyed || running || reading) return;
     if (menu?.isShown) { menu.hide(); return; }
     const button = addTrigger.current!;
-    const skills = options.skills ?? [];
+    const skills = availableSkills();
     const openSkills = () => {
       if (destroyed || running || !button.isConnected) return;
       const list = new PopoverDesktop({
@@ -219,7 +221,7 @@ export const createChatComposer = (options: ChatComposerOptions): ChatComposerHa
     if (initial) popover.focusItemByName(initial);
   };
   function render() {
-    const skill = options.skills?.find(item => item.id === tools.skill);
+    const skill = availableSkills().find(item => item.id === tools.skill);
     const webUnavailable = !!tools.web && !options.supportsWebSearch?.(selected);
     const label = providers.find(item => item.id === selected)?.label ?? 'Choisir un modèle';
     flushSync(() => root.render(<>
@@ -279,9 +281,17 @@ export const createChatComposer = (options: ChatComposerOptions): ChatComposerHa
   const onSubmit = (event: Event) => {
     event.preventDefault();
     if (running) { options.onStop?.(); return; }
-    const message = input.current!.value.trim() || options.skills?.find(skill => skill.id === tools.skill)?.label || '';
+    const skill = availableSkills().find(item => item.id === tools.skill);
+    if (tools.skill && !skill) {
+      tools = {...tools, skill:undefined};
+      error = 'Ce skill n’est plus disponible dans le sélecteur. Choisissez une nouvelle action.';
+      render();
+      return;
+    }
+    const message = input.current!.value.trim() || skill?.label || '';
     if (tools.web && !options.supportsWebSearch?.(selected)) return;
     if (reading || !selected || (!message && !attachments.length)) return;
+    error = '';
     if (attachments.length) {
       let prompt = message || 'Analyse les fichiers joints.';
       if (!message && attachments.every(item => item.kind === 'image'))

@@ -8,6 +8,7 @@ export interface AgentAssistantOptions {
   recordFeedback?(id:string,value:ChatFeedback):void;
   acceptAttachments?: boolean;
   skills?: readonly {id:string; label:string; prompt:string}[];
+  getSkills?(provider: string): readonly {id:string; label:string; prompt:string}[];
   supportsWebSearch?(providerId:string):boolean;
   approval?: {read(): 'always' | 'review'; write(mode: 'always' | 'review'): void};
   chatLinks?: ReturnType<typeof import('./chat-link').chatLinks>;

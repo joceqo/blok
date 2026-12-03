@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import { scopeCalendarCss } from './scripts/scope-calendar-css.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 const host = process.env.TAURI_DEV_HOST;
 
@@ -9,6 +10,32 @@ export default defineConfig({
   css: { postcss: { plugins: [scopeCalendarCss] } },
   plugins: [
     tailwindcss(),
+    {
+      name: 'local-skills-preview',
+      configureServer(server) {
+        const file = process.env.BLOK_LOCAL_SKILLS_PREVIEW_FILE;
+        if (!file || server.config.server.host !== '127.0.0.1') return;
+        const documents = new Map(Object.entries(JSON.parse(readFileSync(file, 'utf8'))));
+        server.middlewares.use((request, response, next) => {
+          const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+          if (url.pathname !== '/__blok-local-skill') return next();
+          const origin = request.headers.origin;
+          const host = request.headers.host;
+          if (request.method !== 'GET' || !/^127\.0\.0\.1:\d+$/.test(host ?? '') ||
+              (origin && origin !== `http://${host}`) || request.headers['sec-fetch-site'] === 'cross-site') {
+            response.statusCode = 403;
+            response.end();
+            return;
+          }
+          const id = url.searchParams.get('id');
+          const files = id === null ? Object.fromEntries(documents) : documents.get(id);
+          response.statusCode = files ? 200 : 404;
+          response.setHeader('Cache-Control', 'no-store');
+          response.setHeader('Content-Type', 'application/json; charset=utf-8');
+          response.end(JSON.stringify(files ?? []));
+        });
+      },
+    },
     {
       name: 'react-grab-offline-font',
       apply: 'build',

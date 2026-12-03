@@ -1,22 +1,13 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 
-<<<<<<< Updated upstream
 import { workspaceImages } from '../db/schema.ts';
 import { requireWorkspaceRole } from '../http/workspace-access.ts';
 import type { DbVariables } from '../middleware/db.ts';
 import { requireUser } from '../middleware/require-user.ts';
 import type { SessionVariables } from '../middleware/session.ts';
+import { parseWorkspaceImagePatchBody } from '../workspace-images/patch-body.ts';
 import { toWorkspaceImageJson } from '../workspace-images/serialize.ts';
-=======
-import { workspaceImages } from '@/db/schema.js';
-import { requireWorkspaceRole } from '@/http/workspace-access.js';
-import type { DbVariables } from '@/middleware/db.js';
-import { requireUser } from '@/middleware/require-user.js';
-import type { SessionVariables } from '@/middleware/session.js';
-import { parseWorkspaceImagePatchBody } from '@/workspace-images/patch-body.js';
-import { toWorkspaceImageJson } from '@/workspace-images/serialize.js';
->>>>>>> Stashed changes
 
 type Env = { Variables: DbVariables & SessionVariables };
 
@@ -115,17 +106,6 @@ workspaceImageRoutes.patch(
 
     await requireWorkspaceRole(db, context, workspaceId, 'edit');
 
-    const existing = (
-      await db
-        .select({ id: workspaceImages.id })
-        .from(workspaceImages)
-        .where(and(eq(workspaceImages.id, imageId), eq(workspaceImages.workspaceId, workspaceId)))
-        .limit(1)
-    )[0];
-    if (existing === undefined) {
-      return context.json({ error: 'not_found' }, 404);
-    }
-
     const raw: unknown = await context.req.json().catch(() => ({}));
     const parsed = parseWorkspaceImagePatchBody(raw);
     if (!parsed.ok) {
@@ -135,7 +115,7 @@ workspaceImageRoutes.patch(
     const updated = await db
       .update(workspaceImages)
       .set(parsed.patch)
-      .where(eq(workspaceImages.id, imageId))
+      .where(and(eq(workspaceImages.id, imageId), eq(workspaceImages.workspaceId, workspaceId)))
       .returning();
 
     const image = updated[0];

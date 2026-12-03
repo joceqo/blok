@@ -10722,6 +10722,15 @@ textarea[data-blok-database-cell-input] {
   padding-inline: var(--blok-space-2);
 }
 
+button[data-blok-database-table-column-button] {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: inherit;
+}
+
 /* The (i) and the button warning after the name share this size and ink (research/31 §1: a small 12x16 icon). */
 [data-blok-database-table-column-icon] {
   display: inline-flex;

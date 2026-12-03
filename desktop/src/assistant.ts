@@ -2,7 +2,9 @@ import { recordDeviceUsage } from './ai-usage-store';
 import {shellText, shellI18n} from './shell-i18n';
 import {skillsFor, SKILL_LANGUAGE} from '../../src/shared/skills';
 import { createAiClient, chatApproval, nativeBridge, selectionKey } from './ai-client';
-import type { WorkspaceRef } from './workspace-registry';
+import { workspaceKey, type WorkspaceRef } from './workspace-registry';
+import { readSkillInventory, selectedSkillPrompts, type SkillInventory } from './library-skill-files';
+import { readLocalSkillMode, readSkillSelection, skillSelectionKey } from './library-skill-preferences';
 import type { AgentModel, AgentModelContentBlock } from '../../types/api';
 import type { CliCommand, CliStatus } from '../../src/shell/agent-model';
 import { Channel } from '@tauri-apps/api/core';
@@ -193,6 +195,12 @@ export function bindAssistantButton(
 export function createWorkspaceAssistant(ref: WorkspaceRef) {
   const client = createAiClient(ref);
   const key = selectionKey(ref);
+  const localSelection = skillSelectionKey(workspaceKey(ref));
+  let localInventory: SkillInventory | undefined;
+  const builtInSkills = skillsFor('caret').map(({skill}) => ({
+    id:skill.id, label:shellI18n.t(`assistant.action.${skill.id}`),
+    prompt:[skill.prompts.caret, 'Return the result in the chat.', SKILL_LANGUAGE].join(' '),
+  }));
   let fallback: string | null = null;
   let automatic: string | null = null;
   return {
@@ -200,10 +208,12 @@ export function createWorkspaceAssistant(ref: WorkspaceRef) {
     providerSettingsKey: key,
     approval: chatApproval(ref),
     supportsWebSearch: (id: string) => !!nativeBridge() && (id === 'codex' || id === 'claude'),
-    skills: skillsFor('caret').map(({skill}) => ({
-      id:skill.id, label:shellI18n.t(`assistant.action.${skill.id}`),
-      prompt:[skill.prompts.caret, 'Return the result in the chat.', SKILL_LANGUAGE].join(' '),
-    })),
+    getSkills(provider: string) {
+      const mode = readLocalSkillMode();
+      if (!localInventory || mode === 'paused' || (provider !== 'codex' && provider !== 'claude')) return builtInSkills;
+      const selection = mode === 'all' ? new Set(localInventory.skills.map(skill => skill.id)) : readSkillSelection(localSelection);
+      return [...builtInSkills, ...selectedSkillPrompts(localInventory, selection)];
+    },
     async listProviders(signal: AbortSignal): Promise<{id:string;label:string}[]> {
       const result: {id:string;label:string}[] = [];
       let configFailure: unknown;
@@ -227,7 +237,12 @@ export function createWorkspaceAssistant(ref: WorkspaceRef) {
         } catch(error) { configFailure=error; }
       }
       if(nativeBridge()) {
-        const statuses=await Promise.all((['codex','claude'] as const).map(provider=>inspectNativeProvider(provider,signal)));
+        const [statuses, inventory] = await Promise.all([
+          Promise.all((['codex','claude'] as const).map(provider=>inspectNativeProvider(provider,signal))),
+          readSkillInventory(signal).catch(() => undefined),
+        ]);
+        signal.throwIfAborted();
+        localInventory = inventory;
         for(const status of statuses) if(status.connected) result.push({id:status.command,label:status.command === 'codex' ? shellText("Codex · sur ce Mac") : shellText("Claude Code · sur ce Mac")});
       }
       signal.throwIfAborted();

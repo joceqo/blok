@@ -38,6 +38,7 @@ export interface AgentAssistantOptions {
   recordFeedback?(id:string,value:ChatFeedback):void;
   acceptAttachments?: boolean;
   skills?: readonly ChatSkill[];
+  getSkills?(provider: string): readonly ChatSkill[];
   supportsWebSearch?(providerId: string): boolean;
   approval?: {read(): 'always' | 'review'; write(mode: 'always' | 'review'): void};
   /**
@@ -266,6 +267,7 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
     acceptAttachments: options.acceptAttachments,
     approval: options.approval,
     skills: options.skills,
+    getSkills: options.getSkills,
     supportsWebSearch: options.supportsWebSearch,
     hideProviderPicker: !!options.providerSettingsKey,
     providers: [],
@@ -515,7 +517,8 @@ export const mountAgentAssistant = (options: AgentAssistantOptions): AgentAssist
     if (text === '' || session.run !== null || command === null || conversation === undefined) return;
 
     const tools = draftTools ?? (origin?.question === text ? origin.tools : undefined);
-    const skill = options.skills?.find(item => item.id === tools?.skill);
+    const skill = (options.getSkills?.(command) ?? options.skills)?.find(item => item.id === tools?.skill);
+    if (tools?.skill && !skill) return;
     const web = !!tools?.web;
     pageAction ||= !!skill;
     const previous=conversation.turns.at(-1);

@@ -313,6 +313,7 @@ export interface CardDrawerOptions {
   /** The outer editor's events, so the page body follows its direction flips. */
   events?: Pick<Events, 'on' | 'off'>;
   toolsConfig?: ToolsConfig;
+  loadEditor?: typeof loadEditorConstructor;
   rowPages?: DatabaseRowPages;
   titlePropertyId: string;
   descriptionPropertyId?: string;
@@ -343,6 +344,8 @@ export interface CardDrawerOptions {
   cellContext?: () => Partial<CellContext>;
   /** A property value edited in the drawer. Without it, values stay read-only. */
   onPropertyValueChange?: (rowId: string, propertyId: string, value: PropertyValue) => void;
+  /** Editable values in a projected row with read-only page content. */
+  editableProperty?: (property: PropertyDefinition) => boolean;
   /** A date's Remind choice, null for None. Without it the date picker has no Remind row. */
   onReminderChange?: (rowId: string, propertyId: string, reminder: DateReminderOffset | null) => void;
   /** The date picker's format rows. Returns undefined where the property may not change: no rows then. */
@@ -578,6 +581,8 @@ export class DatabaseCardDrawer {
   private readonly hasPeople: boolean;
   private readonly cellContext: () => Partial<CellContext>;
   private readonly onPropertyValueChange: CardDrawerOptions['onPropertyValueChange'];
+  private readonly editableProperty: CardDrawerOptions['editableProperty'];
+  private readonly loadEditor: typeof loadEditorConstructor;
   private readonly onOptionsChange: CardDrawerOptions['onOptionsChange'];
   private readonly onReminderChange: CardDrawerOptions['onReminderChange'];
   private readonly dateDisplayChanger: CardDrawerOptions['dateDisplayChanger'];
@@ -761,6 +766,8 @@ export class DatabaseCardDrawer {
     this.hasPeople = options.hasPeople === true;
     this.cellContext = options.cellContext ?? ((): Partial<CellContext> => ({}));
     this.onPropertyValueChange = options.onPropertyValueChange;
+    this.editableProperty = options.editableProperty;
+    this.loadEditor = options.loadEditor ?? loadEditorConstructor;
     this.onOptionsChange = options.onOptionsChange;
     this.onReminderChange = options.onReminderChange;
     this.dateDisplayChanger = options.dateDisplayChanger;
@@ -4185,11 +4192,16 @@ export class DatabaseCardDrawer {
     });
   }
 
+  private canEditValue(def: PropertyDefinition): boolean {
+    return this.onPropertyValueChange !== undefined && !isReadOnlyType(def.type)
+      && (!this.readOnly || this.editableProperty?.(def) === true);
+  }
+
   private openValueEditor(slot: HTMLElement, propertyId: string): void {
     const def = this.schema.find((p) => p.id === propertyId);
     const row = this.currentRow;
 
-    if (def === undefined || row === null || this.onPropertyValueChange === undefined) {
+    if (def === undefined || row === null || !this.canEditValue(def)) {
       return;
     }
     this.closeCellEditor();
@@ -4203,7 +4215,7 @@ export class DatabaseCardDrawer {
     this.cellEditor = openCellEditor(def, readPropertyValue(row, def), slot, {
       ...this.cellContext(),
       i18n: { t: (key) => this.t(key) },
-      readOnly: this.readOnly,
+      readOnly: false,
       options: shownOptions.list,
       // Every editor opens over its value, so the value seems to turn editable in place.
       coverCell: 'value',
@@ -4398,7 +4410,7 @@ export class DatabaseCardDrawer {
     this.paintValue(valueEl, def, value);
 
     // The placeholder page is no row, so it has no value to edit.
-    if (!this.readOnly && this.onPropertyValueChange !== undefined && !isReadOnlyType(def.type) && this.placeholder === null) {
+    if (this.canEditValue(def) && this.placeholder === null) {
       valueEl.setAttribute('role', 'button');
       valueEl.tabIndex = 0;
       valueEl.setAttribute('aria-label', def.name);
@@ -4647,7 +4659,7 @@ export class DatabaseCardDrawer {
       this.attachedBodyRowId = null;
     }
 
-    loadEditorConstructor().then((Blok) => {
+    this.loadEditor().then((Blok) => {
       const rowId = row.id;
 
       if (this.currentRowId !== rowId || this.editorInitVersion !== initVersion) {

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { askAssistant, bindAssistantButton, createAssistantButton, createWorkspaceAssistant, nativeAgentModel } from './assistant';
+import { localSkillModeKey, skillSelectionKey } from './library-skill-preferences';
+import { workspaceKey, type WorkspaceRef } from './workspace-registry';
 
 describe('desktop AI trigger', () => {
   it('returns the launcher when the floating panel is minimized', async () => {
@@ -69,6 +71,39 @@ describe('desktop AI trigger outside a page', () => {
 });
 
 describe('desktop AI request', () => {
+  it('offers the selected local variants to CLI chat and honors the global mode', async () => {
+    const ref: WorkspaceRef = {kind:'local', id:'local-skills-test', name:'Local skills'};
+    const selection = skillSelectionKey(workspaceKey(ref));
+    localStorage.setItem(selection, JSON.stringify(['review']));
+    const file = (id: string, dir: string, markdown: string) => ({id, path:`/${dir}/${id}/SKILL.md`, agents:['Codex'], markdown});
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke: vi.fn(async (command: string, args?: Record<string, unknown>) => {
+      if (command === 'list_local_skill_files') return [file('review', 'codex', '# Review A'),
+        file('review', 'claude', '# Review B'), file('notes', 'codex', '# Notes')];
+      if (command === 'agent_provider_status') return {provider:args?.provider, installed:true, connected:true, version:'1'};
+      if (command === 'ai_local_status') return {configured:false, model:''};
+      throw new Error(command);
+    }) });
+
+    try {
+      const assistant = createWorkspaceAssistant(ref);
+      await assistant.listProviders(new AbortController().signal);
+      const local = (provider: string) => assistant.getSkills(provider).filter(skill => skill.id.startsWith('local-skill:'));
+      expect(local('codex').map(skill => skill.label)).toEqual(['review · variante 1', 'review · variante 2']);
+      expect(local('claude')[1]?.prompt).toContain('# Review B');
+      expect(local('openai:test')).toEqual([]);
+      localStorage.setItem(localSkillModeKey, 'all');
+      expect(local('codex')).toHaveLength(3);
+      localStorage.setItem(localSkillModeKey, 'paused');
+      expect(local('codex')).toEqual([]);
+      localStorage.setItem(localSkillModeKey, 'selected');
+      expect(local('codex')).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+      localStorage.removeItem(selection);
+      localStorage.removeItem(localSkillModeKey);
+    }
+  });
+
   it.each(['codex','claude'])('passes an explicit web choice through to %s only for that request', async provider => {
     const invoke = vi.fn(async (_command:string, _args?: Record<string,unknown>) => 'Réponse');
     vi.stubGlobal('__TAURI_INTERNALS__', {transformCallback:() => 1, invoke});

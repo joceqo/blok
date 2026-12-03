@@ -2,11 +2,12 @@ import {shellText} from './shell-i18n';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { IconBuilding20, IconClock20, IconEmojiStar20, IconFilter20, IconLock20, IconPeople20, IconSearch20, IconSidebarRight20, IconSliders20, IconTable20, IconChevronDown20 } from '../../src/components/icons';
+import { IconBolt20, IconBuilding20, IconClock20, IconEmojiStar20, IconFilter20, IconLock20, IconPeople20, IconSearch20, IconSidebarRight20, IconSliders20, IconTable20, IconChevronDown20 } from '../../src/components/icons';
 import { libraryTable } from './library-table';
 import { normalize } from './page-search-results';
 import { sectionNames } from './page-section';
 import { libraryViews, type LibraryView } from './library-route';
+import { LibrarySkills } from './library-skills';
 import type { DesktopPage } from './storage';
 import './workspace-library.css';
 
@@ -16,11 +17,13 @@ const views = {
   favorites: {label: shellText("Favoris"), icon: IconEmojiStar20, empty: shellText("Les pages ajoutées à vos favoris apparaîtront ici.")},
   private: {label: shellText("Privé"), icon: IconLock20, empty: shellText("Aucune page privée.")},
   shared: {label: shellText("Partagé"), icon: IconPeople20, empty: shellText("Aucune page partagée.")},
+  skills: {label: shellText("Skills"), icon: IconBolt20, empty: ''},
 } satisfies Record<LibraryView, {label: string; icon: string; empty: string}>;
 
 export type {LibraryView} from './library-route';
 interface LibraryOptions {
   workspaceName: string;
+  workspaceKey?: string;
   pages(): DesktopPage[];
   recentIds(): string[];
   visitedAt(id: string): number | undefined;
@@ -55,8 +58,9 @@ function sectionOf(page: DesktopPage, index: Map<string, DesktopPage>): string |
 function Library({options, publishRows}: {options: LibraryOptions; publishRows(ids: string[]): void}) {
   const view = options.view();
   const teamspaces = view === 'teamspaces';
+  const skills = view === 'skills';
   const tabs = libraryViews.filter(id => id !== 'teamspaces' || options.hasTeamspaces || teamspaces);
-  const create = teamspaces ? options.canCreateTeamspace && options.onCreateTeamspace : options.onCreate;
+  const create = !skills && (teamspaces ? options.canCreateTeamspace && options.onCreateTeamspace : options.onCreate);
   const peekId = options.selectedPageId?.();
   const tableHost = useRef<HTMLDivElement>(null);
   const grid = useRef<ReturnType<typeof libraryTable> | null>(null);
@@ -65,9 +69,9 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
     if (!host) return;
     grid.current = libraryTable(host, id => {
       if (options.pages().some(page => page.id === id)) options.onOpen(id);
-    }, () => options.onClosePeek?.());
+    }, () => options.onClosePeek?.(), publishRows);
     return () => { grid.current?.destroy(); grid.current = null; };
-  }, [options]);
+  }, [options, publishRows, skills]);
   const heading = useRef<HTMLHeadingElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -101,7 +105,7 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
   const recent = new Map(options.recentIds().map((id, i) => [id, i]));
   const needle = normalize(query);
   const rows = pages.filter(page => {
-    if (rootsOnly && page.parentId) return false;
+    if (view === 'skills' || (rootsOnly && page.parentId)) return false;
     if (!normalize(page.title || 'Nouvelle page').includes(needle)) return false;
     if (view === 'recents') return recent.has(page.id) || options.visitedAt(page.id) !== undefined;
     if (view === 'favorites') return page.favorite;
@@ -115,8 +119,8 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
       || (recent.get(a.id) ?? Infinity) - (recent.get(b.id) ?? Infinity));
   }
 
-  useLayoutEffect(() => { publishRows(rows.map(page => page.id)); });
   useLayoutEffect(() => {
+    if (skills) publishRows([]);
     grid.current?.update(views[view].label, rows, locationVisible
       ? page => index.get(page.parentId ?? '')?.title || options.workspaceName
       : undefined, peekId);
@@ -140,7 +144,7 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
           {tabs.map(id => <option value={id} key={id}>{views[id].label}</option>)}
         </select>
       </label>
-      <div className="library-tools" ref={tools} onBlur={event => {
+      {!skills && <div className="library-tools" ref={tools} onBlur={event => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setTool(null);
       }}>
         <button type="button" aria-label={shellText("Filtrer")} title={shellText("Filtrer")} aria-expanded={tool === 'filter'} aria-controls={tool === 'filter' ? toolId : undefined}
@@ -156,13 +160,15 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
                   <option value="default">{shellText("Ordre de la vue")}</option><option value="asc">{shellText("Nom de A à Z")}</option><option value="desc">{shellText("Nom de Z à A")}</option>
                 </select></label></>}
         </div>}
-      </div>
+      </div>}
     </div>
+    {skills ? <LibrarySkills workspaceKey={options.workspaceKey}/> : <>
     {searchOpen && <div className="library-search"><Glyph icon={IconSearch20}/><input ref={search} type="search" placeholder={shellText("Rechercher dans cette vue…")}
       aria-label={shellText("Rechercher dans cette vue")} value={query} onChange={e => setQuery(e.target.value)}
       onKeyDown={e => { if (e.key === 'Escape') {e.preventDefault(); setSearchOpen(false); setQuery(''); tools.current?.querySelector<HTMLButtonElement>('[title="Rechercher"]')?.focus();} }}/></div>}
     <div ref={tableHost} data-library-grid="" data-blok-interface=""/>
     {rows.length === 0 && <p role="status" className="library-empty">{query || rootsOnly ? shellText("Aucune page ne correspond à ce filtre.") : views[view].empty}</p>}
+    </>}
   </section>;
 }
 

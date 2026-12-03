@@ -63,3 +63,15 @@
   --blok-content-max-width: 100%;
   --blok-database-table-row-gutter: 0px;
 }
+.library-skills { margin-top: 12px; }
+.library-skills .library-toolbar nav { display: flex; }
+.library-skills .library-search { margin-block: 0; }
+.library-skills-hint { margin: 8px 0 0; color: var(--desktop-muted); font-size: 13px; }
+.library-skills-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.library-skills-mode { padding: 5px 8px; border: 1px solid var(--desktop-border); border-radius: 6px; color: var(--desktop-ink); background: var(--desktop-canvas); font: inherit; }
+[data-library-grid] > [data-blok-database-filter-bar][hidden] { display: none; }
+[data-library-skills-grid] [role="gridcell"]:is([data-type="title"], [data-type="checkbox"]) { cursor: pointer; }
+[data-library-skills-grid] [data-blok-database-table-column-header] { cursor: grab; }
+.library-skill-file { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding-block: 4px; }
+.library-skill-file code { font-size: .85em; overflow-wrap: anywhere; }
+.library-skill-file [role="status"] { font-size: .85em; color: var(--desktop-muted); }

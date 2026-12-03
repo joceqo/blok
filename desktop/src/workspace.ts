@@ -1524,6 +1524,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         libraryHost.hidden = false;
         library = mountWorkspaceLibrary(libraryContent, {
           workspaceName: ref.name,
+          workspaceKey: workspaceKey(ref),
           pages: () => withSections(ws.index?.pages ?? []),
           recentIds: () => libraryHistory?.ids ?? recentPages.ids,
           visitedAt: page => libraryHistory ? libraryHistory.visits.get(page) : recentPages.visitedAt(page),

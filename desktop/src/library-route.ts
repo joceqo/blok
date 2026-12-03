@@ -1,4 +1,4 @@
-export const libraryViews = ['teamspaces', 'recents', 'favorites', 'shared', 'private'] as const;
+export const libraryViews = ['teamspaces', 'recents', 'favorites', 'shared', 'private', 'skills'] as const;
 export type LibraryView = typeof libraryViews[number];
 
 export function libraryView(url: URL): LibraryView | undefined {
@@ -7,7 +7,8 @@ export function libraryView(url: URL): LibraryView | undefined {
 }
 
 export function libraryPageId(url: URL): string | null {
-  return libraryView(url) && url.searchParams.get('pm') === 's' ? url.searchParams.get('p') || null : null;
+  const view = libraryView(url);
+  return view && view !== 'skills' && url.searchParams.get('pm') === 's' ? url.searchParams.get('p') || null : null;
 }
 
 export function libraryPageUrl(from: URL, pageId: string | null): URL {

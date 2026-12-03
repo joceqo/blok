@@ -88,6 +88,22 @@ it('can show parent locations, filter nested pages and sort by title', async () 
   expect(library.getVisiblePageIds()).toEqual(['b', 'a']);
 });
 
+it('filters library pages from a column header and updates the peek navigation', async () => {
+  vi.stubGlobal('CSS', {escape: (value: string) => value});
+  try {
+    host.querySelector<HTMLButtonElement>('[data-property-id="name"] button[data-blok-database-table-column-button]')!.click();
+    const filter = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find(item => item.textContent?.trim() === 'Filtrer');
+    expect(filter).toBeDefined();
+    filter!.click();
+    const input = document.querySelector<HTMLInputElement>('[data-blok-testid="database-filter-value"]')!;
+    input.value = 'brouillon';
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+    await vi.waitFor(() => expect(titles()).toEqual(['Brouillon']));
+    expect(library.getVisiblePageIds()).toEqual(['b']);
+  } finally { vi.unstubAllGlobals(); }
+});
+
 
 it.each(['recents','favorites','private','shared'] as const)('uses the same read-only database grid and native row action in %s', async target => {
   show(target);
@@ -110,7 +126,36 @@ it.each(['recents','favorites','private','shared'] as const)('uses the same read
 it('creates a teamspace using the contextual library action', () => {
   show('teamspaces');
   expect(titles()).toEqual(['Autre']);
-  expect(host.querySelector('nav [aria-current]')?.textContent).toBe('Espaces d’équipe');
+  expect(host.querySelector('nav [aria-current]')?.textContent?.trim()).toBe('Espaces d’équipe');
   host.querySelector<HTMLButtonElement>('.library-create')!.click();
   expect(createTeamspace).toHaveBeenCalledOnce();
+});
+
+it('opens Skills without page controls and restores the page table on return', () => {
+  host.querySelector<HTMLButtonElement>('nav button:last-child')!.click();
+  expect(view).toBe('skills');
+  expect(host.querySelector('[aria-label="Bibliothèque de skills"]')).not.toBeNull();
+  expect(host.querySelector('[data-library-skills-grid] [role="grid"]')).not.toBeNull();
+  expect(library.getVisiblePageIds()).toEqual([]);
+  show('favorites');
+  expect(titles()).toEqual(['Projet']);
+});
+
+it('rescans device skills manually and when reopening Skills', async () => {
+  const file = (id: string) => ({ id, path: `/skills/${id}/SKILL.md`, agents: ['Codex'], markdown: `# ${id}` });
+  const invoke = vi.fn()
+    .mockResolvedValueOnce([file('existing')])
+    .mockResolvedValueOnce([file('existing'), file('added')])
+    .mockResolvedValueOnce([file('added'), file('third')]);
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
+  try {
+    show('skills');
+    await vi.waitFor(() => expect(titles()).toEqual(['existing']));
+    [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Actualiser')!.click();
+    await vi.waitFor(() => expect(titles()).toEqual(['added', 'existing']));
+    show('favorites');
+    show('skills');
+    await vi.waitFor(() => expect(titles()).toEqual(['added', 'third']));
+    expect(invoke.mock.calls).toEqual([['list_local_skill_files'], ['list_local_skill_files'], ['list_local_skill_files']]);
+  } finally { vi.unstubAllGlobals(); }
 });
