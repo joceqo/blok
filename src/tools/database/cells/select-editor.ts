@@ -9,6 +9,8 @@ import { pickOptionColor, shownStatusOption } from './option-colors';
 import { OptionDrag, buildOptionPanel, confirmOptionDelete, newSelectOption, placeDroppedOption } from './option-editing';
 import type { CellEditorContext, CellEditorHandle } from './types';
 
+export { createOptionPill } from './display';
+
 const listIds = { next: 0 };
 
 /** notion-motion.md Round 55 §4: the option ⋯ menu is its own 220-wide popover (database.css). */
@@ -173,11 +175,18 @@ class SelectEditor {
   /** The label to create, or null when the search is empty or names an existing option. */
   private creatable(): string | null {
     const label = this.query.trim();
+    const optionToCreate = this.ctx.selectOptionToCreate;
 
-    if (label === '' || !this.canEditOptions) {
+    if (label === '' || (!this.canEditOptions && optionToCreate === undefined)) {
       return null;
     }
+    if (optionToCreate !== undefined) {
+      if (this.ctx.maxSelections !== undefined && this.selected.length >= this.ctx.maxSelections) return null;
+      const option = optionToCreate(label);
 
+      return option === null || this.options.some((existing) =>
+        existing.id === option.id || existing.label.toLowerCase() === option.label.toLowerCase()) ? null : option.label;
+    }
     return this.options.some((option) => option.label.toLowerCase() === label.toLowerCase()) ? null : label;
   }
 
@@ -218,8 +227,11 @@ class SelectEditor {
   }
 
   private create(label: string): void {
-    const option = newSelectOption(this.options, label);
+    const option = this.ctx.selectOptionToCreate === undefined
+      ? newSelectOption(this.options, label)
+      : this.ctx.selectOptionToCreate(label);
 
+    if (option === null) return;
     this.setOptions([...this.options, option]);
     this.pick(option.id);
     if (this.multi) {
@@ -401,7 +413,9 @@ class SelectEditor {
       create.setAttribute('data-blok-database-select-create', '');
       create.setAttribute('role', 'option');
       create.setAttribute('aria-selected', 'false');
-      create.append(this.t('tools.database.selectCreate'), ' ', createOptionPill({ label, color: pickOptionColor(this.options) }));
+      const preview = this.ctx.selectOptionToCreate?.(label) ?? { label, color: pickOptionColor(this.options) };
+
+      create.append(this.t('tools.database.selectCreate'), ' ', createOptionPill(preview));
       if (active?.kind === 'create') {
         create.setAttribute('data-active', '');
         this.search.setAttribute('aria-activedescendant', create.id);

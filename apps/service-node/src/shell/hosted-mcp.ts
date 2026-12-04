@@ -11,6 +11,7 @@ import { removeAssetFile } from './asset-storage.ts';
 import { storeWorkspaceImage } from './workspace-media.ts';
 import { WorkspaceError } from './workspace-scope.ts';
 import type { Role } from './page-level.ts';
+import { changePageTags, maxPageTags, parsePageTagChanges, readPageTags } from './page-tags.ts';
 
 import type { EditorSelections } from './editor-selection.ts';
 
@@ -63,7 +64,7 @@ export function mcpBackend(pool: PgPool, origin: string) {
         return text({workspaces:rows.map(row => ({...row,url:`${origin}/?workspace=${row.id}`}))});
       }
       if (typeof args.workspace !== 'string') return denied('Workspace unavailable');
-      const write = name === 'blok_create_page' || name === 'blok_upload_image' || name === 'blok_rename_page';
+      const write = name === 'blok_create_page' || name === 'blok_upload_image' || name === 'blok_rename_page' || name === 'blok_update_page_tags';
       // By slug or by id: blok_list_workspaces answers with both, and names the id first
       // in every row and url it builds, so that is what a caller hands back. The slug wins
       // a tie, which is what this took before.
@@ -96,7 +97,7 @@ export function mcpBackend(pool: PgPool, origin: string) {
         const stamps = new Map(activity.map(row => [row.id,row]));
         return text({pages:index.pages.map(page => {
           const stamp = stamps.get(String(page.id));
-          return {...page,access:index.access[String(page.id)]?.level,url:pageUrl(origin,ws.id,String(page.id)),
+          return {...page,tags:readPageTags(page.tags),access:index.access[String(page.id)]?.level,url:pageUrl(origin,ws.id,String(page.id)),
             ...(stamp?.createdAt && {createdAt:stamp.createdAt.toISOString()}),
             ...(stamp?.createdBy && {createdBy:stamp.createdBy}),
             ...(stamp?.editedAt && {editedAt:stamp.editedAt.toISOString()}),
@@ -104,6 +105,32 @@ export function mcpBackend(pool: PgPool, origin: string) {
         })});
       }
       if (ws.role === 'viewer') return denied('Write access required');
+      if (name === 'blok_update_page_tags') {
+        const changes = parsePageTagChanges(args.add, args.remove);
+        if (!changes) return denied('Provide at least one valid tag name in add or remove, without using the same name in both.');
+        const page = args.page;
+        if (typeof page !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(page)
+            || !(await documentAccess(db,principal,page,ws.slug)).write) return denied('Page unavailable');
+        const {rows:[current]} = await db.query<{tags: unknown}>(
+          "SELECT metadata->'tags' AS tags FROM pages WHERE id=$1 AND workspace_id=$2 AND NOT trashed AND NOT deleted FOR UPDATE",
+          [page,ws.id]);
+        if (!current) return denied('Page unavailable');
+        const before = readPageTags(current.tags);
+        const tags = changePageTags(before, changes);
+        if (tags.length > maxPageTags) return denied(`A page can have up to ${maxPageTags} tags.`);
+        const changed = tags.length !== before.length || tags.some((tag, index) => tag !== before[index]);
+        let revision = Number(ws.revision);
+        if (changed) {
+          await db.query(`UPDATE pages SET metadata=jsonb_set(metadata,'{tags}',$2::jsonb),
+            activity_edited_at=now(),activity_edited_by=$3 WHERE id=$1`,
+            [page,JSON.stringify(tags),account.user_id]);
+          const {rows:[updated]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
+          revision = Number(updated.revision);
+        }
+        await db.query('COMMIT');
+        committed = true;
+        return text({id:page,tags,changed,workspace:ws.slug,url:pageUrl(origin,ws.id,page),revision});
+      }
       if (name === 'blok_rename_page') {
         if (typeof args.title !== 'string' || !args.title || Buffer.byteLength(args.title)>4096) return denied('Invalid page title');
         if (typeof args.page !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(args.page)

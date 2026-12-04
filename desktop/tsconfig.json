@@ -37,6 +37,7 @@
       "@blok/date-editor": [
         "./src/date-editor-contract.d.ts"
       ],
+      "@blok/select-editor": ["./src/select-editor-contract.d.ts"],
       "@blok/modal-dialog": [
         "./src/modal-dialog-contract.d.ts"
       ],

@@ -1,4 +1,5 @@
 import type { DesktopPage, WorkspaceIndex } from './storage';
+import { changePageTags, maxPageTags, pageTagKey, readPageTags } from '../../apps/service-node/src/shell/page-tags';
 export class WorkspaceConflictError extends Error {
   constructor() { super('Des modifications concurrentes touchent la même page. Rechargez l’espace pour les comparer avant de continuer.'); this.name = 'WorkspaceConflictError'; }
 }
@@ -63,6 +64,17 @@ export function mergeWorkspaceIndex(base: WorkspaceIndex, local: WorkspaceIndex,
     for (const field of new Set([...Object.keys(old.page),...Object.keys(mine.page)])) {
       const original = (old.page as unknown as Record<string,unknown>)[field], next = (mine.page as unknown as Record<string,unknown>)[field], current = (other.page as unknown as Record<string,unknown>)[field];
       if (equal(original,next)) continue;
+      if (field === 'tags') {
+        const before = readPageTags(original), proposed = readPageTags(next);
+        const oldKeys = new Set(before.map(pageTagKey)), newKeys = new Set(proposed.map(pageTagKey));
+        const tags = changePageTags(readPageTags(current), {
+          add: proposed.filter(tag => !oldKeys.has(pageTagKey(tag))),
+          remove: before.filter(tag => !newKeys.has(pageTagKey(tag))),
+        });
+        if (tags.length > maxPageTags) throw new WorkspaceConflictError();
+        page.tags = tags;
+        continue;
+      }
       if (!equal(original,current) && !equal(next,current)) throw new WorkspaceConflictError();
       if (next === undefined) delete page[field]; else page[field] = next;
     }

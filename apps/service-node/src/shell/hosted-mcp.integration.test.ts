@@ -104,6 +104,40 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
     expect(page.content).toEqual({title:'Spec API',blocks:[]});
   });
 
+  it('updates page tags atomically, safely on repeat, and lists the saved tags', async () => {
+    const tools = (await rpc('tools/list', {})).tools.map((tool: {name: string}) => tool.name);
+    expect(tools).toContain('blok_update_page_tags');
+    const page = await payload('blok_create_page', {workspace:'demo', title:'Tags'});
+    const args = {workspace:'w', page:page.id};
+    const change = (patch: Record<string, unknown>) => payload('blok_update_page_tags', {...args, ...patch});
+    expect(await change({add:[' Projet ', 'PROJET', 'Équipe']})).toMatchObject({id:page.id, tags:['Projet', 'Équipe'], changed:true});
+    await Promise.all([change({add:['Éditorial']}), change({add:['Archive']})]);
+    const saved = await change({add:['A relire'], remove:['pRoJeT', 'Manquant']});
+    expect([...saved.tags].sort()).toEqual(['A relire', 'Archive', 'Éditorial', 'Équipe'].sort());
+    expect(await change({add:['a relire'], remove:['projet']})).toMatchObject({tags:saved.tags, changed:false, revision:saved.revision});
+    expect((await callTool('blok_update_page_tags', {...args, add:['Propriété'], remove:['propriété']})).isError).toBe(true);
+
+    const listed = await payload('blok_list_pages', {workspace:'demo'});
+    expect(listed.pages.find((entry: {id:string}) => entry.id === page.id)?.tags).toEqual(saved.tags);
+    const {rows:[stored]} = await pool.query('SELECT metadata,content FROM pages WHERE id=$1', [page.id]);
+    expect(stored.metadata.tags).toEqual(saved.tags);
+    expect(stored.content).toEqual({title:'Tags', blocks:[]});
+  });
+
+  it('keeps page tags private and refuses mutation on read-only or trashed pages', async () => {
+    const metadata = (id: string) => ({id, title:id, parentId:null, tags:['Confidentiel']});
+    await pool.query(`INSERT INTO pages(id,workspace_id,metadata,visibility,trashed)
+      VALUES ('tag-private','w',$1,'private',false), ('tag-readonly','w',$2,'private',false),
+             ('tag-trashed','w',$3,'workspace',true)`,
+      [metadata('tag-private'), metadata('tag-readonly'), metadata('tag-trashed')]);
+    await pool.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES('tag-readonly','author','view','author')");
+    for (const page of ['tag-private', 'tag-readonly', 'tag-trashed']) {
+      expect((await callTool('blok_update_page_tags', {workspace:'demo', page, remove:['Confidentiel']})).isError).toBe(true);
+    }
+    const listed = await payload('blok_list_pages', {workspace:'demo'});
+    expect(listed.pages).toEqual([expect.objectContaining({id:'tag-readonly', tags:['Confidentiel'], access:'view'})]);
+  });
+
   it('renames a page in the index and in the stored document, and refuses a page outside the workspace',async()=>{
     const created=await payload('blok_create_page',{workspace:'demo',title:'Brouillon'});
     await pool.query("UPDATE pages SET content=jsonb_set(content,'{blocks}','[{\"id\":\"b\",\"type\":\"paragraph\"}]') WHERE id=$1",[created.id]);

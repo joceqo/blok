@@ -3,6 +3,7 @@ import { publicMcpActor } from '../src/shell/agent-identity.ts';
 import { createMcpHandler, Server, type Tool } from '@modelcontextprotocol/server';
 import { createBlok } from '../../../src/mcp/embed';
 import type { HostedMcpOptions } from '../src/shell/hosted-mcp.ts';
+import { maxPageTagLength, maxPageTags } from '../src/shell/page-tags.ts';
 
 const hostTool = (name: string, description: string, fields: string[], required = fields): Tool => ({
   name, description,
@@ -15,10 +16,16 @@ const tools:Tool[] = [
       filters:{type:'array',maxItems:8,items:{type:'object',properties:{column:{type:'string'},value:{type:'string'}},required:['column','value'],additionalProperties:false}},
       offset:{type:'integer',minimum:0}},required:['workspace','page','database','filters'],additionalProperties:false}},
   hostTool('blok_list_workspaces','List workspaces available to this account.',[]),
-  hostTool('blok_list_pages','List the pages this account may read, with the tree (parentId, position), what the account may do with each (access: view, edit or full) and who created or last edited it. Pages the account may not read are never listed.',['workspace']),
+  hostTool('blok_list_pages','List readable pages, their tags, the tree (parentId, position), access (view, edit or full), and who created or last edited each page.',['workspace']),
   hostTool('blok_search','Search the workspace and get the best ten pages with the excerpt each match came from. Faster and more accurate than listing pages and opening them one by one: start here when you know what you are looking for but not where it is.',['workspace','query']),
   hostTool('blok_create_page','Create a page in a writable workspace. parentId places the new page under another in the sidebar tree; it puts nothing in the parent page body, which this tool cannot touch. To show it there too, open the parent with blok_open and insert a page-link block (data.pageId = the new page id) through blok_execute.',['workspace','title','parentId'],['workspace','title']),
   hostTool('blok_rename_page','Rename a page in the sidebar and in the workspace index. This does not change the title shown inside the page: for that, open the document and use doc.setTitle through blok_execute.',['workspace','page','title']),
+  {name:'blok_update_page_tags',description:'Add and/or remove tags by name on an editable page. Use its page ID from blok_list_pages or blok_get_selection. Tag names are matched case-insensitively. Adding an existing tag or removing a missing one is safe to repeat. Returns the saved tags.',
+    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+    inputSchema:{type:'object',properties:{workspace:{type:'string'},page:{type:'string'},
+      add:{type:'array',maxItems:maxPageTags,items:{type:'string',minLength:1,maxLength:maxPageTagLength}},
+      remove:{type:'array',maxItems:maxPageTags,items:{type:'string',minLength:1,maxLength:maxPageTagLength}}},
+      required:['workspace','page'],additionalProperties:false}},
   hostTool('blok_upload_image','Store a private workspace image (PNG, JPEG, GIF or WebP, up to 5 MiB).',['workspace','dataUrl']),
 ];
 export function hostedMcp(options: HostedMcpOptions) {

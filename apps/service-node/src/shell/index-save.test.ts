@@ -16,12 +16,21 @@ describe('shell index validation and ordering', () => {
     { pages: [{ ...meta('a'), title: 'é'.repeat(2049) }], revision: 1 },
     { pages: [{ ...meta('a'), favorite: 1 }], revision: 1 },
     { pages: [{ ...meta('a'), titleDateDisplay: { timeZone: 'Not/AZone' } }], revision: 1 },
+    { pages: [{ ...meta('a'), tags: ['Projet', 'projet'] }], revision: 1 },
+    { pages: [{ ...meta('a'), tags: [' Projet '] }], revision: 1 },
+    { pages: [{ ...meta('a'), tags: ['a'.repeat(65)] }], revision: 1 },
     { pages: Array(10_001).fill(null), revision: 0 },
   ])('rejects malformed metadata and hierarchy', body => expect(() => parseIndex(body)).toThrow());
 
   it('validates long trees without recursion', () => {
     const pages = Array.from({ length: 10_000 }, (_, i) => meta(String(i), i < 9_999 ? String(i+1) : null));
     expect(input(pages)).toHaveLength(10_000);
+  });
+
+  it('keeps normalized tags as page metadata when saving the workspace index', () => {
+    const tags = ['Projet', 'Idée'];
+    const planned = planIndexSave([row('a')], 'member', input([{ ...meta('a'), tags }]));
+    expect(planned.updates[0]?.metadata.tags).toEqual(tags);
   });
 
   it('keeps invisible and read-only pages behind their preceding writable page', () => {

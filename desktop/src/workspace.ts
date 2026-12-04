@@ -57,6 +57,8 @@ import { createAiClient, chatApproval, selectionKey } from './ai-client';
 import { pageEditorAssistant } from './editor-assistant';
 import { bindAssistantButton, createAssistantButton, createWorkspaceAssistant } from './assistant';
 import { createPageToolbar, type PageBreadcrumbChoice, type PageBreadcrumbItem, type PageToolbar } from './page-toolbar';
+import { mountPageTags, workspaceTagNames } from './page-tags';
+import { changePageTags, maxPageTags, readPageTags } from '../../apps/service-node/src/shell/page-tags';
 import { bindTitleDateMention, titleDateLabel, type TitleDateMentionBinding } from './title-date-mention';
 import { createFloatingToc, type FloatingToc } from './floating-toc';
 import { createCitedBlockNavigator } from './cited-block';
@@ -134,7 +136,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     documentStatus?: CollaborationStatusChangedPayload;
     selection: number;
     frame: PageFrame & { setPagesError?(): void };
-    coverRowObserver: MutationObserver | null;
+    pageActionObserver: MutationObserver | null;
     assistant: AgentAssistantHandle;
     readonly pageCanvas: HTMLElement;
     footer: HTMLElement;
@@ -159,7 +161,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     editor: null,
     selection: 0,
     frame: null as unknown as PageFrame,
-    coverRowObserver: null,
+    pageActionObserver: null,
     assistant: null as unknown as AgentAssistantHandle,
     pageCanvas: document.createElement('div'),
     footer: null as unknown as HTMLElement,
@@ -182,6 +184,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   let board: ReturnType<typeof mountPageWhiteboard> | undefined;
   let openingCalendar: number | undefined;
   let library: ReturnType<typeof import('./workspace-library').mountWorkspaceLibrary> | undefined;
+  let pageTags: ReturnType<typeof mountPageTags> | undefined;
   let openingLibrary: string | undefined;
   let libraryPage: string | null | undefined;
   let libraryRequest = 0;
@@ -569,14 +572,15 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     recentPages.visit(id);
     ws.frame.element.toggleAttribute('data-desktop-read-only', readOnly(id));
     const turn = ++ws.generation;
-    ws.coverRowObserver?.disconnect();
-    ws.coverRowObserver = null;
+    ws.pageActionObserver?.disconnect();
+    ws.pageActionObserver = null;
     board?.destroy(); board = undefined;
     ws.pageToolbar?.destroy();
     ws.floatingToc?.destroy();
     ws.floatingToc = null;
     ws.titleDateMention?.destroy();
     ws.titleDateMention = null;
+    pageTags?.destroy(); pageTags = undefined;
     selectionChannel?.abort();
     ws.editor?.destroy();
     ws.editor = null;
@@ -646,6 +650,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       return true;
     }
     const cover = { node: null as HTMLElement | null, readOnly: false, rendered: undefined as PageCover | undefined, position: undefined as number | undefined, button: null as HTMLButtonElement | null };
+    const tagAction = document.createElement('span');
+    tagAction.className = 'page-tag-action-host';
     function changeCover(cover: PageCover | undefined): void {
       if (readOnly(id)) return;
       selectedPage.cover = cover;
@@ -653,24 +659,27 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       if (ws.generation === turn) renderCover();
       saveManifest();
     }
-    const attachCoverAction = (): void => {
-      if (readOnly(id)) return;
-      if (isPageCover(page.cover)) return;
+    const attachPageActions = (): void => {
       const row = holder.querySelector<HTMLElement>('[data-blok-page-icon-row]');
       if (!row) return;
-      cover.button ??= createAddCoverButton(changeCover);
-      if (cover.button.parentElement !== row) row.append(cover.button);
-      if (ws.coverRowObserver === null) {
-        ws.coverRowObserver = new MutationObserver(() => {
-          if (ws.generation === turn) attachCoverAction();
+      if (!readOnly(id) && !isPageCover(page.cover)) {
+        cover.button ??= createAddCoverButton(changeCover);
+        if (cover.button.parentElement !== row) row.insertBefore(cover.button, tagAction.parentElement === row ? tagAction : null);
+      } else {
+        cover.button?.remove();
+      }
+      if (tagAction.parentElement !== row) row.append(tagAction);
+      if (ws.pageActionObserver === null) {
+        ws.pageActionObserver = new MutationObserver(() => {
+          if (ws.generation === turn) attachPageActions();
         });
-        ws.coverRowObserver.observe(row, { childList: true });
+        ws.pageActionObserver.observe(row, { childList: true });
       }
     };
     const renderCover = (): void => {
+      attachPageActions();
       article.toggleAttribute('data-has-cover', isPageCover(page.cover));
       if (isPageCover(page.cover)) {
-        cover.button?.remove();
         const position = typeof page.coverPosition === 'number' && Number.isFinite(page.coverPosition)
           ? Math.max(0, Math.min(100, page.coverPosition)) : 50;
         // Background metadata refreshes must preserve the open picker and its focus.
@@ -691,10 +700,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       } else {
         cover.node?.remove();
         cover.node = null;
-        attachCoverAction();
       }
     };
-    ws.refreshPagePresentation = () => { applyFullWidth(); renderCover(); ws.titleDateMention?.refresh(); };
+    ws.refreshPagePresentation = () => { applyFullWidth(); renderCover(); ws.titleDateMention?.refresh(); pageTags?.refresh(); };
     ws.pageCanvas.replaceChildren(toolbar.element, article);
     if (newPageToFocus === id) ws.pageCanvas.scrollTop = 0;
     let boardEditorReady = false;
@@ -850,10 +858,26 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
 
       const redactor = holder.querySelector<HTMLElement>('[data-blok-redactor]');
       if (redactor) ws.floatingToc = createFloatingToc(ws.pageCanvas, redactor);
-      attachCoverAction();
+      attachPageActions();
       if (ref.kind === 'local' && (!instance.title.get() || page.titleDate)) instance.title.set(page.title, { record: false });
       const title = holder.querySelector<HTMLElement>('[data-blok-page-title]');
       if (title) {
+        pageTags = mountPageTags(title, tagAction, {
+          tags: () => readPageTags(page.tags),
+          choices: () => workspaceTagNames(ws.index?.pages ?? []),
+          canEdit: () => !readOnly(id),
+          change: changes => {
+            if (ws.generation !== turn || readOnly(id)) return;
+            const before = readPageTags(page.tags);
+            const tags = changePageTags(before, changes);
+            if (tags.length > maxPageTags || (tags.length === before.length && tags.every((tag, index) => tag === before[index]))) return;
+            page.tags = tags;
+            if (ref.kind === 'local') markEdit(id);
+            saveManifest();
+            pageTags?.refresh();
+            library?.refresh();
+          },
+        });
         const updateDateTitle = (): void => {
           const label = page.titleDate ? titleDateLabel(page.titleDate, new Date(), page.titleDateDisplay) : null;
           const next = label === null ? 'Nouvelle page' : `@${label}${page.titleDateSuffix ?? ''}`;
@@ -1435,11 +1459,12 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     stopMeasuringPageOpen?.();
     stopMeasuringPageOpen = undefined;
     starters?.destroy(); starters = undefined;
-    ws.coverRowObserver?.disconnect(); ws.coverRowObserver = null;
+    ws.pageActionObserver?.disconnect(); ws.pageActionObserver = null;
     board?.destroy(); board = undefined;
     ws.pageToolbar?.destroy(); ws.pageToolbar = null;
     ws.floatingToc?.destroy(); ws.floatingToc = null;
     ws.titleDateMention?.destroy(); ws.titleDateMention = null;
+    pageTags?.destroy(); pageTags = undefined;
     ws.refreshPagePresentation = null;
     selectionChannel?.abort();
     ws.editor?.destroy(); ws.editor = null;

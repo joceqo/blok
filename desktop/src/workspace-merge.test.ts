@@ -27,6 +27,12 @@ describe('concurrent workspace metadata',()=>{
     const merged=mergeWorkspaceIndex(index(page('a')),index(page('a',{title:'Mine'})),index(page('a',{cover:'dusk'})));
     expect(merged.pages[0]).toMatchObject({title:'Mine',cover:'dusk'});
   });
+  it('merges tag additions and removals with a concurrent tag update on the same page',()=>{
+    const base=index(page('a',{tags:['Projet','Urgent']}));
+    const local=index(page('a',{tags:['Projet','Idée']}));
+    const remote=index(page('a',{tags:['Urgent','Archive','IDÉE']}));
+    expect(mergeWorkspaceIndex(base,local,remote).pages[0]?.tags).toEqual(['Archive','IDÉE']);
+  });
   it('rejects overlapping title changes',()=>{
     expect(()=>mergeWorkspaceIndex(index(page('a')),index(page('a',{title:'Mine'})),index(page('a',{title:'Theirs'})))).toThrow('concurrentes');
   });

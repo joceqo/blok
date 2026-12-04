@@ -8,6 +8,8 @@ import { normalize } from './page-search-results';
 import { sectionNames } from './page-section';
 import { libraryViews, type LibraryView } from './library-route';
 import { LibrarySkills } from './library-skills';
+import { workspaceTagNames } from './page-tags';
+import { pageTagKey, readPageTags } from '../../apps/service-node/src/shell/page-tags';
 import type { DesktopPage } from './storage';
 import './workspace-library.css';
 
@@ -80,6 +82,7 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [rootsOnly, setRootsOnly] = useState(false);
+  const [tagFilter, setTagFilter] = useState('');
   const [locationVisible, setLocationVisible] = useState(false);
   const [sort, setSort] = useState<'default' | 'asc' | 'desc'>('default');
   const toolId = useId();
@@ -101,11 +104,17 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
   }, [tool]);
 
   const pages = options.pages();
+  const tags = workspaceTagNames(pages);
+  const filterTag = tags.some(tag => pageTagKey(tag) === tagFilter) ? tagFilter : '';
+  useEffect(() => {
+    if (tagFilter && !filterTag) setTagFilter('');
+  }, [filterTag, tagFilter]);
   const index = new Map(pages.map(page => [page.id, page]));
   const recent = new Map(options.recentIds().map((id, i) => [id, i]));
   const needle = normalize(query);
   const rows = pages.filter(page => {
     if (view === 'skills' || (rootsOnly && page.parentId)) return false;
+    if (filterTag && !readPageTags(page.tags).some(tag => pageTagKey(tag) === filterTag)) return false;
     if (!normalize(page.title || 'Nouvelle page').includes(needle)) return false;
     if (view === 'recents') return recent.has(page.id) || options.visitedAt(page.id) !== undefined;
     if (view === 'favorites') return page.favorite;
@@ -148,13 +157,19 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setTool(null);
       }}>
         <button type="button" aria-label={shellText("Filtrer")} title={shellText("Filtrer")} aria-expanded={tool === 'filter'} aria-controls={tool === 'filter' ? toolId : undefined}
-          data-applied={rootsOnly || undefined} onClick={e => {trigger.current = e.currentTarget; setTool(tool === 'filter' ? null : 'filter');}}><Glyph icon={IconFilter20}/></button>
+          data-applied={rootsOnly || !!filterTag || undefined} onClick={e => {trigger.current = e.currentTarget; setTool(tool === 'filter' ? null : 'filter');}}><Glyph icon={IconFilter20}/></button>
         <button type="button" aria-label={shellText("Rechercher une page dans cette vue")} title={shellText("Rechercher")} aria-expanded={searchOpen}
           onClick={() => {setTool(null); setSearchOpen(!searchOpen); setQuery('');}}><Glyph icon={IconSearch20}/></button>
         <button type="button" aria-label={shellText("Options d’affichage")} title={shellText("Options d’affichage")} aria-expanded={tool === 'display'} aria-controls={tool === 'display' ? toolId : undefined}
           onClick={e => {trigger.current = e.currentTarget; setTool(tool === 'display' ? null : 'display');}}><Glyph icon={IconSliders20}/></button>
         {tool && <div className="library-menu" id={toolId}>
-          {tool === 'filter' ? <label><input ref={checkbox} type="checkbox" checked={rootsOnly} onChange={e => setRootsOnly(e.target.checked)}/>{shellText("Pages de premier niveau")}</label>
+          {tool === 'filter' ? <>
+            <label><input ref={checkbox} type="checkbox" checked={rootsOnly} onChange={e => setRootsOnly(e.target.checked)}/>{shellText("Pages de premier niveau")}</label>
+            {tags.length > 0 && <label>{shellText("Tags de la page")} <select value={filterTag} onChange={e => setTagFilter(e.currentTarget.value)}>
+              <option value="">{shellText("Tous les tags")}</option>
+              {tags.map(tag => <option key={pageTagKey(tag)} value={pageTagKey(tag)}>{tag}</option>)}
+            </select></label>}
+          </>
             : <><label><input ref={checkbox} type="checkbox" checked={locationVisible} onChange={e => setLocationVisible(e.target.checked)}/>{shellText("Afficher l’emplacement")}</label>
                 <label>{shellText("Tri")} <select value={sort} onChange={event => setSort(event.currentTarget.value as typeof sort)}>
                   <option value="default">{shellText("Ordre de la vue")}</option><option value="asc">{shellText("Nom de A à Z")}</option><option value="desc">{shellText("Nom de Z à A")}</option>
@@ -167,7 +182,7 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
       aria-label={shellText("Rechercher dans cette vue")} value={query} onChange={e => setQuery(e.target.value)}
       onKeyDown={e => { if (e.key === 'Escape') {e.preventDefault(); setSearchOpen(false); setQuery(''); tools.current?.querySelector<HTMLButtonElement>('[title="Rechercher"]')?.focus();} }}/></div>}
     <div ref={tableHost} data-library-grid="" data-blok-interface=""/>
-    {rows.length === 0 && <p role="status" className="library-empty">{query || rootsOnly ? shellText("Aucune page ne correspond à ce filtre.") : views[view].empty}</p>}
+    {rows.length === 0 && <p role="status" className="library-empty">{query || rootsOnly || filterTag ? shellText("Aucune page ne correspond à ce filtre.") : views[view].empty}</p>}
     </>}
   </section>;
 }

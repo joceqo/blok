@@ -1,4 +1,5 @@
 import { canEditPage } from './page-level.ts';
+import { validPageTags } from './page-tags.ts';
 import type { IndexPage, Role } from './workspace-index.ts';
 import { workspaceIndex } from './workspace-index.ts';
 
@@ -22,6 +23,7 @@ function validPage(p: unknown): p is Page {
   if (['icon','cover','titleDate','titleDateSuffix'].some(key => p[key] != null && !shortText(p[key], 4096))) return false;
   if (['favorite','fullWidth'].some(key => p[key] != null && typeof p[key] !== 'boolean')) return false;
   if (p.coverPosition != null && !Number.isFinite(p.coverPosition)) return false;
+  if ('tags' in p && !validPageTags(p.tags)) return false;
   if (p.titleDateDisplay == null) return true;
   const display = p.titleDateDisplay;
   if (!record(display) || ['dateFormat', 'timeFormat', 'timeZone', 'defaultReminder'].some(

@@ -274,6 +274,7 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
 @container (max-width: 360px) {
   [data-desktop-document][data-has-cover] [data-blok-page-icon-row][data-has-icon] { --blok-page-icon-box: 60px; }
 }
+[data-desktop-add-tag],
 [data-desktop-add-cover] {
   display: inline-flex; align-items: center; align-self: flex-end; gap: 6px;
   min-height: 28px; margin-inline-start: 6px; padding: 4px 8px;
@@ -284,11 +285,17 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
      out of the painted tree, and delaying it past the fade keeps the fade visible. */
   transition: opacity 160ms ease, visibility 0s linear 160ms, background-color 120ms ease, color 120ms ease;
 }
+[data-desktop-add-tag] > span { display: inline-flex; }
+[data-blok-page-header][data-desktop-header-hover] [data-desktop-add-tag],
 [data-blok-page-header][data-desktop-header-hover] [data-desktop-add-cover],
+:where(:root:not([data-blok-modality="pointer"])) [data-desktop-add-tag]:focus-visible,
+[data-desktop-add-tag][aria-expanded="true"],
 :where(:root:not([data-blok-modality="pointer"])) [data-desktop-add-cover]:focus-visible { opacity: 1; visibility: visible; transition-delay: 0s; }
+[data-desktop-add-tag]:hover,
 [data-desktop-add-cover]:hover,
+:where(:root:not([data-blok-modality="pointer"])) [data-desktop-add-tag]:focus-visible,
 :where(:root:not([data-blok-modality="pointer"])) [data-desktop-add-cover]:focus-visible { background: var(--desktop-hover); color: var(--desktop-ink); }
-@media (hover: none) { [data-desktop-add-cover] { opacity: 1; visibility: visible; transition-delay: 0s; } }
+@media (hover: none) { :is([data-desktop-add-cover], [data-desktop-add-tag]) { opacity: 1; visibility: visible; transition-delay: 0s; } }
 [data-desktop-cover] { position: relative; height: 220px; }
 [data-desktop-cover-image] { width: 100%; height: 100%; background-size: cover; }
 [data-desktop-cover-actions] {
