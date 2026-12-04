@@ -55,6 +55,7 @@ import {
 import type { CodeViewMode } from './constants';
 import { renderLatex } from '../../shared/katex';
 import { renderMermaid } from './mermaid-loader';
+import { mindMapReference } from './mind-elixir-source';
 import { tokenizePrism, isHighlightable } from './prism-loader';
 import { applyPrismHighlight, disposePrismStyles } from './prism-applier';
 import {
@@ -164,12 +165,14 @@ export class CodeTool implements BlockTool {
     this._lineNumbers = data?.lineNumbers ?? CODE_LOAD_DEFAULTS.lineNumbers;
   }
 
-  public render(): HTMLElement {
-    this._builtReadOnly = this.readOnly;
+  private get isLinkedMindMap(): boolean {
+    return this._data.language === MIND_ELIXIR_LANGUAGE && Boolean(mindMapReference(this._data.code));
+  }
 
+  public render(): HTMLElement {
     const dom = this.buildDOM();
 
-    if (!this.readOnly) {
+    if (!this._builtReadOnly) {
       this.ensureLanguagePicker();
     }
 
@@ -182,6 +185,10 @@ export class CodeTool implements BlockTool {
    */
   private buildDOM(): CodeDOMRefs {
     const isPreviewable = PREVIEWABLE_LANGUAGES.has(this._data.language);
+    const linked = this.isLinkedMindMap;
+    const readOnly = this.readOnly || linked;
+
+    this._builtReadOnly = readOnly;
 
     const dom = buildCodeDOM({
       code: this._data.code,
@@ -190,12 +197,12 @@ export class CodeTool implements BlockTool {
       filename: this._data.filename ?? '',
       showFilename: this._data.showFilename,
       filenamePlaceholder: this.api.i18n.t(FILENAME_KEY),
-      readOnly: this.readOnly,
+      readOnly,
       copyLabel: this.api.i18n.t(COPY_CODE_KEY),
       moreLabel: this.api.i18n.t('blockSettings.clickToOpenMenu'),
       wrapLabel: this.api.i18n.t('tools.code.wrapLines'),
-      previewable: this.readOnly ? false : isPreviewable,
-      viewModeLabels: this.readOnly ? undefined : {
+      previewable: !readOnly && isPreviewable,
+      viewModeLabels: readOnly ? undefined : {
         code: this.api.i18n.t(CODE_TAB_KEY),
         preview: this.api.i18n.t(PREVIEW_TAB_KEY),
         split: this.api.i18n.t(SIDE_BY_SIDE_KEY),
@@ -203,6 +210,7 @@ export class CodeTool implements BlockTool {
     });
 
     this._dom = dom;
+    if (linked) dom.tabRow.remove();
 
     dom.moreButton?.addEventListener('click', () => {
       if (this.readOnly) return;
@@ -224,9 +232,10 @@ export class CodeTool implements BlockTool {
     dom.gutterElement.hidden = !this._lineNumbers;
 
     // Read-only + previewable: show preview only, hide code, no toggle
-    if (this.readOnly && isPreviewable) {
+    if (readOnly && isPreviewable) {
       const previewEl = document.createElement('div');
 
+      this._viewMode = 'preview';
       previewEl.className = PREVIEW_AREA_STYLES;
       previewEl.setAttribute('data-blok-testid', 'code-preview');
       previewEl.setAttribute(DATA_ATTR.chrome, '');
@@ -239,7 +248,7 @@ export class CodeTool implements BlockTool {
     }
 
     // Edit mode + previewable: default to preview mode and render
-    if (!this.readOnly && isPreviewable && dom.previewElement) {
+    if (!readOnly && isPreviewable && dom.previewElement) {
       this._viewMode = 'preview';
       this._previewContainer = dom.previewElement;
 
@@ -249,7 +258,7 @@ export class CodeTool implements BlockTool {
     }
 
     // Edit mode: wire view mode button listeners (buttons always present in edit mode)
-    if (!this.readOnly && dom.viewModeContainer) {
+    if (!readOnly && dom.viewModeContainer) {
       const modeButtons = Array.from(dom.viewModeContainer.querySelectorAll<HTMLButtonElement>('[data-mode]'));
 
       for (const btn of modeButtons) {
@@ -267,7 +276,7 @@ export class CodeTool implements BlockTool {
       }
     }
 
-    if (!this.readOnly) {
+    if (!readOnly) {
       dom.gutterElement.addEventListener('mousedown', (event: MouseEvent) => {
         const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-line-index]');
 
@@ -335,7 +344,7 @@ export class CodeTool implements BlockTool {
     dom.copyButton.addEventListener('click', () => this.copyCode());
 
     dom.languageButton.addEventListener('click', () => {
-      if (this.readOnly) {
+      if (readOnly || this.readOnly) {
         return;
       }
 
@@ -357,19 +366,17 @@ export class CodeTool implements BlockTool {
   }
 
   /**
-   * Swap a read-only build for an editable one inside the same wrapper,
-   * since Blok holds the wrapper as the tool root.
+   * Rebuild the preview or editor inside the same wrapper, which Blok holds
+   * as the tool root.
    */
-  private rebuildEditable(): void {
+  private rebuildDOM(): void {
     if (!this._dom) {
       return;
     }
 
     const host = this._dom.wrapper;
 
-    this._data.code = this._dom.codeElement.textContent ?? this._data.code;
-
-    // These point at the read-only DOM that is about to be dropped.
+    // These point at the DOM that is about to be dropped.
     this._picker?.destroy();
     this._picker = null;
     this._highlightCleanup = null;
@@ -384,10 +391,9 @@ export class CodeTool implements BlockTool {
 
     host.replaceChildren(...Array.from(fresh.wrapper.childNodes));
     this._dom = { ...fresh, wrapper: host };
-    this._builtReadOnly = false;
 
     // The picker aligns to the wrapper, so build it after the swap.
-    this.ensureLanguagePicker();
+    if (!this._builtReadOnly) this.ensureLanguagePicker();
 
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
@@ -430,6 +436,17 @@ export class CodeTool implements BlockTool {
   }
 
   private setViewMode(mode: CodeViewMode): void {
+    if (mode === 'preview' && this._data.language === MIND_ELIXIR_LANGUAGE) {
+      const code = this._dom?.codeElement.textContent ?? this._data.code;
+
+      if (!this._builtReadOnly && mindMapReference(code)) {
+        this._data.code = code;
+        this.rebuildDOM();
+
+        return;
+      }
+    }
+
     this._viewMode = mode;
     this.applyViewMode();
 
@@ -541,6 +558,7 @@ export class CodeTool implements BlockTool {
     // Before the swap below: it needs the display back in the DOM.
     this._endFilenameEdit?.();
     this.readOnly = state;
+    if (this.isLinkedMindMap) return;
     this.onSettingsClosed();
     if (this._dom?.moreButton) this._dom.moreButton.hidden = state;
 
@@ -549,7 +567,8 @@ export class CodeTool implements BlockTool {
     }
 
     if (!state && this._builtReadOnly) {
-      this.rebuildEditable();
+      this._data.code = this._dom.codeElement.textContent ?? this._data.code;
+      this.rebuildDOM();
 
       return;
     }
@@ -715,6 +734,7 @@ export class CodeTool implements BlockTool {
    */
   public setData(newData: CodeData): boolean {
     const oldLanguage = this._data.language;
+    const wasLinked = this.isLinkedMindMap;
 
     this._data = {
       code: newData.code ?? '',
@@ -726,6 +746,12 @@ export class CodeTool implements BlockTool {
     };
 
     if (!this._dom) {
+      return true;
+    }
+
+    if (wasLinked !== this.isLinkedMindMap) {
+      this.rebuildDOM();
+
       return true;
     }
 
@@ -812,6 +838,8 @@ export class CodeTool implements BlockTool {
   }
 
   public renderSettings(): MenuConfig {
+    if (this.isLinkedMindMap) return [];
+
     const selectedId = this._data.language;
     const detectedId = this._detectedLanguage;
     const showDetected = detectedId !== null && detectedId !== selectedId;
@@ -864,6 +892,8 @@ export class CodeTool implements BlockTool {
   }
 
   public onPaste(event: PasteEvent): void {
+    if (this.isLinkedMindMap) return;
+
     const detail = event.detail;
     const oldLanguage = this._data.language;
 
@@ -887,6 +917,12 @@ export class CodeTool implements BlockTool {
     }
 
     if (this._dom) {
+      if (this.isLinkedMindMap) {
+        this.rebuildDOM();
+
+        return;
+      }
+
       this._dom.codeElement.textContent = this._data.code;
       this.renderFilename();
       this.syncTrailingBr();
@@ -914,6 +950,8 @@ export class CodeTool implements BlockTool {
   }
 
   private setLanguage(id: string): void {
+    if (this.isLinkedMindMap) return;
+
     if (this._data.language !== id) this.invalidatePreview();
     this._data.language = id;
     const isPreviewable = PREVIEWABLE_LANGUAGES.has(id);

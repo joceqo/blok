@@ -227,9 +227,10 @@ function MindMapPreview({ source, pageLinks, t }: MapOptions & { source: MindMap
   );
 }
 
-function LinkedMindMapPreview({ reference, read, pageLinks, t }: MapOptions & {
+function LinkedMindMapPreview({ reference, read, open, pageLinks, t }: MapOptions & {
   reference: MindMapReference;
   read?: CodeConfig['readMindMapSource'];
+  open?: CodeConfig['openMindMapSource'];
 }) {
   const [projection, setProjection] = useState<MindMapSource | null>();
 
@@ -281,16 +282,30 @@ function LinkedMindMapPreview({ reference, read, pageLinks, t }: MapOptions & {
     };
   }, [reference, read]);
 
-  if (!projection) return <p role="status">{t(projection === null ? 'tools.code.mindMapSourceUnavailable' : 'tools.code.mindMapSourceLoading')}</p>;
+  const { pageId, blockId } = reference;
+  const pageHref = safeHref(pageLinks?.href?.(pageId) ?? '') || `?page=${encodeURIComponent(pageId)}`;
+  const sourceHref = `${pageHref.split('#')[0]}#${encodeURIComponent(blockId)}`;
 
-  return <MindMapPreview key={projection.nodeData.id} source={projection} pageLinks={pageLinks} t={t} />;
+  return (
+    <div className="blok-code-mind-map-linked">
+      <a className="blok-code-mind-map-source" href={sourceHref} onClick={(event) => {
+        if (!open || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+        event.preventDefault();
+        open(pageId, blockId);
+      }}>{t('tools.code.mindMapViewSource')}</a>
+      {projection
+        ? <MindMapPreview key={projection.nodeData.id} source={projection} pageLinks={pageLinks} t={t} />
+        : <p role="status">{t(projection === null ? 'tools.code.mindMapSourceUnavailable' : 'tools.code.mindMapSourceLoading')}</p>}
+    </div>
+  );
 }
 
 /** Mount the interactive TSX preview while keeping the editable source in the Code block. */
 export function mountMindElixir(output: HTMLElement, code: string, t: Translate, config: CodeConfig): () => void {
   const reference = mindMapReference(code);
   const preview = reference
-    ? <LinkedMindMapPreview reference={reference} read={config.readMindMapSource} pageLinks={config.pageLinks} t={t} />
+    ? <LinkedMindMapPreview reference={reference} read={config.readMindMapSource} open={config.openMindMapSource} pageLinks={config.pageLinks} t={t} />
     : <MindMapPreview source={parseMindElixirSource(code)} pageLinks={config.pageLinks} t={t} />;
   const host = output.ownerDocument.createElement('div');
 

@@ -32,6 +32,7 @@ import { IconCopy20, IconCode20, IconPreview20, IconSplitView20, IconChevronDown
 
 export interface CodeDOMRefs {
   wrapper: HTMLElement;
+  tabRow: HTMLElement;
   languageButton: HTMLButtonElement;
   languageChevron: HTMLElement;
   languageDot: HTMLElement;
@@ -402,5 +403,5 @@ export function buildCodeDOM(options: BuildCodeDOMOptions): CodeDOMRefs {
     card.appendChild(codeBody);
   }
 
-  return { wrapper, languageButton, languageChevron: chevronSpan, languageDot, filenameElement, filenameSlot, moreButton, wrapButton, copyButton, copyLabel: copyLabelElement, activeLine, preElement, codeElement, gutterElement, viewModeContainer, previewElement, splitContainer };
+  return { wrapper, tabRow, languageButton, languageChevron: chevronSpan, languageDot, filenameElement, filenameSlot, moreButton, wrapButton, copyButton, copyLabel: copyLabelElement, activeLine, preElement, codeElement, gutterElement, viewModeContainer, previewElement, splitContainer };
 }

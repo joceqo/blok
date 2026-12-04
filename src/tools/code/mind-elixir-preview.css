@@ -86,3 +86,15 @@
   outline: 3px solid var(--blok-color-accent, #4f87dc);
   outline-offset: 3px;
 }
+
+.blok-code-mind-map-linked {
+  display: grid;
+  gap: 8px;
+}
+
+.blok-code-mind-map-source {
+  justify-self: start;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

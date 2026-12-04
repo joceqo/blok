@@ -31,6 +31,8 @@ export interface CodeConfig {
   };
   /** Loads code for a Mind Elixir projection through the host's document permissions. */
   readMindMapSource?(pageId: string, blockId: string, signal: AbortSignal): Promise<string | null>;
+  /** Opens a projection's source page and reveals its original block. */
+  openMindMapSource?(pageId: string, blockId: string): void;
 }
 
 /**

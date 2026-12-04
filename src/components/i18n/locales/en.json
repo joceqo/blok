@@ -504,6 +504,7 @@
   "tools.code.previewTab": "Preview",
   "tools.code.mindMapDepth": "Depth",
   "tools.code.mindMapOpenPage": "Open linked page",
+  "tools.code.mindMapViewSource": "Open source map",
   "tools.code.mindMapSearch": "Search the map",
   "tools.code.mindMapResults": "Map search results",
   "tools.code.mindMapSourceLoading": "Loading the source map…",

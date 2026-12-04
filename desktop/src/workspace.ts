@@ -521,6 +521,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       pageLinks: pageConfig,
       readMindMapSource: (pageId: string, blockId: string, signal: AbortSignal) =>
         ws.index?.pages.some(page => page.id === pageId) ? repository.readMindMapSource(pageId, blockId, signal) : Promise.resolve(null),
+      openMindMapSource: (pageId: string, blockId: string) => {
+        if (ws.index?.pages.some(page => page.id === pageId)) citations.open(pageId, blockId);
+      },
     } },
   };
   const select = async (id: string): Promise<void> => {
