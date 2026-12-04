@@ -17,7 +17,7 @@ export const CODE_DATA = {
 
 export const describeCode = (_config: Record<string, unknown> = {}): BlockToolDescription => ({
   summary: 'A code block with a language and an optional file name.',
-  guidance: '`code` is raw text, never HTML and never a Markdown fence. language is a lowercase name such as "javascript" or "plain text".',
+  guidance: '`code` is raw text, never HTML and never a Markdown fence. Use "mind-elixir" with a Mermaid mindmap or a Mind Elixir JSON tree. To link a node to a Blok page, add "%% page: PAGE_ID" after that node in Mermaid, or add a "pageId" field to its JSON. Give a Mermaid node a stable ID with "%% id: NODE_ID" after the node. To show a synchronized subtree, start a mindmap with the comment "%% source: PAGE_ID/BLOCK_ID/NODE_ID". Edit the source block to update its linked subtrees.',
   data: CODE_DATA,
   inputFields: [],
   defaultData: { code: '', language: 'plain text' },

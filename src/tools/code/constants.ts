@@ -1,6 +1,7 @@
 import { CODE_AREA_CLASSES, CODE_CARD_CLASSES, CODE_WRAPPER_CLASSES } from '../../shared/tool-classes/code';
 
 export const TOOL_NAME = 'code';
+export const MIND_ELIXIR_LANGUAGE = 'mind-elixir';
 
 // i18n keys
 export const PLACEHOLDER_KEY = 'tools.code.placeholder';
@@ -17,7 +18,7 @@ export const FILENAME_KEY = 'tools.code.filename';
  * exactly one family, or it never shows (pinned by language-picker.test.ts).
  */
 export const LANGUAGE_FAMILIES: ReadonlyArray<{ key: string; languages: readonly string[] }> = [
-  { key: 'tools.code.familyDocs', languages: ['markdown', 'latex', 'mermaid', 'plain text'] },
+  { key: 'tools.code.familyDocs', languages: ['markdown', 'latex', 'mermaid', MIND_ELIXIR_LANGUAGE, 'plain text'] },
   { key: 'tools.code.familyWeb', languages: ['javascript', 'typescript', 'html', 'css', 'json', 'graphql', 'php'] },
   { key: 'tools.code.familySystems', languages: ['c', 'cpp', 'csharp', 'go', 'rust', 'java', 'kotlin', 'swift', 'dart', 'scala'] },
   { key: 'tools.code.familyScripting', languages: ['python', 'ruby', 'lua', 'r', 'bash', 'shell'] },
@@ -52,6 +53,7 @@ export const LANGUAGES: LanguageEntry[] = [
   { id: 'kotlin', name: 'Kotlin' },
   { id: 'latex', name: 'LaTeX' },
   { id: 'mermaid', name: 'Mermaid' },
+  { id: MIND_ELIXIR_LANGUAGE, name: 'Mind Elixir' },
   { id: 'sql', name: 'SQL' },
   { id: 'html', name: 'HTML' },
   { id: 'css', name: 'CSS' },
@@ -69,7 +71,7 @@ export const LANGUAGES: LanguageEntry[] = [
   { id: 'lua', name: 'Lua' },
 ];
 
-/** Language dots use each language's GitHub Linguist color; a dot is a swatch, not a selected state. */
+/** Language dots use GitHub Linguist colors where available. */
 export const LANGUAGE_COLORS: Readonly<Record<string, string>> = {
   javascript: '#f1e05a',
   typescript: '#3178c6',
@@ -86,6 +88,7 @@ export const LANGUAGE_COLORS: Readonly<Record<string, string>> = {
   kotlin: '#a97bff',
   latex: '#3d6117',
   mermaid: '#ff3670',
+  [MIND_ELIXIR_LANGUAGE]: '#8475db',
   sql: '#e38c00',
   html: '#e34c26',
   css: '#663399',
@@ -157,7 +160,7 @@ export const HEADER_BUTTON_MATCHED_STYLES = HEADER_BUTTON_STYLES;
 export const CODE_AREA_STYLES = [...CODE_AREA_CLASSES, 'outline-hidden', 'caret-text-primary', 'pt-9', 'group-has-[[data-blok-testid=code-gutter]:not([hidden])]/code:pl-0'].join(' ');
 
 // Languages that support preview rendering
-export const PREVIEWABLE_LANGUAGES = new Set(['latex', 'mermaid']);
+export const PREVIEWABLE_LANGUAGES = new Set(['latex', 'mermaid', MIND_ELIXIR_LANGUAGE]);
 
 // i18n keys — preview tabs
 export const CODE_TAB_KEY = 'tools.code.codeTab';
@@ -183,11 +186,11 @@ export const SPLIT_CONTAINER_STYLES = 'flex flex-col overflow-hidden';
 export const SPLIT_CONTAINER_SPLIT_STYLES = 'flex flex-row overflow-hidden';
 export const SPLIT_HALF_STYLES = 'flex-1 min-w-0 overflow-hidden';
 
-// Languages that support syntax highlighting (all except plain text)
+// Languages that support syntax highlighting.
 export const HIGHLIGHTABLE_LANGUAGES = new Set(
   LANGUAGES
     .map((lang) => lang.id)
-    .filter((id) => id !== DEFAULT_LANGUAGE)
+    .filter((id) => id !== DEFAULT_LANGUAGE && id !== MIND_ELIXIR_LANGUAGE)
 );
 
 // CSS — line number gutter

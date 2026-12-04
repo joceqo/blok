@@ -1,0 +1,88 @@
+.blok-code-mind-map-host {
+  width: 100%;
+  min-width: 0;
+}
+
+.blok-code-mind-map {
+  overflow: hidden;
+  border: 1px solid var(--blok-border-primary, #8884);
+  border-radius: var(--blok-radius-block, 8px);
+}
+
+.blok-code-mind-map-controls,
+.blok-code-mind-map-controls label,
+.blok-code-mind-map-zoom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.blok-code-mind-map-controls {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-top: 1px solid var(--blok-border-primary, #8884);
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.blok-code-mind-map-controls button,
+.blok-code-mind-map-controls select,
+.blok-code-mind-map-controls input {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 2px 6px;
+  border: 1px solid var(--blok-border-primary, #8884);
+  border-radius: var(--blok-radius-control, 6px);
+  background: var(--blok-bg-primary, transparent);
+  color: inherit;
+  font: inherit;
+}
+
+.blok-code-mind-map-controls button {
+  cursor: pointer;
+}
+
+.blok-code-mind-map-controls button:hover {
+  background: var(--blok-item-hover-bg, #8882);
+}
+
+.blok-code-mind-map-canvas {
+  height: clamp(320px, 45vw, 490px);
+}
+
+.blok-code-mind-map-search {
+  position: relative;
+  flex: 1 1 175px;
+  min-width: 0;
+  max-width: 320px;
+}
+
+.blok-code-mind-map-search input {
+  width: 100%;
+}
+
+.blok-code-mind-map-results {
+  display: grid;
+  gap: 2px;
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding: 3px;
+  overflow: auto;
+  list-style: none;
+}
+
+.blok-code-mind-map-results button {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  text-align: start;
+}
+
+.blok-code-mind-map-results small {
+  color: var(--blok-text-secondary, currentColor);
+}
+
+.blok-code-mind-map [data-blok-mind-map-match] {
+  outline: 3px solid var(--blok-color-accent, #4f87dc);
+  outline-offset: 3px;
+}

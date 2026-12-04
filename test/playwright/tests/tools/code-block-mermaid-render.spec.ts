@@ -165,3 +165,31 @@ test.describe('code block mermaid preview', () => {
     expect(await previewRoot(page)).toBe('svg');
   });
 });
+
+test('Mind Elixir folds its preview without changing the saved snippet', async ({ page }) => {
+  const code = 'mindmap\n  Atlas\n    Calendars\n      Check-in\n        Attendees\n          Follow-up\n            Documentation\n              %% page: check-in-docs';
+
+  await gotoTestPage(page);
+  await createBlok(page, [{ id: 'mind-map', type: 'code', data: { code, language: 'mind-elixir' } }]);
+
+  const block = page.locator('[data-blok-id="mind-map"]');
+  const map = block.getByTestId('code-mind-map');
+
+  await expect(map.getByText('Calendars')).toBeVisible({ timeout: RENDER_TIMEOUT });
+  await expect(map.getByText('Check-in')).toHaveCount(0);
+  await map.getByRole('combobox').selectOption('2');
+  await expect(map.getByText('Check-in')).toBeVisible();
+  await expect(map.getByText('Attendees')).toHaveCount(0);
+  await map.getByRole('combobox').selectOption('3');
+  await expect(map.getByText('Attendees')).toBeVisible();
+  await expect(map.getByText('Documentation')).toHaveCount(0);
+  await map.getByRole('combobox').selectOption('5');
+  await expect(map.getByRole('link', { name: /Documentation/ })).toHaveAttribute('href', '?page=check-in-docs');
+
+  await block.getByTestId('code-mode-code').click();
+  await expect(map).toBeHidden();
+
+  const saved = await page.evaluate(async () => window.blokInstance?.save());
+
+  expect(saved?.blocks[0]).toMatchObject({ id: 'mind-map', type: 'code', data: { code, language: 'mind-elixir' } });
+});

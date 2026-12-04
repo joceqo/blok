@@ -1503,6 +1503,7 @@ __metadata:
     maplibre-gl: "npm:6.20.0"
     mediabunny: "npm:1.66.5"
     mermaid: "npm:12.4.0"
+    mind-elixir: "npm:6.0.3"
     music-metadata: "npm:^13.0.2"
     nanoid: "npm:6.0.2"
     ng-packagr: "npm:22.3.0"
@@ -12472,6 +12473,13 @@ __metadata:
   version: 1.0.1
   resolution: "min-indent@npm:1.0.1"
   checksum: 10c0/7e207bd5c20401b292de291f02913230cb1163abca162044f7db1d951fa245b174dc00869d40dd9a9f32a885ad6a5f3e767ee104cf278f399cb4e92d3f582d5c
+  languageName: node
+  linkType: hard
+
+"mind-elixir@npm:6.0.3":
+  version: 6.0.3
+  resolution: "mind-elixir@npm:6.0.3"
+  checksum: 10c0/762bf54c0c07d6ccc53d7cf0fce26a5fcf4362debb3763a2a9415365a712474dd1a14ed30780cd9012ed74abe49f632df129c240c4b3cdece29603b9127247c1
   languageName: node
   linkType: hard
 

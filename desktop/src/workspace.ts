@@ -512,6 +512,14 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       notifyPage(pageId);
     },
   };
+  const workspaceTools = {
+    ...desktopTools,
+    code: { class: Code, config: {
+      pageLinks: pageConfig,
+      readMindMapSource: (pageId: string, blockId: string, signal: AbortSignal) =>
+        ws.index?.pages.some(page => page.id === pageId) ? repository.readMindMapSource(pageId, blockId, signal) : Promise.resolve(null),
+    } },
+  };
   const select = async (id: string): Promise<void> => {
     if (!ws.index) return;
     const openTrace = ws.currentId === id ? undefined : startPageOpen();
@@ -706,7 +714,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       holder,
       agent: ws.access.readOnlyWorkspace ? undefined : editAssistant.agent,
       readOnly: readOnly(id),
-      tools: { ...desktopTools,
+      tools: { ...workspaceTools,
         ...(canTranscribe() && {toggle: meetingNotesTool((blockId, audio) => {
           if (ws.generation === turn) starters?.startInBlock(blockId, audio);
         })}),
@@ -719,7 +727,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
             // its body stays the child blocks it has always been.
             rowPages: createRowPages({
               documentId: (pageId) => ref.kind === 'local' && ref.id === 'default' ? pageId : `${workspaceKey(ref)}:${pageId}`,
-              tools: desktopTools,
+              tools: workspaceTools,
               locale: shellLocale(),
               ...(ref.kind === 'remote'
                 ? { remote: {

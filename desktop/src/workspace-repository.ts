@@ -250,6 +250,17 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       if (ref.kind !== 'local') throw new Error('Remote documents require collaboration');
       return (pageWrites.get(id) ?? Promise.resolve()).then(() => readFile(id, ref));
     },
+    async readMindMapSource(id: string, blockId: string, signal: AbortSignal): Promise<string | null> {
+      type Document = { blocks?: { id?: string; type?: string; data?: { code?: unknown; language?: unknown } }[] };
+      const document = ref.kind === 'remote'
+        ? await request<Document | null>(`${base}/pages/${encodeURIComponent(id)}`, { signal, cache: 'no-store' }).catch((error: unknown) => {
+          if (error instanceof RepositoryHttpError && [401, 403, 404].includes(error.status)) return null;
+          throw error;
+        })
+        : JSON.parse((await this.readPage(id)) ?? 'null') as Document | null;
+      const block = document?.blocks?.find(item => item.id === blockId && item.type === 'code');
+      return block?.data?.language === 'mind-elixir' && typeof block.data.code === 'string' ? block.data.code : null;
+    },
     writePage(id: string, data: string) {
       if (ref.kind !== 'local') throw new Error('Remote documents require collaboration');
       const pending = (pageWrites.get(id) ?? Promise.resolve()).then(() => writeFile(id, data, ref));

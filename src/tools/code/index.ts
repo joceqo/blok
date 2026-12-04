@@ -13,7 +13,7 @@ import type {
   ToolSanitizerConfig,
 } from '../../../types';
 import type { MenuConfig } from '../../../types/tools/menu-config';
-import type { CodeData } from '../../../types/tools/code';
+import type { CodeConfig, CodeData } from '../../../types/tools/code';
 import { IconCodeBlock20, IconCheck20, IconCopy20, IconWand20 } from '../../components/icons';
 import { buildCodeDOM, setActiveViewMode, setBreadcrumb, setFilenameDisplay } from './dom-builder';
 import { codeBreadcrumb } from './breadcrumb';
@@ -43,6 +43,7 @@ import {
   LANGUAGE_BUTTON_STYLES,
   LANGUAGE_LABEL_STYLES,
   PREVIEWABLE_LANGUAGES,
+  MIND_ELIXIR_LANGUAGE,
   CODE_TAB_KEY,
   PREVIEW_TAB_KEY,
   SIDE_BY_SIDE_KEY,
@@ -111,6 +112,7 @@ export class CodeTool implements BlockTool {
   }
 
   private api: API;
+  private readonly config: CodeConfig;
   private block: BlockAPI | undefined;
   private readOnly: boolean;
   private _data: CodeData;
@@ -123,6 +125,9 @@ export class CodeTool implements BlockTool {
   private _caretBeforePicker = -1;
   private _viewMode: CodeViewMode = 'preview';
   private _previewContainer: HTMLElement | null = null;
+  private _previewVersion = 0;
+  private _mindMap: { code: string; container: HTMLElement; dispose: () => void } | null = null;
+  private _mindMapTimeout: ReturnType<typeof setTimeout> | null = null;
   private _highlightRafId: number | null = null;
   private _detectedLanguage: string | null = null;
   private _detectionTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -143,8 +148,9 @@ export class CodeTool implements BlockTool {
   };
   private readonly onSelectionChange = (): void => this.updateActiveLine();
 
-  constructor({ data, api, readOnly, block }: BlockToolConstructorOptions<CodeData>) {
+  constructor({ data, api, readOnly, block, config }: BlockToolConstructorOptions<CodeData, CodeConfig>) {
     this.api = api;
+    this.config = config ?? {};
     this.block = block;
     this.readOnly = readOnly;
     this._data = {
@@ -282,6 +288,7 @@ export class CodeTool implements BlockTool {
           this.updateGutter();
           this.scheduleHighlight();
           this.scheduleDetection();
+          this.scheduleMindMapPreview();
         }
       });
 
@@ -290,6 +297,7 @@ export class CodeTool implements BlockTool {
         this.updateGutter();
         this.scheduleHighlight();
         this.scheduleDetection();
+        this.scheduleMindMapPreview();
       });
 
       // One document listener per focused block, not per rendered block.
@@ -319,6 +327,7 @@ export class CodeTool implements BlockTool {
           this.updateGutter();
           this.scheduleHighlight();
           this.scheduleDetection();
+          this.scheduleMindMapPreview();
         });
       });
     }
@@ -365,6 +374,7 @@ export class CodeTool implements BlockTool {
     this._picker = null;
     this._highlightCleanup = null;
     this._highlightedLang = null;
+    this.invalidatePreview();
     this._previewContainer = null;
     this._lineRows = [];
     this._activeLineIndex = null;
@@ -471,9 +481,27 @@ export class CodeTool implements BlockTool {
     }
   }
 
+  private invalidatePreview(): void {
+    this._previewVersion++;
+    this._mindMap?.dispose();
+    this._mindMap = null;
+    if (this._mindMapTimeout !== null) {
+      clearTimeout(this._mindMapTimeout);
+      this._mindMapTimeout = null;
+    }
+  }
+
+  private scheduleMindMapPreview(): void {
+    if (this._data.language !== MIND_ELIXIR_LANGUAGE || this._viewMode !== 'split') return;
+
+    if (this._mindMapTimeout !== null) clearTimeout(this._mindMapTimeout);
+    this._mindMapTimeout = setTimeout(() => {
+      this._mindMapTimeout = null;
+      void this.renderPreview();
+    }, 180);
+  }
+
   private async renderPreview(): Promise<void> {
-    // Capture the container reference before the async gap so that if the language
-    // changes mid-flight (nulling _previewContainer), we don't write to null.
     const container = this._previewContainer;
 
     if (!container) {
@@ -481,11 +509,32 @@ export class CodeTool implements BlockTool {
     }
 
     const code = this._dom?.codeElement.textContent ?? this._data.code;
-    const rendered = this._data.language === 'mermaid'
+    const language = this._data.language;
+
+    if (this._mindMap?.container === container && this._mindMap.code === code && language === MIND_ELIXIR_LANGUAGE) return;
+
+    this.invalidatePreview();
+    const version = this._previewVersion;
+
+    if (language === MIND_ELIXIR_LANGUAGE) {
+      try {
+        const { mountMindElixir } = await import('./mind-elixir-preview');
+
+        if (version === this._previewVersion) {
+          this._mindMap = { code, container, dispose: mountMindElixir(container, code, (key) => this.api.i18n.t(key), this.config) };
+        }
+      } catch {
+        if (version === this._previewVersion) container.textContent = this.api.i18n.t('tools.code.mindMapInvalid');
+      }
+
+      return;
+    }
+
+    const rendered = language === 'mermaid'
       ? await renderMermaid(code)
       : await renderLatex(code);
 
-    container.innerHTML = rendered;
+    if (version === this._previewVersion) container.innerHTML = rendered;
   }
 
   public setReadOnly(state: boolean): void {
@@ -709,6 +758,7 @@ export class CodeTool implements BlockTool {
       return;
     }
 
+    this.invalidatePreview();
     this.renderLanguageLabel(languageId);
 
     const isPreviewable = PREVIEWABLE_LANGUAGES.has(languageId);
@@ -864,6 +914,7 @@ export class CodeTool implements BlockTool {
   }
 
   private setLanguage(id: string): void {
+    if (this._data.language !== id) this.invalidatePreview();
     this._data.language = id;
     const isPreviewable = PREVIEWABLE_LANGUAGES.has(id);
 
@@ -1370,6 +1421,8 @@ export class CodeTool implements BlockTool {
 
   public removed(): void {
     this.onSettingsClosed();
+    this.invalidatePreview();
+    this._previewContainer = null;
     document.removeEventListener('selectionchange', this.onSelectionChange);
     this._resizeObserver?.disconnect();
 

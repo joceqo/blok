@@ -23,10 +23,20 @@ export interface CodeData extends BlockToolData {
   showFilename?: boolean;
 }
 
+export interface CodeConfig {
+  /** Connect Mind Elixir node links to the host's page navigator. */
+  pageLinks?: {
+    href?(pageId: string): string;
+    open?(pageId: string, context: { event?: MouseEvent | KeyboardEvent }): void;
+  };
+  /** Loads code for a Mind Elixir projection through the host's document permissions. */
+  readMindMapSource?(pageId: string, blockId: string, signal: AbortSignal): Promise<string | null>;
+}
+
 /**
  * Code Tool constructor options
  */
-export type CodeConstructorOptions = BlockToolConstructorOptions<CodeData>;
+export type CodeConstructorOptions = BlockToolConstructorOptions<CodeData, CodeConfig>;
 
 /**
  * Code Tool for the Blok Editor
