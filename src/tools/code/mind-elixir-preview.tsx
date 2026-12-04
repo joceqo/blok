@@ -1,6 +1,6 @@
 import MindElixir from 'mind-elixir';
 import 'mind-elixir/style.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import type { CodeConfig } from '../../../types/tools/code';
@@ -28,7 +28,18 @@ interface MapOptions {
   t: Translate;
 }
 
-function MindMapPreview({ source, pageLinks, t }: MapOptions & { source: MindMapSource }) {
+function MindMapStatus({ children, sourceAction }: { children: string; sourceAction?: ReactNode }) {
+  return (
+    <div className="blok-code-mind-map">
+      <div className="blok-code-mind-map-controls">
+        <p role="status">{children}</p>
+        {sourceAction}
+      </div>
+    </div>
+  );
+}
+
+function MindMapPreview({ source, sourceAction, pageLinks, t }: MapOptions & { source: MindMapSource; sourceAction?: ReactNode }) {
   const canvas = useRef<HTMLDivElement>(null);
   const instance = useRef<MindElixir<{ pageId: string }> | null>(null);
   const [failed, setFailed] = useState(false);
@@ -155,7 +166,7 @@ function MindMapPreview({ source, pageLinks, t }: MapOptions & { source: MindMap
     setQuery('');
   };
 
-  if (failed) return <p role="status">{t('tools.code.mindMapInvalid')}</p>;
+  if (failed) return <MindMapStatus sourceAction={sourceAction}>{t('tools.code.mindMapInvalid')}</MindMapStatus>;
 
   return (
     <div className="blok-code-mind-map" data-blok-testid="code-mind-map">
@@ -172,7 +183,7 @@ function MindMapPreview({ source, pageLinks, t }: MapOptions & { source: MindMap
         event.stopPropagation();
         pageLinks.open(pageId, { event: event.nativeEvent });
       }} />
-      <div className="blok-code-mind-map-controls">
+      <div className="blok-code-mind-map-controls" data-blok-testid="code-mind-map-controls">
         <div className="blok-code-mind-map-search">
           <input
             type="search"
@@ -222,6 +233,7 @@ function MindMapPreview({ source, pageLinks, t }: MapOptions & { source: MindMap
           <button type="button" aria-label={t('tools.image.zoomIn')} onClick={() => zoom(1.25)}>+</button>
           <button type="button" onClick={() => instance.current?.scaleFit()}>{t('tools.code.mindMapFit')}</button>
         </div>
+        {sourceAction}
       </div>
     </div>
   );
@@ -285,20 +297,24 @@ function LinkedMindMapPreview({ reference, read, open, pageLinks, t }: MapOption
   const { pageId, blockId } = reference;
   const pageHref = safeHref(pageLinks?.href?.(pageId) ?? '') || `?page=${encodeURIComponent(pageId)}`;
   const sourceHref = `${pageHref.split('#')[0]}#${encodeURIComponent(blockId)}`;
+  const sourceAction = (
+    <a className="blok-code-mind-map-source" href={sourceHref} onClick={(event) => {
+      if (!open || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
-  return (
-    <div className="blok-code-mind-map-linked">
-      <a className="blok-code-mind-map-source" href={sourceHref} onClick={(event) => {
-        if (!open || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-
-        event.preventDefault();
-        open(pageId, blockId);
-      }}>{t('tools.code.mindMapViewSource')}</a>
-      {projection
-        ? <MindMapPreview key={projection.nodeData.id} source={projection} pageLinks={pageLinks} t={t} />
-        : <p role="status">{t(projection === null ? 'tools.code.mindMapSourceUnavailable' : 'tools.code.mindMapSourceLoading')}</p>}
-    </div>
+      event.preventDefault();
+      open(pageId, blockId);
+    }}>{t('tools.code.mindMapViewSource')}</a>
   );
+
+  if (!projection) {
+    return (
+      <MindMapStatus sourceAction={sourceAction}>
+        {t(projection === null ? 'tools.code.mindMapSourceUnavailable' : 'tools.code.mindMapSourceLoading')}
+      </MindMapStatus>
+    );
+  }
+
+  return <MindMapPreview key={projection.nodeData.id} source={projection} sourceAction={sourceAction} pageLinks={pageLinks} t={t} />;
 }
 
 /** Mount the interactive TSX preview while keeping the editable source in the Code block. */

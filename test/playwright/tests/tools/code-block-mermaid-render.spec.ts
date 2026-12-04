@@ -238,7 +238,8 @@ test('a linked Mind Elixir branch opens the original block and keeps its source 
   await expect(block.locator('[contenteditable="plaintext-only"]')).toHaveCount(0);
   await expect(block.getByTestId('code-mode-code')).toHaveCount(0);
 
-  const sourceLink = block.getByRole('link', { name: /Open source map|Ouvrir la carte source/ });
+  const controls = map.getByTestId('code-mind-map-controls');
+  const sourceLink = controls.getByRole('link', { name: 'View main map' });
   await expect(sourceLink).toHaveAttribute('href', '?page=overview#map-block');
   await sourceLink.click();
   await expect(page.locator(`#${HOLDER_ID}`)).toHaveAttribute('data-opened-source', 'overview/map-block');

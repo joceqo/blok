@@ -27,7 +27,8 @@
 
 .blok-code-mind-map-controls button,
 .blok-code-mind-map-controls select,
-.blok-code-mind-map-controls input {
+.blok-code-mind-map-controls input,
+.blok-code-mind-map-source {
   min-width: 28px;
   min-height: 28px;
   padding: 2px 6px;
@@ -38,11 +39,13 @@
   font: inherit;
 }
 
-.blok-code-mind-map-controls button {
+.blok-code-mind-map-controls button,
+.blok-code-mind-map-source {
   cursor: pointer;
 }
 
-.blok-code-mind-map-controls button:hover {
+.blok-code-mind-map-controls button:hover,
+.blok-code-mind-map-source:hover {
   background: var(--blok-item-hover-bg, #8882);
 }
 
@@ -87,14 +90,9 @@
   outline-offset: 3px;
 }
 
-.blok-code-mind-map-linked {
-  display: grid;
-  gap: 8px;
-}
-
 .blok-code-mind-map-source {
-  justify-self: start;
-  font-size: 13px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  white-space: nowrap;
 }
