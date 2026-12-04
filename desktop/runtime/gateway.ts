@@ -124,7 +124,10 @@ export function gateway(ports: Pick<Instance['ports'], 'public' | 'api' | 'room'
     delete headers.forwarded;
     delete headers['x-forwarded-host'];
     if (!upgrade) { delete headers.upgrade; headers.connection = 'close'; }
-    return request({ hostname: loopback, port, path: req.url, method: req.method, headers });
+    // Legacy MCP SSE replies advertise keep-alive even after we requested close.
+    // The API parser rejects a second request if Node reuses that socket.
+    const agent = req.url?.split('?', 1)[0] === '/mcp' ? false : undefined;
+    return request({ hostname: loopback, port, path: req.url, method: req.method, headers, agent });
   }
   function proxyHttp(req: IncomingMessage, res: ServerResponse, port: number) {
     const proxy = upstream(req, port, false);

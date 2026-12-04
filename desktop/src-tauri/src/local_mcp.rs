@@ -1,3 +1,5 @@
+use crate::local_skills::mcp::{self as skill_mcp, SkillTool};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
@@ -6,6 +8,7 @@ use std::time::Duration;
 
 const NAME: &str = "blok-local";
 const ARG: &str = "--local-mcp-stdio";
+const ENVELOPE_VERSION: &str = "/params/_meta/io.modelcontextprotocol~1protocolVersion";
 
 #[derive(Serialize, Deserialize)]
 struct Connection {
@@ -180,17 +183,120 @@ pub fn serve() -> Result<(), String> {
         .map_err(|_| "Reconnecte le client dans les réglages MCP de Blok.")?;
     let connection: Connection =
         serde_json::from_str(&raw).map_err(|_| "Configuration MCP illisible.")?;
+    let home = std::env::home_dir();
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?
-        .block_on(forward(connection, io::stdin().lock(), io::stdout().lock()))
+        .block_on(forward(connection, io::stdin().lock(), io::stdout().lock(), home.as_deref()))
+}
+
+fn name_header_value(name: &str) -> std::borrow::Cow<'_, str> {
+    // HTTP trims surrounding whitespace and the SDK interprets the sentinel.
+    if name.is_empty()
+        || name.trim() != name
+        || (name.starts_with("=?base64?") && name.ends_with("?="))
+        || !name.bytes().all(|b| b == b'\t' || (b' '..=b'~').contains(&b))
+    {
+        return format!("=?base64?{}?=", STANDARD.encode(name)).into();
+    }
+    name.into()
+}
+
+fn modern_headers(
+    mut request: reqwest::RequestBuilder,
+    message: &Value,
+    version: &str,
+) -> reqwest::RequestBuilder {
+    request = request.header("MCP-Protocol-Version", version);
+    if let Some(method) = message["method"].as_str() {
+        request = request.header("Mcp-Method", method);
+        let name_field = match method {
+            "tools/call" | "prompts/get" => "name",
+            "resources/read" => "uri",
+            "tasks/get" | "tasks/update" | "tasks/cancel" => "taskId",
+            _ => return request,
+        };
+        if let Some(name) = message["params"][name_field].as_str() {
+            request = request.header("Mcp-Name", name_header_value(name).as_ref());
+        }
+    }
+    request
+}
+
+struct ForwardError {
+    code: i64,
+    message: String,
+}
+
+impl From<&str> for ForwardError {
+    fn from(message: &str) -> Self {
+        Self {
+            code: -32000,
+            message: message.into(),
+        }
+    }
+}
+
+impl ForwardError {
+    fn transport(message: &str, error: reqwest::Error) -> Self {
+        let class = if error.is_timeout() {
+            "timeout"
+        } else if error.is_connect() {
+            "connect"
+        } else if error.is_builder() {
+            "builder"
+        } else if error.is_body() {
+            "body"
+        } else if error.is_decode() {
+            "decode"
+        } else {
+            "request"
+        };
+        let mut failure = Self::from(message);
+        failure.message.push_str(&format!(" (transport: {class})"));
+        failure
+    }
+
+    fn send(error: reqwest::Error) -> Self {
+        Self::transport("Impossible de joindre le MCP local de Blok.", error)
+    }
+
+    async fn http(response: reqwest::Response) -> Self {
+        let status = response.status();
+        let mut failure = Self::from(if status == reqwest::StatusCode::UNAUTHORIZED {
+            "Jeton expiré ou révoqué. Reconnecte ce client dans Blok."
+        } else {
+            "Requête MCP locale refusée."
+        });
+        let mut details = format!("HTTP {}", status.as_u16());
+        if let Some(id) = response
+            .headers()
+            .get("X-Request-Id")
+            .and_then(|id| id.to_str().ok())
+        {
+            details.push_str(&format!(", X-Request-Id: {id}"));
+        }
+        let body = response.json::<Value>().await.ok();
+        if let Some(code) = body
+            .as_ref()
+            .filter(|body| body["jsonrpc"] == "2.0")
+            .and_then(|body| body.pointer("/error/code"))
+            .and_then(Value::as_i64)
+        {
+            failure.code = code;
+            details.push_str(&format!(", MCP {code}"));
+        }
+        failure.message.push_str(&format!(" ({details})"));
+        failure
+    }
 }
 
 async fn forward(
     connection: Connection,
     input: impl BufRead,
     mut output: impl Write,
+    home: Option<&Path>,
 ) -> Result<(), String> {
     if !super::embedded_server::valid_endpoint(&connection.origin) {
         return Err("Adresse MCP locale invalide.".into());
@@ -210,35 +316,63 @@ async fn forward(
             continue;
         }
         let message: Value = serde_json::from_str(&line).map_err(|_| "Message MCP invalide.")?;
+        let skill = SkillTool::for_request(&message);
+        // Local tools validate the session and workspace through the embedded server.
+        // Skill files and their metadata stay in the local connector.
+        let mut upstream = skill.and_then(|tool| tool.upstream(&message));
+        if let Some(upstream) = upstream
+            .as_mut()
+            .filter(|_| message.pointer(ENVELOPE_VERSION).is_some())
+        {
+            upstream["params"]["_meta"] = message["params"]["_meta"].clone();
+            // The modern SDK has no ping method. Discovery serves the same read-only check.
+            if upstream["method"] == "ping" {
+                upstream["method"] = json!("tools/list");
+            }
+        }
+        let upstream = upstream.as_ref().unwrap_or(&message);
+        let envelope_version = upstream.pointer(ENVELOPE_VERSION).and_then(Value::as_str);
         let mut request = client
             .post(&url)
             .bearer_auth(&connection.token)
             .header("Accept", "application/json, text/event-stream")
-            .json(&message);
-        if let Some(v) = &protocol {
-            request = request.header("MCP-Protocol-Version", v);
-        }
-        if let Some(v) = &session {
-            request = request.header("Mcp-Session-Id", v);
+            .json(upstream);
+        if let Some(version) = envelope_version {
+            request = modern_headers(request, upstream, version);
+        } else {
+            if let Some(v) = &protocol {
+                request = request.header("MCP-Protocol-Version", v);
+            }
+            if let Some(v) = &session {
+                request = request.header("Mcp-Session-Id", v);
+            }
         }
         let result = async {
-            let response = request
-                .send()
-                .await
-                .map_err(|_| "Ouvre Blok pour utiliser le MCP local.")?;
-            if !response.status().is_success() {
-                return Err(if response.status() == 401 {
-                    "Jeton expiré ou révoqué. Reconnecte ce client dans Blok."
-                } else {
-                    "Requête MCP locale refusée."
-                });
+            let request_retry = (skill.is_some()
+                || matches!(message["method"].as_str(), Some("initialize" | "tools/list")))
+            .then(|| request.try_clone())
+            .flatten();
+            let mut response = request.send().await.map_err(ForwardError::send)?;
+            // The embedded HTTP gateway can close a request with an empty 400
+            // before a protocol response. Repeat discovery and skill reads once.
+            if let Some(retry) = request_retry.filter(|_| {
+                response.status() == reqwest::StatusCode::BAD_REQUEST
+                    && !response.headers().contains_key(reqwest::header::CONTENT_TYPE)
+                    && response.content_length().is_none_or(|length| length == 0)
+            }) {
+                response = retry.send().await.map_err(ForwardError::send)?;
             }
-            if let Some(id) = response
-                .headers()
-                .get("Mcp-Session-Id")
-                .and_then(|h| h.to_str().ok())
-            {
-                session = Some(id.into());
+            if !response.status().is_success() {
+                return Err(ForwardError::http(response).await);
+            }
+            if envelope_version.is_none() {
+                if let Some(id) = response
+                    .headers()
+                    .get("Mcp-Session-Id")
+                    .and_then(|h| h.to_str().ok())
+                {
+                    session = Some(id.into());
+                }
             }
             if message.get("id").is_none() {
                 return Ok(Vec::new());
@@ -251,7 +385,7 @@ async fn forward(
             let body = response
                 .text()
                 .await
-                .map_err(|_| "Réponse MCP illisible.")?;
+                .map_err(|error| ForwardError::transport("Réponse MCP illisible.", error))?;
             if sse {
                 let mut messages = Vec::new();
                 for event in body.replace("\r\n", "\n").split("\n\n") {
@@ -268,7 +402,7 @@ async fn forward(
                     }
                 }
                 if messages.is_empty() {
-                    return Err("Réponse MCP vide.");
+                    return Err("Réponse MCP vide.".into());
                 }
                 Ok(messages)
             } else {
@@ -280,17 +414,39 @@ async fn forward(
         .await;
         let replies = match result {
             Ok(v) => v,
-            Err(e) if message.get("id").is_some() => vec![
-                json!({"jsonrpc":"2.0","id":message["id"],"error":{"code":-32000,"message":e}}),
+            Err(error) if message.get("id").is_some() => vec![
+                json!({"jsonrpc":"2.0","id":message["id"],"error":{"code":error.code,"message":error.message}}),
             ],
-            Err(_) => Vec::new(),
+            Err(error) => {
+                eprintln!("{}", error.message);
+                Vec::new()
+            }
         };
-        for reply in replies {
-            if message["method"] == "initialize" {
-                protocol = reply
-                    .pointer("/result/protocolVersion")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
+        for mut reply in replies {
+            if message.get("id").is_some() && reply.get("id") == message.get("id") {
+                if message["method"] == "initialize" && envelope_version.is_none() {
+                    protocol = reply
+                        .pointer("/result/protocolVersion")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned);
+                }
+                if message["method"] == "tools/list" && reply.pointer("/result/nextCursor").is_none_or(Value::is_null) {
+                    if let Some(tools) = reply.pointer_mut("/result/tools").and_then(Value::as_array_mut) {
+                        skill_mcp::add_to_catalog(tools);
+                    }
+                } else if let Some(skill) = skill {
+                    if let Some(result) = reply.get_mut("result") {
+                        // Local results still need the SDK's modern wire fields.
+                        let fields = ["resultType", "_meta"];
+                        let envelope = fields.map(|field| result.get(field).cloned());
+                        skill.apply(home, message.pointer("/params/arguments"), result);
+                        for (field, value) in fields.into_iter().zip(envelope) {
+                            if let Some(value) = value {
+                                result[field] = value;
+                            }
+                        }
+                    }
+                }
             }
             writeln!(output, "{reply}").map_err(|e| e.to_string())?;
         }
@@ -390,8 +546,18 @@ mod tests {
     async fn exchanges_stdio_for_authenticated_http_and_preserves_negotiation() {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
+        let home = tempfile::tempdir().unwrap();
+        let markdown = "---\ndescription: >\n  A local\n  skill.\nmetadata:\n  repository: https://github.com/example/variant\n---\n# Skill";
+        for root in [".agents", ".codex"] {
+            let skill = home.path().join(root).join("skills/example");
+            std::fs::create_dir_all(&skill).unwrap();
+            std::fs::write(skill.join("SKILL.md"), markdown).unwrap();
+        }
+        std::fs::write(home.path().join(".agents/.skill-lock.json"), r#"{
+          "skills": {"example":{"sourceUrl":"https://github.com/example/original.git","commit":"abcd","skillPath":"skills/example/SKILL.md"}}
+        }"#).unwrap();
         let server = std::thread::spawn(move || {
-            for (i, stream) in listener.incoming().take(3).enumerate() {
+            for (i, stream) in listener.incoming().take(12).enumerate() {
                 let mut socket = stream.unwrap();
                 let mut input = BufReader::new(socket.try_clone().unwrap());
                 let mut headers = String::new();
@@ -425,8 +591,34 @@ mod tests {
                 let request: Value = serde_json::from_slice(&body).unwrap();
                 assert_eq!(
                     request["method"],
-                    ["initialize", "notifications/initialized", "tools/list"][i]
+                    ["initialize", "notifications/initialized", "tools/list", "ping", "ping", "ping", "ping", "ping",
+                      "tools/call", "tools/call", "tools/call", "tools/call"][i]
                 );
+                if i < 8 {
+                    assert!(request.pointer("/params/arguments").is_none());
+                } else {
+                    assert_eq!(request["params"]["name"],
+                        ["blok_list_databases", "blok_list_workspaces", "blok_list_workspaces", "blok_query_database"][i - 8]);
+                }
+                if i == 3 {
+                    assert_eq!(request["id"], 3);
+                    write!(socket, "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n").unwrap();
+                    continue;
+                }
+                if i == 4 {
+                    assert_eq!(request["id"], 3);
+                }
+                let pong = json!({"jsonrpc":"2.0","id":request["id"],"result":{}}).to_string();
+                let databases = json!({"databases":[{"id":"existing","page":"page","title":"Existing"}]});
+                let workspaces = json!({"workspaces":[{"id":"w1","slug":"local"}]});
+                let content = match i {
+                    8 => &databases,
+                    9 | 10 => &workspaces,
+                    _ => &Value::Null,
+                };
+                let catalog = json!({"jsonrpc":"2.0","id":request["id"],"result":{
+                    "content":[{"type":"text","text":content.to_string()}]
+                }}).to_string();
                 let (status, kind, body) = match i {
                     0 => (
                         "200 OK",
@@ -434,11 +626,14 @@ mod tests {
                         r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}"#,
                     ),
                     1 => ("202 Accepted", "application/json", ""),
-                    _ => (
+                    2 => (
                         "200 OK",
                         "text/event-stream",
                         "event: message\r\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[]}}\r\n\r\n",
                     ),
+                    7 => ("401 Unauthorized", "application/json", "{}"),
+                    8..=10 => ("200 OK", "application/json", catalog.as_str()),
+                    _ => ("200 OK", "application/json", pong.as_str()),
                 };
                 write!(socket,"HTTP/1.1 {status}\r\nMcp-Session-Id: fixture\r\nContent-Type: {kind}\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",body.len()).unwrap();
             }
@@ -446,6 +641,14 @@ mod tests {
         let requests = r#"{"jsonrpc":"2.0","id":1,"method":"initialize"}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
 {"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"blok_list_skills","arguments":{}}}
+{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"blok_get_skill","arguments":{"id":"example"}}}
+{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"blok_get_skill","arguments":{"id":"../example"}}}
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"blok_get_skill","arguments":{"id":"example"}}}
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"blok_list_databases","arguments":{"workspace":"local"}}}
+{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"blok_query_database","arguments":{"workspace":"w1","page":"library:skills","database":"library:skills","filters":[{"column":"agents","value":"codex"},{"column":"variants","value":"1"}]}}}
+{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"blok_query_database","arguments":{"workspace":"unavailable","page":"library:skills","database":"library:skills","filters":[]}}}
+{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"blok_query_database","arguments":{"workspace":"local","page":"page","database":"existing","filters":[]}}}
 "#;
         let mut output = Vec::new();
         forward(
@@ -455,6 +658,7 @@ mod tests {
             },
             requests.as_bytes(),
             &mut output,
+            Some(home.path()),
         )
         .await
         .unwrap();
@@ -464,7 +668,66 @@ mod tests {
             .lines()
             .map(|l| serde_json::from_str(l).unwrap())
             .collect();
-        assert_eq!(replies.len(), 2);
-        assert_eq!(replies[1]["result"]["tools"], json!([]));
+        assert_eq!(replies.len(), 10);
+        assert_eq!(replies[1]["result"]["tools"][0]["name"], "blok_list_skills");
+        assert_eq!(replies[1]["result"]["tools"][1]["name"], "blok_get_skill");
+        let listed = &replies[2]["result"]["structuredContent"]["skills"][0];
+        assert_eq!(listed["id"], "example");
+        assert_eq!(listed["description"], "A local skill.");
+        assert_eq!(listed["variantCount"], 1);
+        assert!(listed.get("variants").is_none());
+        assert_eq!(listed["sources"][0]["evidence"], "install-lock");
+        assert_eq!(listed["sources"][0]["url"], "https://github.com/example/original.git");
+        assert_eq!(listed["sources"][0]["commit"], "abcd");
+        assert_eq!(listed["sources"][1]["url"], "https://github.com/example/variant");
+        let variant = &replies[3]["result"]["structuredContent"]["variants"][0];
+        assert_eq!(variant["paths"].as_array().unwrap().len(), 2);
+        assert_eq!(variant["markdown"], markdown);
+        assert_eq!(variant["sources"][0]["evidence"], "frontmatter");
+        assert_eq!(replies[4]["result"]["isError"], true);
+        assert_eq!(replies[5]["error"]["code"], -32000);
+        assert_eq!(
+            replies[5]["error"]["message"],
+            "Jeton expiré ou révoqué. Reconnecte ce client dans Blok. (HTTP 401)"
+        );
+        assert!(replies[5].get("result").is_none());
+        let catalog: Value = serde_json::from_str(replies[6]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(catalog["databases"][0]["id"], "existing");
+        assert_eq!(catalog["databases"][1]["id"], "library:skills");
+        assert_eq!(catalog["databases"][1]["page"], "library:skills");
+        assert_eq!(replies[7]["result"]["structuredContent"], json!({
+            "title": "Skills", "total": 1, "rows": [{"id":"example","title":"example"}]
+        }));
+        assert_eq!(replies[8]["result"]["isError"], true);
+        assert_eq!(replies[9]["result"], json!({}));
+    }
+
+    #[tokio::test]
+    async fn reports_the_transport_class_on_connection_failure() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        drop(listener);
+        let mut output = Vec::new();
+        forward(
+            Connection {
+                origin,
+                token: "test".into(),
+            },
+            &br#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#[..],
+            &mut output,
+            None,
+        )
+        .await
+        .unwrap();
+        let reply: Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(reply["error"]["code"], -32000);
+        assert_eq!(
+            reply["error"]["message"],
+            "Impossible de joindre le MCP local de Blok. (transport: connect)"
+        );
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/fixtures/local_mcp_sdk.rs"]
+mod sdk_tests;

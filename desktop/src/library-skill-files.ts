@@ -4,9 +4,10 @@ import { nativeBridge } from './native-runtime';
 import { shellText } from './shell-i18n';
 
 export type SkillFile = { paths: string[]; markdown: string };
-export type Skill = { id: string; description: string; agents: string[]; variants: number };
+type SkillSource = { url: string; evidence: 'install-lock' | 'frontmatter' };
+export type Skill = { id: string; description: string; agents: string[]; variants: number; source?: SkillSource };
 export type SkillInventory = { skills: Skill[]; files: Map<string, SkillFile[]> };
-type LocalSkillFile = { id: string; path: string; agents: string[]; markdown: string };
+type LocalSkillFile = { id: string; path: string; agents: string[]; markdown: string; source?: SkillSource };
 
 function description(markdown: string): string {
   const frontmatter = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/)?.[1];
@@ -18,10 +19,13 @@ function description(markdown: string): string {
 }
 
 function groupLocalSkills(records: LocalSkillFile[]): SkillInventory {
-  const grouped = new Map<string, { description: string; agents: Set<string>; variants: Map<string, SkillFile> }>();
-  for (const { id, path, agents, markdown } of records) {
+  const grouped = new Map<string, { description: string; agents: Set<string>; variants: Map<string, SkillFile>; source?: SkillSource }>();
+  for (const { id, path, agents, markdown, source } of records) {
     const skill = grouped.get(id) ?? { description: '', agents: new Set<string>(), variants: new Map<string, SkillFile>() };
     skill.description ||= description(markdown);
+    if (source && (!skill.source || (skill.source.evidence === 'frontmatter' && source.evidence === 'install-lock'))) {
+      skill.source = source;
+    }
     for (const agent of agents) skill.agents.add(agent);
     const variant = skill.variants.get(markdown) ?? { markdown, paths: [] };
     variant.paths.push(path);
@@ -30,7 +34,9 @@ function groupLocalSkills(records: LocalSkillFile[]): SkillInventory {
   }
   const entries = [...grouped].sort(([left], [right]) => left.localeCompare(right));
   return {
-    skills: entries.map(([id, skill]) => ({ id, description: skill.description, agents: [...skill.agents], variants: skill.variants.size })),
+    skills: entries.map(([id, skill]) => ({
+      id, description: skill.description, agents: [...skill.agents], variants: skill.variants.size, source: skill.source,
+    })),
     files: new Map(entries.map(([id, skill]) => [id, [...skill.variants.values()]])),
   };
 }

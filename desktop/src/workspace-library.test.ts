@@ -135,7 +135,7 @@ it('opens Skills without page controls and restores the page table on return', (
   host.querySelector<HTMLButtonElement>('nav button:last-child')!.click();
   expect(view).toBe('skills');
   expect(host.querySelector('[aria-label="Bibliothèque de skills"]')).not.toBeNull();
-  expect(host.querySelector('[data-library-skills-grid] [role="grid"]')).not.toBeNull();
+  expect(host.querySelector('[id="library:skills"] [role="grid"]')).not.toBeNull();
   expect(library.getVisiblePageIds()).toEqual([]);
   show('favorites');
   expect(titles()).toEqual(['Projet']);
@@ -157,5 +157,26 @@ it('rescans device skills manually and when reopening Skills', async () => {
     show('skills');
     await vi.waitFor(() => expect(titles()).toEqual(['added', 'third']));
     expect(invoke.mock.calls).toEqual([['list_local_skill_files'], ['list_local_skill_files'], ['list_local_skill_files']]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('shows one clickable source per skill and prefers the installation record', async () => {
+  const file = (id: string, root: string, source?: {url: string; evidence: string}) => ({
+    id, path: `/${root}/${id}/SKILL.md`, agents: ['Codex'], markdown: `# ${id}`, source,
+  });
+  const invoke = vi.fn().mockResolvedValue([
+    file('example', 'agents', {url: 'https://github.com/example/declared', evidence: 'frontmatter'}),
+    file('example', 'codex', {url: 'https://github.com/example/installed', evidence: 'install-lock'}),
+    file('local', 'agents'),
+  ]);
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
+  try {
+    show('skills');
+    await vi.waitFor(() => expect(titles()).toEqual(['example', 'local']));
+    const sourceLink = (id: string) => host.querySelector<HTMLAnchorElement>(
+      `[data-row-id="${id}"] [data-property-id="source"] a`);
+    expect(sourceLink('example')?.href).toBe('https://github.com/example/installed');
+    expect(sourceLink('example')?.target).toBe('_blank');
+    expect(sourceLink('local')).toBeNull();
   } finally { vi.unstubAllGlobals(); }
 });

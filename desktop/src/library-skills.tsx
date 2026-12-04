@@ -23,11 +23,12 @@ function columns(discover: boolean, agents: readonly string[]): PageTableData['s
       { id: 'source', name: shellText('Lien'), type: 'url', position: 'a1' },
       { id: 'description', name: shellText('Description'), type: 'text', position: 'a2' },
     ] as const : [
-      { id: 'description', name: shellText('Description'), type: 'text', position: 'a1' },
-      { id: 'agents', name: shellText('Agents détectés'), type: 'multiSelect', position: 'a2',
+      { id: 'source', name: shellText('Source'), type: 'url', position: 'a1', url: { showFullUrl: true } },
+      { id: 'description', name: shellText('Description'), type: 'text', position: 'a2' },
+      { id: 'agents', name: shellText('Agents détectés'), type: 'multiSelect', position: 'a3',
         config: { options: agents.map((agent, index) => ({ id: agent, label: agent, position: `a${index}` })) } },
-      { id: 'enabled', name: shellText('Activer dans Blok'), type: 'checkbox', position: 'a3' },
-      { id: 'variants', name: shellText('Variantes'), type: 'number', position: 'a4' },
+      { id: 'enabled', name: shellText('Activer dans Blok'), type: 'checkbox', position: 'a4' },
+      { id: 'variants', name: shellText('Variantes'), type: 'number', position: 'a5' },
     ] as const),
   ];
 }
@@ -72,7 +73,12 @@ function readColumnOrders(key: string): ColumnOrders {
     if (typeof saved !== 'object' || saved === null) return {};
     return Object.fromEntries(sections.flatMap(section => {
       const order: unknown = (saved as Record<string, unknown>)[section];
-      return Array.isArray(order) ? [[section, order.filter(id => typeof id === 'string')]] : [];
+      if (!Array.isArray(order)) return [];
+      const ids = order.filter(id => typeof id === 'string');
+      if (section !== 'discover' && !ids.includes('source')) {
+        ids.splice(ids.indexOf('name') + 1, 0, 'source');
+      }
+      return [[section, ids]];
     }));
   } catch { return {}; }
 }
@@ -128,7 +134,8 @@ export const LibrarySkills = ({ workspaceKey }: { workspaceKey?: string }) => {
     return inventory.skills.filter(skill => (section !== 'enabled' || mode === 'all' || enabled.has(skill.id))
       && normalize(`${skill.id} ${skill.description} ${skill.agents.join(' ')}`).includes(needle))
       .map((skill, index) => ({ id: skill.id, position: String(index), properties: {
-        name: skill.id, description: skill.description, agents: skill.agents, enabled: enabled.has(skill.id), variants: skill.variants,
+        name: skill.id, source: skill.source?.url ?? '', description: skill.description, agents: skill.agents,
+        enabled: enabled.has(skill.id), variants: skill.variants,
         skillBody: skillBody(inventory.files.get(skill.id) ?? []),
       } }));
   }, [discover, enabled, inventory, isPaused, mode, needle, section]);
@@ -246,7 +253,7 @@ export const LibrarySkills = ({ workspaceKey }: { workspaceKey?: string }) => {
     {section === 'enabled' && <p className="library-skills-hint">{shellText(isPaused
       ? 'Les skills locaux sont en pause dans Blok. Ta sélection est conservée.'
       : 'Skills disponibles dans l’assistant de Blok, dans « Ajouter au message → Skills ».')}</p>}
-    <div ref={tableHost} data-library-grid="" data-library-skills-grid="" data-blok-interface=""/>
+    <div ref={tableHost} id={discover ? undefined : 'library:skills'} data-library-grid="" data-library-skills-grid="" data-blok-interface=""/>
     <div ref={sheetHost}/>
     {!discover && refreshNotice && <p className="library-empty" role="status">{refreshNotice}</p>}
     {rows.length === 0 && !isPaused && <p className="library-empty" role="status">{loadingFiles

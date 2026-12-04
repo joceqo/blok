@@ -4,6 +4,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use tauri::Manager;
 
+pub(crate) mod mcp;
+mod sources;
+
 const SKILL_ROOTS: &[(&str, &[&str])] = &[
     (".agents/skills", &["Codex", "OpenCode"]),
     (".codex/skills", &["Codex"]),
@@ -20,6 +23,8 @@ pub(crate) struct LocalSkillFile {
     path: String,
     agents: &'static [&'static str],
     markdown: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source: Option<sources::Source>,
 }
 
 fn checked_skill_path(home: &Path, path: &Path) -> Option<PathBuf> {
@@ -42,6 +47,10 @@ fn checked_skill_path(home: &Path, path: &Path) -> Option<PathBuf> {
 }
 
 fn scan(home: &Path) -> Vec<LocalSkillFile> {
+    scan_matching(home, None)
+}
+
+fn scan_matching(home: &Path, id: Option<&str>) -> Vec<LocalSkillFile> {
     let mut files = Vec::new();
     for (location, agents) in SKILL_ROOTS {
         let Ok(directories) = fs::read_dir(home.join(location)) else {
@@ -50,6 +59,12 @@ fn scan(home: &Path) -> Vec<LocalSkillFile> {
         let mut directories = directories.flatten().collect::<Vec<_>>();
         directories.sort_by_key(|entry| entry.file_name());
         for directory in directories {
+            let Ok(name) = directory.file_name().into_string() else {
+                continue;
+            };
+            if id.is_some_and(|id| id != name) {
+                continue;
+            }
             let file = directory.path().join("SKILL.md");
             let Some(resolved) = checked_skill_path(home, &file) else {
                 continue;
@@ -57,15 +72,13 @@ fn scan(home: &Path) -> Vec<LocalSkillFile> {
             let Ok(markdown) = fs::read_to_string(resolved) else {
                 continue;
             };
-            let Ok(id) = directory.file_name().into_string() else {
-                continue;
-            };
             let Some(path) = file.to_str() else { continue };
             files.push(LocalSkillFile {
-                id,
+                id: name,
                 path: path.into(),
                 agents,
                 markdown,
+                source: None,
             });
         }
     }
@@ -77,7 +90,15 @@ pub(crate) async fn list_local_skill_files(
     app: tauri::AppHandle,
 ) -> Result<Vec<LocalSkillFile>, String> {
     let home = app.path().home_dir().map_err(|error| error.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || scan(&home))
+    tauri::async_runtime::spawn_blocking(move || {
+        let lock = sources::installation_lock(&home);
+        let mut files = scan(&home);
+        for file in &mut files {
+            file.source = sources::installation_source(&lock, &file.id)
+                .or_else(|| sources::metadata(&file.markdown).1.into_iter().next());
+        }
+        files
+    })
         .await
         .map_err(|error| error.to_string())
 }
