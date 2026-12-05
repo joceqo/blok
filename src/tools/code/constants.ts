@@ -162,6 +162,17 @@ export const CODE_AREA_STYLES = [...CODE_AREA_CLASSES, 'outline-hidden', 'caret-
 // Languages that support preview rendering
 export const PREVIEWABLE_LANGUAGES = new Set(['latex', 'mermaid', MIND_ELIXIR_LANGUAGE]);
 
+/**
+ * The Mermaid themes a diagram can be drawn with. `auto` is not one of
+ * Mermaid's: it follows the page, so a diagram written in the light theme
+ * stays readable when the reader is in the dark one.
+ */
+export const DIAGRAM_THEMES = ['auto', 'default', 'neutral', 'forest', 'dark'] as const;
+
+export type DiagramTheme = typeof DIAGRAM_THEMES[number];
+
+export const DIAGRAM_THEME_KEY = 'tools.code.diagramTheme';
+
 // i18n keys — preview tabs
 export const CODE_TAB_KEY = 'tools.code.codeTab';
 export const PREVIEW_TAB_KEY = 'tools.code.previewTab';

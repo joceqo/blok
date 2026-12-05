@@ -11,6 +11,7 @@ export const CODE_DATA = {
     lineNumbers: { type: 'boolean' },
     wrapLines: { type: 'boolean' },
     showFilename: { type: 'boolean' },
+    diagramTheme: { enum: ['default', 'neutral', 'forest', 'dark'], description: 'The Mermaid theme a `mermaid` diagram is drawn with. Omit it to follow the page\'s own theme.' },
     filename: { type: 'string', description: 'File name shown above the code, e.g. "block.ts". Omitted when empty.' },
   },
 };

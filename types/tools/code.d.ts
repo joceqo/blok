@@ -21,6 +21,11 @@ export interface CodeData extends BlockToolData {
   filename?: string;
   /** Show the saved filename above the code; hidden by default. */
   showFilename?: boolean;
+  /**
+   * The Mermaid theme a `mermaid` diagram is drawn with: "default", "neutral",
+   * "forest" or "dark". Omitted when the diagram follows the page's own theme.
+   */
+  diagramTheme?: string;
 }
 
 export interface CodeConfig {

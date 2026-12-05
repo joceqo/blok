@@ -2,19 +2,24 @@ import type mermaidType from 'mermaid';
 
 const state = {
   mermaidPromise: null as Promise<typeof mermaidType> | null,
-  initialized: false,
+  theme: null as string | null,
 };
 
-async function loadMermaid(): Promise<typeof mermaidType> {
+/**
+ * Mermaid keeps ONE global config, so the theme is re-applied on every render
+ * rather than once at load: two diagrams on a page may ask for different ones.
+ * @param theme - the Mermaid theme the next render draws with
+ */
+async function loadMermaid(theme: string): Promise<typeof mermaidType> {
   if (!state.mermaidPromise) {
     state.mermaidPromise = import('mermaid').then((mod) => mod.default);
   }
 
   const mermaid = await state.mermaidPromise;
 
-  if (!state.initialized) {
-    state.initialized = true;
-    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict' });
+  if (state.theme !== theme) {
+    state.theme = theme;
+    mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: theme as Parameters<typeof mermaid.initialize>[0]['theme'] });
   }
 
   return mermaid;
@@ -22,10 +27,12 @@ async function loadMermaid(): Promise<typeof mermaidType> {
 
 /**
  * Render a Mermaid diagram string to SVG. Lazy-loads Mermaid on first call.
+ * @param code - the diagram source
+ * @param theme - the Mermaid theme to draw it with
  */
-export async function renderMermaid(code: string): Promise<string> {
+export async function renderMermaid(code: string, theme = 'default'): Promise<string> {
   try {
-    const mermaid = await loadMermaid();
+    const mermaid = await loadMermaid(theme);
 
     const parseResult = await mermaid.parse(code, { suppressErrors: true });
 

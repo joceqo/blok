@@ -12,9 +12,9 @@ import type {
   ConversionConfig,
   ToolSanitizerConfig,
 } from '../../../types';
-import type { MenuConfig } from '../../../types/tools/menu-config';
+import type { MenuConfig, MenuConfigItem } from '../../../types/tools/menu-config';
 import type { CodeConfig, CodeData } from '../../../types/tools/code';
-import { IconCodeBlock20, IconCheck20, IconCopy20, IconWand20 } from '../../components/icons';
+import { IconCodeBlock20, IconCheck20, IconCopy20, IconPaintRoller20, IconWand20 } from '../../components/icons';
 import { buildCodeDOM, setActiveViewMode, setBreadcrumb, setFilenameDisplay } from './dom-builder';
 import { codeBreadcrumb } from './breadcrumb';
 import { caretLineIndex, measureLineRows, rowHeight } from './line-geometry';
@@ -42,6 +42,8 @@ import {
   LANGUAGE_DOT_FALLBACK,
   LANGUAGE_BUTTON_STYLES,
   LANGUAGE_LABEL_STYLES,
+  DIAGRAM_THEMES,
+  DIAGRAM_THEME_KEY,
   PREVIEWABLE_LANGUAGES,
   MIND_ELIXIR_LANGUAGE,
   CODE_TAB_KEY,
@@ -160,6 +162,7 @@ export class CodeTool implements BlockTool {
       lineNumbers: data?.lineNumbers,
       ...(data?.wrapLines === false ? { wrapLines: false } : {}),
       ...(data?.showFilename === true ? { showFilename: true } : {}),
+      ...(data?.diagramTheme ? { diagramTheme: data.diagramTheme } : {}),
       ...(data?.filename ? { filename: data.filename } : {}),
     };
     this._lineNumbers = data?.lineNumbers ?? CODE_LOAD_DEFAULTS.lineNumbers;
@@ -548,7 +551,7 @@ export class CodeTool implements BlockTool {
     }
 
     const rendered = language === 'mermaid'
-      ? await renderMermaid(code)
+      ? await renderMermaid(code, this.diagramTheme())
       : await renderLatex(code);
 
     if (version === this._previewVersion) container.innerHTML = rendered;
@@ -724,6 +727,7 @@ export class CodeTool implements BlockTool {
       lineNumbers: this._lineNumbers,
       ...(this._data.wrapLines === false ? { wrapLines: false } : {}),
       ...(this._data.showFilename === true ? { showFilename: true } : {}),
+      ...(this._data.diagramTheme ? { diagramTheme: this._data.diagramTheme } : {}),
       // Omitted when empty so documents without one keep their saved shape.
       ...(this._data.filename ? { filename: this._data.filename } : {}),
     };
@@ -742,6 +746,7 @@ export class CodeTool implements BlockTool {
       lineNumbers: newData.lineNumbers,
       ...(newData.wrapLines === false ? { wrapLines: false } : {}),
       ...(newData.showFilename === true ? { showFilename: true } : {}),
+      ...(newData.diagramTheme ? { diagramTheme: newData.diagramTheme } : {}),
       ...(newData.filename ? { filename: newData.filename } : {}),
     };
 
@@ -888,7 +893,66 @@ export class CodeTool implements BlockTool {
         name: 'code-language',
         children: { items: childItems },
       },
+      ...(selectedId === 'mermaid' ? [this.diagramThemeItem()] : []),
     ];
+  }
+
+  /**
+   * The theme a diagram is drawn with. `auto` follows the page, so a diagram
+   * written in daylight stays readable at night.
+   */
+  private diagramTheme(): string {
+    const chosen = this._data.diagramTheme;
+
+    if (chosen !== undefined && chosen !== 'auto') {
+      return chosen;
+    }
+
+    const attribute = document.documentElement.getAttribute('data-blok-theme');
+    const dark = attribute === 'dark'
+      || (attribute === null && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches);
+
+    return dark ? 'dark' : 'default';
+  }
+
+  private diagramThemeItem(): MenuConfigItem {
+    const current = this._data.diagramTheme ?? 'auto';
+
+    return {
+      icon: IconPaintRoller20,
+      title: this.api.i18n.t(DIAGRAM_THEME_KEY),
+      name: 'code-diagram-theme',
+      children: {
+        items: DIAGRAM_THEMES.map((theme) => ({
+          name: `code-diagram-theme-${theme}`,
+          title: this.api.i18n.t(`${DIAGRAM_THEME_KEY}.${theme}`),
+          trailingIcon: theme === current ? IconCheck20 : undefined,
+          closeOnActivate: true,
+          onActivate: (): void => this.setDiagramTheme(theme),
+        })),
+      },
+    };
+  }
+
+  /**
+   * Keep the chosen theme and draw the diagram again. `auto` is stored as
+   * nothing, so a document that never chose one keeps its saved shape.
+   * @param theme - the theme the author picked
+   */
+  private setDiagramTheme(theme: string): void {
+    if ((this._data.diagramTheme ?? 'auto') === theme) {
+      return;
+    }
+
+    if (theme === 'auto') {
+      delete this._data.diagramTheme;
+    } else {
+      this._data.diagramTheme = theme;
+    }
+
+    this.invalidatePreview();
+    void this.renderPreview();
+    this.block.dispatchChange();
   }
 
   public onPaste(event: PasteEvent): void {
