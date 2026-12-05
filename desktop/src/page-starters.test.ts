@@ -102,10 +102,11 @@ it('garde les enregistrements atteignables quand l’éditeur se pose après les
 
     const panel = canvas.querySelector<HTMLElement>('.blok-speech-files');
 
-    expect(panel, 'le panneau doit être dans la page').toBeTruthy();
-    expect(panel?.isConnected, 'et toujours attaché après le rendu de l’éditeur').toBe(true);
-    expect(panel?.hidden).toBe(false);
-    expect(panel?.compareDocumentPosition(redactor) & Node.DOCUMENT_POSITION_FOLLOWING,
+    if (!panel) throw new Error('le panneau des enregistrements doit être dans la page');
+
+    expect(panel.isConnected, 'et toujours attaché après le rendu de l’éditeur').toBe(true);
+    expect(panel.hidden).toBe(false);
+    expect(panel.compareDocumentPosition(redactor) & Node.DOCUMENT_POSITION_FOLLOWING,
       'il doit précéder le contenu de la page, pas se perdre après').toBeTruthy();
   } finally {
     starters.destroy();
