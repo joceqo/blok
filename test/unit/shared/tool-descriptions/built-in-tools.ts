@@ -1,6 +1,6 @@
 import {
   Audio, Bold, Bookmark, Callout, ClearFormat, Code, Column, ColumnList, Database, DatabaseComment, DatabaseRow, Divider, Embed, Equation,
-  File as FileTool, Header, Image as ImageTool, InlineCode, Italic, Link, List, Marker, Page, PageLink, Paragraph, Quote,
+  File as FileTool, Header, Image as ImageTool, InlineCode, Italic, Link, List, Marker, Page, PageLink, Paragraph, Quiz, QuizQuestion, Quote,
   Spacer, Strikethrough, SupSub, Table, TableOfContents, TabTool, TabsTool, Toggle, Underline, Video, defaultBlockTools,
 } from '../../../../src/tools';
 
@@ -20,6 +20,8 @@ export const BLOCK_CLASSES = {
   spacer: Spacer,
   table_of_contents: TableOfContents,
   quote: Quote,
+  quiz: Quiz,
+  'quiz-question': QuizQuestion,
   code: Code,
   image: ImageTool,
   file: FileTool,

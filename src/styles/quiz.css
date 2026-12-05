@@ -1,0 +1,195 @@
+/* Quiz — a series of questions about the page it sits in.
+   A question is a framed card: the statement reads as ordinary page content,
+   and everything under it is chrome the reader answers with. Nothing a reader
+   does here is saved, so a quiz can be answered on a page they cannot edit. */
+
+[data-blok-quiz] > input {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0 0 6px;
+  background: transparent;
+  color: var(--blok-text-primary);
+  font: inherit;
+  font-weight: 600;
+}
+
+[data-blok-quiz] > input:focus-visible {
+  outline: 2px solid var(--blok-focus-ring, var(--blok-text-primary));
+  outline-offset: 2px;
+  border-radius: var(--blok-radius-field);
+}
+
+[data-blok-quiz-questions] > * + * { margin-top: 12px; }
+
+[data-blok-quiz-card] {
+  border: 1px solid var(--blok-border-primary);
+  border-radius: var(--blok-radius-block);
+  padding: 14px 16px 16px;
+}
+
+[data-blok-quiz-kicker] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--blok-text-secondary);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+[data-blok-quiz-verdict] {
+  border-radius: var(--blok-radius-pill);
+  padding: 2px 8px;
+  background: var(--blok-notify-success-bg);
+  color: var(--blok-text-primary);
+  letter-spacing: 0.06em;
+}
+
+[data-blok-quiz-verdict][data-result="right"] { background: var(--blok-notify-success-bg); box-shadow: inset 0 0 0 1px var(--blok-notify-success-bar); }
+[data-blok-quiz-verdict][data-result="wrong"] { background: var(--blok-notify-error-bg); box-shadow: inset 0 0 0 1px var(--blok-notify-error-bar); }
+
+[data-blok-quiz-statement] { margin-top: 4px; }
+
+[data-blok-quiz-answering] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+/* Two cards abreast while there is room; one each when there is not. */
+[data-blok-quiz-grid] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+[data-blok-quiz-choice] {
+  position: relative;
+  display: block;
+  width: 100%;
+  text-align: start;
+  border: 1px solid var(--blok-border-primary);
+  border-radius: var(--blok-radius-control-lg);
+  padding: 10px 12px 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-blok-quiz-choice]:hover:not(:disabled) { background: var(--blok-item-hover-bg); }
+[data-blok-quiz-choice][aria-checked="true"] { border-color: var(--blok-border-strong); background: var(--blok-item-hover-bg); }
+[data-blok-quiz-choice]:disabled { cursor: default; }
+[data-blok-quiz-choice][data-result="right"] { border-color: var(--blok-notify-success-bar); background: var(--blok-notify-success-bg); }
+[data-blok-quiz-choice][data-result="wrong"] { border-color: var(--blok-notify-error-bar); background: var(--blok-notify-error-bg); }
+
+[data-blok-quiz-letter] {
+  display: block;
+  color: var(--blok-text-secondary);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+[data-blok-quiz-tick] {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 28px;
+  color: var(--blok-notify-success-bar);
+}
+
+[data-blok-quiz-body] {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--blok-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.875em;
+  line-height: 1.5;
+}
+
+[data-blok-quiz-answering] label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--blok-text-secondary);
+  font-size: 12px;
+}
+
+[data-blok-quiz-answering] textarea {
+  border: 1px solid var(--blok-border-primary);
+  border-radius: var(--blok-radius-field);
+  padding: 6px 8px;
+  background: transparent;
+  color: var(--blok-text-primary);
+  font: inherit;
+  resize: vertical;
+}
+
+[data-blok-quiz-actions] { display: flex; gap: 6px; }
+
+[data-blok-quiz] button:not([data-blok-quiz-choice]) {
+  border: 0;
+  border-radius: var(--blok-radius-control);
+  padding: 4px 10px;
+  min-height: 28px;
+  background: var(--blok-item-hover-bg);
+  color: var(--blok-text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+[data-blok-quiz] button:not([data-blok-quiz-choice]):disabled { cursor: default; color: var(--blok-text-secondary); background: transparent; }
+[data-blok-quiz] button:not([data-blok-quiz-choice]):hover:not(:disabled) { background: var(--blok-bg-hover); }
+
+[data-blok-quiz-answering] [data-blok-testid="quiz-correction"],
+[data-blok-quiz-answering] [data-blok-testid="quiz-reference"] {
+  border-radius: var(--blok-radius-control-lg);
+  padding: 8px 12px;
+  background: var(--blok-bg-secondary);
+  color: var(--blok-text-secondary);
+  font-size: 12px;
+}
+
+[data-blok-testid="quiz-correction"][data-result="right"] { background: var(--blok-notify-success-bg); }
+[data-blok-testid="quiz-correction"][data-result="wrong"] { background: var(--blok-notify-error-bg); }
+
+[data-blok-quiz-answering] [data-blok-testid="quiz-correction"] p,
+[data-blok-quiz-answering] [data-blok-testid="quiz-reference"] p {
+  margin: 4px 0 0;
+  color: var(--blok-text-primary);
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+
+/* Writing a card. The two controls stay out of the way until the pointer is
+   on the card; the one marking the right answer stays once it is marked. */
+[data-blok-quiz-choice] > [data-blok-testid="quiz-mark-right"],
+[data-blok-quiz-choice] > [data-blok-testid="quiz-remove-choice"] {
+  position: absolute;
+  inset-block-start: 6px;
+  min-height: 20px;
+  padding: 0 6px;
+  opacity: 0;
+  color: var(--blok-text-secondary);
+}
+
+[data-blok-quiz-choice] > [data-blok-testid="quiz-mark-right"] { inset-inline-end: 28px; }
+[data-blok-quiz-choice] > [data-blok-testid="quiz-remove-choice"] { inset-inline-end: 6px; }
+
+[data-blok-quiz-choice]:hover > [data-blok-testid="quiz-mark-right"],
+[data-blok-quiz-choice]:hover > [data-blok-testid="quiz-remove-choice"],
+[data-blok-quiz-choice] :is(button):focus-visible { opacity: 1; }
+
+[data-blok-quiz-choice] > [data-blok-testid="quiz-mark-right"][aria-pressed="true"] {
+  opacity: 1;
+  color: var(--blok-notify-success-bar);
+}
+
+[data-blok-quiz-body][contenteditable="true"] {
+  outline: 2px solid var(--blok-focus-ring, var(--blok-text-primary));
+  outline-offset: 3px;
+  border-radius: var(--blok-radius-control);
+}
+
+[data-blok-testid="quiz-add-choice"] { align-self: start; }

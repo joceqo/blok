@@ -21,7 +21,7 @@ import { customEmojiStore } from './custom-emojis';
 import { createEmptyWorkspaceState } from './workspace-empty';
 import { mountRemoteAssets } from './remote-assets';
 import { Blok, allTools, type OutputData, type CollaborationStatusChangedPayload } from '@bloklabs/core/full';
-import { Audio, Bookmark, File, Video, Callout, Code, Database, DatabaseComment, DatabaseRow, Divider, Image, Page, PageLink, Quote, Table, TableOfContents, Toggle, type PageConfig } from '@bloklabs/core/tools';
+import { Audio, Bookmark, File, Video, Callout, Code, Database, DatabaseComment, DatabaseRow, Divider, Image, Page, PageLink, Quiz, QuizQuestion, Quote, Table, TableOfContents, Toggle, type PageConfig } from '@bloklabs/core/tools';
 import { createReactPageFrame } from './sidebar/sidebar-frame';
 import { createPageFrame, type PageFrame, type ShellPage, type SidebarAction } from '@blok/sidebar';
 import { type DesktopPage, type WorkspaceIndex } from './storage';
@@ -83,6 +83,9 @@ const desktopTools = {
   callout: { class: Callout },
   toggle: { class: Toggle },
   quote: { class: Quote },
+  // A page that explains something can check what the reader kept from it.
+  quiz: { class: Quiz },
+  'quiz-question': { class: QuizQuestion },
   divider: { class: Divider },
   // A page about a UI needs to show it; an explanation long enough to scroll needs
   // its own map. Both ship in the core and were simply never named here.

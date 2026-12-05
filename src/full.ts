@@ -29,6 +29,8 @@ import { Header } from './tools/header';
 import { ListItem as List } from './tools/list';
 import { Paragraph } from './tools/paragraph';
 import { Quote } from './tools/quote';
+import { QuizTool } from './tools/quiz';
+import { QuizQuestionTool } from './tools/quiz-question';
 import { CalloutTool as Callout } from './tools/callout';
 import { CodeTool as Code } from './tools/code';
 import { ToggleItem as Toggle } from './tools/toggle';
@@ -111,6 +113,8 @@ export const defaultTools = {
 export const allTools = {
   ...defaultTools,
   quote: { class: Quote, inlineToolbar: true },
+  quiz: { class: QuizTool },
+  'quiz-question': { class: QuizQuestionTool },
   callout: { class: Callout, inlineToolbar: true },
   code: { class: Code, inlineToolbar: false },
   toggle: { class: Toggle, inlineToolbar: true },

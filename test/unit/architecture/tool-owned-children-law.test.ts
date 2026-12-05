@@ -92,6 +92,12 @@ const RENDER_DEFENSE: Record<string, { pattern: RegExp; mechanism: string }> = {
     pattern: /findCellForBlock\(\s*\w+\.id\s*\)\s*===\s*null/,
     mechanism: 'removeEmptyGhostChildren() + promoteGhostChildren() evict children not referenced by any cell',
   },
+  quiz: {
+    // rendered() mounts ONLY children whose tool name is `quiz-question` or
+    // `page-link`; anything else a replay drops in never draws.
+    pattern: /\.filter\(\s*\w+\s*=>\s*\w+\.name\s*===\s*QUIZ_QUESTION_TOOL\b/,
+    mechanism: 'rendered() mounts only children named QUIZ_QUESTION_TOOL or PAGE_LINK_TOOL',
+  },
   tabs: {
     // rendered() mounts ONLY children whose tool name is `tab`; any other child
     // is evicted to the root by scheduleRogueEviction() once Yjs replay settles.
@@ -161,7 +167,7 @@ describe('ARCHITECTURE LAW: tool-owned children are never an indent target', () 
     }
 
     it('finds the known container tools (the scan is not vacuous)', () => {
-      expect([...claimingTools.keys()].sort()).toEqual(['column-list', 'table', 'tabs']);
+      expect([...claimingTools.keys()].sort()).toEqual(['column-list', 'quiz', 'table', 'tabs']);
     });
 
     it.each([...claimingTools.entries()])(
@@ -229,7 +235,7 @@ describe('ARCHITECTURE LAW: tool-owned children are never an indent target', () 
     const ownsChildrenDirs = declaringDirs();
 
     it('finds the known ownsChildren tools (the scan is not vacuous)', () => {
-      expect(ownsChildrenDirs).toEqual(['column-list', 'table', 'tabs']);
+      expect(ownsChildrenDirs).toEqual(['column-list', 'quiz', 'table', 'tabs']);
     });
 
     it.each(ownsChildrenDirs)(

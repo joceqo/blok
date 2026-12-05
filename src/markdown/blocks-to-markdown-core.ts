@@ -1459,6 +1459,41 @@ const blockMarkdownBody = (block: SerializableBlock, context: SerializationConte
      */
     case 'callout':
       return calloutToMarkdown(block, context);
+    /**
+     * A quiz carries nothing but its name: the questions are its children.
+     * Markdown cannot be answered, so the export is the corrected sheet —
+     * the cards with the right one ticked, and the correction below.
+     */
+    case 'quiz': {
+      const name = asString(data.title);
+
+      return [name === '' ? '' : `**${escapePlainText(name)}**`, childrenToMarkdown(block, context)]
+        .filter((part) => part !== '')
+        .join('\n\n');
+    }
+    case 'quiz-question': {
+      const choices = Array.isArray(data.choices) ? data.choices : [];
+      const answerId = asString(data.answerId);
+      const cards = choices.map((choice) => {
+        const card = typeof choice === 'object' && choice !== null ? (choice as Record<string, unknown>) : {};
+        const label = asString(card.text);
+
+        if (label.includes('\n') || label.includes('\r')) {
+          warn(context, block.tool, 'degraded', 'a card written over several lines is written on one; its line breaks are lost');
+        }
+
+        return `- [${asString(card.id) === answerId && answerId !== '' ? 'x' : ' '}] ${escapePlainText(label.replace(LINE_BREAK, ' '))}`;
+      }).join('\n');
+      const notes = [
+        ['Answer', asString(data.answer)],
+        ['Correction', asString(data.explanation)],
+      ]
+        .filter(([, body]) => body !== '')
+        .map(([label, body]) => `> **${label}** — ${escapePlainText(body.replace(LINE_BREAK, ' '))}`)
+        .join('\n>\n');
+
+      return [childrenToMarkdown(block, context), cards, notes].filter((part) => part !== '').join('\n\n');
+    }
     /** Markdown has no columns; the layout flattens into reading order. */
     case 'column_list':
     case 'columns':
