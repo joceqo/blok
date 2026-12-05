@@ -22,7 +22,7 @@ function meetingControls(blockId: string, start: (blockId: string, withAudio: bo
 }
 
 export function meetingNotesTool(start: (blockId: string, withAudio: boolean) => void) {
-  const title = shellText('Notes d’IA');
+  const title = shellText('Enregistrement');
   return {
     class: Toggle,
     toolbox: [Toggle.toolbox ?? []].flat().concat({
@@ -193,7 +193,24 @@ export function mountPageStarters(canvas: HTMLElement, holder: HTMLElement, edit
   more.setAttribute('aria-haspopup', 'menu');
   more.setAttribute('aria-expanded', 'false');
   root.append(label, actions);
-  const redactor = holder.querySelector<HTMLElement>('[data-blok-redactor]');
+  let redactor = holder.querySelector<HTMLElement>('[data-blok-redactor]');
+  /**
+   * Keep the past recordings and the live transcription ABOVE the page's
+   * content. The editor often has not mounted its redactor yet when a page
+   * opens, and appending to the canvas then leaves them below every block —
+   * off the bottom of a long page, which is how saved recordings became
+   * unreachable from the UI.
+   */
+  const place = (): void => {
+    const mounted = holder.querySelector<HTMLElement>('[data-blok-redactor]');
+
+    if (mounted === null || inline) return;
+    redactor = mounted;
+    if (recording.element.nextElementSibling === mounted && recording.files.nextElementSibling === recording.element) return;
+    mounted.before(recording.files, recording.element);
+    align();
+  };
+
   if (redactor) redactor.before(recording.files, recording.element);
   else canvas.append(recording.files, recording.element);
   canvas.append(root);
@@ -224,6 +241,7 @@ export function mountPageStarters(canvas: HTMLElement, holder: HTMLElement, edit
   align();
   const observer = new MutationObserver(() => {
     if (recording.visible && (!writable() || (transcriptBlock && !editor.blocks.getById(transcriptBlock)))) recording.leave();
+    place();
     refresh();
   });
   observer.observe(holder, {subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['contenteditable']});
