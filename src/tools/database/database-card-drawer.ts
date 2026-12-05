@@ -965,8 +965,6 @@ export class DatabaseCardDrawer {
       });
     });
 
-    if (!this.hostedPage) this.initNestedEditor(editorHolder, row);
-
     this.escapeHandler = (e: KeyboardEvent): void => {
       if (openPeek.drawer !== this || drawer.closest('[inert]') || (this.hostedPage && (e.isComposing || e.defaultPrevented))) return;
       const step = stepOf(e);
@@ -3337,15 +3335,20 @@ export class DatabaseCardDrawer {
   private fillUnderTheSlide(drawer: HTMLElement, content: HTMLElement, editorHolder: HTMLElement, row: DatabaseRow): void {
     const fill = (): void => {
       this.pendingFill = null;
-      if (this.drawer !== drawer) {
+      const current = this.currentRow;
+
+      if (this.drawer !== drawer || current === null) {
         return;
       }
       drawer.insertBefore(content, drawer.lastElementChild);
-      if (this.hostedPage) {
-        this.initNestedEditor(editorHolder, row);
-      } else {
-        this.renderRegions(row);
+      if (current.id !== row.id) {
+        this.loadCard(current);
+
+        return;
       }
+      if (!this.hostedPage) this.renderRegions(current);
+      // The row-page lookup can finish while the slide still holds content off DOM.
+      this.initNestedEditor(editorHolder, current);
     };
 
     if (!slidesIn() || typeof requestAnimationFrame !== 'function') {

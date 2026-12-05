@@ -135,6 +135,27 @@ describe('a row page body made of child blocks', () => {
     expect(shownBody()).toContain('The body an agent wrote.');
   });
 
+  it('shows the first row body when lookup completes before the side peek content is attached', async () => {
+    const pages = rowPages();
+    await make({ rowPages: pages });
+    const styles = document.createElement('style');
+
+    styles.id = 'blok-styles';
+    document.head.append(styles);
+    try {
+      q('[data-row-id="r1"] [data-blok-database-table-open]')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(pages.lookup).toHaveBeenCalledWith({ rowId: 'r1' });
+      expect(q('[data-blok-database-drawer-editor]')).toBeNull();
+
+      pages.settle();
+      await quiet();
+
+      expect(shownBody()).toContain('The body an agent wrote.');
+    } finally {
+      styles.remove();
+    }
+  });
+
   it('leaves a row with no body of its own to the host page flow', async () => {
     const pages = rowPages();
 
