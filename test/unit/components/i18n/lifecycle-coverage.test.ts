@@ -305,7 +305,7 @@ const getLifecycle = (): ReturnType<typeof deriveLifecycle> => {
 };
 
 describe('current English catalog lifecycle coverage', () => {
-  it('rebuilds a disjoint 2259 + 143 + 641 + 13 closure for all 3056 keys', () => {
+  it('rebuilds a disjoint 2285 + 144 + 646 + 13 closure for all 3088 keys', () => {
     const { lifecycle } = getLifecycle();
     const counts = Object.fromEntries(
       ([
@@ -319,7 +319,7 @@ describe('current English catalog lifecycle coverage', () => {
       ])
     );
 
-    expect(lifecycle.size).toBe(3056);
+    expect(lifecycle.size).toBe(3088);
     expect(counts).toEqual({
       // tools.callout.editIcon moved finite-dynamic -> executable-literal when
       // the callout emoji button stopped being named by the emoji glyph and
@@ -605,7 +605,7 @@ describe('current English catalog lifecycle coverage', () => {
       // resetStraighten, resetBrightness, resetContrast, resetSaturation, resetFilter) lost their callers.
       // +1: the markup width row reads "Size" for text, by literal (tools.image.size).
       // +6 from this branch's own screens (shell, desktop, assistant), called by literal.
-      'executable-literal': 2259,
+      'executable-literal': 2285,
       // +10: the tabs block calls its 9 tools.tabs.* keys and toolbox.preview.tabs by literal.
       // toolNames.page moved here from finite-dynamic when the page-reference picker called it directly.
       // -5: tools.video.back/on/off/speedDecrease/speedIncrease left i18nLabel
@@ -626,7 +626,7 @@ describe('current English catalog lifecycle coverage', () => {
       // -4: the paper player dropped the speed submenu, so tools.video.back, speedDecrease,
       // speedIncrease and speedNormal lost their i18nLabel calls (registered-namespace below).
       // +2: assistant.action.diagram and assistant.action.asciiDiagram, the two drawing skills.
-      'finite-dynamic': 143,
+      'finite-dynamic': 144,
       // 12 of the 20 image darkroom keys are called by literal. The 8 filter
       // names stay here: filter-strip.ts builds them from the preset name.
       // +9: the markup tool names; markup-panel.ts builds them from a short key.
@@ -739,7 +739,7 @@ describe('current English catalog lifecycle coverage', () => {
       // +11: the read-only video menu's copy rows, Copied, and its statistics page, through tools.video.
       // +4: tools.video.back, speedDecrease, speedIncrease and speedNormal, above.
       // -2: the two drawing skills are called through i18nLabel now (finite-dynamic above).
-      'registered-namespace-compatible': 641,
+      'registered-namespace-compatible': 646,
       // +1: Settings › Group's pin button names itself with groupPin through the panel's tools.database. prefix.
       // +1: tools.database.galleryFitImage, above. +1: tools.database.timelineEndBy, above.
       // +2: tools.database.rowLastEditedBy and rowWordCount, above.
