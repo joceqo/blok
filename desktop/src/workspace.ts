@@ -7,7 +7,7 @@ import {describeDatabases,queryDatabase} from '../../apps/service-node/src/shell
 import {databaseReadMemory,saveFeedback} from './chat-feedback';
 import {shellText} from './shell-i18n';
 import {rememberShellLanguage, shellLocale} from './shell-i18n';
-import { libraryPageId, libraryPageUrl, libraryUrl, libraryView, type LibraryView } from './library-route';
+import { libraryPageId, libraryPageUrl, librarySkillId, librarySkillUrl, libraryUrl, libraryView, type LibraryView } from './library-route';
 import { calendarUrl, editorUrl, isCalendarUrl } from './calendar-route';
 import { whiteboardElementTool } from './whiteboard-element';
 import { mountPageWhiteboard, whiteboardPlacementTune } from './page-whiteboard';
@@ -1515,6 +1515,18 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     onRoute();
   }
 
+  function routeLibrarySkill(id: string | null): void {
+    const url = librarySkillUrl(new URL(location.href), id);
+    if (url.href === location.href) return;
+    if (!id && history.state?.fromLibrarySkills) {
+      if (window.dispatchEvent(new Event('blok:return-from-library-peek', {cancelable: true}))) history.back();
+      return;
+    }
+    if (id) history.pushState({fromLibrarySkills: true}, '', url);
+    else history.replaceState(null, '', url);
+    onRoute();
+  }
+
   function getPeekNeighbors(): [string | undefined, string | undefined] {
     const ids = library?.getVisiblePageIds() ?? [];
     const index = ids.indexOf(libraryPageId(new URL(location.href)) ?? '');
@@ -1535,7 +1547,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       return;
     }
     library?.refresh();
-    if (openingLibrary === url.href || (library && openingLibrary === undefined && libraryPage === id)) return;
+    if (openingLibrary === url.href || (library && openingLibrary === undefined && libraryPage === id)) {
+      document.title = brandedTitle(librarySkillId(url) ?? 'Bibliothèque');
+      return;
+    }
     openingLibrary = url.href;
     const turn = ++libraryRequest;
     ++ws.selection;
@@ -1567,6 +1582,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
           view: () => currentLibrary() ?? 'recents', onViewChange: openLibrary,
           get hasTeamspaces() { return teamspacePermission.count > 0; },
           selectedPageId: () => libraryPageId(new URL(location.href)) ?? undefined,
+          selectedSkillId: () => librarySkillId(new URL(location.href)),
+          onOpenSkill: routeLibrarySkill,
           onVisiblePagesChange: () => queueMicrotask(updatePeekNeighbors),
           onClosePeek: () => routeLibraryPage(null),
           onOpen: page => {
@@ -1605,7 +1622,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       libraryPage = id;
       library.refresh();
       applyFavicon(undefined);
-      document.title = brandedTitle('Bibliothèque');
+      document.title = brandedTitle(librarySkillId(new URL(location.href)) ?? 'Bibliothèque');
     } catch (error) {
       if (turn !== libraryRequest || !currentLibrary()) return;
       const last = ws.currentId || ws.index?.activeId;

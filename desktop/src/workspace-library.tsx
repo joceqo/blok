@@ -39,6 +39,8 @@ interface LibraryOptions {
   onCreateTeamspace?(): void;
   onVisiblePagesChange?(ids: readonly string[]): void;
   selectedPageId?(): string | undefined;
+  selectedSkillId?(): string | null;
+  onOpenSkill?(id: string | null): void;
   onToggleSidebar?(): void;
 }
 
@@ -61,6 +63,7 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
   const view = options.view();
   const teamspaces = view === 'teamspaces';
   const skills = view === 'skills';
+  const skillId = skills ? options.selectedSkillId?.() : null;
   const tabs = libraryViews.filter(id => id !== 'teamspaces' || options.hasTeamspaces || teamspaces);
   const create = !skills && (teamspaces ? options.canCreateTeamspace && options.onCreateTeamspace : options.onCreate);
   const peekId = options.selectedPageId?.();
@@ -134,8 +137,8 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
       ? page => index.get(page.parentId ?? '')?.title || options.workspaceName
       : undefined, peekId);
   });
-  return <section className="workspace-library" aria-label={shellText("Bibliothèque")}>
-    <header className="library-titlebar">
+  return <section className={skillId ? undefined : 'workspace-library'} aria-label={skillId || shellText('Bibliothèque')}>
+    {!skillId && <><header className="library-titlebar">
       {options.onToggleSidebar && <button type="button" data-desktop-sidebar-toggle="" aria-label={shellText("Afficher ou masquer la barre latérale")}
         title={shellText("Afficher ou masquer la barre latérale")} onClick={options.onToggleSidebar}><Glyph icon={IconSidebarRight20}/></button>}
       <h1 ref={heading} tabIndex={-1}>{shellText("Bibliothèque")}</h1>
@@ -176,8 +179,9 @@ function Library({options, publishRows}: {options: LibraryOptions; publishRows(i
                 </select></label></>}
         </div>}
       </div>}
-    </div>
-    {skills ? <LibrarySkills workspaceKey={options.workspaceKey}/> : <>
+    </div></>}
+    {skills ? <LibrarySkills workspaceKey={options.workspaceKey} skillId={skillId} onOpenSkill={options.onOpenSkill}
+      onOpenLibrary={() => options.onViewChange('recents')} onToggleSidebar={options.onToggleSidebar}/> : <>
     {searchOpen && <div className="library-search"><Glyph icon={IconSearch20}/><input ref={search} type="search" placeholder={shellText("Rechercher dans cette vue…")}
       aria-label={shellText("Rechercher dans cette vue")} value={query} onChange={e => setQuery(e.target.value)}
       onKeyDown={e => { if (e.key === 'Escape') {e.preventDefault(); setSearchOpen(false); setQuery(''); tools.current?.querySelector<HTMLButtonElement>('[title="Rechercher"]')?.focus();} }}/></div>}

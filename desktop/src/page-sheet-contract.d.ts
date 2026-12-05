@@ -10,6 +10,7 @@ export interface HostRowSheetOptions {
   toolsConfig?: ToolsConfig;
   editorConstructor?: typeof Blok;
   onPeek(rowId?: string): void;
+  onExpand?(rowId: string): boolean;
   editableCheckbox?: string;
   onToggleCheckbox?(rowId: string, checked: boolean): void;
 }

@@ -7,8 +7,10 @@ let library: ReturnType<typeof mountWorkspaceLibrary>;
 let view: LibraryView;
 let pages: DesktopPage[];
 let peekPage: string | undefined;
+let openSkill: string | null;
 const createTeamspace = vi.fn();
 const onOpen = vi.fn();
+const onOpenSkill = vi.fn((id: string | null) => { openSkill = id; library.refresh(); });
 
 function show(next: LibraryView) {
   view = next;
@@ -27,7 +29,7 @@ const onClosePeek = vi.fn();
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
-  view = 'recents'; peekPage = undefined;
+  view = 'recents'; peekPage = undefined; openSkill = null;
   pages = [
     {id: 'a', title: 'Projet', parentId: null, section: 'Partagé', favorite: true},
     {id: 'b', title: 'Brouillon', parentId: null, section: 'Privé'},
@@ -38,6 +40,7 @@ beforeEach(() => {
     workspaceName: 'Atelier', pages: () => pages, view: () => view, onViewChange: show,
     recentIds: () => ['deleted', 'a', 'b'], visitedAt: id => id === 'c' ? 123 : undefined,
     onOpen, onClosePeek, hasTeamspaces: true, canCreateTeamspace: true, selectedPageId: () => peekPage, onCreateTeamspace: createTeamspace,
+    onOpenSkill, selectedSkillId: () => openSkill,
   });
 });
 afterEach(() => {
@@ -157,6 +160,35 @@ it('rescans device skills manually and when reopening Skills', async () => {
     show('skills');
     await vi.waitFor(() => expect(titles()).toEqual(['added', 'third']));
     expect(invoke.mock.calls).toEqual([['list_local_skill_files'], ['list_local_skill_files'], ['list_local_skill_files']]);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it('opens a skill from a direct route and from the preview expand button', async () => {
+  const invoke = vi.fn().mockResolvedValue([{ id: 'api-docs', path: '/skills/api-docs/SKILL.md', agents: ['Codex'],
+    markdown: '# Trace the API from front to back' }]);
+  vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
+  const detail = () => host.querySelector<HTMLElement>('[data-library-skill-detail]');
+  const breadcrumb = () => host.querySelector<HTMLElement>('[data-desktop-page-breadcrumbs]')!;
+  try {
+    openSkill = 'api-docs';
+    show('skills');
+    await vi.waitFor(() => expect(detail()?.textContent).toContain('Trace the API from front to back'));
+    expect(detail()?.hasAttribute('data-desktop-document')).toBe(true);
+    expect(detail()?.querySelector('[data-blok-page-icon]')?.textContent).toBe('🛠️');
+    expect(detail()?.querySelector('[data-blok-page-title]')?.getAttribute('contenteditable')).toBe('false');
+    expect([...breadcrumb().querySelectorAll('[data-desktop-page-toolbar-title]')].slice(0, 3).map(item => item.textContent))
+      .toEqual(['Bibliothèque', 'Skills', 'api-docs']);
+    expect(document.activeElement?.textContent).toBe('api-docs');
+    expect(titles()).toEqual([]);
+    breadcrumb().querySelector<HTMLButtonElement>('[data-page-id="library:skills"] button')!.click();
+    await vi.waitFor(() => expect(titles()).toEqual(['api-docs']));
+    cell('api-docs').click();
+    const expand = document.querySelector<HTMLButtonElement>('[data-blok-database-peek-expand]')!;
+    expect(expand).not.toBeNull();
+    expand.click();
+    await vi.waitFor(() => expect(detail()?.textContent).toContain('Trace the API from front to back'));
+    expect(onOpenSkill.mock.calls).toEqual([[null], ['api-docs']]);
+    expect(document.querySelector('[data-blok-database-drawer]')).toBeNull();
   } finally { vi.unstubAllGlobals(); }
 });
 

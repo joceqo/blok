@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {calendarUrl, editorUrl} from './calendar-route';
-import {libraryPageId, libraryPageUrl, libraryUrl, libraryView} from './library-route';
+import {libraryPageId, libraryPageUrl, librarySkillId, librarySkillUrl, libraryUrl, libraryView} from './library-route';
 
 describe('workspace library links', () => {
   it('preserves the workspace and clears the previous page and its block anchor', () => {
@@ -25,5 +25,15 @@ describe('workspace library links', () => {
   it('resolves supported library tabs on reload and ignores other paths', () => {
     expect(libraryView(new URL('https://blok.test/library/shared/'))).toBe('shared');
     expect(libraryView(new URL('https://blok.test/library/anything'))).toBeUndefined();
+  });
+  it('links to an installed skill while keeping it distinct from a workspace page', () => {
+    const from = new URL('https://blok.test/library/private?workspace=atelier&p=page&pm=s#block');
+    const link = librarySkillUrl(from, 'documentation & édition');
+    expect(link.href).toBe('https://blok.test/library/skills?workspace=atelier&p=documentation+%26+%C3%A9dition');
+    expect(librarySkillId(new URL(link.href))).toBe('documentation & édition');
+    expect(librarySkillId(from)).toBeNull();
+    expect(libraryPageId(link)).toBeNull();
+    expect(librarySkillUrl(link, null).href).toBe('https://blok.test/library/skills?workspace=atelier');
+    expect(editorUrl(link).href).toBe('https://blok.test/?workspace=atelier');
   });
 });

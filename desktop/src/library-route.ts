@@ -11,6 +11,10 @@ export function libraryPageId(url: URL): string | null {
   return view && view !== 'skills' && url.searchParams.get('pm') === 's' ? url.searchParams.get('p') || null : null;
 }
 
+export function librarySkillId(url: URL): string | null {
+  return libraryView(url) === 'skills' ? url.searchParams.get('p') || null : null;
+}
+
 export function libraryPageUrl(from: URL, pageId: string | null): URL {
   const url = new URL(from);
   url.searchParams.delete('pvs');
@@ -30,5 +34,11 @@ export function libraryUrl(from: URL, view: LibraryView): URL {
   url.searchParams.delete('page');
   url.searchParams.delete('view');
   url.hash = '';
+  return url;
+}
+
+export function librarySkillUrl(from: URL, skillId: string | null): URL {
+  const url = libraryUrl(from, 'skills');
+  if (skillId) url.searchParams.set('p', skillId);
   return url;
 }

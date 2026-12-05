@@ -12,6 +12,7 @@ export interface HostRowSheetOptions {
   toolsConfig?: ToolsConfig;
   editorConstructor?: typeof Blok;
   onPeek(rowId?: string): void;
+  onExpand?(rowId: string): boolean;
   editableCheckbox?: string;
   onToggleCheckbox?(rowId: string, checked: boolean): void;
 }
@@ -37,6 +38,7 @@ export function mountHostRowSheet(wrapper: HTMLElement, options: HostRowSheetOpt
     },
     onShown: () => options.onPeek(drawer.openRowId ?? undefined),
     onClose: () => options.onPeek(),
+    onExpand: options.onExpand,
     adjacentRow(id, direction) {
       const index = rows.findIndex(row => row.id === id);
       return index < 0 ? undefined : rows[index + direction];

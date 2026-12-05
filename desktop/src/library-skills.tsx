@@ -4,17 +4,22 @@ import { Blok, defaultTools, type OutputData } from '@bloklabs/core/full';
 import { Code } from '@bloklabs/core/tools';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { IconRefresh20, IconSearch20 } from '../../src/components/icons';
+import { segmentsToHtml } from '../../src/shared/rich-text/segments-to-html';
 import { Button } from './components';
+import { librarySkillUrl } from './library-route';
 import { skillDiscovery } from './library-skill-discovery';
-import { readSkillInventory, SkillFileLocation, type SkillFile, type SkillInventory } from './library-skill-files';
+import { readSkillInventory, SkillFileLocation, type Skill, type SkillFile, type SkillInventory } from './library-skill-files';
 import { localSkillModeKey, readLocalSkillMode, readSkillSelection, skillSelectionKey, type LocalSkillMode } from './library-skill-preferences';
 import { nativeBridge } from './native-runtime';
 import { normalize } from './page-search-results';
-import { shellI18n, shellText } from './shell-i18n';
+import { shellI18n, shellLocale, shellText } from './shell-i18n';
+import { TopBar } from './top-bar/top-bar';
 
 const sections = ['installed', 'enabled', 'discover'] as const;
 type Section = typeof sections[number];
 type ColumnOrders = Partial<Record<Section, string[]>>;
+const skillTools = { ...defaultTools, code: { class: Code }, skillFileLocation: { class: SkillFileLocation } };
+const skillIcon = '🛠️';
 
 function columns(discover: boolean, agents: readonly string[]): PageTableData['schema'] {
   return [
@@ -35,12 +40,13 @@ function columns(discover: boolean, agents: readonly string[]): PageTableData['s
 
 function mountSkillTable(host: HTMLElement, sheetHost: HTMLElement, callbacks: {
   onPeek(id?: string): void;
+  onExpand(id: string): boolean;
   onToggle(id: string, checked: boolean): void;
   onColumnOrderChange(columns: string[]): void;
 }) {
   const drawer = mountHostRowSheet(sheetHost, { i18n: shellI18n, titlePropertyId: 'name', onPeek: callbacks.onPeek,
-    descriptionPropertyId: 'skillBody', editorConstructor: Blok,
-    toolsConfig: { tools: { ...defaultTools, code: { class: Code }, skillFileLocation: { class: SkillFileLocation } } },
+    onExpand: callbacks.onExpand, descriptionPropertyId: 'skillBody', editorConstructor: Blok,
+    toolsConfig: { tools: skillTools },
     editableCheckbox: 'enabled', onToggleCheckbox: callbacks.onToggle });
   let schema: PageTableData['schema'] = [];
   const grid = mountPageTable(host, {
@@ -94,7 +100,64 @@ function skillBody(files: SkillFile[]): OutputData {
   ]) };
 }
 
-export const LibrarySkills = ({ workspaceKey }: { workspaceKey?: string }) => {
+function SkillDocument({ skill, files }: { skill: Skill; files?: SkillFile[] }) {
+  const holder = useRef<HTMLDivElement>(null);
+  const focusedTitle = useRef(false);
+  useEffect(() => {
+    if (!holder.current) return;
+    const editorHost = document.createElement('div');
+    holder.current.append(editorHost);
+    const blocks: OutputData['blocks'] = [];
+    if (skill.description) blocks.push({ type: 'paragraph', data: { text: segmentsToHtml([{ text: skill.description }]) } });
+    if (skill.agents.length) blocks.push({ type: 'paragraph', data: {
+      text: segmentsToHtml([{ text: `${shellText('Agents détectés')} · ${skill.agents.join(', ')}` }]), textColor: 'gray',
+    } });
+    if (skill.source) blocks.push({ type: 'paragraph', data: {
+      text: segmentsToHtml([{ text: shellText('Source'), marks: { link: { href: skill.source.url } } }]),
+    } });
+    const editor = new Blok({ holder: editorHost, readOnly: true, tools: skillTools, pageTitle: true,
+      i18n: { locale: shellLocale() }, data: { title: skill.id, icon: { type: 'emoji', value: skillIcon },
+        blocks: [...blocks, ...skillBody(files ?? []).blocks] } });
+    void editor.isReady.then(() => {
+      const title = editorHost.querySelector<HTMLElement>('[data-blok-page-title]');
+      if (!title || !editorHost.isConnected || focusedTitle.current) return;
+      title.tabIndex = -1;
+      title.focus({preventScroll: true});
+      focusedTitle.current = true;
+    }).catch(() => undefined);
+    return () => { editorHost.remove(); editor.destroy(); };
+  }, [files, skill]);
+
+  return <div ref={holder}/>;
+}
+
+function SkillPageToolbar({ skillId, onOpenSkills, onOpenLibrary, onToggleSidebar }: {
+  skillId: string;
+  onOpenLibrary?(): void;
+  onOpenSkills(): void;
+  onToggleSidebar?(): void;
+}) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  return <div data-desktop-page-toolbar="" ref={setContainer}>
+    {container && <TopBar container={container} fullWidth={false} favorite={false} peers={[]}
+      items={[
+        { id: 'library:root', title: shellText('Bibliothèque'), icon: '📚', onOpen: onOpenLibrary },
+        { id: 'library:skills', title: shellText('Skills'), icon: '⚡', onOpen: onOpenSkills },
+        { id: `skill:${skillId}`, title: skillId, icon: skillIcon },
+      ]}
+      onToggleSidebar={onToggleSidebar}
+      onFullWidthChange={() => {}} onHistoryOpen={() => {}}
+      options={{ readOnly: true, storedOnDevice: true, pageUrl: () => librarySkillUrl(new URL(location.href), skillId).href }}/>}
+  </div>;
+}
+
+export const LibrarySkills = ({ workspaceKey, skillId, onOpenSkill, onOpenLibrary, onToggleSidebar }: {
+  workspaceKey?: string;
+  skillId?: string | null;
+  onOpenSkill?(id: string | null): void;
+  onOpenLibrary?(): void;
+  onToggleSidebar?(): void;
+}) => {
   const key = skillSelectionKey(workspaceKey);
   const columnKey = `${key}:columns`;
   const [enabled, setEnabled] = useState(() => readSkillSelection(key));
@@ -112,6 +175,7 @@ export const LibrarySkills = ({ workspaceKey }: { workspaceKey?: string }) => {
   const sheetHost = useRef<HTMLDivElement>(null);
   const table = useRef<ReturnType<typeof mountSkillTable> | null>(null);
   const activeSection = useRef(section);
+  const inDetail = !!skillId;
   const labels = {
     installed: shellText('Installés'),
     enabled: shellText('Activés'),
@@ -185,6 +249,12 @@ export const LibrarySkills = ({ workspaceKey }: { workspaceKey?: string }) => {
     if (!tableHost.current || !sheetHost.current) return;
     const mounted = mountSkillTable(tableHost.current, sheetHost.current, {
       onPeek: setPeekedId,
+      onExpand(id) {
+        if (!onOpenSkill || activeSection.current === 'discover') return false;
+        setPeekedId(undefined);
+        onOpenSkill(id);
+        return true;
+      },
       onToggle(id, checked) {
         setEnabled(previous => {
           const updated = new Set(previous);
@@ -200,7 +270,7 @@ export const LibrarySkills = ({ workspaceKey }: { workspaceKey?: string }) => {
     });
     table.current = mounted;
     return () => { mounted.destroy(); table.current = null; };
-  }, []);
+  }, [inDetail, onOpenSkill]);
 
   useLayoutEffect(() => {
     try { localStorage.setItem(key, JSON.stringify([...enabled])); } catch { /* Session only. */ }
@@ -216,7 +286,21 @@ export const LibrarySkills = ({ workspaceKey }: { workspaceKey?: string }) => {
     activeSection.current = section;
     table.current?.update({ label, schema, rows, peekedId, columnOrder, titlePropertyId: 'name',
       widths: { name: discover ? 215 : 235, description: discover ? 360 : 300, source: 190, agents: 205, enabled: 170, variants: 90 } });
-  }, [columnOrder, discover, label, peekedId, rows, schema, section]);
+  }, [columnOrder, discover, inDetail, label, onOpenSkill, peekedId, rows, schema, section]);
+
+  if (skillId) {
+    const skill = inventory?.skills.find(item => item.id === skillId);
+    return <>
+      <SkillPageToolbar skillId={skillId} onOpenSkills={() => onOpenSkill?.(null)}
+        onOpenLibrary={onOpenLibrary} onToggleSidebar={onToggleSidebar}/>
+      <article data-library-skill-detail="" data-desktop-document="" data-has-page-icon="">
+        {skill ? <SkillDocument key={skill.id} skill={skill} files={inventory?.files.get(skillId)}/>
+          : <p role="status">{inventoryFailed ? shellText('Impossible de lire les skills locaux.')
+            : !inventory ? shellText('Chargement des skills…')
+            : shellText('Ce skill n’est pas installé sur cet appareil.')}</p>}
+      </article>
+    </>;
+  }
 
   return <section className="library-skills" aria-label={shellText('Bibliothèque de skills')}>
     <div className="library-toolbar">
