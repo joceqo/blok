@@ -25,7 +25,12 @@ export const QUIZ_ATTR = {
   actions: 'data-blok-quiz-actions',
 } as const;
 
+/** Whether the author asked to write this quiz. Personal, never saved. */
+export const QUIZ_MODE_KEY = 'quizWriting';
+
 export const QUIZ_KEYS = {
+  write: 'tools.quiz.write',
+  answer: 'tools.quiz.answer',
   question: 'tools.quiz.question',
   titlePlaceholder: 'tools.quiz.titlePlaceholder',
   addQuestion: 'tools.quiz.addQuestion',

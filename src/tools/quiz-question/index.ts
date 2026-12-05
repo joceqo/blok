@@ -15,7 +15,7 @@ import { quizQuestionSanitize } from '../../shared/tool-descriptions/sanitize/bl
 import { isHighlightable, tokenizePrism } from '../code/prism-loader';
 import { mountChildBlocks, withSlotlessDescendants } from '../nested-blocks';
 import { freeChoiceId, isAnswerable, normalizeQuestion } from '../quiz/data';
-import { CHOICE_LETTERS, QUIZ_ATTR, QUIZ_KEYS, QUIZ_QUESTION_TOOL, QUIZ_TOOL } from '../quiz/constants';
+import { CHOICE_LETTERS, QUIZ_ATTR, QUIZ_KEYS, QUIZ_MODE_KEY, QUIZ_QUESTION_TOOL, QUIZ_TOOL } from '../quiz/constants';
 import type { QuizChoice, QuizQuestionData } from '../quiz/types';
 
 const testid = (element: HTMLElement, name: string): void => {
@@ -80,6 +80,7 @@ export class QuizQuestionTool implements BlockTool {
   private kicker: HTMLElement | null = null;
   private face: HTMLElement | null = null;
   private roving: RovingRadioGroup | null = null;
+  private unwatchMode: (() => void) | null = null;
   /** Bumped on every redraw: a highlight that lands late must not paint a stale card. */
   private drawing = 0;
   private attempt: Attempt = { picked: null, why: '', written: '', validated: false };
@@ -131,6 +132,12 @@ export class QuizQuestionTool implements BlockTool {
   }
 
   public rendered(): void {
+    const quizId = this.block.parentId;
+
+    if (quizId !== null && this.unwatchMode === null) {
+      this.unwatchMode = this.api.viewState.onChange(quizId, QUIZ_MODE_KEY, () => this.draw());
+    }
+
     const slot = this.statementSlot;
 
     if (slot === null) {
@@ -180,6 +187,8 @@ export class QuizQuestionTool implements BlockTool {
   public destroy(): void {
     this.roving?.destroy();
     this.roving = null;
+    this.unwatchMode?.();
+    this.unwatchMode = null;
   }
 
   /** Find-in-page lands on a statement block: nothing to unfold, a question is always open. */
@@ -187,6 +196,18 @@ export class QuizQuestionTool implements BlockTool {
 
   private t(key: string): string {
     return this.api.i18n.t(key);
+  }
+
+  /**
+   * Whether the author asked to write this quiz. Off by default, for everyone:
+   * the green mark on the right card and the correction field ARE the answer,
+   * and showing them to whoever may edit the page gave the question away —
+   * on a personal page the reader is the author.
+   */
+  private writing(): boolean {
+    const quizId = this.block.parentId;
+
+    return !this.readOnly && quizId !== null && this.api.viewState.get(quizId, QUIZ_MODE_KEY) === true;
   }
 
   private draw(): void {
@@ -219,7 +240,7 @@ export class QuizQuestionTool implements BlockTool {
       face.append(this.whyField());
     }
 
-    if (!this.readOnly && this.data.kind === 'choice') {
+    if (this.writing() && this.data.kind === 'choice') {
       face.append(this.addChoice());
     }
 
@@ -227,7 +248,7 @@ export class QuizQuestionTool implements BlockTool {
 
     if (this.attempt.validated) {
       face.append(...this.correction());
-    } else if (!this.readOnly) {
+    } else if (this.writing()) {
       if (this.data.kind === 'open') {
         face.append(this.keyField('quiz-reference-input', QUIZ_KEYS.reference, this.data.answer ?? '', value => {
           this.update({ answer: value }, false);
@@ -321,8 +342,8 @@ export class QuizQuestionTool implements BlockTool {
       } else if (choice.id === this.attempt.picked) {
         card.setAttribute('data-result', 'wrong');
       }
-    } else if (!this.readOnly) {
-      card.append(this.markRight(choice), this.removeChoice(choice));
+    } else if (this.writing()) {
+      card.append(this.markRight(choice));
       this.makeWritable(card, body, choice);
     }
 
@@ -362,6 +383,13 @@ export class QuizQuestionTool implements BlockTool {
     });
   }
 
+  /**
+   * Marking the right answer is the one authoring gesture left on a card, and
+   * it is reversible. The destructive one is gone: a × revealed on hover sat
+   * exactly where the pointer travels while READING the cards, and removed a
+   * card on a mis-click with nothing to undo it visibly.
+   * @param choice - the card this marks
+   */
   private markRight(choice: QuizChoice): HTMLButtonElement {
     const mark = document.createElement('button');
 
@@ -376,21 +404,6 @@ export class QuizQuestionTool implements BlockTool {
     });
 
     return mark;
-  }
-
-  private removeChoice(choice: QuizChoice): HTMLButtonElement {
-    const remove = document.createElement('button');
-
-    remove.type = 'button';
-    remove.textContent = '\u00d7';
-    remove.setAttribute('aria-label', this.t(QUIZ_KEYS.removeChoice));
-    testid(remove, 'quiz-remove-choice');
-    remove.addEventListener('click', (event) => {
-      event.stopPropagation();
-      this.update({ choices: this.data.choices.filter(item => item.id !== choice.id) });
-    });
-
-    return remove;
   }
 
   private addChoice(): HTMLButtonElement {

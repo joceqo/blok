@@ -16,7 +16,7 @@ import { quizSanitize } from '../../shared/tool-descriptions/sanitize/blocks';
 import { mountChildBlocks } from '../nested-blocks';
 import { normalizeQuiz, seedChoices } from './data';
 import { renderQuizPreview } from './preview';
-import { PAGE_LINK_TOOL, QUIZ_ATTR, QUIZ_KEYS, QUIZ_QUESTION_TOOL, QUIZ_TOOL } from './constants';
+import { PAGE_LINK_TOOL, QUIZ_ATTR, QUIZ_KEYS, QUIZ_MODE_KEY, QUIZ_QUESTION_TOOL, QUIZ_TOOL } from './constants';
 import type { QuizData } from './types';
 
 /** Origins that mean "the author just made this block". Only these seed a question. */
@@ -53,6 +53,7 @@ export class QuizTool implements BlockTool {
   private slot: HTMLElement | null = null;
   private title: HTMLInputElement | null = null;
   private addButton: HTMLButtonElement | null = null;
+  private modeButton: HTMLButtonElement | null = null;
 
   constructor({ data, api, block, readOnly, origin }: BlockToolConstructorOptions<QuizData>) {
     this.api = api;
@@ -85,6 +86,20 @@ export class QuizTool implements BlockTool {
       this.block.dispatchChange();
     });
 
+    const mode = document.createElement('button');
+
+    mode.type = 'button';
+    mode.setAttribute(DATA_ATTR.chrome, '');
+    mode.setAttribute(DATA_ATTR.mutationFree, 'true');
+    mode.setAttribute('contenteditable', 'false');
+    mode.setAttribute('data-blok-testid', 'quiz-mode');
+    mode.addEventListener('click', () => this.setWriting(!this.writing()));
+
+    const header = document.createElement('div');
+
+    header.setAttribute(QUIZ_ATTR.header, '');
+    header.append(title, mode);
+
     const slot = document.createElement('div');
 
     slot.setAttribute(DATA_ATTR.nestedBlocks, '');
@@ -99,15 +114,41 @@ export class QuizTool implements BlockTool {
     add.setAttribute(DATA_ATTR.mutationFree, 'true');
     add.setAttribute('contenteditable', 'false');
     add.setAttribute('data-blok-testid', 'quiz-add-question');
-    add.hidden = this.readOnly;
+    add.hidden = true;
     add.addEventListener('click', () => this.addQuestion());
 
-    wrapper.append(title, slot, add);
+    wrapper.append(header, slot, add);
     this.title = title;
+    this.modeButton = mode;
     this.slot = slot;
     this.addButton = add;
+    this.syncControls();
 
     return wrapper;
+  }
+
+  /** Off by default, for everyone: a quiz that shows its answer key is not a quiz. */
+  private writing(): boolean {
+    return !this.readOnly && this.api.viewState.get(this.blockId, QUIZ_MODE_KEY) === true;
+  }
+
+  private setWriting(state: boolean): void {
+    this.api.viewState.set(this.blockId, QUIZ_MODE_KEY, state);
+    this.syncControls();
+  }
+
+  private syncControls(): void {
+    const writing = this.writing();
+
+    if (this.modeButton !== null) {
+      this.modeButton.textContent = this.api.i18n.t(writing ? QUIZ_KEYS.answer : QUIZ_KEYS.write);
+      this.modeButton.setAttribute('aria-pressed', String(writing));
+      this.modeButton.hidden = this.readOnly;
+    }
+
+    if (this.addButton !== null) {
+      this.addButton.hidden = !writing;
+    }
   }
 
   public rendered(): void {
@@ -164,9 +205,7 @@ export class QuizTool implements BlockTool {
       this.title.readOnly = state;
     }
 
-    if (this.addButton !== null) {
-      this.addButton.hidden = state;
-    }
+    this.syncControls();
   }
 
   private seedQuestion(): void {

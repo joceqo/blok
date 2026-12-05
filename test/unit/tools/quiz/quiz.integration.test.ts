@@ -210,11 +210,10 @@ describe('le bloc quiz', () => {
     expect(choice('a').getAttribute('aria-checked')).toBe('false');
   });
 
-  it('lettre les cartes et n’offre aucune bascule de mode', async () => {
+  it('lettre les cartes et ne porte aucun verdict avant la validation', async () => {
     await boot(quizDocument());
 
     expect(all('quiz-choice').map(card => card.querySelector('[data-blok-quiz-letter]')?.textContent)).toEqual(['A', 'B']);
-    expect(holder?.querySelector('[data-blok-testid="quiz-mode"]')).toBeFalsy();
     expect(one('quiz-verdict')).toBeNull();
   });
 

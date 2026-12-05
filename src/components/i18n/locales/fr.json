@@ -3110,5 +3110,7 @@
   "tools.database.templateRepeatUnitDay_many": "Jours",
   "tools.database.templateRepeatUnitWeek_many": "Semaines",
   "tools.database.templateRepeatUnitMonth_many": "Mois",
-  "tools.database.templateRepeatUnitYear_many": "Ans"
+  "tools.database.templateRepeatUnitYear_many": "Ans",
+  "tools.quiz.write": "Rédiger",
+  "tools.quiz.answer": "Terminé"
 }

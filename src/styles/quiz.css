@@ -3,7 +3,23 @@
    and everything under it is chrome the reader answers with. Nothing a reader
    does here is saved, so a quiz can be answered on a page they cannot edit. */
 
-[data-blok-quiz] > input {
+[data-blok-quiz-header] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-blok-quiz-header] > button {
+  flex: none;
+  color: var(--blok-text-secondary);
+  font-size: 12px;
+  opacity: 0;
+}
+
+[data-blok-quiz]:hover [data-blok-quiz-header] > button,
+[data-blok-quiz-header] > button:is(:focus-visible, [aria-pressed="true"]) { opacity: 1; }
+
+[data-blok-quiz-header] > input {
   display: block;
   width: 100%;
   border: 0;
@@ -14,7 +30,7 @@
   font-weight: 600;
 }
 
-[data-blok-quiz] > input:focus-visible {
+[data-blok-quiz-header] > input:focus-visible {
   outline: 2px solid var(--blok-focus-ring, var(--blok-text-primary));
   outline-offset: 2px;
   border-radius: var(--blok-radius-field);
@@ -58,11 +74,17 @@
   margin-top: 10px;
 }
 
-/* Two cards abreast while there is room; one each when there is not. */
+/* Two cards abreast, never more: four cards read as a 2×2 the eye can scan,
+   and a third column leaves the fourth card stranded on a row of its own. One
+   column when there is no room for two. */
 [data-blok-quiz-grid] {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: 1fr;
   gap: 10px;
+}
+
+@media (min-width: 560px) {
+  [data-blok-quiz-grid] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 [data-blok-quiz-choice] {
@@ -162,24 +184,21 @@
   white-space: pre-wrap;
 }
 
-/* Writing a card. The two controls stay out of the way until the pointer is
-   on the card; the one marking the right answer stays once it is marked. */
-[data-blok-quiz-choice] > [data-blok-testid="quiz-mark-right"],
-[data-blok-quiz-choice] > [data-blok-testid="quiz-remove-choice"] {
+/* Writing a card. The one control left is reversible — it marks the right
+   answer — and it sits on the letter, at the card's top-left, away from the
+   line the eye and the pointer follow while reading the snippet. */
+[data-blok-quiz-choice] > [data-blok-testid="quiz-mark-right"] {
   position: absolute;
   inset-block-start: 6px;
+  inset-inline-start: 26px;
   min-height: 20px;
   padding: 0 6px;
   opacity: 0;
   color: var(--blok-text-secondary);
 }
 
-[data-blok-quiz-choice] > [data-blok-testid="quiz-mark-right"] { inset-inline-end: 28px; }
-[data-blok-quiz-choice] > [data-blok-testid="quiz-remove-choice"] { inset-inline-end: 6px; }
-
 [data-blok-quiz-choice]:hover > [data-blok-testid="quiz-mark-right"],
-[data-blok-quiz-choice]:hover > [data-blok-testid="quiz-remove-choice"],
-[data-blok-quiz-choice] :is(button):focus-visible { opacity: 1; }
+[data-blok-quiz-choice] > [data-blok-testid="quiz-mark-right"]:focus-visible { opacity: 1; }
 
 [data-blok-quiz-choice] > [data-blok-testid="quiz-mark-right"][aria-pressed="true"] {
   opacity: 1;

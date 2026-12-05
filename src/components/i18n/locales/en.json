@@ -3086,5 +3086,7 @@
   "tools.quiz.question": "Question",
   "tools.quiz.markRight": "Mark as the right answer",
   "tools.quiz.addChoice": "Add a card",
-  "tools.quiz.removeChoice": "Remove this card"
+  "tools.quiz.removeChoice": "Remove this card",
+  "tools.quiz.write": "Write",
+  "tools.quiz.answer": "Done"
 }

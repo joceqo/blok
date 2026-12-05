@@ -37,6 +37,11 @@ const boot = async (readOnly = false): Promise<TestEditor> => {
   editor = instance;
   await instance.isReady;
   await tick();
+  // Writing is off by default — a quiz that shows its answer key is not a quiz.
+  if (!readOnly) {
+    holder?.querySelector<HTMLButtonElement>('[data-blok-testid="quiz-mode"]')?.click();
+    await tick();
+  }
 
   return instance;
 };
@@ -126,20 +131,27 @@ describe('écrire un quiz à la main', () => {
     expect((await questionOf(instance)).explanation).toBe('Le slash final coupe le préfixe.');
   });
 
-  it('ajoute et retire une carte', async () => {
+  it('ajoute une carte', async () => {
     const instance = await boot();
 
     one('quiz-add-choice')?.click();
     await tick();
-    expect(all('quiz-choice')).toHaveLength(3);
-
-    card('a').querySelector<HTMLButtonElement>('[data-blok-testid="quiz-remove-choice"]')?.click();
-    await tick();
 
     const choices = (await questionOf(instance)).choices as { id: string }[];
 
-    expect(choices.map(choice => choice.id)).toEqual(['b', 'c']);
-    expect(all('quiz-choice')).toHaveLength(2);
+    expect(choices.map(choice => choice.id)).toEqual(['a', 'b', 'c']);
+    expect(all('quiz-choice')).toHaveLength(3);
+  });
+
+  /**
+   * A × revealed on hover sat where the pointer travels while READING the
+   * cards: a mis-click removed a card, with nothing visible to undo it.
+   */
+  it('n’offre aucun bouton qui supprime une carte', async () => {
+    await boot();
+
+    expect(card('a').querySelector('[data-blok-testid="quiz-remove-choice"]')).toBeNull();
+    expect(holder?.querySelector('[data-blok-testid="quiz-remove-choice"]')).toBeFalsy();
   });
 
   it('ne montre aucune commande d’écriture sur une page en lecture seule', async () => {
@@ -148,6 +160,7 @@ describe('écrire un quiz à la main', () => {
     expect(one('quiz-explanation')).toBeNull();
     expect(one('quiz-add-choice')).toBeNull();
     expect(card('a').querySelector('[data-blok-testid="quiz-mark-right"]')).toBeNull();
+    expect(card('a').querySelector('[data-blok-testid="quiz-remove-choice"]')).toBeNull();
     card('a').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await tick();
     expect(card('a').querySelector('[data-blok-quiz-body]')?.getAttribute('contenteditable')).not.toBe('true');
