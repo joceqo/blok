@@ -685,6 +685,7 @@ export class Toolbox extends EventsDispatcher<ToolboxEventMap> {
       items: this.toolboxItemsToBeDisplayed,
       handleContentEditableNavigation: true,
       minWidth: '220px',
+      measureRenderedContainer: true,
       // The Toolbox is a searchable combobox surface: render the items as an
       // ARIA listbox (options), not a menu, and give it a stable id so the
       // block's combobox contentEditable can point aria-controls at it.
@@ -1842,10 +1843,11 @@ export class Toolbox extends EventsDispatcher<ToolboxEventMap> {
     const pillHost = this.slashPill ?? this.currentContentEditable;
 
     if (pillHost instanceof HTMLElement) {
-      pillHost.setAttribute(
-        DATA_ATTR.slashSearch,
-        query.length === 0 ? this.i18nLabels.slashSearchPlaceholder : ''
-      );
+      const placeholder = query.length === 0 ? this.i18nLabels.slashSearchPlaceholder : '';
+
+      if (pillHost.getAttribute(DATA_ATTR.slashSearch) !== placeholder) {
+        pillHost.setAttribute(DATA_ATTR.slashSearch, placeholder);
+      }
     }
 
     this.popover?.filterItems(query);

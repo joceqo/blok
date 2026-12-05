@@ -250,6 +250,28 @@ describe('block.insert planning', () => {
     expect(draft.get('n1')?.data.text).toEqual([]);
   });
 
+  it('does not warn when a numbered heading only looks like an ordered list', () => {
+    // "## 2. Lister sans compter" converts to a header whose text starts "2. ". The block
+    // structure is already chosen, so the leading number is a numbering, not unconverted
+    // Markdown. Warning here cried wolf on every numbered section of a generated page.
+    const quiet = planOn(doc, [{
+      name: 'block.insert', args: { type: 'header', data: { text: '2. Lister sans compter', level: 2 } },
+    }]);
+    expect(quiet.warnings).toEqual([]);
+
+    // Inline marks are still unconverted Markdown wherever they appear, heading included.
+    const loud = planOn(doc, [{
+      name: 'block.insert', args: { type: 'header', data: { text: 'see **this**', level: 2 } },
+    }]);
+    expect(loud.warnings).toEqual([expect.objectContaining({ code: 'LOOKS_LIKE_MARKDOWN' })]);
+
+    // A paragraph that really is an unconverted ordered list still warns.
+    const list = planOn(doc, [{
+      name: 'block.insert', args: { type: 'paragraph', data: { text: '1. premier point' } },
+    }]);
+    expect(list.warnings).toEqual([expect.objectContaining({ code: 'LOOKS_LIKE_MARKDOWN' })]);
+  });
+
   it('warns on Markdown-looking text while keeping it literal', () => {
     const { draft, warnings } = planOn(doc, [{
       name: 'block.insert', args: { type: 'paragraph', data: { text: 'see **this**' } },

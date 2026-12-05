@@ -20,8 +20,8 @@ test.beforeAll(ensureBlokBundleBuilt);
 // Mermaid and its diagram chunks load lazily on first render.
 const RENDER_TIMEOUT = 15_000;
 
-const createBlok = async (page: Page, blocks: OutputData['blocks'], readOnly = false): Promise<void> => {
-  await page.evaluate(async ({ holder, blokBlocks, isReadOnly }) => {
+const createBlok = async (page: Page, blocks: OutputData['blocks'], readOnly = false, mindMapSource?: string): Promise<void> => {
+  await page.evaluate(async ({ holder, blokBlocks, isReadOnly, source }) => {
     if (window.blokInstance) {
       await window.blokInstance.destroy?.();
       window.blokInstance = undefined;
@@ -34,11 +34,25 @@ const createBlok = async (page: Page, blocks: OutputData['blocks'], readOnly = f
     container.style.width = '720px';
     document.body.appendChild(container);
 
-    const blok = new window.Blok({ holder, readOnly: isReadOnly, data: { blocks: blokBlocks } });
+    const toolsModule = '/dist/tools.mjs';
+    const { Code } = source === undefined ? {} : await import(toolsModule);
+    const blok = new window.Blok({
+      holder,
+      readOnly: isReadOnly,
+      data: { blocks: blokBlocks },
+      tools: source === undefined ? undefined : {
+        code: { class: Code, config: {
+          readMindMapSource: async () => source,
+          openMindMapSource: (pageId: string, blockId: string) => {
+            container.dataset.openedSource = `${pageId}/${blockId}`;
+          },
+        } },
+      },
+    });
 
     window.blokInstance = blok;
     await blok.isReady;
-  }, { holder: HOLDER_ID, blokBlocks: blocks, isReadOnly: readOnly });
+  }, { holder: HOLDER_ID, blokBlocks: blocks, isReadOnly: readOnly, source: mindMapSource });
 };
 
 const mermaidBlock = (code: string): OutputData['blocks'][number] => ({
@@ -164,4 +178,69 @@ test.describe('code block mermaid preview', () => {
     await waitForDiagram(page, ['Start', 'End']);
     expect(await previewRoot(page)).toBe('svg');
   });
+});
+
+test('Mind Elixir folds its preview without changing the saved snippet', async ({ page }) => {
+  const code = 'mindmap\n  Atlas\n    Calendars\n      Check-in\n        Attendees\n          Follow-up\n            Documentation\n              %% page: check-in-docs';
+
+  await gotoTestPage(page);
+  await createBlok(page, [{ id: 'mind-map', type: 'code', data: { code, language: 'mind-elixir' } }]);
+
+  const block = page.locator('[data-blok-id="mind-map"]');
+  const map = block.getByTestId('code-mind-map');
+
+  await expect(map.getByText('Calendars')).toBeVisible({ timeout: RENDER_TIMEOUT });
+  await expect(map.getByText('Check-in')).toHaveCount(0);
+  await map.getByRole('combobox').selectOption('2');
+  await expect(map.getByText('Check-in')).toBeVisible();
+  await expect(map.getByText('Attendees')).toHaveCount(0);
+  await map.getByRole('combobox').selectOption('3');
+  await expect(map.getByText('Attendees')).toBeVisible();
+  await expect(map.getByText('Documentation')).toHaveCount(0);
+  await map.getByRole('combobox').selectOption('5');
+  await expect(map.getByRole('link', { name: /Documentation/ })).toHaveAttribute('href', '?page=check-in-docs');
+
+  await block.hover();
+  await block.getByTestId('code-mode-code').click();
+  await expect(map).toBeHidden();
+
+  const saved = await page.evaluate(async () => window.blokInstance?.save());
+
+  expect(saved?.blocks[0]).toMatchObject({ id: 'mind-map', type: 'code', data: { code, language: 'mind-elixir' } });
+});
+
+test('a linked Mind Elixir branch opens the original block and keeps its source read-only', async ({ page }) => {
+  const code = [
+    'mindmap',
+    '  %% source: overview/map-block/targeting',
+    '  Targeting',
+  ].join('\n');
+  const source = [
+    'mindmap',
+    '  Atlas',
+    '    Targeting',
+    '      %% id: targeting',
+    '      Audiences',
+    '        Segments',
+    '    Calendars',
+  ].join('\n');
+
+  await gotoTestPage(page);
+  await createBlok(page, [{ id: 'linked-map', type: 'code', data: { code, language: 'mind-elixir' } }], false, source);
+
+  const block = page.locator('[data-blok-id="linked-map"]');
+  const map = block.getByTestId('code-mind-map');
+  await expect(map.getByText('Audiences')).toBeVisible({ timeout: RENDER_TIMEOUT });
+  await expect(map.getByText('Calendars')).toHaveCount(0);
+  await expect(map.getByText('Segments')).toHaveCount(0);
+  await map.getByRole('combobox').selectOption('2');
+  await expect(map.getByText('Segments')).toBeVisible();
+  await expect(block.locator('[contenteditable="plaintext-only"]')).toHaveCount(0);
+  await expect(block.getByTestId('code-mode-code')).toHaveCount(0);
+
+  const controls = map.getByTestId('code-mind-map-controls');
+  const sourceLink = controls.getByRole('link', { name: 'View main map' });
+  await expect(sourceLink).toHaveAttribute('href', '?page=overview#map-block');
+  await sourceLink.click();
+  await expect(page.locator(`#${HOLDER_ID}`)).toHaveAttribute('data-opened-source', 'overview/map-block');
 });

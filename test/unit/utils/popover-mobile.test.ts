@@ -508,7 +508,8 @@ describe('PopoverMobile', () => {
       const popoverPrivate = getPrivateApi(popover);
       const nestedItems: PopoverItemParams[] = [
         {
-          title: 'Nested child',
+          title: 'Heading',
+          dataset: { 'blok-convert-item': 'true' },
           onActivate: vi.fn(),
         },
       ];
@@ -525,6 +526,8 @@ describe('PopoverMobile', () => {
       // Verify nested items are rendered
       expect(nodes.items.children.length).toBe(nestedItems.length);
 
+      expect(nodes.popoverContainer.hasAttribute('data-blok-conversion-menu')).toBe(true);
+
       const header = popoverHeaderMock.instances[popoverHeaderMock.instances.length - 1];
 
       // Simulate back button click
@@ -532,6 +535,7 @@ describe('PopoverMobile', () => {
 
       // Verify original items are restored
       expect(nodes.items.children.length).toBe(params.items.length);
+      expect(nodes.popoverContainer.hasAttribute('data-blok-conversion-menu')).toBe(false);
 
       // Verify history state is restored
       const history = getHistory(popover);

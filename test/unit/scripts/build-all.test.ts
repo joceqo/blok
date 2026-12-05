@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildTasks } from '../../../scripts/build-all.mjs';
-import { preflightTasks } from '../../../scripts/release-preflight.mjs';
+import { preflightTasks, runPreflight } from '../../../scripts/release-preflight.mjs';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -27,14 +27,11 @@ describe('lint script', () => {
     const manifest = JSON.parse(
       readFileSync(join(process.cwd(), 'package.json'), 'utf8')
     ) as { scripts?: Record<string, string> };
-    const lint = manifest.scripts?.lint;
+    expect(manifest.scripts?.lint).toBe('node scripts/lint-local.mjs');
+    const lint = manifest.scripts?.['lint:full'];
 
-    expect(lint).toContain('ESLINT_CONCURRENCY=off');
     expect(lint).toContain(
-      'if [ ! -f node_modules/.cache/blok-eslint ]; then ESLINT_CONCURRENCY=4; ESLINT_CACHE=cold; fi'
-    );
-    expect(lint).toContain(
-      'eslint . --concurrency=$ESLINT_CONCURRENCY --cache --cache-location node_modules/.cache/blok-eslint --cache-strategy content'
+      'eslint . --concurrency=off --cache --cache-location node_modules/.cache/blok-eslint --cache-strategy content'
     );
     expect(lint).toContain(
       'tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/blok-lint.tsbuildinfo'
@@ -199,15 +196,24 @@ describe('preflightTasks', () => {
     const tasks = preflightTasks() as GraphTask[];
     const cmds = tasks.map((t) => t.cmd);
 
-    expect(cmds).toContain('npx eslint . --concurrency=4');
+    expect(cmds).toContain('npx eslint . --concurrency=off');
     expect(cmds).toContain('npx tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/blok-preflight.tsbuildinfo');
     expect(cmds).toContain('npx vitest run --project=unit --project=unit-angular --testTimeout=20000');
     expect(cmds).toHaveLength(3);
   });
 
-  it('declares no dependencies so all three checks run concurrently', () => {
-    for (const task of preflightTasks() as GraphTask[]) {
-      expect(task.deps ?? []).toEqual([]);
-    }
+  it('finishes each check before starting the next, including after a failure', async () => {
+    const events: string[] = [];
+    const failed = await runPreflight(async ({ name }: GraphTask) => {
+      events.push(`start ${name}`);
+      await Promise.resolve();
+      events.push(`end ${name}`);
+      if (name === 'eslint') {
+        throw new Error('lint failed');
+      }
+    });
+
+    expect(events).toEqual(['start eslint', 'end eslint', 'start tsc', 'end tsc', 'start vitest', 'end vitest']);
+    expect(failed).toEqual(['eslint']);
   });
 });

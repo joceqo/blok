@@ -601,7 +601,7 @@ describe('renderAgentTools ref wording', () => {
     const withRef = branches.filter(branch => schema(branch.properties).ref !== undefined)
       .map(branch => schema(schema(branch.properties).name).const ?? 'envelope');
 
-    expect(withRef).toEqual(['block.insert', 'envelope']);
+    expect(withRef).toEqual(['block.insert', 'toggle.wrap', 'envelope']);
   });
 });
 
@@ -750,8 +750,9 @@ describe('renderAgentTools MCP', () => {
     ].forEach(tool => expect(propertiesOf(inputOf(tool))).not.toHaveProperty('handle'));
   });
 
+  // 4994, not 4995: the MCP blok_execute carries `brief` beside `handle`.
   it('counts MCP handle overhead against full-mode limits', () => {
-    const properties = Object.fromEntries(Array.from({ length: 4995 }, (_, index) => [`p${index}`, { type: 'string' }]));
+    const properties = Object.fromEntries(Array.from({ length: 4994 }, (_, index) => [`p${index}`, { type: 'string' }]));
     const contract = makeContract([command('wide.run', { type: 'object', properties }, WITH_REF)]);
 
     expect(() => renderAgentTools(contract, { format: 'mcp', schema: 'full', handle: true }))

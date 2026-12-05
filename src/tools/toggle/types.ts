@@ -11,6 +11,7 @@ import type { BlockColorData } from '../../components/shared/block-color';
 export interface ToggleItemData extends BlockToolData, BlockColorData {
   /** Toggle item text content (can include HTML) */
   text: string;
+  meetingNotes?: boolean;
 }
 
 /**
@@ -19,4 +20,6 @@ export interface ToggleItemData extends BlockToolData, BlockColorData {
 export interface ToggleItemConfig {
   /** Custom placeholder text for empty toggle items */
   placeholder?: string;
+  /** Desktop recording controls for a meeting notes container. */
+  meetingNotes?: { title: string; renderControls: (blockId: string) => HTMLElement };
 }

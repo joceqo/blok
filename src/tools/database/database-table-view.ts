@@ -30,7 +30,7 @@ import { cellText } from './database-table-clipboard';
 import type { CellChange, CellRef, TableState } from './database-table-grid';
 import { fileChipIcon, rowPageGlyph, showsPageIcon } from './page-icon';
 
-import { CALCULATION_LABEL_KEYS, calcHighlight, calcMenuAt, calculationItems, headerViewItems, loadLimitItems, openMenu, rowMenuFooter, rowMenuItems } from './database-table-menus';
+import { CALCULATION_LABEL_KEYS, calcHighlight, calcMenuAt, calculationItems, headerFilterItem, headerViewItems, loadLimitItems, openMenu, rowMenuFooter, rowMenuItems } from './database-table-menus';
 import type { CountCap, OpenMenuOptions, RowFavorite } from './database-table-menus';
 import type { PopoverItemParams } from '@/types/utils/popover/popover-item';
 import { DatabaseTableColumnResize, MIN_COLUMN_WIDTH } from './database-table-resize';
@@ -246,6 +246,11 @@ export interface TableNesting {
 export interface DatabaseTableViewOptions {
   /** Opens a row page without any write handler: what a read-only viewer gets. */
   openRow?: (rowId: string) => void;
+  /** Local filtering for a table whose records and schema are owned by its host. */
+  hostFilters?: {
+    byColumn: (propertyId: string, anchor: HTMLElement) => void;
+    edit: (anchor: HTMLElement) => void;
+  };
   /** The row shown in the side peek, if any, and how to close it: its OPEN reads CLOSE (notion-spec-2 §25.3). */
   peek?: RowPeek;
   readOnly: boolean;
@@ -767,6 +772,9 @@ export class DatabaseTableView implements DatabaseViewRenderer {
 
   /** The tool calls it when a row page opens in a peek. */
   rowPageOpened(): void {
+    this.grid?.finishEditing();
+    this.bulkEditor?.close();
+    this.menu?.hide();
     this.repaintOpen();
   }
 
@@ -928,10 +936,17 @@ export class DatabaseTableView implements DatabaseViewRenderer {
     cell.setAttribute('aria-colindex', String(index + 1));
     this.sizeCell(cell, column);
 
-    const button = document.createElement('div');
+    const filterBy = property.type === 'button' ? undefined : this.options.hostFilters?.byColumn;
+    const button = document.createElement(filterBy === undefined ? 'div' : 'button');
 
     button.setAttribute('data-blok-database-table-column-button', '');
-    if (this.editable) {
+    if (filterBy !== undefined) {
+      button.setAttribute('type', 'button');
+      button.setAttribute('aria-haspopup', 'menu');
+      button.addEventListener('click', () => {
+        this.showMenu(button, [headerFilterItem(this.options.i18n, () => filterBy(property.id, button))], { kind: 'header' });
+      });
+    } else if (this.editable) {
       button.setAttribute('role', 'button');
       button.tabIndex = -1;
     }
@@ -1079,7 +1094,8 @@ export class DatabaseTableView implements DatabaseViewRenderer {
     closeTo(0);
     fragment.appendChild(body);
 
-    if (rows.length === 0 && group === undefined && (this.options.view.filters.length > 0 || this.handlers?.searching?.() === true)) {
+    if (rows.length === 0 && group === undefined && (this.options.view.filters.length > 0 ||
+        (this.options.hostFilters !== undefined && this.options.view.filterTree !== undefined) || this.handlers?.searching?.() === true)) {
       fragment.appendChild(this.createEmptyState());
 
       return fragment;
@@ -1237,6 +1253,9 @@ export class DatabaseTableView implements DatabaseViewRenderer {
     } else {
       edit.innerHTML = IconFilter16;
       edit.append(this.t('tools.database.tableEditFilters'));
+      const editHostFilters = this.options.hostFilters?.edit;
+
+      if (editHostFilters !== undefined) edit.addEventListener('click', () => editHostFilters(edit));
     }
     empty.appendChild(edit);
     if (this.editable) {

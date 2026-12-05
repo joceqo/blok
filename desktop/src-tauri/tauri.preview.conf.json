@@ -1,0 +1,12 @@
+{
+  "productName": "Blok Apercu",
+  "identifier": "dev.notiooon.blok.preview",
+  "bundle": {
+    "macOS": { "minimumSystemVersion": "15.0" },
+    "resources": {
+      "../runtime/embedding-trial/": "embedding-trial/",
+      "bundled-runtime/": "bundled-runtime/",
+      "../dist/": "bundled-web/"
+    }
+  }
+}

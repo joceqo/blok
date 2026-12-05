@@ -647,6 +647,7 @@ describe('stored document session', () => {
         commands: contract.commands.map(command => command.available
           ? { name: command.name, summary: command.summary }
           : { name: command.name, summary: command.summary, available: false, reason: command.unavailableReason }),
+        counts: { tools: contract.manifest.blocks.length, commands: contract.commands.length },
         guidance,
       },
     });

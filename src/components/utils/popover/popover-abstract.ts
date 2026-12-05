@@ -1338,6 +1338,9 @@ export abstract class PopoverAbstract<Nodes extends PopoverNodes = PopoverNodes>
    * Appends item elements to the items container
    */
   protected appendItemElements(): void {
+    let hasConvertItem = false;
+    let hasLinkField = false;
+
     this.items.forEach(item => {
       const itemEl = item.getMountElement?.() ?? item.getElement();
 
@@ -1354,7 +1357,11 @@ export abstract class PopoverAbstract<Nodes extends PopoverNodes = PopoverNodes>
       }
 
       this.nodes.items?.appendChild(itemEl);
+      hasConvertItem ||= itemEl.hasAttribute('data-blok-convert-item') && !itemEl.hasAttribute(DATA_ATTR.promotedItem);
+      hasLinkField ||= itemEl.querySelector('[data-link-field]') !== null;
     });
+    this.nodes.popoverContainer.toggleAttribute(DATA_ATTR.conversionMenu, hasConvertItem);
+    this.nodes.popoverContainer.toggleAttribute(DATA_ATTR.linkCard, hasLinkField);
     this.updateTabVisibility();
   }
 

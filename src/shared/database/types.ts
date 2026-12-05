@@ -1522,6 +1522,11 @@ export interface DatabaseComments {
 }
 
 export interface DatabaseConfig {
+  /** Host-owned persistent cover presets and upload path for row pages. */
+  coverGallery?: ReadonlyArray<{label: string; items: ReadonlyArray<{label: string; url: string}>}>;
+  uploadCover?: (file: File) => Promise<string>;
+  /** Workspace image emojis offered in row page icon pickers. */
+  customEmojis?: () => Promise<ReadonlyArray<{id: string; name: string; url: string}>>;
   automations?: DatabaseAutomations;
   forms?: DatabaseForms;
   map?: DatabaseMap;
@@ -1684,11 +1689,6 @@ export interface DatabaseConfig {
   calendar?: DatabaseCalendar;
   /** "Learn about reminders" and "Learn about imports". */
   helpLinks?: DatabaseHelpLinks;
-  /**
-   * How far the page beside a side peek slides aside, in px. The page keeps its width; the
-   * part the peek still covers pans out with a scrollbar. `'all'`: as far as the window allows. Default: 320.
-   */
-  peekPush?: number | 'all';
   /**
    * ⤢ "Open as full page" on an inline database: show it on the host's own
    * page. Without it, the database takes over the editor and the URL gets

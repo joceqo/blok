@@ -97,6 +97,19 @@ describe('DatabaseTabBar — the view bar folds like Notion (notion-spec-2 §26.
     vi.restoreAllMocks();
   });
 
+  it('skips layout while the table is hidden and folds when it is shown', () => {
+    const mounted = mount();
+    layOut(mounted, 300);
+    mounted.viewBar.hidden = true;
+    const width = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get');
+    fire();
+    expect(width).not.toHaveBeenCalled();
+
+    mounted.viewBar.hidden = false;
+    fire();
+    expect(mounted.el.hasAttribute('data-blok-database-tab-folded')).toBe(true);
+  });
+
   // notion-motion.md Round 101 §1 #2: the hover-only » takes no room, so it shows only where the tabs leave it room.
   // Blok's choice: a tabs row that runs up to the toolbar is unmeasured in Notion.
   describe('room for the hover-only »', () => {

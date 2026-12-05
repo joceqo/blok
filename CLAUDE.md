@@ -64,9 +64,9 @@ Project guidance for Claude Code (claude.ai/code) working with this repository.
 
 ## Landing the Plane (Session Completion)
 
-Before declaring done: run quality gates (`yarn lint`, `yarn test`), push, clean up local state, and hand off context. Run the checklist above.
+Before declaring done: run quality gates (`yarn lint:full`, `yarn test`), push, clean up local state, and hand off context. Run the checklist above.
 
-Scope note: lint and test only the files you changed while iterating. The full-project `yarn lint` and `yarn test` are the FINAL gate before done, and they are not optional here — the scoped run has blind spots.
+Scope note: lint and test only the files you changed while iterating. The full-project `yarn lint:full` and `yarn test` are the FINAL gate before done, and they are not optional here — the scoped run has blind spots.
 
 ## Breaking Changes
 

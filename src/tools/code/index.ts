@@ -13,7 +13,7 @@ import type {
   ToolSanitizerConfig,
 } from '../../../types';
 import type { MenuConfig } from '../../../types/tools/menu-config';
-import type { CodeData } from '../../../types/tools/code';
+import type { CodeConfig, CodeData } from '../../../types/tools/code';
 import { IconCodeBlock20, IconCheck20, IconCopy20, IconWand20 } from '../../components/icons';
 import { buildCodeDOM, setActiveViewMode, setBreadcrumb, setFilenameDisplay } from './dom-builder';
 import { codeBreadcrumb } from './breadcrumb';
@@ -21,6 +21,7 @@ import { caretLineIndex, measureLineRows, rowHeight } from './line-geometry';
 import type { CodeDOMRefs } from './dom-builder';
 import { handleCodeKeydown } from './code-keyboard';
 import { PopoverDesktop } from '../../components/utils/popover';
+import { BlockSettingsClosed } from '../../components/events';
 import { DATA_ATTR } from '../../components/constants/data-attributes';
 import { onHover as tooltipOnHover } from '../../components/utils/tooltip';
 import type { PopoverItemParams } from '@/types/utils/popover/popover-item';
@@ -42,6 +43,7 @@ import {
   LANGUAGE_BUTTON_STYLES,
   LANGUAGE_LABEL_STYLES,
   PREVIEWABLE_LANGUAGES,
+  MIND_ELIXIR_LANGUAGE,
   CODE_TAB_KEY,
   PREVIEW_TAB_KEY,
   SIDE_BY_SIDE_KEY,
@@ -53,6 +55,7 @@ import {
 import type { CodeViewMode } from './constants';
 import { renderLatex } from '../../shared/katex';
 import { renderMermaid } from './mermaid-loader';
+import { mindMapReference } from './mind-elixir-source';
 import { tokenizePrism, isHighlightable } from './prism-loader';
 import { applyPrismHighlight, disposePrismStyles } from './prism-applier';
 import {
@@ -110,6 +113,7 @@ export class CodeTool implements BlockTool {
   }
 
   private api: API;
+  private readonly config: CodeConfig;
   private block: BlockAPI | undefined;
   private readOnly: boolean;
   private _data: CodeData;
@@ -122,6 +126,9 @@ export class CodeTool implements BlockTool {
   private _caretBeforePicker = -1;
   private _viewMode: CodeViewMode = 'preview';
   private _previewContainer: HTMLElement | null = null;
+  private _previewVersion = 0;
+  private _mindMap: { code: string; container: HTMLElement; dispose: () => void } | null = null;
+  private _mindMapTimeout: ReturnType<typeof setTimeout> | null = null;
   private _highlightRafId: number | null = null;
   private _detectedLanguage: string | null = null;
   private _detectionTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -129,8 +136,6 @@ export class CodeTool implements BlockTool {
   private _highlightedLang: string | null = null;
   private _lineRows: number[] = [];
   private _activeLineIndex: number | null = null;
-  /** Set by edits: the caret line may not move while the blocks around it change. */
-  private _breadcrumbStale = false;
   private _rowHeight = 0;
   private _paddingTop = 0;
   private _geometryRafId: number | null = null;
@@ -138,27 +143,36 @@ export class CodeTool implements BlockTool {
   private _endFilenameEdit: (() => void) | null = null;
   private _resizeObserver: ResizeObserver | null = null;
   private _copiedTimeoutId: ReturnType<typeof setTimeout> | null = null;
+  private readonly onSettingsClosed = (): void => {
+    this._dom?.moreButton?.setAttribute('aria-expanded', 'false');
+    this.api.events?.off(BlockSettingsClosed, this.onSettingsClosed);
+  };
   private readonly onSelectionChange = (): void => this.updateActiveLine();
 
-  constructor({ data, api, readOnly, block }: BlockToolConstructorOptions<CodeData>) {
+  constructor({ data, api, readOnly, block, config }: BlockToolConstructorOptions<CodeData, CodeConfig>) {
     this.api = api;
+    this.config = config ?? {};
     this.block = block;
     this.readOnly = readOnly;
     this._data = {
       code: data?.code ?? '',
       language: data?.language ?? DEFAULT_LANGUAGE,
       lineNumbers: data?.lineNumbers,
+      ...(data?.wrapLines === false ? { wrapLines: false } : {}),
+      ...(data?.showFilename === true ? { showFilename: true } : {}),
       ...(data?.filename ? { filename: data.filename } : {}),
     };
     this._lineNumbers = data?.lineNumbers ?? CODE_LOAD_DEFAULTS.lineNumbers;
   }
 
-  public render(): HTMLElement {
-    this._builtReadOnly = this.readOnly;
+  private get isLinkedMindMap(): boolean {
+    return this._data.language === MIND_ELIXIR_LANGUAGE && Boolean(mindMapReference(this._data.code));
+  }
 
+  public render(): HTMLElement {
     const dom = this.buildDOM();
 
-    if (!this.readOnly) {
+    if (!this._builtReadOnly) {
       this.ensureLanguagePicker();
     }
 
@@ -171,17 +185,24 @@ export class CodeTool implements BlockTool {
    */
   private buildDOM(): CodeDOMRefs {
     const isPreviewable = PREVIEWABLE_LANGUAGES.has(this._data.language);
+    const linked = this.isLinkedMindMap;
+    const readOnly = this.readOnly || linked;
+
+    this._builtReadOnly = readOnly;
 
     const dom = buildCodeDOM({
       code: this._data.code,
       languageName: this.getLanguageName(this._data.language),
       languageColor: CodeTool.languageColor(this._data.language),
       filename: this._data.filename ?? '',
+      showFilename: this._data.showFilename,
       filenamePlaceholder: this.api.i18n.t(FILENAME_KEY),
-      readOnly: this.readOnly,
+      readOnly,
       copyLabel: this.api.i18n.t(COPY_CODE_KEY),
-      previewable: this.readOnly ? false : isPreviewable,
-      viewModeLabels: this.readOnly ? undefined : {
+      moreLabel: this.api.i18n.t('blockSettings.clickToOpenMenu'),
+      wrapLabel: this.api.i18n.t('tools.code.wrapLines'),
+      previewable: !readOnly && isPreviewable,
+      viewModeLabels: readOnly ? undefined : {
         code: this.api.i18n.t(CODE_TAB_KEY),
         preview: this.api.i18n.t(PREVIEW_TAB_KEY),
         split: this.api.i18n.t(SIDE_BY_SIDE_KEY),
@@ -189,14 +210,32 @@ export class CodeTool implements BlockTool {
     });
 
     this._dom = dom;
+    if (linked) dom.tabRow.remove();
+
+    dom.moreButton?.addEventListener('click', () => {
+      if (this.readOnly) return;
+      this.api.events?.off(BlockSettingsClosed, this.onSettingsClosed);
+      this.api.events?.on(BlockSettingsClosed, this.onSettingsClosed);
+      this.api.toolbar.toggleBlockSettings(true, dom.moreButton ?? undefined);
+      dom.moreButton?.setAttribute('aria-expanded', 'true');
+    });
+
+    this.renderWrap();
+    dom.wrapButton.addEventListener('click', () => {
+      this._data.wrapLines = this._data.wrapLines === false;
+      this.renderWrap();
+      this.updateGutter();
+      if (!this.readOnly) this.block.dispatchChange();
+    });
 
     // Line numbers gutter visibility
     dom.gutterElement.hidden = !this._lineNumbers;
 
     // Read-only + previewable: show preview only, hide code, no toggle
-    if (this.readOnly && isPreviewable) {
+    if (readOnly && isPreviewable) {
       const previewEl = document.createElement('div');
 
+      this._viewMode = 'preview';
       previewEl.className = PREVIEW_AREA_STYLES;
       previewEl.setAttribute('data-blok-testid', 'code-preview');
       previewEl.setAttribute(DATA_ATTR.chrome, '');
@@ -209,7 +248,7 @@ export class CodeTool implements BlockTool {
     }
 
     // Edit mode + previewable: default to preview mode and render
-    if (!this.readOnly && isPreviewable && dom.previewElement) {
+    if (!readOnly && isPreviewable && dom.previewElement) {
       this._viewMode = 'preview';
       this._previewContainer = dom.previewElement;
 
@@ -219,7 +258,7 @@ export class CodeTool implements BlockTool {
     }
 
     // Edit mode: wire view mode button listeners (buttons always present in edit mode)
-    if (!this.readOnly && dom.viewModeContainer) {
+    if (!readOnly && dom.viewModeContainer) {
       const modeButtons = Array.from(dom.viewModeContainer.querySelectorAll<HTMLButtonElement>('[data-mode]'));
 
       for (const btn of modeButtons) {
@@ -237,7 +276,7 @@ export class CodeTool implements BlockTool {
       }
     }
 
-    if (!this.readOnly) {
+    if (!readOnly) {
       dom.gutterElement.addEventListener('mousedown', (event: MouseEvent) => {
         const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-line-index]');
 
@@ -258,15 +297,16 @@ export class CodeTool implements BlockTool {
           this.updateGutter();
           this.scheduleHighlight();
           this.scheduleDetection();
+          this.scheduleMindMapPreview();
         }
       });
 
       dom.codeElement.addEventListener('input', () => {
-        this._breadcrumbStale = true;
         this.syncTrailingBr();
         this.updateGutter();
         this.scheduleHighlight();
         this.scheduleDetection();
+        this.scheduleMindMapPreview();
       });
 
       // One document listener per focused block, not per rendered block.
@@ -296,6 +336,7 @@ export class CodeTool implements BlockTool {
           this.updateGutter();
           this.scheduleHighlight();
           this.scheduleDetection();
+          this.scheduleMindMapPreview();
         });
       });
     }
@@ -303,7 +344,7 @@ export class CodeTool implements BlockTool {
     dom.copyButton.addEventListener('click', () => this.copyCode());
 
     dom.languageButton.addEventListener('click', () => {
-      if (this.readOnly) {
+      if (readOnly || this.readOnly) {
         return;
       }
 
@@ -325,23 +366,22 @@ export class CodeTool implements BlockTool {
   }
 
   /**
-   * Swap a read-only build for an editable one inside the same wrapper,
-   * since Blok holds the wrapper as the tool root.
+   * Rebuild the preview or editor inside the same wrapper, which Blok holds
+   * as the tool root.
    */
-  private rebuildEditable(): void {
+  private rebuildDOM(): void {
     if (!this._dom) {
       return;
     }
 
     const host = this._dom.wrapper;
 
-    this._data.code = this._dom.codeElement.textContent ?? this._data.code;
-
-    // These point at the read-only DOM that is about to be dropped.
+    // These point at the DOM that is about to be dropped.
     this._picker?.destroy();
     this._picker = null;
     this._highlightCleanup = null;
     this._highlightedLang = null;
+    this.invalidatePreview();
     this._previewContainer = null;
     this._lineRows = [];
     this._activeLineIndex = null;
@@ -351,10 +391,9 @@ export class CodeTool implements BlockTool {
 
     host.replaceChildren(...Array.from(fresh.wrapper.childNodes));
     this._dom = { ...fresh, wrapper: host };
-    this._builtReadOnly = false;
 
     // The picker aligns to the wrapper, so build it after the swap.
-    this.ensureLanguagePicker();
+    if (!this._builtReadOnly) this.ensureLanguagePicker();
 
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
@@ -397,6 +436,17 @@ export class CodeTool implements BlockTool {
   }
 
   private setViewMode(mode: CodeViewMode): void {
+    if (mode === 'preview' && this._data.language === MIND_ELIXIR_LANGUAGE) {
+      const code = this._dom?.codeElement.textContent ?? this._data.code;
+
+      if (!this._builtReadOnly && mindMapReference(code)) {
+        this._data.code = code;
+        this.rebuildDOM();
+
+        return;
+      }
+    }
+
     this._viewMode = mode;
     this.applyViewMode();
 
@@ -448,9 +498,27 @@ export class CodeTool implements BlockTool {
     }
   }
 
+  private invalidatePreview(): void {
+    this._previewVersion++;
+    this._mindMap?.dispose();
+    this._mindMap = null;
+    if (this._mindMapTimeout !== null) {
+      clearTimeout(this._mindMapTimeout);
+      this._mindMapTimeout = null;
+    }
+  }
+
+  private scheduleMindMapPreview(): void {
+    if (this._data.language !== MIND_ELIXIR_LANGUAGE || this._viewMode !== 'split') return;
+
+    if (this._mindMapTimeout !== null) clearTimeout(this._mindMapTimeout);
+    this._mindMapTimeout = setTimeout(() => {
+      this._mindMapTimeout = null;
+      void this.renderPreview();
+    }, 180);
+  }
+
   private async renderPreview(): Promise<void> {
-    // Capture the container reference before the async gap so that if the language
-    // changes mid-flight (nulling _previewContainer), we don't write to null.
     const container = this._previewContainer;
 
     if (!container) {
@@ -458,24 +526,49 @@ export class CodeTool implements BlockTool {
     }
 
     const code = this._dom?.codeElement.textContent ?? this._data.code;
-    const rendered = this._data.language === 'mermaid'
+    const language = this._data.language;
+
+    if (this._mindMap?.container === container && this._mindMap.code === code && language === MIND_ELIXIR_LANGUAGE) return;
+
+    this.invalidatePreview();
+    const version = this._previewVersion;
+
+    if (language === MIND_ELIXIR_LANGUAGE) {
+      try {
+        const { mountMindElixir } = await import('./mind-elixir-preview');
+
+        if (version === this._previewVersion) {
+          this._mindMap = { code, container, dispose: mountMindElixir(container, code, (key) => this.api.i18n.t(key), this.config) };
+        }
+      } catch {
+        if (version === this._previewVersion) container.textContent = this.api.i18n.t('tools.code.mindMapInvalid');
+      }
+
+      return;
+    }
+
+    const rendered = language === 'mermaid'
       ? await renderMermaid(code)
       : await renderLatex(code);
 
-    container.innerHTML = rendered;
+    if (version === this._previewVersion) container.innerHTML = rendered;
   }
 
   public setReadOnly(state: boolean): void {
     // Before the swap below: it needs the display back in the DOM.
     this._endFilenameEdit?.();
     this.readOnly = state;
+    if (this.isLinkedMindMap) return;
+    this.onSettingsClosed();
+    if (this._dom?.moreButton) this._dom.moreButton.hidden = state;
 
     if (!this._dom) {
       return;
     }
 
     if (!state && this._builtReadOnly) {
-      this.rebuildEditable();
+      this._data.code = this._dom.codeElement.textContent ?? this._data.code;
+      this.rebuildDOM();
 
       return;
     }
@@ -520,6 +613,7 @@ export class CodeTool implements BlockTool {
     }
 
     setFilenameDisplay(this._dom.filenameElement, this._data.filename ?? '', this.api.i18n.t(FILENAME_KEY), this.readOnly);
+    this._dom.filenameSlot.hidden = this._data.showFilename !== true || (this.readOnly && !this._data.filename);
   }
 
   private wireFilenameEditing(display: HTMLElement): void {
@@ -601,7 +695,7 @@ export class CodeTool implements BlockTool {
 
   private rebuildLanguagePicker(): PopoverDesktop | null {
     this._picker?.destroy();
-    this._picker = this._dom ? this.buildLanguagePicker(this._dom.languageButton, this._dom.wrapper) : null;
+    this._picker = this._dom ? this.buildLanguagePicker(this._dom.languageButton) : null;
 
     return this._picker;
   }
@@ -611,7 +705,16 @@ export class CodeTool implements BlockTool {
       return;
     }
 
-    this._picker = this.buildLanguagePicker(this._dom.languageButton, this._dom.wrapper);
+    this._picker = this.buildLanguagePicker(this._dom.languageButton);
+  }
+
+  private renderWrap(): void {
+    if (!this._dom) return;
+    const wrap = this._data.wrapLines !== false;
+
+    this._dom.codeElement.classList.toggle('whitespace-pre-wrap', wrap);
+    this._dom.codeElement.classList.toggle('whitespace-pre', !wrap);
+    this._dom.wrapButton.setAttribute('aria-pressed', String(wrap));
   }
 
   public save(_blockContent: HTMLElement): CodeData {
@@ -619,6 +722,8 @@ export class CodeTool implements BlockTool {
       code: this._dom?.codeElement.textContent ?? '',
       language: this._data.language,
       lineNumbers: this._lineNumbers,
+      ...(this._data.wrapLines === false ? { wrapLines: false } : {}),
+      ...(this._data.showFilename === true ? { showFilename: true } : {}),
       // Omitted when empty so documents without one keep their saved shape.
       ...(this._data.filename ? { filename: this._data.filename } : {}),
     };
@@ -629,11 +734,14 @@ export class CodeTool implements BlockTool {
    */
   public setData(newData: CodeData): boolean {
     const oldLanguage = this._data.language;
+    const wasLinked = this.isLinkedMindMap;
 
     this._data = {
       code: newData.code ?? '',
       language: newData.language ?? DEFAULT_LANGUAGE,
       lineNumbers: newData.lineNumbers,
+      ...(newData.wrapLines === false ? { wrapLines: false } : {}),
+      ...(newData.showFilename === true ? { showFilename: true } : {}),
       ...(newData.filename ? { filename: newData.filename } : {}),
     };
 
@@ -641,7 +749,14 @@ export class CodeTool implements BlockTool {
       return true;
     }
 
+    if (wasLinked !== this.isLinkedMindMap) {
+      this.rebuildDOM();
+
+      return true;
+    }
+
     this.renderFilename();
+    this.renderWrap();
 
     this._dom.codeElement.textContent = this._data.code;
     this.syncTrailingBr();
@@ -669,6 +784,7 @@ export class CodeTool implements BlockTool {
       return;
     }
 
+    this.invalidatePreview();
     this.renderLanguageLabel(languageId);
 
     const isPreviewable = PREVIEWABLE_LANGUAGES.has(languageId);
@@ -695,7 +811,7 @@ export class CodeTool implements BlockTool {
     if (this._picker) {
       this._picker.destroy();
     }
-    this._picker = this.buildLanguagePicker(this._dom.languageButton, this._dom.wrapper);
+    this._picker = this.buildLanguagePicker(this._dom.languageButton);
   }
 
   /**
@@ -722,6 +838,8 @@ export class CodeTool implements BlockTool {
   }
 
   public renderSettings(): MenuConfig {
+    if (this.isLinkedMindMap) return [];
+
     const selectedId = this._data.language;
     const detectedId = this._detectedLanguage;
     const showDetected = detectedId !== null && detectedId !== selectedId;
@@ -754,6 +872,17 @@ export class CodeTool implements BlockTool {
 
     return [
       {
+        title: this.api.i18n.t('tools.code.showFilename'),
+        name: 'code-show-filename',
+        isActive: this._data.showFilename === true,
+        closeOnActivate: true,
+        onActivate: (): void => {
+          this._data.showFilename = this._data.showFilename !== true;
+          this.renderFilename();
+          this.block.dispatchChange();
+        },
+      },
+      {
         icon: IconCodeBlock20,
         title: this.api.i18n.t(LANGUAGE_KEY),
         name: 'code-language',
@@ -763,6 +892,8 @@ export class CodeTool implements BlockTool {
   }
 
   public onPaste(event: PasteEvent): void {
+    if (this.isLinkedMindMap) return;
+
     const detail = event.detail;
     const oldLanguage = this._data.language;
 
@@ -786,6 +917,12 @@ export class CodeTool implements BlockTool {
     }
 
     if (this._dom) {
+      if (this.isLinkedMindMap) {
+        this.rebuildDOM();
+
+        return;
+      }
+
       this._dom.codeElement.textContent = this._data.code;
       this.renderFilename();
       this.syncTrailingBr();
@@ -813,6 +950,9 @@ export class CodeTool implements BlockTool {
   }
 
   private setLanguage(id: string): void {
+    if (this.isLinkedMindMap) return;
+
+    if (this._data.language !== id) this.invalidatePreview();
     this._data.language = id;
     const isPreviewable = PREVIEWABLE_LANGUAGES.has(id);
 
@@ -843,7 +983,7 @@ export class CodeTool implements BlockTool {
       if (this._picker) {
         this._picker.destroy();
       }
-      this._picker = this.buildLanguagePicker(this._dom.languageButton, this._dom.wrapper);
+      this._picker = this.buildLanguagePicker(this._dom.languageButton);
     }
 
     void this.highlightCode();
@@ -868,11 +1008,11 @@ export class CodeTool implements BlockTool {
   /**
    * Creates a new PopoverDesktop instance for the language picker.
    */
-  private buildLanguagePicker(trigger: HTMLElement, leftAlignElement: HTMLElement): PopoverDesktop {
+  private buildLanguagePicker(trigger: HTMLElement): PopoverDesktop {
     const picker = new PopoverDesktop({
       items: this.buildLanguagePickerItems(),
       trigger,
-      leftAlignElement,
+      leftAlignElement: trigger,
       searchable: true,
       width: '240px',
       messages: {
@@ -1069,11 +1209,6 @@ export class CodeTool implements BlockTool {
     const isFocused = dom.codeElement.ownerDocument.activeElement === dom.codeElement;
     const index = isFocused && !this.readOnly ? caretLineIndex(dom.codeElement) : null;
 
-    if (dom.breadcrumb && (index !== this._activeLineIndex || this._breadcrumbStale)) {
-      this._breadcrumbStale = false;
-      setBreadcrumb(dom.breadcrumb, index === null ? [] : codeBreadcrumb(dom.codeElement.textContent ?? '', index));
-    }
-
     if (index !== this._activeLineIndex) {
       const rows = dom.gutterElement.children;
 
@@ -1197,7 +1332,7 @@ export class CodeTool implements BlockTool {
           if (this._picker) {
             this._picker.destroy();
           }
-          this._picker = this.buildLanguagePicker(this._dom.languageButton, this._dom.wrapper);
+          this._picker = this.buildLanguagePicker(this._dom.languageButton);
         }
       });
     }, 600);
@@ -1323,6 +1458,9 @@ export class CodeTool implements BlockTool {
   }
 
   public removed(): void {
+    this.onSettingsClosed();
+    this.invalidatePreview();
+    this._previewContainer = null;
     document.removeEventListener('selectionchange', this.onSelectionChange);
     this._resizeObserver?.disconnect();
 

@@ -17,7 +17,7 @@ type OkResult = Extract<AgentResult, { ok: true }>;
 
 const ACTOR: AgentActor = { id: 'bot', name: 'Bot', kind: 'agent' };
 const VIEW: DocumentView = { revision: 'r1', rootId: null, blocks: [{ id: 'p', type: 'paragraph', depth: 0, text: 'Hello' }] };
-const INDEX: ContractSlice = { index: { tools: [], commands: [], guidance: 'Read before writing.' } };
+const INDEX: ContractSlice = { index: { tools: [], commands: [], counts: { tools: 0, commands: 0 }, guidance: 'Read before writing.' } };
 const BATCH: AgentBatch = {
   commands: [{ name: 'block.insert', args: { type: 'paragraph' }, ref: 'newBlock' }],
   expectRevision: 'r0',
@@ -392,6 +392,41 @@ describe('createAgentTurn lifecycle', () => {
 });
 
 describe('createAgentTurn with real session validation', () => {
+  it('discards a pending approval if someone edits the document before replying', async () => {
+    const session = openDocumentSession();
+    let approve!: (allowed: boolean) => void;
+    const confirmWrite = vi.fn(() => new Promise<boolean>(resolve => { approve = resolve; }));
+    const turn = createAgentTurn(session, {...makeHooks(), confirmWrite});
+    const pending = turn.call('blok_execute', {commands:[{name:'doc.setTitle', args:{title:'Earlier'}}]});
+    await vi.waitFor(() => expect(confirmWrite).toHaveBeenCalledOnce());
+    await session.execute({commands:[{name:'doc.setTitle', args:{title:'Updated'}}]});
+    approve(true);
+    expect(parseContent((await pending).content)).toMatchObject({ok:false, error:{code:'STALE'}});
+    expect(session.output().title).toBe('Updated');
+  });
+
+  it('reviews writes before applying them and lets reads through', async () => {
+    const session = openDocumentSession();
+    let respond!: (allowed: boolean) => void;
+    const confirmWrite = vi.fn(() => new Promise<boolean>(resolve => { respond = resolve; }));
+    const turn = createAgentTurn(session, {...makeHooks(), confirmWrite});
+    await turn.call('blok_read', {});
+    expect((await turn.call('blok_execute', {commands:[{name:'doc.read', args:{}}]})).isError).toBe(false);
+    expect(confirmWrite).not.toHaveBeenCalled();
+    const batch = {commands:[{name:'doc.setTitle', args:{title:'Approved'}}]};
+    const refused = turn.call('blok_execute', batch);
+    await vi.waitFor(() => expect(confirmWrite).toHaveBeenCalledTimes(1));
+    expect(session.output().title).toBe('Original');
+    respond(false);
+    expect((await refused).isError).toBe(true);
+    expect(session.output().title).toBe('Original');
+    const accepted = turn.call('blok_execute', batch);
+    await vi.waitFor(() => expect(confirmWrite).toHaveBeenCalledTimes(2));
+    respond(true);
+    expect((await accepted).isError).toBe(false);
+    expect(session.output().title).toBe('Approved');
+  });
+
   it.each([
     { method: 'end' },
     { method: 'close' },

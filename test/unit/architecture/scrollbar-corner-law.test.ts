@@ -45,7 +45,6 @@ const SCROLL_AREAS: Record<string, Verdict> = {
   'src/styles/assistant.css :: [data-blok-assistant-reply]': clear('a 44px head above and a 44px row below, against a 12px card'),
   'src/styles/assistant.css :: [data-blok-assistant-reply] pre': broken('x bar along its own 10px bottom corners'),
 
-  [`${DB} :: [data-blok-database-peek-scrollbar][data-blok-top-layer][popover]`]: clear('fixed at the window edge, no radius'),
   [`${DB} :: [data-blok-database-drawer-content]`]: broken('center peek: reaches the 12px drawer bottom'),
   [`${DB} :: [data-blok-database-title-row] > [data-blok-database-title]:focus:not([hidden])`]: hidden('[data-blok-database-title]:focus'),
   [`${DB} :: [data-blok-database-tab-overflow-dropdown] > [role="listbox"]`]: thumb('ScrollThumb in components/utils/overflow-list.ts'),

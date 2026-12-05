@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Architectural enforcement: root floating surfaces have one explicit
  * coordinate-space and movement-lifecycle contract.
@@ -32,31 +33,22 @@ const collectSourceFiles = (dir: string): string[] => readdirSync(dir).flatMap((
   return isTypeScript && !isStory ? [fullPath] : [];
 });
 
-interface SourceAnalysis {
-  source: string;
-  evidence: FloatingEvidence[];
+const analyses = new Map<string, FloatingEvidence[]>();
+
+for (const file of collectSourceFiles(SRC_DIR)) {
+  const relPath = relative(SRC_DIR, file);
+
+  if (relPath.startsWith('playground/') || relPath.startsWith('stories/')) {
+    continue;
+  }
+
+  analyses.set(relPath, analyzeFloatingSource(readFileSync(file, 'utf8'), relPath));
 }
 
-const analyses = new Map<string, SourceAnalysis>(
-  collectSourceFiles(SRC_DIR)
-    .map((file): [string, SourceAnalysis] => {
-      const relPath = relative(SRC_DIR, file);
-      const source = readFileSync(file, 'utf8');
-
-      return [relPath, {
-        source,
-        evidence: analyzeFloatingSource(source, relPath),
-      }];
-    })
-    .filter(([relPath]) =>
-      !relPath.startsWith('playground/')
-      && !relPath.startsWith('stories/'))
-);
-
 const hasEvidence = (
-  analysis: SourceAnalysis,
+  evidence: FloatingEvidence[],
   kind: FloatingEvidenceKind
-): boolean => analysis.evidence.some((item) => item.kind === kind);
+): boolean => evidence.some((item) => item.kind === kind);
 
 const filesWith = (kind: FloatingEvidenceKind): string[] => [...analyses]
   .filter(([, analysis]) => hasEvidence(analysis, kind))
@@ -187,6 +179,7 @@ const MANUAL_POSITION_CLASSIFICATIONS: Record<string, string> = {
   'tools/table/table-row-col-drag.ts': 'Fixed ghost follows pointer coordinates while the local drop indicator uses table offsets.',
   'tools/video/controls.ts': 'Settings menu converts the gear rect into an offset local to the video figure, re-run on open and resize.',
   'components/modules/assistant/live-preview.ts': 'Ask AI preview boxes sit in the editor wrapper (position: relative) at the anchor holder\'s rect minus the wrapper rect; the assistant module calls relayout() on capture scroll, resize and each committed batch.',
+  'shell/sidebar.ts': 'The page menu popover is placed once from its button rect when it opens and removed from hit testing when it closes; it does not follow scroll.',
 };
 
 /** Dynamic property setters remain exact review points, never silent escapes. */
@@ -229,7 +222,6 @@ const SHARED_POSITION_CALL_CLASSIFICATIONS: Record<string, string> = {
 };
 
 const CAPTURE_SCROLL_CLASSIFICATIONS: Record<string, string> = {
-  'tools/database/peek-page-pan.ts': 'Capture-phase listener reads only its own pan bar scroll and moves the page by a relative offset; it places no floating surface.',
   'components/ui/toolbox-preview.ts': 'Capture-phase scroll listener re-places the toolbox hover card when the menu list scrolls and closes it on any other scroll.',
   'components/utils/tooltip.ts': 'Capture-phase scroll listener intentionally dismisses the snapshot tooltip.',
   'components/utils/scroll-thumb.ts': 'Capture-phase listener catches its own scroll area (scroll does not bubble, and a part inside it may be the one scrolling) and moves the thumb inside its host card; it places no floating surface.',

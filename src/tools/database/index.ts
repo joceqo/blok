@@ -47,6 +47,7 @@ import type { TemplateRepeatHost } from './database-template-menu';
 import { resolveDynamicProperties } from './dynamic-values';
 import { safeHref } from '../../components/utils/sanitize-url';
 import { announce } from '../../components/utils/announcer';
+import { whenNearViewport } from '../../components/utils/near-viewport';
 import { isKeyboardModality } from '../../components/utils/input-modality';
 import { bulkCloseClearsSelection, bulkEditableProperties, bulkStartValue, createSelectionBar, watchBulkCloseKey } from './database-selection-bar';
 import { CALC_MENU_MIN_WIDTH, CALCULATION_LABEL_KEYS, calcHighlight, calcMenuAt, calculationItems, DATABASE_CALC_MENU_CLASS, DATABASE_HEADER_MENU_CLASS, openMenu, rowMenuFooter, rowMenuItems, selectionActionItems, selectionMenuItems } from './database-table-menus';
@@ -64,7 +65,7 @@ import { planAiSetup } from './database-ai-setup';
 import { DATABASE_STARTERS, galleryStarters, loadStarterBuilder, suggestedStarters } from './database-starters';
 import type { StarterBuilder, StarterId, StarterMeta } from './database-starters';
 import { openStarterCustomize } from './database-starter-modal';
-import { openTemplateGallery } from './database-template-gallery';
+import { openTemplateGallery, type TemplateGalleryOptions } from './database-template-gallery';
 import type { StarterPicks } from './database-starter-modal';
 import type { LinkedPickerSource } from './database-linked-picker';
 import { newRowValues, prefillFilters, rowOrderKey, sortRows } from './database-query';
@@ -563,13 +564,6 @@ const refocusButton = (root: Element, key: ButtonKey | null): void => {
 const cleanDescription = (value: unknown): string =>
   typeof value === 'string' ? cleanHtml(value, { ...INLINE_TEXT_SANITIZE }) : '';
 
-const PEEK_PUSH_DEFAULT = 320;
-const peekPushOf = (value: unknown): number => {
-  if (value === 'all') return Infinity;
-
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : PEEK_PUSH_DEFAULT;
-};
-
 const KNOWN_KEYS: ReadonlySet<string> = new Set(['emoji', 'title', 'description', 'schema', 'views', 'activeViewId', 'deletedProperties', 'source', 'automations', 'hideDataSourceTitles', 'fullPage', INITIAL_VIEW_KEY, LINK_PICKER_KEY, ALONE_SKIPS_PANEL_KEY]);
 
 const sourceRefOf = (data: DatabaseData | undefined): DatabaseSourceRef | undefined => {
@@ -808,7 +802,27 @@ export class DatabaseTool implements BlockTool {
   private rowPromptKey = '';
   /** Formula, rollup and relation values, worked out on every row sync. */
   private readonly computedValues: ComputedProperties;
-  private view!: DatabaseViewRenderer;
+  private viewInstance: DatabaseViewRenderer | undefined;
+  /** Builds a view whose render was deferred; null once it is built. */
+  private deferredMount: (() => void) | null = null;
+  /** Cancels the viewport watch of a deferred view. */
+  private stopViewWatch: (() => void) | null = null;
+  /**
+   * A view below the fold is not built until it nears the viewport, so reading
+   * `this.view` has to be able to build it on the spot. Code that only wants to
+   * touch an EXISTING view — destroy, interaction checks — reads
+   * `this.viewInstance` instead, or it would build a view just to tear it down.
+   */
+  private get view(): DatabaseViewRenderer {
+    this.deferredMount?.();
+
+    return this.viewInstance as DatabaseViewRenderer;
+  }
+
+  private set view(renderer: DatabaseViewRenderer) {
+    this.viewInstance = renderer;
+  }
+
   private sync!: DatabaseBackendSync;
   /**
    * Form views showing their confirmation, with the answer behind it. Session
@@ -853,7 +867,7 @@ export class DatabaseTool implements BlockTool {
   private cardDrawer: DatabaseCardDrawer | null = null;
   /** ⤢ with no host hook: this database takes over its editor. */
   private fullOpen: DatabasePageTakeover | null = null;
-  private cardDrawerSession: { origin: DrawerAuthority | undefined; readOnly: boolean } | null = null;
+  private cardDrawerSession: { origin: DrawerAuthority | undefined; presenter?: DatabaseTool; readOnly: boolean } | null = null;
   private propertyMenu: DatabasePropertyMenu | null = null;
   /** The linked or dashboard view whose column header the property menu opened from. */
   private propertyMenuContext: NativeWidgetContext | null = null;
@@ -1367,6 +1381,9 @@ export class DatabaseTool implements BlockTool {
   private readonly handleDatabaseGone = (payload: unknown): void => {
     const databaseId = (payload as { databaseId?: unknown } | undefined)?.databaseId;
 
+    const presenter = this.cardDrawerSession?.presenter;
+
+    if (presenter !== undefined && databaseId === presenter.block.id) this.destroyCardDrawer();
     if (this.destroyed || this.source === undefined || databaseId !== this.source.databaseId) return;
     queueMicrotask(() => {
       if (this.destroyed || !this.sourceMissing()) return;
@@ -1477,7 +1494,7 @@ export class DatabaseTool implements BlockTool {
           icon: ICON_GLYPHS[starter.glyph],
           tint: starter.tint,
         })),
-        pick: (id) => this.pickStarter(id),
+        pick: (id) => this.pickStarter({ id }),
         more: () => this.openTemplateGallery(),
       },
       onClose: () => {
@@ -1609,9 +1626,22 @@ export class DatabaseTool implements BlockTool {
     loadStarterBuilder().catch(() => undefined);
     const t = (key: string, vars?: Record<string, string>): string => this.api.i18n.t(key, vars);
 
-    openTemplateGallery({
+    DatabaseTool.showTemplateGallery({
       t,
-      templates: galleryStarters(this.usedStarters()).map((starter) => ({
+      sources: this.pickerSources(),
+      onEmpty: () => undefined,
+      onSource: (id) => this.linkTo(id),
+      onTemplate: (id) => this.pickStarter({ id }, true),
+      directionSource: this.element,
+    }, this.usedStarters());
+  }
+
+  static showTemplateGallery(options: Omit<TemplateGalleryOptions, 'templates' | 'sources' | 'onSource'> & Partial<Pick<TemplateGalleryOptions, 'sources' | 'onSource'>>, used: ReadonlySet<StarterId> = new Set()): { close: () => void } {
+    const { t } = options;
+    return openTemplateGallery({
+      ...options,
+      t,
+      templates: galleryStarters(used).map((starter) => ({
         id: starter.id,
         name: t(starter.nameKey),
         description: t(starter.descriptionKey),
@@ -1622,16 +1652,13 @@ export class DatabaseTool implements BlockTool {
         pills: starter.thumbnail.pills.map(([key, color]) => ({ label: t(key), color, ...(key.startsWith('tools.database.defaultStatus') ? { dot: true } : {}) })),
         ...(starter.thumbnail.pillColumn === undefined ? {} : { pillColumn: starter.thumbnail.pillColumn }),
       })),
-      sources: this.pickerSources(),
-      onEmpty: () => undefined,
-      onSource: (id) => this.linkTo(id),
-      onTemplate: (id) => this.pickStarter(id, true),
-      directionSource: this.element,
+      sources: options.sources ?? [],
+      onSource: options.onSource ?? (() => undefined),
     });
   }
 
   /** A Suggested template picked in the "New database" panel (research/27 §1). Skills has no Customize step. */
-  private pickStarter(id: string, fromGallery = false): void {
+  public pickStarter({ id }: { id: string }, fromGallery = false): void {
     const meta = DATABASE_STARTERS.find((starter) => starter.id === id);
 
     if (meta === undefined) return;
@@ -2116,7 +2143,7 @@ export class DatabaseTool implements BlockTool {
     if (this.source === undefined) return false;
     const allowed: unknown[] = [];
 
-    this.api.blocks.getById(this.source.databaseId)?.call('readRowWritePermission', {
+    this.api.blocks.getById(this.source.databaseId, { warnIfMissing: false })?.call('readRowWritePermission', {
       receive: (value: unknown): void => { allowed.push(value); },
     });
 
@@ -2131,7 +2158,7 @@ export class DatabaseTool implements BlockTool {
   private sourceMissing(): boolean {
     if (this.source?.documentId !== undefined) return this.remoteSnapshot === null;
 
-    return this.source !== undefined && this.api.blocks.getById(this.source.databaseId)?.name !== 'database';
+    return this.source !== undefined && this.api.blocks.getById(this.source.databaseId, { warnIfMissing: false })?.name !== 'database';
   }
 
   /** Linked: the model takes the source's live schema. Views stay this block's own. */
@@ -2391,7 +2418,7 @@ export class DatabaseTool implements BlockTool {
   private isHeldSource(): boolean {
     const parentId = this.block.parentId;
 
-    return typeof parentId === 'string' && this.api.blocks.getById(parentId)?.name === 'database';
+    return typeof parentId === 'string' && this.api.blocks.getById(parentId, { warnIfMissing: false })?.name === 'database';
   }
 
   /** A linked view's own lock, kept on its stand-in title property. Never the source's. */
@@ -2500,6 +2527,7 @@ export class DatabaseTool implements BlockTool {
     rowPool.setAttribute('data-blok-database-row-pool', '');
     rowPool.setAttribute(DATA_ATTR.mutationFree, 'true');
     rowPool.hidden = true;
+    rowPool.setAttribute('inert', '');
     this.rowPool = rowPool;
     wrapper.appendChild(rowPool);
 
@@ -2567,13 +2595,46 @@ export class DatabaseTool implements BlockTool {
 
     this.syncRowsFromBlocks();
     this.initialProjectionPending &&= this.model.getOrderedRows().length === 0;
-    const boardEl = this.renderActiveView();
-    boardContainer.appendChild(boardEl);
-
-    this.wireView(boardEl);
-    this.controls.refresh();
+    this.mountActiveView(boardContainer);
 
     return wrapper;
+  }
+
+  /**
+   * Builds the active view, or defers it until the block nears the viewport.
+   *
+   * A page of linked views pays for every one of them at open: 13 of the 14
+   * boards on a real page sat below the fold, each rebuilding the same 197
+   * rows. Deferring them is worth ~1600 ms there.
+   *
+   * `data-blok-database-deferred` reserves the room in CSS: without it every
+   * deferred container is 0 px tall, they all stack at the same offset, the
+   * observer calls them all visible at once, and the page jumps as each fills.
+   * @param boardContainer - the element the view is drawn into
+   */
+  private mountActiveView(boardContainer: HTMLDivElement): void {
+    const build = (): void => {
+      // The observer can deliver a batch queued before disconnect, and reading
+      // `this.view` runs this too — whoever gets here first builds, once.
+      if (this.deferredMount === null) {
+        return;
+      }
+      this.deferredMount = null;
+      this.stopViewWatch?.();
+      this.stopViewWatch = null;
+      boardContainer.removeAttribute('data-blok-database-deferred');
+
+      const boardEl = this.renderActiveView();
+
+      boardContainer.appendChild(boardEl);
+      this.wireView(boardEl);
+      this.controls.refresh();
+    };
+
+    this.deferredMount = build;
+    boardContainer.setAttribute('data-blok-database-deferred', '');
+    // Runs `build` at once where IntersectionObserver is missing.
+    this.stopViewWatch = whenNearViewport(boardContainer, build);
   }
 
   /**
@@ -3247,6 +3308,11 @@ export class DatabaseTool implements BlockTool {
 
   destroy(): void {
     this.destroyed = true;
+    // A deferred view keeps an observer on its container; dropping the block
+    // without this leaves the observer holding it.
+    this.stopViewWatch?.();
+    this.stopViewWatch = null;
+    this.deferredMount = null;
     if (this.undoPickTimer !== null) clearTimeout(this.undoPickTimer);
     if (this.stepPickTimer !== null) clearTimeout(this.stepPickTimer);
     this.undoPickTimer = null;
@@ -4563,6 +4629,18 @@ export class DatabaseTool implements BlockTool {
   }
 
   /**
+   * The row already carries a body of child blocks, as `rowBodyBlocks` reads
+   * it and as an agent writes it. A host that keeps row pages in its own
+   * documents must still show such a body; its legacy editor would hide it.
+   * Only what is there counts: a row with no child block is left to the host
+   * page flow, which the legacy-body migration still owns.
+   */
+  private rowBodyInBlocks(rowId: string): boolean {
+    return this.api.blocks.getChildren(rowId)
+      .some((child) => child.name !== 'database-row' && !isAnnotationBlock(child));
+  }
+
+  /**
    * Shows the row's child blocks in `host`. A legacy body blob is turned into
    * child blocks first. A read-only viewer cannot write, so for an unconverted
    * blob it gets false and the drawer shows the blob read-only.
@@ -4642,7 +4720,7 @@ export class DatabaseTool implements BlockTool {
     const databaseId = (payload as { databaseId?: unknown } | undefined)?.databaseId;
 
     if (this.destroyed || typeof databaseId !== 'string' || !this.isRelatedChange({ id: databaseId, name: 'database' })) return;
-    if (this.view instanceof DatabaseDashboardView) {
+    if (this.viewInstance instanceof DatabaseDashboardView) {
       if (databaseId !== this.block.id) this.redrawWhenIdle();
 
       return;
@@ -4666,7 +4744,8 @@ export class DatabaseTool implements BlockTool {
       .flatMap((property) => (property.type === 'relation' && property.relation?.targetDocumentId === undefined ? [property.relation?.targetDatabaseId] : []))
       .filter((id): id is string => id !== undefined && id !== this.dataId)
       .concat(this.source !== undefined ? [this.source.databaseId] : [])
-      .concat(this.view instanceof DatabaseDashboardView ? [...this.dashboardSources].filter((id) => id !== this.block.id) : []);
+      // `viewInstance`, not `view`: a type check must not build a deferred view.
+      .concat(this.viewInstance instanceof DatabaseDashboardView ? [...this.dashboardSources].filter((id) => id !== this.block.id) : []);
 
     if (related.length === 0 || target === undefined) return false;
     if (target.name === 'database') return typeof target.id === 'string' && related.includes(target.id);
@@ -4781,7 +4860,7 @@ export class DatabaseTool implements BlockTool {
       return true;
     }
 
-    if (this.view?.interacting === true) {
+    if (this.viewInstance?.interacting === true) {
       return true;
     }
 
@@ -4790,7 +4869,7 @@ export class DatabaseTool implements BlockTool {
 
   /** Detach the view's listeners before its DOM goes, so its focus, editor or drag do not fire into the next one. */
   private destroyView(): void {
-    this.view?.destroy?.();
+    this.viewInstance?.destroy?.();
   }
 
   /**
@@ -9977,7 +10056,7 @@ export class DatabaseTool implements BlockTool {
   }
 
   private insideDatabasePage(parentId: string | null | undefined = this.block.parentId): boolean {
-    const parent = parentId === null || parentId === undefined ? undefined : this.api.blocks.getById(parentId);
+    const parent = parentId === null || parentId === undefined ? undefined : this.api.blocks.getById(parentId, { warnIfMissing: false });
 
     if (parent === undefined || parent === null) return false;
 
@@ -11412,7 +11491,12 @@ export class DatabaseTool implements BlockTool {
     }
   }
 
-  private ensureCardDrawer(origin?: DrawerAuthority): void {
+  private canWriteDrawer(origin?: DrawerAuthority, presenter?: DatabaseTool): boolean {
+    return !this.readOnly && !this.destroyed && (origin === undefined || origin.writable())
+      && (presenter === undefined || (!presenter.destroyed && !presenter.readOnly));
+  }
+
+  private ensureCardDrawer(origin?: DrawerAuthority, presenter?: DatabaseTool): void {
     if (this.element === null) {
       return;
     }
@@ -11420,20 +11504,16 @@ export class DatabaseTool implements BlockTool {
     const descriptionPropId = this.model.getSchema().find((p) => p.type === 'richText')?.id;
 
     if (this.cardDrawer === null) {
-      const session = {
-        origin,
-        readOnly: this.readOnly || this.destroyed || (origin !== undefined && !origin.writable()),
-      };
+      const session = { origin, presenter, readOnly: !this.canWriteDrawer(origin, presenter) };
       const writable = (): boolean => this.cardDrawerSession === session
-        && !session.readOnly && !this.readOnly && !this.destroyed
-        && (origin === undefined || origin.writable());
+        && !session.readOnly && this.canWriteDrawer(origin, presenter);
 
       const commentProperty = this.commentLever().comment;
 
       this.cardDrawerSession = session;
       this.cardDrawer = new DatabaseCardDrawer({
         // A second source's own wrapper is hidden: its pages open in its holder's.
-        wrapper: (this.isHeldSource() ? this.dashboardOwner(this.block.parentId ?? '')?.element : undefined) ?? this.element,
+        wrapper: presenter?.element ?? (this.isHeldSource() ? this.dashboardOwner(this.block.parentId ?? '')?.element : undefined) ?? this.element,
         readOnly: session.readOnly,
         databaseId: this.block.id,
         backlinks: (rowId) => this.backlinksFor(rowId),
@@ -11444,6 +11524,7 @@ export class DatabaseTool implements BlockTool {
         events: this.api.events,
         toolsConfig: this.api.tools.getToolsConfig(),
         rowPages: this.config.rowPages,
+        customEmojis: this.config.customEmojis,
         titlePropertyId: titlePropId,
         descriptionPropertyId: descriptionPropId,
         schema: localizeDatabaseSchema(this.model.getSchema(), this.api.i18n),
@@ -11517,7 +11598,11 @@ export class DatabaseTool implements BlockTool {
             this.sync.syncUpdateRow({ rowId, properties: { [property.id]: description } });
           }
         },
-        onShown: () => this.view?.rowPageOpened?.(),
+        onRowPageShown: this.config.onRowPageShown,
+        onShown: () => {
+          this.api.toolbar?.close();
+          this.viewInstance?.rowPageOpened?.();
+        },
         onClose: () => {
           // Notion hides the page's block handle as the peek starts to close (Round 14): the page moves under a still pointer.
           // Mocked APIs in tests may have no toolbar.
@@ -11526,7 +11611,7 @@ export class DatabaseTool implements BlockTool {
           this.openedRowLink = null;
           // The next open asks the host again.
           this.hostBacklinks = null;
-          this.view?.rowPageClosed?.();
+          this.viewInstance?.rowPageClosed?.();
           // Last: the picker held under the peek takes its keys back.
           this.endRelatedPeek();
         },
@@ -11585,7 +11670,18 @@ export class DatabaseTool implements BlockTool {
 
             return this.attachRowBody(rowId, host, writable);
           },
-          detach: () => this.mountRows(),
+          detach: (rowId) => {
+            // The linked table lives in a different body slot. Return the actual holder before
+            // the sheet is removed; the normal mount deliberately skips another slot's children.
+            if (presenter && this.rowPool) {
+              const row = this.api.blocks.getById(rowId, { warnIfMissing: false });
+              if (row?.parentId === this.dataId && row.holder.parentElement?.hasAttribute('data-blok-database-drawer-editor')) {
+                moveElementToEnd(this.rowPool, row.holder);
+              }
+            }
+            this.mountRows();
+          },
+          inBlocks: (rowId) => this.rowBodyInBlocks(rowId),
           start: (rowId) => this.api.blocks.getById(rowId)?.call('enter'),
           move: (rowId, step) => {
             const handled: boolean[] = [];
@@ -11682,7 +11778,6 @@ export class DatabaseTool implements BlockTool {
           return true;
         },
         peekHost: () => this.element?.closest<HTMLElement>(`[${DATA_ATTR.editor}]`) ?? null,
-        peekPush: () => peekPushOf(this.config.peekPush),
         onPageLayoutChange: (edit, visibility, tabs) => {
           if (this.readOnly || this.structureLocked()) return;
           this.applyPageLayout(edit, visibility, tabs);
@@ -12331,15 +12426,20 @@ export class DatabaseTool implements BlockTool {
    * @param explicit - the row menu's "Open in" choice; it beats the view's mode and the open peek's.
    * @param openIn - the opening view's mode when it is not this database's active view (a linked view).
    */
-  private handleRowClick(rowId: string, explicit?: OpenPagesIn, openIn?: OpenPagesIn, origin?: DrawerAuthority): void {
+  private handleRowClick(rowId: string, explicit?: OpenPagesIn, openIn?: OpenPagesIn, origin?: DrawerAuthority, presenter?: DatabaseTool): void {
     if (this.source !== undefined) {
       const linkedView = this.shownView();
       const viewMode = linkedView === undefined ? {} : { mode: resolveOpenPagesIn(linkedView) };
 
-      if (origin !== undefined) {
+      // Keep a nested linked view's task inside the sheet from which it was opened.
+      // Its source (sometimes hidden elsewhere in the document) still owns the row and its edits.
+      const nestedView = this.source.documentId === undefined && this.element?.closest('[data-blok-database-drawer]')
+        ? this : undefined;
+
+      if (origin !== undefined || nestedView !== undefined) {
         const originMode = openIn ?? (linkedView === undefined ? undefined : resolveOpenPagesIn(linkedView));
 
-        this.dashboardOwner(this.source.databaseId)?.handleRowClick(rowId, explicit, originMode, origin);
+        this.dashboardOwner(this.source.databaseId)?.handleRowClick(rowId, explicit, originMode, origin, nestedView);
 
         return;
       }
@@ -12361,13 +12461,18 @@ export class DatabaseTool implements BlockTool {
     if (row === undefined) {
       return;
     }
-    const closedReadOnlyChanged = this.cardDrawer?.isOpen === false &&
-      this.cardDrawerSession?.readOnly !== (this.readOnly || this.destroyed || (origin !== undefined && !origin.writable()));
+    // A link back into the database whose row is already open switches that drawer in place.
+    // Its new body cannot be mounted inside the old body that it is replacing.
+    const host = presenter?.element && this.cardDrawer?.containsPresenter(presenter.element)
+      ? this.cardDrawerSession?.presenter : presenter;
 
-    if (this.cardDrawerSession?.origin !== origin || closedReadOnlyChanged) {
+    const closedReadOnlyChanged = this.cardDrawer?.isOpen === false &&
+      this.cardDrawerSession?.readOnly !== !this.canWriteDrawer(origin, host);
+
+    if (this.cardDrawerSession?.origin !== origin || this.cardDrawerSession?.presenter !== host || closedReadOnlyChanged) {
       this.destroyCardDrawer();
     }
-    this.ensureCardDrawer(origin);
+    this.ensureCardDrawer(origin, host);
     // Already shown: a fresh lookup would drop the open editor unsaved. open() only switches the mode.
     const navigates = explicit === 'full' && this.config.rowPages?.navigate !== undefined;
 
@@ -14587,7 +14692,16 @@ export class DatabaseTool implements BlockTool {
     if (this.boardContainer === null) {
       return;
     }
-    if (this.formQuestionEdit && this.view instanceof DatabaseFormView && this.view.interacting) {
+    // A view still WAITING for the viewport has no DOM to replace, and it reads
+    // the current rows when it is built. Asking `this.view` here would build it
+    // at once, undoing the deferral. The test is "a mount is pending", NOT "no
+    // view yet": during the first render `syncRowsFromBlocks` lands here before
+    // `mountActiveView` has run, and that redraw must go through — without it a
+    // linked view never paints the rows its source just handed it.
+    if (this.deferredMount !== null) {
+      return;
+    }
+    if (this.formQuestionEdit && this.viewInstance instanceof DatabaseFormView && this.viewInstance.interacting) {
       this.redrawWhenIdle();
 
       return;

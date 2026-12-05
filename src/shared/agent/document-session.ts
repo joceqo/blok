@@ -299,7 +299,7 @@ export const createDocumentAgentSession = (input: {
     execute: async (batch: unknown, options: AgentExecuteOptions = {}) => {
       applied.edits = [];
       const result = await runBatch({
-        batch, ctx, applier, actor: input.actor, signal: options.signal, approve: options.approve, log, batchNo: ++state.batchNo,
+        batch, ctx, applier, actor: input.actor, signal: options.signal, approve: options.approve, confirmWrite: options.confirmWrite, log, batchNo: ++state.batchNo,
       });
 
       trimHistory();
