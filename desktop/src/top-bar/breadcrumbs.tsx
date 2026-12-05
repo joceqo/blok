@@ -1,7 +1,9 @@
 import {Fragment, useEffect, useRef, useState} from 'react';
+import type {RefObject} from 'react';
+import {IconDotsHorizontal20} from '../../../src/components/icons';
 import {shellText} from '../shell-i18n';
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from '../components';
-import {PageMark} from './page-mark';
+import {Glyph, PageMark} from './page-mark';
 import type {PageBreadcrumbChoice, PageBreadcrumbItem} from './types';
 
 /** Au-delà, la liste est repliée derrière « N autres ». */
@@ -80,19 +82,83 @@ const Crumb = ({item, current, container}: {item: PageBreadcrumbItem; current: b
   </DropdownMenu>;
 };
 
-export const Breadcrumbs = ({items, container}: {items: PageBreadcrumbItem[]; container: HTMLElement}) => {
+const HiddenAncestors = ({items, container}: {items: PageBreadcrumbItem[]; container: HTMLElement}) => {
+  const label = shellText("Naviguer entre les pages");
+  return <DropdownMenu modal={false}>
+    <DropdownMenuTrigger render={<button type="button"/>} data-desktop-page-breadcrumb-overflow=""
+      aria-label={label} title={label}>
+      <Glyph svg={IconDotsHorizontal20}/>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent data-desktop-breadcrumb-menu="" container={container} aria-label={label}>
+      {items.map(item => <div key={item.id} data-desktop-breadcrumb-menu-row="">
+        <DropdownMenuItem render={<button type="button"/>} nativeButton data-desktop-breadcrumb-menu-item={item.id}
+          disabled={!item.onOpen} onClick={item.onOpen}>
+          <PageMark icon={item.icon} attribute="data-desktop-breadcrumb-menu-icon"/>
+          <span>{item.title}</span>
+        </DropdownMenuItem>
+      </div>)}
+    </DropdownMenuContent>
+  </DropdownMenu>;
+};
+
+const Separator = () => <li data-desktop-page-breadcrumb-separator="" aria-hidden="true">/</li>;
+
+export const Breadcrumbs = ({items, container, spareSpace}: {
+  items: PageBreadcrumbItem[];
+  container: HTMLElement;
+  spareSpace: RefObject<HTMLSpanElement | null>;
+}) => {
   const trail = useRef<HTMLElement>(null);
-  // Le fil déborde par la gauche : c'est la page courante qu'il faut voir.
-  useEffect(() => { if (trail.current) trail.current.scrollLeft = trail.current.scrollWidth; }, [items]);
+  const fullTrail = useRef<HTMLOListElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const canCollapse = items.length > 2;
+
+  useEffect(() => {
+    const nav = trail.current;
+    const measure = fullTrail.current;
+    const spare = spareSpace.current;
+    if (!nav || !measure || !spare) return;
+
+    // Le fil et le reste de la ligne gardent ensemble la même largeur quand le fil se replie.
+    const update = () => setCollapsed(measure.getBoundingClientRect().width >
+      nav.getBoundingClientRect().width + spare.getBoundingClientRect().width + 0.5);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    observer.observe(spare);
+    observer.observe(measure);
+    return () => observer.disconnect();
+  }, [items, spareSpace]);
+
+  const compact = canCollapse && collapsed;
 
   return <nav ref={trail} data-desktop-page-breadcrumbs="" aria-label={shellText("Fil d’Ariane")}>
     <ol>
-      {items.map((item, index) => <Fragment key={item.id}>
-        {index > 0 && <li data-desktop-page-breadcrumb-separator="" aria-hidden="true">/</li>}
-        <li data-desktop-page-breadcrumb-item="" data-page-id={item.id}>
-          <Crumb item={item} current={index === items.length - 1} container={container}/>
-        </li>
-      </Fragment>)}
+      {items.map((item, index) => {
+        const current = index === items.length - 1;
+        if (compact && index > 0 && !current) return null;
+        return <Fragment key={item.id}>
+          {compact && current && <>
+            <Separator/>
+            <li data-desktop-page-breadcrumb-overflow-item="">
+              <HiddenAncestors items={items.slice(1, -1)} container={container}/>
+            </li>
+          </>}
+          {index > 0 && <Separator/>}
+          <li data-desktop-page-breadcrumb-item="" data-page-id={item.id}>
+            <Crumb item={item} current={current} container={container}/>
+          </li>
+        </Fragment>;
+      })}
     </ol>
+    {canCollapse && <div data-desktop-breadcrumb-measure="" aria-hidden="true">
+      <ol ref={fullTrail}>
+        {items.map(item => <li key={item.id}>
+          <span><span data-desktop-page-toolbar-icon=""/><span data-desktop-page-toolbar-title="">{item.title}</span></span>
+        </li>)}
+      </ol>
+    </div>}
   </nav>;
 };

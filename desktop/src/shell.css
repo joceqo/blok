@@ -115,20 +115,27 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
    comptait comme un troisième enfant et décalait les actions de 8 px à
    chaque ouverture de menu. */
 [data-base-ui-portal] { display: contents; }
-[data-desktop-page-identity] { display: flex; flex: 0 1 auto; align-items: center; min-width: 0; font-size: 14px; }
-[data-desktop-page-breadcrumbs] { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+[data-desktop-page-identity] { display: flex; flex: 1 1 auto; align-items: center; min-width: 0; font-size: 14px; }
+[data-desktop-breadcrumb-spare] { flex: 1; }
+[data-desktop-page-breadcrumbs] {
+  --desktop-breadcrumb-separator-width: 10px;
+  flex: 0 1 auto; min-width: 0; overflow: hidden; position: relative;
+}
 [data-desktop-page-breadcrumbs] ol { display: flex; align-items: center; min-width: 0; margin: 0; padding: 0; list-style: none; }
-[data-desktop-page-breadcrumb-item] { flex: 0 1 auto; min-width: 0; max-width: 240px; }
-[data-desktop-page-breadcrumb-item] > :is(button, span) {
+[data-desktop-breadcrumb-measure] { position: absolute; inset: 0; overflow: hidden; visibility: hidden; }
+[data-desktop-breadcrumb-measure] ol { width: max-content; gap: var(--desktop-breadcrumb-separator-width); }
+:is([data-desktop-page-breadcrumb-item], [data-desktop-breadcrumb-measure] li) { flex: 0 1 auto; min-width: 30px; max-width: 240px; font-size: 13px; }
+:is([data-desktop-page-breadcrumb-item], [data-desktop-breadcrumb-measure] li):last-child { flex-shrink: 0.5; max-width: 340px; }
+:is([data-desktop-page-breadcrumb-item], [data-desktop-page-breadcrumb-overflow-item], [data-desktop-breadcrumb-measure] li) > :is(button, span) {
   display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%;
   min-height: 28px; padding: 4px 6px; border: 0; border-radius: 5px;
   background: transparent; color: inherit; font: inherit; white-space: nowrap;
 }
-[data-desktop-page-breadcrumb-item] button { cursor: pointer; }
-[data-desktop-page-breadcrumb-item] button:hover,
-[data-desktop-page-breadcrumb-item] button[aria-expanded="true"] { background: var(--desktop-hover); }
-[data-desktop-page-breadcrumb-item] button:focus-visible { outline: 2px solid var(--desktop-focus-ring); outline-offset: -2px; }
-[data-desktop-page-breadcrumb-separator] { flex: none; width: 10px; color: var(--desktop-muted); text-align: center; }
+[data-desktop-page-breadcrumbs] button { cursor: pointer; }
+[data-desktop-page-breadcrumbs] button:is(:hover, [aria-expanded="true"]) { background: var(--desktop-hover); }
+[data-desktop-page-breadcrumbs] button:focus-visible { outline: 2px solid var(--desktop-focus-ring); outline-offset: -2px; }
+[data-desktop-page-breadcrumb-overflow-item] { flex: none; }
+[data-desktop-page-breadcrumb-separator] { flex: none; width: var(--desktop-breadcrumb-separator-width); color: var(--desktop-muted); text-align: center; }
 /* Les icônes partagées sont dessinées en 20×20 ; la barre les ramène à sa
    taille sans toucher au tracé. */
 .top-bar-glyph { display: grid; place-items: center; }
@@ -679,9 +686,6 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
 [data-desktop-sidebar-toggle]:hover { background: var(--desktop-hover); color: var(--desktop-ink); }
 [data-desktop-sidebar-toggle]:focus-visible { outline: 2px solid var(--desktop-ink); outline-offset: 2px; }
 
-/* Compact page navigation shares the same hover and focus tokens as the rail. */
-[data-desktop-page-breadcrumb-item]:last-child { flex-shrink: 0.5; max-width: 340px; }
-[data-desktop-page-breadcrumb-item] { font-size: 13px; }
 [data-desktop-page-readonly] { margin-inline: 8px; flex: none; color: var(--desktop-muted); font-size: 12px; }
 [data-desktop-page-actions] > button {
   display: inline-flex; justify-content: center; align-items: center; flex: none;
@@ -705,7 +709,7 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
 @media (max-width: 540px) {
   [data-desktop-page-toolbar] { padding-inline: 6px; gap: 4px; }
   [data-desktop-page-actions] { gap: 0; }
-  [data-desktop-page-breadcrumb-item]:not(:last-child), [data-desktop-page-breadcrumb-separator], [data-desktop-page-readonly] { display: none; }
+  [data-desktop-page-readonly] { display: none; }
 }
 
 [data-blok-shell][data-blok-sidebar-open] [data-desktop-sidebar-toggle] { display: none; }

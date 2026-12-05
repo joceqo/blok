@@ -129,6 +129,7 @@ export interface TopBarProps {
 
 export const TopBar = ({activityRevision = 0, items, container, fullWidth, favorite, peers, sync, onFullWidthChange, onToggleSidebar, onShare, onHistoryOpen, options}: TopBarProps) => {
   const share = useRef<HTMLButtonElement>(null);
+  const breadcrumbSpace = useRef<HTMLSpanElement>(null);
   // Les surfaces sortent au niveau de la coquille : la barre est « sticky »
   // avec son propre z-index, donc un menu posé dedans ne peut pas passer
   // au-dessus de ce qui la suit. La coquille porte aussi le thème, que le
@@ -149,12 +150,13 @@ export const TopBar = ({activityRevision = 0, items, container, fullWidth, favor
       <Glyph svg={IconSidebarRight20}/>
     </button>}
     <div data-desktop-page-identity="">
-      <Breadcrumbs items={items} container={surface}/>
+      <Breadcrumbs items={items} container={surface} spareSpace={breadcrumbSpace}/>
       {/* Les bascules de vue appartiennent à la page : elles se tiennent
           contre son nom. Elles paraissaient mal placées tant que le fil
           s'étirait sur toute la barre et les emportait au loin. */}
       {options.viewControls && <Adopted node={options.viewControls}/>}
       {options.readOnly && <span data-desktop-page-readonly="">{WORKSPACE_ROLES.viewer}</span>}
+      <span ref={breadcrumbSpace} data-desktop-breadcrumb-spare="" aria-hidden="true"/>
     </div>
     <div data-desktop-page-actions="">
       {sync && <SyncState state={sync.state} pending={sync.pending}/>}

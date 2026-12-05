@@ -35,7 +35,7 @@
     padding-block: 5px;
     row-gap: 2px;
   }
-  [data-desktop-page-identity]:has(.blok-page-views) { flex-basis: 108px; }
+  [data-desktop-page-identity]:has(.blok-page-views) { flex-basis: 168px; }
   [data-desktop-page-identity]:has(.blok-page-views) + [data-desktop-page-actions] { margin-inline-start: auto; }
 }
 [data-desktop-whiteboard] > [data-desktop-document] {

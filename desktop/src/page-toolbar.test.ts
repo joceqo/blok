@@ -114,6 +114,53 @@ describe('fil d’Ariane', () => {
     toolbar.destroy();
   });
 
+  it('replie les ancêtres intermédiaires selon la place et les ouvre depuis le menu', async () => {
+    let spareWidth = 100;
+    let update = () => {};
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly callback: () => void) {}
+      observe(element: Element) {
+        if (element.matches('[data-desktop-page-breadcrumbs]')) update = this.callback;
+      }
+      unobserve() {}
+      disconnect() {}
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('[data-desktop-breadcrumb-measure] ol')) return new DOMRect(0, 0, 240, 28);
+      if (this.matches('[data-desktop-page-breadcrumbs]')) return new DOMRect(0, 0, 160, 28);
+      if (this.matches('[data-desktop-breadcrumb-spare]')) return new DOMRect(0, 0, spareWidth, 0);
+      return new DOMRect();
+    });
+    const open = vi.fn();
+    const toolbar = mount([
+      {id: 'root', title: 'Racine', onOpen: vi.fn()},
+      {id: 'parent', title: 'Parent', onOpen: open},
+      {id: 'child', title: 'Page courante'},
+    ]);
+    const crumbIds = () => [...toolbar.element.querySelectorAll('[data-desktop-page-breadcrumb-item]')]
+      .map(item => item.getAttribute('data-page-id'));
+
+    try {
+      expect(crumbIds()).toEqual(['root', 'parent', 'child']);
+      spareWidth = 0;
+      update();
+      await vi.waitFor(() => expect(crumbIds()).toEqual(['root', 'child']));
+      expect(inBar(toolbar, '[aria-current="page"] [data-desktop-page-toolbar-title]')?.textContent).toBe('Page courante');
+      must(inBar<HTMLButtonElement>(toolbar, '[data-desktop-page-breadcrumb-overflow]')).click();
+      const menu = await opened(toolbar, '[data-desktop-breadcrumb-menu]');
+      must(menu.querySelector<HTMLButtonElement>('[data-desktop-breadcrumb-menu-item="parent"]')).click();
+      expect(open).toHaveBeenCalledOnce();
+
+      spareWidth = 100;
+      update();
+      await vi.waitFor(() => expect(crumbIds()).toEqual(['root', 'parent', 'child']));
+      expect(inBar(toolbar, '[data-desktop-page-breadcrumb-overflow]')).toBeNull();
+    } finally {
+      toolbar.destroy();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('ne nomme plus l’espace au-dessus de la page', () => {
     // Un fil nomme les parents d'une page. L'espace n'en est pas un : son nom
     // est déjà dans la barre latérale. La place reste libre pour un espace
