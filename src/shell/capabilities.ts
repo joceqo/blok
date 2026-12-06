@@ -76,6 +76,21 @@ export function resolveCapabilities(layers: CapabilityLayers): CapabilityState {
   return state;
 }
 
+/**
+ * La couche d'une liste de noms à retirer, telle qu'un script de build la
+ * donne : `calendar,quiz`. Elle ne sait qu'éteindre — une liste ne rallume
+ * rien, et un nom inconnu est ignoré plutôt que de faire échouer un build sur
+ * une capacité disparue du registre.
+ */
+export function layerWithout(list: string | undefined): CapabilityLayer {
+  const off: CapabilityLayer = {};
+  for (const entry of (list ?? '').split(',')) {
+    const name = entry.trim();
+    if (capabilities.includes(name as Capability)) off[name as Capability] = false;
+  }
+  return off;
+}
+
 function storedLayer(raw: string | null): CapabilityLayer {
   const data: unknown = JSON.parse(raw ?? '{}');
   const chosen: CapabilityLayer = {};

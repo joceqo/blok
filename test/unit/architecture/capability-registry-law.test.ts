@@ -6,6 +6,8 @@ import {
   resolveCapabilities,
   type Capability,
 } from '../../../src/shell/capabilities';
+import { capabilityTools } from '../../../src/shell/capability-tools';
+import { BUILT_IN_BLOCK_STATICS } from '../../../src/shared/tool-descriptions/built-in-statics';
 
 /**
  * Le registre des capacités est la seule liste qui dit ce qu'une installation
@@ -80,5 +82,28 @@ describe('capability registry law', () => {
   // tout ce qui sort de kebab-case casse l'un ou l'autre en silence.
   it('keeps every identifier in kebab-case', () => {
     for (const name of capabilities) expect(name).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
+  });
+
+  // Un nom de tool mal orthographié ne lèverait rien : le filtre ne trouverait
+  // simplement rien à retirer, et la capacité resterait sans effet.
+  it('only claims tools that exist', () => {
+    for (const [name, claimed] of Object.entries(capabilityTools)) {
+      expect(capabilities, `${name} est inconnu`).toContain(name as Capability);
+      for (const tool of claimed ?? []) {
+        expect(Object.keys(BUILT_IN_BLOCK_STATICS), `${name} retire ${tool}, qui n'est pas un bloc connu`).toContain(tool);
+      }
+    }
+  });
+
+  it('never claims the same tool for two capabilities', () => {
+    const claimed = Object.values(capabilityTools).flatMap((tools) => [...(tools ?? [])]);
+    expect(new Set(claimed).size).toBe(claimed.length);
+  });
+
+  // Le bloc par défaut ne peut pas dépendre d'une capacité : le couper
+  // laisserait l'éditeur sans rien pour écrire.
+  it('never claims the paragraph', () => {
+    const claimed = Object.values(capabilityTools).flatMap((tools) => [...(tools ?? [])]);
+    expect(claimed).not.toContain('paragraph');
   });
 });

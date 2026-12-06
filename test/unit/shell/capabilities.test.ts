@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   capabilities,
   createCapabilityPreferences,
+  layerWithout,
   resolveCapabilities,
   type Capability,
 } from '../../../src/shell/capabilities';
@@ -64,6 +65,39 @@ describe('resolveCapabilities', () => {
   it('accepts every capability named at once', () => {
     expect(resolveCapabilities({ build: on(capabilities) })).toEqual(on(capabilities));
     expect(resolveCapabilities({ build: off(capabilities) })).toEqual(off(capabilities));
+  });
+});
+
+describe('layerWithout', () => {
+  // C'est ainsi qu'un DMG se construit sans une fonctionnalité : une variable
+  // d'environnement au build, lue une fois, jamais rouverte ensuite.
+  it('switches off every capability it names', () => {
+    expect(layerWithout('calendar,quiz')).toEqual({ calendar: false, quiz: false });
+  });
+
+  it('reads nothing as no opinion at all', () => {
+    expect(layerWithout(undefined)).toEqual({});
+    expect(layerWithout('')).toEqual({});
+    expect(layerWithout('   ')).toEqual({});
+  });
+
+  it('forgives spaces and empty entries around the commas', () => {
+    expect(layerWithout(' calendar , , quiz ')).toEqual({ calendar: false, quiz: false });
+  });
+
+  // Une capacité retirée du registre laisserait son nom dans le script de build
+  // de quelqu'un : l'ignorer vaut mieux que faire échouer le build.
+  it('ignores a name that is not a capability', () => {
+    expect(layerWithout('calendar,licorne')).toEqual({ calendar: false });
+  });
+
+  // Le nom vient d'un script de build, pas d'une saisie : il est écrit tel quel.
+  it('does not accept a capability spelled in another case', () => {
+    expect(layerWithout('Calendar')).toEqual({});
+  });
+
+  it('never switches anything on', () => {
+    expect(Object.values(layerWithout(capabilities.join(','))).some(Boolean)).toBe(false);
   });
 });
 
