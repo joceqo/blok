@@ -11,6 +11,7 @@ import {
   AUTO_DETECTED_KEY,
   LANGUAGE_COLORS,
   LANGUAGE_FAMILIES,
+  MIND_ELIXIR_LANGUAGE,
 } from './constants';
 
 /** Short marks drawn in each badge. At most three characters, so they fit the tile. */
@@ -342,6 +343,8 @@ export interface LanguagePickerOptions extends BadgeOptions {
   nameOf: (id: string) => string;
   t: (key: string) => string;
   onPick: (id: string) => void;
+  /** Laisser les cartes mentales dehors retire la langue qui les dessine. */
+  mindMap?: boolean;
 }
 
 /**
@@ -350,7 +353,7 @@ export interface LanguagePickerOptions extends BadgeOptions {
  * the chosen one.
  */
 export function buildLanguagePickerItems(options: LanguagePickerOptions): PopoverItemParams[] {
-  const { selectedId, detectedId, nameOf, t, onPick, theme, logos } = options;
+  const { selectedId, detectedId, nameOf, t, onPick, theme, logos, mindMap = true } = options;
 
   const row = (id: string): PopoverItemParams => ({
     title: nameOf(id),
@@ -367,9 +370,13 @@ export function buildLanguagePickerItems(options: LanguagePickerOptions): Popove
   });
 
   // A line opens every family after the first (menu gap rule 5).
+  // Sa famille garde markdown, latex et mermaid : seule la langue s'en va.
+  const offered = (family: typeof LANGUAGE_FAMILIES[number]): readonly string[] =>
+    mindMap ? family.languages : family.languages.filter((id) => id !== MIND_ELIXIR_LANGUAGE);
+
   return LANGUAGE_FAMILIES.flatMap((family, index) => [
     ...(index === 0 ? [] : [{ type: PopoverItemType.Separator } as const]),
     sectionHeader(t(family.key)),
-    ...family.languages.map(row),
+    ...offered(family).map(row),
   ]);
 }

@@ -534,6 +534,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     ...desktopTools,
     code: { class: Code, config: {
       pageLinks: pageConfig,
+      mindMap: capabilities.getSnapshot().mindmap,
       readMindMapSource: (pageId: string, blockId: string, signal: AbortSignal) =>
         ws.index?.pages.some(page => page.id === pageId) ? repository.readMindMapSource(pageId, blockId, signal) : Promise.resolve(null),
       openMindMapSource: (pageId: string, blockId: string) => {

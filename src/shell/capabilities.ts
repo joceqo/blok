@@ -52,7 +52,7 @@ export const capabilityRequires: Partial<Record<Capability, readonly Capability[
  * ne tiendrait. Une capacité rejoint cette liste le jour où la couper change
  * quelque chose, pas avant.
  */
-export const wiredCapabilities: readonly Capability[] = ['quiz', 'calendar'];
+export const wiredCapabilities: readonly Capability[] = ['quiz', 'calendar', 'mindmap'];
 
 /** L'avis d'une couche. Une capacité absente n'a pas d'avis, donc reste permise. */
 export type CapabilityLayer = Partial<Record<Capability, boolean>>;

@@ -537,7 +537,7 @@ export class CodeTool implements BlockTool {
     this.invalidatePreview();
     const version = this._previewVersion;
 
-    if (language === MIND_ELIXIR_LANGUAGE) {
+    if (language === MIND_ELIXIR_LANGUAGE && this.config.mindMap !== false) {
       try {
         const { mountMindElixir } = await import('./mind-elixir-preview');
 
@@ -1062,6 +1062,7 @@ export class CodeTool implements BlockTool {
       detectedId: this._detectedLanguage,
       nameOf: (id) => this.getLanguageName(id),
       t: (key) => this.api.i18n.t(key),
+      mindMap: this.config.mindMap,
       onPick: (id) => {
         this.setLanguage(id);
         // Here, not in setLanguage: the block menu and paste also set the language.

@@ -38,6 +38,12 @@ export interface CodeConfig {
   readMindMapSource?(pageId: string, blockId: string, signal: AbortSignal): Promise<string | null>;
   /** Opens a projection's source page and reveals its original block. */
   openMindMapSource?(pageId: string, blockId: string): void;
+  /**
+   * Whether this installation draws mind maps. Default: it does. Set to false
+   * and the Mind Elixir language leaves the picker and no projection mounts —
+   * for a build that ships without them.
+   */
+  mindMap?: boolean;
 }
 
 /**
