@@ -121,6 +121,15 @@ function createVaultFor(ref: WorkspaceRef, capabilities: CapabilityPreferences):
       await tauri.invoke('vault_init', scope);
       return (await tauri.invoke('vault_commit', { message, ...scope })) as string | null;
     },
+    // Envoyer n'a de sens qu'avec un depot distant pose : sans lui, le coffre
+    // reste entier sur cette machine, ce qui est deja l'essentiel.
+    async sync() {
+      const tauri = bridge();
+      if (!tauri) return;
+      const remote = (await tauri.invoke('vault_remote', scope)) as string | null;
+      if (!remote) return;
+      await tauri.invoke('vault_sync', scope);
+    },
   });
 }
 

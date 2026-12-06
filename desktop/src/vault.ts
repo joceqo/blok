@@ -11,6 +11,8 @@ export interface VaultCommitterDeps {
   /** Si la capacite est coupee, rien n'est ecrit : ni depot, ni commit. */
   enabled(): boolean;
   commit(message: string): Promise<string | null>;
+  /** Absent sans depot distant : il n'y a personne a qui envoyer. */
+  sync?(): Promise<void>;
   /** Le calme a attendre avant d'enregistrer. */
   delay: number;
   now?: () => Date;
@@ -34,9 +36,14 @@ export function createVaultCommitter(deps: VaultCommitterDeps) {
     if (!state.pending || !deps.enabled()) { state.pending = false; return; }
     state.pending = false;
     try {
-      await deps.commit(message());
+      // Rien d'enregistre, rien a envoyer : parler au distant pour rien le
+      // reveillerait a chaque ouverture.
+      const recorded = await deps.commit(message());
+      if (recorded === null || !deps.sync) return;
+      await deps.sync();
     } catch {
-      // Un depot injoignable ne doit pas empecher d'ecrire dans ses pages.
+      // Un depot injoignable, un jeton perime : la page est ecrite et
+      // enregistree, et c'est ce qui compte. L'envoi se retentera.
     }
   }
 

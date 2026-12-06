@@ -105,3 +105,58 @@ describe('createVaultCommitter', () => {
     expect(overlapped).toBe(false);
   });
 });
+
+
+describe('syncing with a remote', () => {
+  // Enregistrer puis envoyer : un commit qui reste sur cette machine ne
+  // protege de rien si le disque tombe.
+  it('sends after it has recorded', async () => {
+    const order: string[] = [];
+    const vault = createVaultCommitter({
+      enabled: () => true,
+      delay: 0,
+      commit: () => { order.push('commit'); return Promise.resolve('abc'); },
+      sync: () => { order.push('sync'); return Promise.resolve(); },
+    });
+    vault.touch();
+    await vault.flush();
+    expect(order).toEqual(['commit', 'sync']);
+  });
+
+  // Sans rien de neuf, il n'y a rien a envoyer : parler au reseau pour rien
+  // reveille un depot distant a chaque ouverture.
+  it('says nothing to the remote when nothing was recorded', async () => {
+    let asked = 0;
+    const vault = createVaultCommitter({
+      enabled: () => true,
+      delay: 0,
+      commit: () => Promise.resolve(null),
+      sync: () => { asked += 1; return Promise.resolve(); },
+    });
+    vault.touch();
+    await vault.flush();
+    expect(asked).toBe(0);
+  });
+
+  // Un reseau coupe, un jeton perime : la page est ecrite et enregistree, et
+  // c'est ce qui compte. L'envoi se retentera au prochain calme.
+  it('keeps the commit when the remote cannot be reached', async () => {
+    const commits: string[] = [];
+    const vault = createVaultCommitter({
+      enabled: () => true,
+      delay: 0,
+      commit: (message) => { commits.push(message); return Promise.resolve('abc'); },
+      sync: () => Promise.reject(new Error('pas de reseau')),
+    });
+    vault.touch();
+    await expect(vault.flush()).resolves.toBeUndefined();
+    expect(commits).toHaveLength(1);
+  });
+
+  it('works without a remote at all', async () => {
+    const { commits, vault } = committer();
+    vault.touch();
+    await vault.flush();
+    expect(commits).toHaveLength(1);
+  });
+});
