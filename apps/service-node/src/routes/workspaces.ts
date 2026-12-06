@@ -25,6 +25,7 @@ import {
   parseWorkspaceRole,
   memberRole,
 } from '../workspaces/membership.ts';
+import { parseWorkspaceCapabilities } from '../models/workspace-capabilities.ts';
 import { canDeleteWorkspace } from '../workspaces/can-delete-workspace.ts';
 import { canLeaveWorkspace } from '../workspaces/can-leave-workspace.ts';
 import { validateMemberRoleChange } from '../workspaces/member-role-change.ts';
@@ -164,11 +165,11 @@ workspaceRoutes.patch('/api/workspaces/:workspaceId', requireUser(), async (cont
 
   await requireWorkspaceRole(db, context, workspaceId, 'share');
 
-  const body: { name?: string; slug?: string } = await context.req
-    .json<{ name?: string; slug?: string }>()
+  const body: { name?: string; slug?: string; capabilities?: unknown } = await context.req
+    .json<{ name?: string; slug?: string; capabilities?: unknown }>()
     .catch(() => ({}));
 
-  const updates: { name?: string; slug?: string } = {};
+  const updates: { name?: string; slug?: string; capabilities?: Record<string, boolean> } = {};
   if (body.name !== undefined) {
     if (typeof body.name !== 'string' || body.name.trim().length === 0) {
       return context.json({ error: 'invalid_name' }, 400);
@@ -185,7 +186,20 @@ workspaceRoutes.patch('/api/workspaces/:workspaceId', requireUser(), async (cont
     }
     updates.slug = validation.slug;
   }
-  if (updates.name === undefined && updates.slug === undefined) {
+  if (body.capabilities !== undefined) {
+    // Ce que l'administrateur permet à ses membres. Le serveur ne connaît
+    // aucun nom de capacité : le registre du client ignore ce qu'il ne sait pas.
+    const capabilities = parseWorkspaceCapabilities(body.capabilities);
+    if (capabilities === null) {
+      return context.json({ error: 'invalid_capabilities' }, 400);
+    }
+    updates.capabilities = capabilities;
+  }
+  if (
+    updates.name === undefined &&
+    updates.slug === undefined &&
+    updates.capabilities === undefined
+  ) {
     return context.json({ error: 'invalid_request' }, 400);
   }
 

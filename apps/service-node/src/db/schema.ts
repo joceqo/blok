@@ -63,6 +63,8 @@ export const workspaces = pgTable('workspaces', {
   name: text('name').notNull(),
   slug: varchar('slug', { length: 128 }).notNull().unique(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  // Paires nom/booleen, sans liste connue d'ici : voir models/workspace-capabilities.ts
+  capabilities: jsonb('capabilities').$type<Record<string, boolean>>().notNull().default({}),
 });
 
 export const workspaceMembers = pgTable(
