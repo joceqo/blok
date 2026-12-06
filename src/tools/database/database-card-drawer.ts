@@ -70,6 +70,7 @@ import { NoEditorConstructorError, loadEditorConstructor } from '../../component
 import { logLabeled } from '../../components/utils/logger';
 import { prefersReducedMotion } from '../../components/utils/reduced-motion';
 import type { BuilderTabs, PageLayoutModuleEntry } from './page-layout-builder';
+import { PeekPagePan, pageColumnStart } from './peek-page-pan';
 import { dbMenuWidth, dbMenuWidthPx } from './database-menu-width';
 
 /** Where a property made from a builder menu goes. */
@@ -422,6 +423,8 @@ export interface CardDrawerOptions {
    * the drawer leaves uncovered, as Notion's page does.
    */
   peekHost?: () => HTMLElement | null;
+  /** How far the page beside the side peek may slide aside, in px; the rest pans. Absent: as far as it can. */
+  peekPush?: () => number;
   /**
    * "Apply to all pages" or a reset. The tool applies the edit to the model's
    * own layout, so a peer's change the drawer has not seen yet survives.
@@ -493,6 +496,8 @@ const readStorage = (key: string | null): string | null => {
  * Notion's peek is at most two thirds of the window: 1008 at 1512 (research/22 §10), 600 at 900 (Round 14).
  * Below 846px that cap is under the min; it wins there, unmeasured.
  */
+const PEEK_PAN_ROOM = 96;
+
 const peekMaxWidth = (): number => Math.min(PEEK_MAX_WIDTH, Math.round(window.innerWidth * 2 / 3));
 
 const clampPeekWidth = (width: number): number => Math.round(Math.min(peekMaxWidth(), Math.max(PEEK_MIN_WIDTH, width)));
@@ -606,6 +611,8 @@ export class DatabaseCardDrawer {
   /** Cancels for slides still running. destroy() drops them: a late one would touch a torn-down page. */
   private readonly slides = new Set<() => void>();
   private openFrame: number | null = null;
+  private readonly findPeekPush: (() => number) | undefined;
+  private readonly pagePan = new PeekPagePan();
   private readonly onEditViewDefault: CardDrawerOptions['onEditViewDefault'];
   private readonly rowLink: CardDrawerOptions['rowLink'];
   private readonly onExpand: CardDrawerOptions['onExpand'];
@@ -758,6 +765,7 @@ export class DatabaseCardDrawer {
     this.wrapper = options.wrapper;
     this.takeover = new RowPageTakeover(options.wrapper);
     this.findPeekHost = options.peekHost;
+    this.findPeekPush = options.peekPush;
     this.readOnly = options.readOnly;
     this.i18n = options.i18n;
     this.toolsConfig = options.toolsConfig;
@@ -1260,6 +1268,7 @@ export class DatabaseCardDrawer {
       drawer.removeAttribute('aria-modal');
       drawer.setAttribute('inert', '');
       drawer.removeAttribute('data-open');
+      this.pagePan.release();
       this.afterSlide(drawer, () => {
         if (this.exitingDrawer !== drawer) return;
         this.finishExit();
@@ -1485,13 +1494,19 @@ export class DatabaseCardDrawer {
     if (host === null) {
       return;
     }
-    // The drawer is `position: fixed` with its own z-index, so it covers the page
-    // on its own. Pushing the page aside with a padding reflowed the whole document
-    // every time a row was opened — on a 1440px window the peek could claim 960px,
-    // leaving a ~220px column once the host app's sidebar was out.
+    const width = Math.min(this.peekWidth, peekMaxWidth());
+    const rtl = getElementDirection(this.wrapper) === 'rtl';
+    // A resize drag calls this on every move: measure the page as if it sat unmoved.
+    const offset = this.peekHost === host ? this.pagePan.offset : 0;
+    const rect = host.getBoundingClientRect();
+    const covered = Math.max(0, Math.round(rtl ? width - (rect.left - offset) : rect.right + offset - (window.innerWidth - width)));
+    const free = Math.max(0, Math.round(pageColumnStart(host, rtl) + offset - PEEK_PAN_ROOM));
+    const shift = Math.min(covered, free, Math.max(0, this.findPeekPush?.() ?? Infinity));
+
     this.peekHost = host;
     peekHostOwners.set(host, this);
     host.setAttribute('data-blok-database-peek', '');
+    this.pagePan.fit(host, this.wrapper, width, rtl, shift, covered > shift ? covered - shift + PEEK_PAN_ROOM : 0);
   }
 
   /**
@@ -1507,6 +1522,7 @@ export class DatabaseCardDrawer {
       return;
     }
     this.cancelHostWiden();
+    this.pagePan.release();
     // It turns the transition off.
     host.removeAttribute('data-blok-database-peek-resizing');
     host.style.setProperty('--_blok-peek-inset', '0px');

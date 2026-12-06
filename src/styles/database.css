@@ -2413,6 +2413,30 @@
 /* The table runs up to the peek; the toolbar stops short of it (notion-live-8/62-close-hover.png).
    With one view the toolbar sits in the title row (peek-top.png). */
 
+/*
+  Pans the page the peek still covers (peek-page-pan.ts). It spans only the
+  uncovered part; its child is wider by that travel. The top layer reset in main.css (0,2,0)
+  clears inset, margin, size and overflow, so the box is set here.
+*/
+[data-blok-database-peek-scrollbar][data-blok-top-layer][popover] {
+  position: fixed;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  width: calc(100vw - min(var(--_blok-peek-width, 756px), 100vw));
+  /* An overlay scrollbar (macOS) paints inside the box, so the box must fit a hovered one. */
+  min-height: 15px;
+  /* A standard value makes Chrome skip the ::-webkit-scrollbar rules in main.css, which leave no visible thumb. */
+  scrollbar-width: thin;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: transparent;
+}
+
+[data-blok-database-peek-scrollbar] > div {
+  width: calc(100% + var(--_blok-peek-travel, 0px));
+  height: 1px;
+}
+
 /**
  * Drawer toolbar — thin top bar with close button.
  */

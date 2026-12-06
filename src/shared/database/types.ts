@@ -1690,6 +1690,11 @@ export interface DatabaseConfig {
   /** "Learn about reminders" and "Learn about imports". */
   helpLinks?: DatabaseHelpLinks;
   /**
+   * How far the page beside a side peek slides aside, in px. The page keeps its width; the
+   * part the peek still covers pans out with a scrollbar. `'all'`: as far as the window allows. Default: 320.
+   */
+  peekPush?: number | 'all';
+  /**
    * ⤢ "Open as full page" on an inline database: show it on the host's own
    * page. Without it, the database takes over the editor and the URL gets
    * `#<databaseId>?full`, so Back returns and a reload reopens it.
