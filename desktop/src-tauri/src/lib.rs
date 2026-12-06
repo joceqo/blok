@@ -1,3 +1,4 @@
+mod vault;
 mod speech;
 mod workspace_export;
 mod system_notifications;
@@ -140,6 +141,45 @@ fn workspace_directory(app: &tauri::AppHandle, workspace: Option<&str>) -> Resul
 #[tauri::command]
 fn workspace_data_directory(app: tauri::AppHandle, workspace: Option<String>) -> Result<String, String> {
     Ok(workspace_directory(&app, workspace.as_deref())?.to_string_lossy().into_owned())
+}
+
+/// L'historique d'un espace local vit dans son propre dossier.
+#[tauri::command]
+fn vault_init(app: tauri::AppHandle, workspace: Option<String>) -> Result<bool, String> {
+    vault::init(&workspace_directory(&app, workspace.as_deref())?)
+}
+
+/// Enregistre l'etat de l'espace. Rend `None` quand rien n'a bouge, pour qu'un
+/// depot ne se remplisse pas de commits vides.
+#[tauri::command]
+fn vault_commit(
+    app: tauri::AppHandle,
+    message: String,
+    workspace: Option<String>,
+) -> Result<Option<String>, String> {
+    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
+    vault::commit(&workspace_directory(&app, workspace.as_deref())?, &message)
+}
+
+#[tauri::command]
+fn vault_log(
+    app: tauri::AppHandle,
+    limit: Option<usize>,
+    workspace: Option<String>,
+) -> Result<Vec<vault::VaultCommit>, String> {
+    vault::log(&workspace_directory(&app, workspace.as_deref())?, limit.unwrap_or(50).min(500))
+}
+
+/// Remet l'espace dans l'etat d'un commit. Le travail en cours est enregistre
+/// avant, pour qu'un retour en arriere ne fasse jamais perdre une page.
+#[tauri::command]
+fn vault_restore(
+    app: tauri::AppHandle,
+    commit: String,
+    workspace: Option<String>,
+) -> Result<(), String> {
+    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
+    vault::restore(&workspace_directory(&app, workspace.as_deref())?, &commit)
 }
 
 /// Les extensions qu'un magasin d'images peut porter. Le nom finit dans un
@@ -932,7 +972,7 @@ pub fn run() {
                 let _ = window.eval(script);
             }
         })
-        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, save_workspace_asset, workspace_asset_path, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
+        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, save_workspace_asset, workspace_asset_path, vault_init, vault_commit, vault_log, vault_restore, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
