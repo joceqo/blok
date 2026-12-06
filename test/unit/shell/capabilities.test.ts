@@ -25,27 +25,27 @@ describe('resolveCapabilities', () => {
   it('keeps a capability off when the build refused it, whatever the others want', () => {
     const state = resolveCapabilities({
       build: { calendar: false },
-      instance: { calendar: true },
+      workspace: { calendar: true },
       user: { calendar: true },
     });
     expect(state.calendar).toBe(false);
   });
 
-  // L'admin décide pour toute l'instance : un membre ne se redonne pas un droit.
-  it('keeps a capability off when the instance refused it, even if the user wants it', () => {
-    const state = resolveCapabilities({ instance: { quiz: false }, user: { quiz: true } });
+  // L'admin décide pour toute l'espace : un membre ne se redonne pas un droit.
+  it('keeps a capability off when the workspace refused it, even if the user wants it', () => {
+    const state = resolveCapabilities({ workspace: { quiz: false }, user: { quiz: true } });
     expect(state.quiz).toBe(false);
   });
 
   // La couche du bas sert à cacher ce qu'on ne veut pas voir, pas à ouvrir un droit.
-  it('lets the user switch off what the build and the instance allow', () => {
+  it('lets the user switch off what the build and the workspace allow', () => {
     expect(resolveCapabilities({ user: { quiz: false } }).quiz).toBe(false);
   });
 
   // L'historique git ne vaut que sur un espace local : laisser « git sans local »
   // afficherait un historique qui ne peut rien versionner.
   it('switches off a capability whose requirement is off', () => {
-    const state = resolveCapabilities({ instance: { 'local-workspace': false } });
+    const state = resolveCapabilities({ workspace: { 'local-workspace': false } });
     expect(state['local-workspace']).toBe(false);
     expect(state['git-vault']).toBe(false);
   });
@@ -102,8 +102,8 @@ describe('layerWithout', () => {
 });
 
 describe('createCapabilityPreferences', () => {
-  it('starts with everything the build and the instance allow', () => {
-    const prefs = createCapabilityPreferences('space-1', { instance: { calendar: false } });
+  it('starts with everything the build and the workspace allow', () => {
+    const prefs = createCapabilityPreferences('space-1', { workspace: { calendar: false } });
     expect(prefs.getSnapshot().quiz).toBe(true);
     expect(prefs.getSnapshot().calendar).toBe(false);
   });
@@ -122,9 +122,9 @@ describe('createCapabilityPreferences', () => {
 
   // Un réglage personnel ne rouvre jamais ce que l'admin a fermé, même s'il
   // traîne dans le stockage d'avant la décision de l'admin.
-  it('never lets a stored choice reopen what the instance refused', () => {
+  it('never lets a stored choice reopen what the workspace refused', () => {
     createCapabilityPreferences('space-1', {}).set('calendar', true);
-    const prefs = createCapabilityPreferences('space-1', { instance: { calendar: false } });
+    const prefs = createCapabilityPreferences('space-1', { workspace: { calendar: false } });
     expect(prefs.getSnapshot().calendar).toBe(false);
   });
 

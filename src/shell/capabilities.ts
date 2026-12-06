@@ -2,8 +2,8 @@
  * Ce qu'une installation de Blok peut ne pas avoir.
  *
  * Trois couches se rabotent l'une l'autre, de la plus large à la plus étroite :
- * le build décide ce qui est compilé dans le binaire, l'administrateur de
- * l'instance ce qui est permis sur son serveur, et la personne qui s'en sert ce
+ * le build décide ce qui est compilé dans le binaire, l'administrateur d'un
+ * espace ce qui est permis à ses membres, et la personne qui s'en sert ce
  * qu'elle veut voir. Chacune ne peut que retirer. Une couche basse ne rouvre
  * jamais ce qu'une couche haute a fermé : sans cela, un réglage proposerait une
  * fonctionnalité absente du binaire, ou rendrait à quelqu'un un droit que son
@@ -59,7 +59,8 @@ export type CapabilityLayer = Partial<Record<Capability, boolean>>;
 
 export type CapabilityLayers = {
   build?: CapabilityLayer;
-  instance?: CapabilityLayer;
+  /** Ce que l'administrateur de cet espace permet à ses membres. */
+  workspace?: CapabilityLayer;
   user?: CapabilityLayer;
 };
 
@@ -67,7 +68,7 @@ export type CapabilityState = Record<Capability, boolean>;
 
 export function resolveCapabilities(layers: CapabilityLayers): CapabilityState {
   const permitted = (name: Capability): boolean =>
-    layers.build?.[name] !== false && layers.instance?.[name] !== false && layers.user?.[name] !== false;
+    layers.build?.[name] !== false && layers.workspace?.[name] !== false && layers.user?.[name] !== false;
 
   const state = {} as CapabilityState;
   // `trail` ne sert qu'à rester fini si un cycle était introduit : la loi
@@ -119,7 +120,7 @@ function storedLayer(raw: string | null): CapabilityLayer {
  */
 export function createCapabilityPreferences(
   preferenceKey: string | undefined,
-  layers: Pick<CapabilityLayers, 'build' | 'instance'>,
+  layers: Pick<CapabilityLayers, 'build' | 'workspace'>,
 ) {
   const key = preferenceKey ? 'blok:capabilities:' + preferenceKey : undefined;
   const listeners = new Set<() => void>();
