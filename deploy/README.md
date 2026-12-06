@@ -221,6 +221,44 @@ Elle écrit `deploy/backups/<date>/` avec `database.dump`, `state.tar.gz`, le co
 Copie ce dossier hors du VPS et conserve séparément `.env`. Les sauvegardes incluent des sessions et des données privées : garde-les privées.
 Le script de mise à jour construit les images pendant que la version en cours répond. Il sauvegarde ensuite le serveur, garde les écritures arrêtées et démarre la nouvelle version. Il ne fait pas de `git pull` ni de choix de branche à ta place.
 
+La sauvegarde conditionne la mise à jour : `upgrade.sh` tourne sous `set -euo pipefail` et appelle `backup.sh` **entre** la construction des images et leur démarrage. Une sauvegarde refusée interrompt donc le script avant `up -d`, et l'instance reste sur ses anciens conteneurs alors que les nouvelles images existent. Le symptôme est trompeur : la construction réussit, aucune erreur ne saute aux yeux, et le site sert toujours la version précédente. Après chaque mise à jour, vérifie que le dossier du jour contient bien `complete`, et que `./stack.sh ps` montre des conteneurs créés à l'instant.
+
+### Recréer les services
+
+`room` et `media` partagent la pile réseau de `app` (`network_mode: service:app`) : ils n'ont pas d'adresse propre, et nginx les joint tous les trois sous le nom `app`. Redémarrer ou recréer `app` seul reconstruit ce namespace sous leurs pieds — ils restent attachés à celui qui vient de disparaître, perdent le réseau, et toute requête interne échoue. Recrée toujours la pile entière, jamais un de ces trois services isolément.
+
+```sh
+sudo BLOK_OBSERVABILITY=1 ./stack.sh up -d --force-recreate --wait
+```
+
+Reprends le même `BLOK_OBSERVABILITY` que le reste du déploiement : sans lui, Compose travaille sur une définition qui ignore `alloy`, `loki` et `tempo`, et `web` perd la route `/_blok/telemetry`.
+
+## Corps des lignes de base de données
+
+Le corps d'une ligne de base de données peut vivre dans sa propre page, ce qui évite de le charger avec le document parent. La migration 33 extrait les corps existants, et elle reste inerte tant que le réglage d'instance ne l'autorise pas : déployer cette version ne migre rien.
+
+L'activation se fait en deux temps, et la seconde moitié n'est pas optionnelle. `pages.content` est la projection d'un journal Yjs ; la migration la réécrit en SQL, donc le journal ne correspond plus et la room refuse le document (`ProjectionDiverged`). `blokctl rowbodies settle` reconstruit chaque journal depuis son contenu et rend les pages ouvrables. Entre les deux, les pages réécrites ne s'ouvrent pas : choisis une fenêtre calme.
+
+```sh
+cd deploy
+sudo BLOK_BACKUP_STOP_AFTER_SUCCESS=1 ./backup.sh
+sudo BLOK_OBSERVABILITY=1 ./stack.sh up -d --wait
+
+sudo ./stack.sh exec app blokctl rowbodies enable
+sudo BLOK_OBSERVABILITY=1 ./stack.sh up -d --force-recreate --wait
+sudo ./stack.sh exec app blokctl rowbodies settle
+```
+
+`settle` ferme les clients connectés avec le code 4409 ; l'éditeur se reconnecte seul. La commande est rejouable : un échec laisse la page en attente pour la fois suivante. Pour contrôler qu'il ne reste rien :
+
+```sh
+sudo ./stack.sh exec -T postgres psql -U blok -d blok -c "
+SELECT count(*) AS total, count(*) FILTER (WHERE reset_at IS NULL) AS en_attente
+FROM row_body_migration_resets;"
+```
+
+Un document que la room ne parvient pas à recaler reste inscrit dans cette table. Les deux refus à connaître : une page à la corbeille n'est jamais réécrite par la migration, et un journal hérité du serveur Go que la room n'a pas encore adopté refuse le reset avec `Unverified pre-existing journal projection` — dans ce cas la seule issue est de remettre l'ancien `content` depuis une sauvegarde, avec sa `version`, avant de recommencer.
+
 Le schéma PostgreSQL est initialisé et mis à niveau dans une transaction au démarrage, avec verrou contre les démarrages concurrents.
 Pour les futures évolutions, ajoute des migrations compatibles aux versions de schéma ; ne remplace jamais les volumes pour mettre le code à jour.
 Une image ancienne n'est pas nécessairement compatible avec un schéma plus récent : un retour complet utilise la sauvegarde et le code correspondant.
