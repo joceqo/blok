@@ -196,17 +196,23 @@ fn save_workspace_asset(
 
 /// Le chemin d'une image rangée, pour que la vue la montre sans la recharger
 /// en mémoire. Le nom doit être celui que ce magasin a fabriqué.
+/// Un nom que ce magasin a lui-meme fabrique. Le nom finit dans un chemin de
+/// fichier, donc tout ce qui sort du gabarit est refuse plutot qu'assaini.
+fn is_asset_name(name: &str) -> bool {
+    let Some((digest, extension)) = name.split_once('.') else { return false };
+    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+        return false;
+    }
+    matches!(extension, "png" | "jpg" | "gif" | "webp" | "avif" | "svg")
+}
+
 #[tauri::command]
 fn workspace_asset_path(
     app: tauri::AppHandle,
     name: String,
     workspace: Option<String>,
 ) -> Result<String, String> {
-    let (digest, extension) = name.split_once('.').ok_or("Invalid asset name")?;
-    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
-        return Err("Invalid asset name".into());
-    }
-    if !matches!(extension, "png" | "jpg" | "gif" | "webp" | "avif" | "svg") {
+    if !is_asset_name(&name) {
         return Err("Invalid asset name".into());
     }
     let path = workspace_directory(&app, workspace.as_deref())?.join("assets").join(&name);
@@ -920,5 +926,61 @@ mod agent_failure_tests {
     fn stays_silent_when_the_complaint_says_nothing_it_knows() {
         assert_eq!(explain_agent_failure("some unrelated warning"), None);
         assert_eq!(explain_agent_failure(""), None);
+    }
+}
+
+
+#[cfg(test)]
+mod workspace_asset_tests {
+    use super::{asset_extension, is_asset_name, sha256_hex};
+
+    #[test]
+    fn names_only_the_types_a_page_holds() {
+        assert_eq!(asset_extension("image/png"), Some("png"));
+        assert_eq!(asset_extension("IMAGE/JPEG"), Some("jpg"));
+        assert_eq!(asset_extension("image/svg+xml"), Some("svg"));
+    }
+
+    // Une liste blanche, pas une deduction : un type invente ecrirait un
+    // fichier dont l'extension viendrait d'un texte recu de l'exterieur.
+    #[test]
+    fn refuses_a_type_it_does_not_know() {
+        assert_eq!(asset_extension("application/x-msdownload"), None);
+        assert_eq!(asset_extension("text/html"), None);
+        assert_eq!(asset_extension(""), None);
+    }
+
+    #[test]
+    fn accepts_a_name_it_made_itself() {
+        let name = format!("{}.png", "a".repeat(64));
+        assert!(is_asset_name(&name));
+    }
+
+    // Le nom finit dans un chemin : tout ce qui pourrait designer un autre
+    // fichier que le sien est refuse.
+    #[test]
+    fn refuses_anything_that_could_point_elsewhere() {
+        for name in [
+            "../secret.png",
+            "a/b.png",
+            &format!("{}.png", "a".repeat(63)),
+            &format!("{}.exe", "a".repeat(64)),
+            &format!("{}.png", "A".repeat(64)),
+            &"a".repeat(64),
+            "",
+            ".png",
+        ] {
+            assert!(!is_asset_name(name), "{name} aurait du etre refuse");
+        }
+    }
+
+    // Le nom vient du contenu : deux pages qui collent la meme image
+    // partagent le fichier, et git n'en garde qu'une copie.
+    #[test]
+    fn the_same_bytes_always_make_the_same_name() {
+        assert_eq!(sha256_hex(b"hello"), sha256_hex(b"hello"));
+        assert_ne!(sha256_hex(b"hello"), sha256_hex(b"hellp"));
+        assert_eq!(sha256_hex(b"hello").len(), 64);
+        assert!(is_asset_name(&format!("{}.png", sha256_hex(b"hello"))));
     }
 }
