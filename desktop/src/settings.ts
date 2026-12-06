@@ -36,6 +36,25 @@ import { welcomePageId, welcomeRightsPageId } from './welcome-seed';
 
 export type Appearance = 'dark' | 'light' | 'auto';
 
+
+/** Le coffre git d'un espace local, tel que le panneau des reglages le voit. */
+function vaultSettingsFor(workspace: LocalWorkspace) {
+  const scope = workspace.id === 'default' ? {} : { workspace: workspace.id };
+  const bridge = () => (window as { __TAURI_INTERNALS__?: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> } }).__TAURI_INTERNALS__;
+  return {
+    async readRemote() {
+      return (await bridge()?.invoke('vault_remote', scope) ?? null) as string | null;
+    },
+    async setRemote(url: string, token: string) {
+      await bridge()?.invoke('vault_init', scope);
+      await bridge()?.invoke('vault_set_remote', { url, token, ...scope });
+    },
+    async sync() {
+      return (await bridge()?.invoke('vault_sync', scope)) as { pulled: number; pushed: number; merged: boolean };
+    },
+  };
+}
+
 const KEY = 'blok:desktop:appearance';
 const CORE_VERSION = corePackage.version;
 const APP_VERSION = appPackage.version;
@@ -835,6 +854,9 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
       ui.choices.push(mountSettingsPanel(content, {
         kind: 'preferences', appearance: readAppearance(), onLanguageChange: options.onLanguageChange,
         capabilities: capabilitiesFor(currentWorkspace),
+        // Un espace distant n'a pas de dossier a versionner : son historique
+        // vit sur son serveur, pas dans un depot git local.
+        ...(currentWorkspace.kind === 'local' && native ? { vault: vaultSettingsFor(currentWorkspace) } : {}),
         readDirectory: native && currentWorkspace.kind === 'local' ? () => dataDirectory(currentWorkspace) : undefined,
         onAppearanceChange(mode) {
           localStorage.setItem(KEY, mode);
