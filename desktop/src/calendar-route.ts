@@ -14,6 +14,19 @@ export function calendarUrl(from: URL): URL {
   return url;
 }
 
+/**
+ * L'URL qu'on peut vraiment ouvrir.
+ *
+ * Un onglet enregistré sur le calendrier survit à un DMG construit sans lui,
+ * et au réglage qu'on vient de couper. Il retombe alors sur l'éditeur plutôt
+ * que d'ouvrir une vue que rien ne chargera. Toute autre page est rendue telle
+ * quelle : couper le calendrier ne renvoie personne à l'accueil.
+ */
+export function routeFor(requested: URL, hasCalendar: boolean): URL {
+  if (hasCalendar || !isCalendarUrl(requested)) return new URL(requested);
+  return editorUrl(requested);
+}
+
 export function editorUrl(from: URL): URL {
   const url = libraryView(from) ? libraryPageUrl(from, null) : new URL(from);
   if (isCalendarUrl(url) || libraryView(url)) url.pathname = '/';

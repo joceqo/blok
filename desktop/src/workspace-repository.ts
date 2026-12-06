@@ -3,9 +3,16 @@ import {pageActivity, type ActivityMetadata, type ActivityVersion} from './page-
 import { pageAccess } from './page-access';
 import { moveDestinations, PageMoveConflict } from './page-move';
 import { mergeWorkspaceIndex } from './workspace-merge';
-import { loadIndex, parseWorkspaceIndex, peekFile, readFile, saveIndex, writeFile, type WorkspaceIndex } from './storage';
+import { loadIndex, parseWorkspaceIndex, peekFile, readFile, saveIndex, writeFile, type WorkspaceIndex, removeFile } from './storage';
 import { nativeSessionAdapter } from './native-session';
 import type { WorkspaceRef } from './workspace-registry';
+import { resolveAssetReference, storeAsset, type AssetBridge } from './workspace-assets';
+import { pageToMarkdown, markdownToPage } from './vault-format';
+import type { OutputBlockData } from '../../types';
+
+/** Tauri quand il est là. Dans un navigateur, il n'y a pas de disque. */
+const assetBridge = (): AssetBridge | undefined =>
+  (window as { __TAURI_INTERNALS__?: AssetBridge }).__TAURI_INTERNALS__;
 export class RepositoryHttpError extends Error { constructor(public status: number, message = `Serveur indisponible (${status})`) { super(message); } }
 const snapshot = (index: WorkspaceIndex): WorkspaceIndex => JSON.parse(JSON.stringify(index)) as WorkspaceIndex;
 /** A repository owns one immutable identity, including all queued writes. */
@@ -246,9 +253,20 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       const url = `${base}/export/pages/${encodeURIComponent(id)}?private=${privatePages ? '1' : '0'}`;
       return (await requestResponse(url, { signal })).text();
     },
+    /**
+     * Une page, d'ou qu'elle vienne.
+     *
+     * Le `.md` d'abord : c'est la forme qui se lit dans un diff git. Le
+     * `.json` ensuite, pour les pages ecrites avant la migration — aucune ne
+     * doit devenir illisible parce que le format a change.
+     */
     readPage(id: string) {
       if (ref.kind !== 'local') throw new Error('Remote documents require collaboration');
-      return (pageWrites.get(id) ?? Promise.resolve()).then(() => readFile(id, ref));
+      return (pageWrites.get(id) ?? Promise.resolve()).then(async () => {
+        const written = await readFile(id, ref, 'md');
+        if (written !== null) return JSON.stringify(markdownToPage(written));
+        return await readFile(id, ref);
+      });
     },
     async readMindMapSource(id: string, blockId: string, signal: AbortSignal): Promise<string | null> {
       type Document = { blocks?: { id?: string; type?: string; data?: { code?: unknown; language?: unknown } }[] };
@@ -261,9 +279,33 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       const block = document?.blocks?.find(item => item.id === blockId && item.type === 'code');
       return block?.data?.language === 'mind-elixir' && typeof block.data.code === 'string' ? block.data.code : null;
     },
+    /**
+     * Une page s'ecrit en Markdown, pour qu'un commit se lise. Ce que le
+     * Markdown ne sait pas dire part entier en JSON, dans une cloture : le
+     * format est eprouve sans perte, bloc par bloc.
+     */
     writePage(id: string, data: string) {
       if (ref.kind !== 'local') throw new Error('Remote documents require collaboration');
-      const pending = (pageWrites.get(id) ?? Promise.resolve()).then(() => writeFile(id, data, ref));
+      const pending = (pageWrites.get(id) ?? Promise.resolve()).then(async () => {
+        const document = (() => {
+          try {
+            return JSON.parse(data) as { title?: string; blocks?: OutputBlockData[] };
+          } catch {
+            return null;
+          }
+        })();
+        // Ce qui ne se lit pas comme un document s'ecrit tel quel, en JSON.
+        // Refuser de l'ecrire perdrait la page pour de bon ; mieux vaut la
+        // garder sous sa forme d'origine que de la laisser tomber.
+        if (document === null || !Array.isArray(document.blocks)) {
+          await writeFile(id, data, ref);
+          return;
+        }
+        await writeFile(id, pageToMarkdown({ id, title: document.title ?? '', blocks: document.blocks }), ref, 'md');
+        // Le `.json` d'avant s'en va, une fois le `.md` ecrit et pas avant :
+        // garder les deux versionnerait la meme page en double.
+        await removeFile(id, ref).catch(() => undefined);
+      });
       pageWrites.set(id, pending);
       return pending;
     },
@@ -324,11 +366,20 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       await request(`${base}/pages/${encodeURIComponent(source)}/duplicate`, {method: 'POST', body: JSON.stringify(page)});
     },
     async uploadImage(dataUrl: string): Promise<string> {
-      if (ref.kind === 'local') return dataUrl;
+      // Un espace local range l'image sur son disque et ne garde qu'un renvoi.
+      // La laisser en base64 la collerait dans le JSON de la page : chaque
+      // sauvegarde réécrirait les octets, et un dépôt git en garderait une
+      // copie entière par commit, sans jamais pouvoir les oublier.
+      if (ref.kind === 'local') {
+        return await storeAsset(dataUrl, ref.id === 'default' ? undefined : ref.id, assetBridge());
+      }
       const image = await request<{url: string}>(`${base}/images`, {method: 'POST', body: JSON.stringify({dataUrl})});
       return new URL(image.url, ref.server).href;
     },
     async assetUrl(url: string): Promise<string> {
+      if (ref.kind === 'local') {
+        return await resolveAssetReference(url, ref.id === 'default' ? undefined : ref.id, assetBridge());
+      }
       if (ref.kind !== 'remote') return url;
       const asset = new URL(url, ref.server);
       if (asset.origin !== ref.server || !asset.pathname.startsWith('/files/')) return url;

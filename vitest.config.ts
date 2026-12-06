@@ -124,6 +124,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@/types': path.resolve(__dirname, './types'),
+      '@src': path.resolve(__dirname, './src'),
       // The Angular adapter imports the Blok runtime via the package's own public
       // specifier (so ng-packagr externalizes it as a peer for consumers). In-repo
       // tests resolve it to the core source; unit tests mock it via vi.mock.

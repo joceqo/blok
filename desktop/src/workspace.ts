@@ -8,7 +8,7 @@ import {databaseReadMemory,saveFeedback} from './chat-feedback';
 import {shellText} from './shell-i18n';
 import {rememberShellLanguage, shellLocale} from './shell-i18n';
 import { libraryPageId, libraryPageUrl, librarySkillId, librarySkillUrl, libraryUrl, libraryView, type LibraryView } from './library-route';
-import { calendarUrl, editorUrl, isCalendarUrl } from './calendar-route';
+import { calendarUrl, editorUrl, isCalendarUrl, routeFor } from './calendar-route';
 import { whiteboardElementTool } from './whiteboard-element';
 import { mountPageWhiteboard, whiteboardPlacementTune } from './page-whiteboard';
 import { clearPageRoute, pageIdForWorkspaceLink, pageUrlForView, pageView, resolveWorkspacePageLink, webPageLink, workspacePageLink, type PageView } from './page-link';
@@ -39,6 +39,12 @@ import { nextPageIcon } from './page-icon-sync';
 import { applyFavicon, brandedTitle } from './tab-identity';
 import { describeAccessLoss } from './access-friction';
 import { activeWorkspace, selectWorkspace, workspaceKey, type WorkspaceRef } from './workspace-registry';
+import { migrateWorkspaceAssets } from './workspace-assets-migration';
+import { createVaultCommitter, type VaultCommitter } from './vault';
+import { readFile, writeFile } from './storage';
+import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
+import type { CapabilityPreferences } from '../../src/shell/capabilities';
+import { toolsFor } from '../../src/shell/capability-tools';
 import { createDesktopFooter, readAppearance } from './settings';
 import {
   buildWelcomeDocuments,
@@ -67,6 +73,66 @@ import type { DateDisplayChange } from '@blok/date-editor';
 // `defaultTools` is paragraph, header and list — block tools only. The inline
 // tools live in `allTools`, and without them the selection toolbar holds
 // nothing but the two entries core supplies by itself.
+
+/**
+ * Sort les images d'un espace local de son JSON.
+ *
+ * Relu a chaque ouverture, sans marqueur : un espace restaure depuis une
+ * sauvegarde ou importe arrive plein de data URL, et un marqueur pose au
+ * premier demarrage l'aurait condamne a ne jamais etre migre. Le balayage ne
+ * lit que du texte et ne reecrit que les pages qui portent une image, et il
+ * tourne hors du chemin d'ouverture.
+ */
+async function migrateLocalAssets(
+  ref: WorkspaceRef,
+  pageIds: string[],
+  store: (dataUrl: string) => Promise<string>,
+): Promise<void> {
+  try {
+    const report = await migrateWorkspaceAssets({
+      pageIds: () => Promise.resolve(pageIds),
+      read: (id) => readFile(id, ref),
+      write: (id, data) => writeFile(id, data, ref),
+      store,
+    });
+    if (report.moved > 0) console.info('[blok] images sorties du JSON', report);
+  } catch { /* Une migration ratee ne doit pas empecher l'espace de s'ouvrir. */ }
+}
+
+
+/**
+ * L'historique git de cet espace, si la capacite est la.
+ *
+ * Le depot est pose a l'ouverture, et seulement quand quelque chose existe a
+ * versionner. Les ecritures sont regroupees : un commit par sauvegarde
+ * donnerait une revision par phrase tapee.
+ */
+function createVaultFor(ref: WorkspaceRef, capabilities: CapabilityPreferences): VaultCommitter {
+  const scope = ref.kind === 'local' && ref.id !== 'default' ? { workspace: ref.id } : {};
+  const bridge = (): { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> } | undefined =>
+    (window as { __TAURI_INTERNALS__?: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> } }).__TAURI_INTERNALS__;
+  const on = () => ref.kind === 'local' && capabilities.getSnapshot()['git-vault'] && bridge() !== undefined;
+  return createVaultCommitter({
+    enabled: on,
+    delay: 20_000,
+    async commit(message) {
+      const tauri = bridge();
+      if (!tauri) return null;
+      await tauri.invoke('vault_init', scope);
+      return (await tauri.invoke('vault_commit', { message, ...scope })) as string | null;
+    },
+    // Envoyer n'a de sens qu'avec un depot distant pose : sans lui, le coffre
+    // reste entier sur cette machine, ce qui est deja l'essentiel.
+    async sync() {
+      const tauri = bridge();
+      if (!tauri) return;
+      const remote = (await tauri.invoke('vault_remote', scope)) as string | null;
+      if (!remote) return;
+      await tauri.invoke('vault_sync', scope);
+    },
+  });
+}
+
 const desktopTools = {
   ...allTools,
   whiteboardPlacement: whiteboardPlacementTune,
@@ -195,7 +261,19 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   let peekReturnFocus: HTMLElement | undefined;
   let libraryHistory: {ids: string[]; visits: Map<string, number | undefined>} | undefined;
   const currentLibrary = () => libraryView(new URL(location.href));
-  const isCalendarRoute = (): boolean => isCalendarUrl(new URL(location.href));
+  // Ce que cette installation sait faire. Le build pose le plafond — un DMG
+  // construit sans une fonctionnalité ne peut pas la voir rouvrir par un
+  // réglage — et le choix personnel se range sous lui, par espace.
+  const capabilities = capabilitiesFor(ref);
+  reloadOnCapabilityChange(ref);
+  const vault = createVaultFor(ref, capabilities);
+  // Un onglet enregistré sur le calendrier survit à sa coupure : l'URL est
+  // ramenée sur l'éditeur, sinon elle promettrait une vue qui ne vient pas.
+  if (!capabilities.getSnapshot().calendar && isCalendarUrl(new URL(location.href))) {
+    history.replaceState(history.state, '', routeFor(new URL(location.href), false));
+  }
+  const isCalendarRoute = (): boolean =>
+    capabilities.getSnapshot().calendar && isCalendarUrl(new URL(location.href));
   const ai = createAiClient(ref);
   let selectionChannel: AbortController | undefined;
   let editAssistant: ReturnType<typeof pageEditorAssistant> | undefined;
@@ -518,17 +596,18 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       notifyPage(pageId);
     },
   };
-  const workspaceTools = {
+  const workspaceTools = toolsFor({
     ...desktopTools,
     code: { class: Code, config: {
       pageLinks: pageConfig,
+      mindMap: capabilities.getSnapshot().mindmap,
       readMindMapSource: (pageId: string, blockId: string, signal: AbortSignal) =>
         ws.index?.pages.some(page => page.id === pageId) ? repository.readMindMapSource(pageId, blockId, signal) : Promise.resolve(null),
       openMindMapSource: (pageId: string, blockId: string) => {
         if (ws.index?.pages.some(page => page.id === pageId)) citations.open(pageId, blockId);
       },
     } },
-  };
+  }, capabilities.getSnapshot());
   const select = async (id: string): Promise<void> => {
     if (!ws.index) return;
     const openTrace = ws.currentId === id ? undefined : startPageOpen();
@@ -573,6 +652,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       ws.pageToolbar?.setBreadcrumbs(breadcrumbs(id));
       return;
     }
+    // Ce qui attend part avec la fermeture : la derniere frappe doit etre
+    // dans le depot, pas dans un minuteur qui ne sonnera jamais.
+    void vault.flush();
     starters?.destroy(); starters = undefined;
     ws.currentId = id;
     recentPages.visit(id);
@@ -758,7 +840,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
 
                     return raw ? JSON.parse(raw) as OutputData : null;
                   },
-                  write: (pageId: string, data: OutputData) => repository.writePage(pageId, JSON.stringify(data)),
+                  write: (pageId: string, data: OutputData) => repository.writePage(pageId, JSON.stringify(data)).then(() => { vault.touch(); }),
                 } }),
             }),
             ...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}),
@@ -836,6 +918,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         },
         async save(data) {
           await repository.writePage(id, JSON.stringify(data));
+          vault.touch();
         },
         onError: showError,
       } }),
@@ -1216,7 +1299,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       signal.throwIfAborted();
       return upcomingCalendarEvents(createCalendarStore(ref), signal);
     },
-    onCalendar: () => ws.footer.dispatchEvent(new Event('blok:desktop-open-agenda')),
+    // Sans `onCalendar`, la sidebar laisse tomber d'elle-même son onglet, sa
+    // section d'événements et son raccourci : rien à filtrer ailleurs.
+    onCalendar: capabilities.getSnapshot().calendar
+      ? () => ws.footer.dispatchEvent(new Event('blok:desktop-open-agenda'))
+      : undefined,
     onCreatePrivate: () => createPage(null, ref.kind === 'remote'),
     onSearch: showPageSearch,
     onHome: openHome,
@@ -1396,6 +1483,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   });
   ws.footer.addEventListener('blok:desktop-open-library', () => openLibrary());
   ws.footer.addEventListener('blok:desktop-open-agenda', () => {
+    if (!capabilities.getSnapshot().calendar) return;
     if (isCalendarRoute() || !window.dispatchEvent(new Event('blok:open-calendar', {cancelable:true}))) return;
     history.pushState({fromBlokPage:true}, '', calendarUrl(new URL(location.href)));
     onRoute();
@@ -1830,6 +1918,16 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     async start() {
       try {
         const loaded = adoptIndex(await repository.loadIndex());
+        // Les espaces d'avant portent leurs images en base64 dans le JSON de
+        // leurs pages. Sorties en fichiers une fois pour toutes, avant qu'un
+        // depot git ne les voie : son historique ne s'allege jamais ensuite.
+        // Attendu, pas lance en fond : l'editeur tient le document en memoire
+        // des qu'il l'ouvre et le reecrit a la premiere frappe. Une migration
+        // qui finit apres serait effacee par cette sauvegarde, et l'image
+        // reviendrait en base64 dans le JSON.
+        if (ref.kind === 'local') {
+          await migrateLocalAssets(ref, loaded.pages.map(page => page.id), repository.uploadImage);
+        }
         refreshDateTitles();
         ws.frame.setPages(withSections(loaded.pages), '');
         onRoute();

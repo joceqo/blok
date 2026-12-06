@@ -806,3 +806,18 @@ DO $$ BEGIN
     INSERT INTO schema_migrations(version) VALUES(35);
   END IF;
 END $$;
+
+-- Migration 36 : ce que l'administrateur d'un espace permet a ses membres.
+--
+-- Le serveur n'y connait aucun nom de capacite : il range des paires
+-- nom/booleen, et le registre du client ignore de lui-meme ce qu'il ne
+-- reconnait pas. Ajouter une capacite ne demande donc rien ici, et un serveur
+-- plus ancien qu'un client continue de servir. Un objet vide, le defaut, veut
+-- dire que l'espace n'a d'avis sur rien.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version=36) THEN
+    ALTER TABLE workspaces ADD COLUMN IF NOT EXISTS capabilities jsonb NOT NULL DEFAULT '{}'::jsonb;
+    INSERT INTO schema_migrations(version) VALUES(36);
+  END IF;
+END $$;

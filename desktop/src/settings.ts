@@ -22,6 +22,7 @@ import { createNotificationTrigger } from './cloud/notification-trigger';
 import { mountWorkspaceMembers, openWorkspaceInvitation } from './cloud/workspace-settings';
 import {canCreateWorkspace, hasWebAccount, type WebAccountAction} from './cloud/web-account-actions';
 import { activeWorkspace, listWorkspaces, createLocalWorkspace, workspaceKey, rememberWorkspace, LOCAL_SERVER_ORIGIN, type LocalWorkspace, type RemoteWorkspace } from './workspace-registry';
+import { capabilitiesFor } from './capabilities';
 import { dataDirectory } from './storage';
 import corePackage from '../../package.json';
 import appPackage from '../package.json';
@@ -34,6 +35,25 @@ import { mountInstanceSettings, type InstancePanel } from './instance/instance-s
 import { welcomePageId, welcomeRightsPageId } from './welcome-seed';
 
 export type Appearance = 'dark' | 'light' | 'auto';
+
+
+/** Le coffre git d'un espace local, tel que le panneau des reglages le voit. */
+function vaultSettingsFor(workspace: LocalWorkspace) {
+  const scope = workspace.id === 'default' ? {} : { workspace: workspace.id };
+  const bridge = () => (window as { __TAURI_INTERNALS__?: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> } }).__TAURI_INTERNALS__;
+  return {
+    async readRemote() {
+      return (await bridge()?.invoke('vault_remote', scope) ?? null) as string | null;
+    },
+    async setRemote(url: string, token: string) {
+      await bridge()?.invoke('vault_init', scope);
+      await bridge()?.invoke('vault_set_remote', { url, token, ...scope });
+    },
+    async sync() {
+      return (await bridge()?.invoke('vault_sync', scope)) as { pulled: number; pushed: number; merged: boolean };
+    },
+  };
+}
 
 const KEY = 'blok:desktop:appearance';
 const CORE_VERSION = corePackage.version;
@@ -331,7 +351,9 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
   };
   const destinationsItems = () => [
       {name: 'library', icon: IconLibrary20, title: shellText("Bibliothèque"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-library', {bubbles:true}))},
-      {name: 'calendar', icon: IconCalendar20, title: shellText("Calendrier"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-agenda', {bubbles:true}))},
+      ...(capabilitiesFor(currentWorkspace).getSnapshot().calendar
+        ? [{name: 'calendar', icon: IconCalendar20, title: shellText("Calendrier"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-agenda', {bubbles:true}))}]
+        : []),
       ...(currentWorkspace.kind === 'remote' ? [{name: 'trash', icon: IconTrash20, title: shellText("Corbeille"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-trash', {bubbles:true}))}] : []),
     ];
   const openFooterPopup = (trigger: HTMLButtonElement): void => {
@@ -395,10 +417,11 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
         closeMenu();
         if (workspaceKey(ref) !== workspaceKey(currentWorkspace)) footer.dispatchEvent(new CustomEvent('blok:desktop-select-workspace', {bubbles:true, detail:ref}));
       },
-      createLocal:() => {
+      // Sans espaces locaux, il n'y a rien à créer : l'entrée disparaît.
+      ...(capabilitiesFor(currentWorkspace).getSnapshot()['local-workspace'] ? {createLocal:() => {
         closeMenu();
         openLocalWorkspaceDialog(name => footer.dispatchEvent(new CustomEvent('blok:desktop-select-workspace', {bubbles:true, detail:createLocalWorkspace(name)})));
-      },
+      }} : {}),
     };
     reactSurface = mountFooterSurface(options.footerHost, {
       name: currentWorkspace.name, icon: currentWorkspace.icon, context, choices, helpItems, destinations: destinationsItems,
@@ -475,16 +498,19 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
       group.setAttribute('role', 'group'); group.setAttribute('aria-label', shellText("Sur cet appareil"));
       group.append(el('div', 'data-desktop-menu-group-label', shellText("Sur cet appareil")));
       for (const ref of all.filter((item) => item.kind === 'local' || item.embedded)) addChoice(ref, group);
-      const addLocal = actionButton('data-desktop-menu-new-workspace', shellText("Créer un espace local"), 'add');
-      addLocal.removeAttribute('title');
-      addLocal.setAttribute('data-desktop-menu-item', ''); addLocal.setAttribute('role', 'menuitem');
-      addLocal.addEventListener('click', () => {
-        closeMenu();
-        openLocalWorkspaceDialog((name) => {
-          footer.dispatchEvent(new CustomEvent('blok:desktop-select-workspace', {bubbles: true, detail: createLocalWorkspace(name)}));
+      if (capabilitiesFor(currentWorkspace).getSnapshot()['local-workspace']) {
+        const addLocal = actionButton('data-desktop-menu-new-workspace', shellText("Créer un espace local"), 'add');
+        addLocal.removeAttribute('title');
+        addLocal.setAttribute('data-desktop-menu-item', ''); addLocal.setAttribute('role', 'menuitem');
+        addLocal.addEventListener('click', () => {
+          closeMenu();
+          openLocalWorkspaceDialog((name) => {
+            footer.dispatchEvent(new CustomEvent('blok:desktop-select-workspace', {bubbles: true, detail: createLocalWorkspace(name)}));
+          });
         });
-      });
-      group.append(addLocal); menu.append(group);
+        group.append(addLocal);
+      }
+      menu.append(group);
     }
     if (webAccount) {
       const actions = el('div', 'data-desktop-menu-group');
@@ -827,6 +853,10 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
     } else if (panel === 'preferences') {
       ui.choices.push(mountSettingsPanel(content, {
         kind: 'preferences', appearance: readAppearance(), onLanguageChange: options.onLanguageChange,
+        capabilities: capabilitiesFor(currentWorkspace),
+        // Un espace distant n'a pas de dossier a versionner : son historique
+        // vit sur son serveur, pas dans un depot git local.
+        ...(currentWorkspace.kind === 'local' && native ? { vault: vaultSettingsFor(currentWorkspace) } : {}),
         readDirectory: native && currentWorkspace.kind === 'local' ? () => dataDirectory(currentWorkspace) : undefined,
         onAppearanceChange(mode) {
           localStorage.setItem(KEY, mode);

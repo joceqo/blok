@@ -1,3 +1,4 @@
+mod vault;
 mod speech;
 mod workspace_export;
 mod system_notifications;
@@ -28,13 +29,32 @@ struct AgentRun {
 #[derive(Default)]
 struct AgentRuns(Arc<Mutex<HashMap<String, Arc<AgentRun>>>>);
 
-fn workspace_file(app: &tauri::AppHandle, name: &str, workspace: Option<&str>) -> Result<PathBuf, String> {
+/// Les extensions qu'un fichier d'espace peut porter.
+///
+/// `md` est celle d'une page dans un coffre git : son diff se lit. `json`
+/// reste celle de l'index et des pages d'avant la migration. Une liste
+/// fermee, parce que le nom vient de la vue et finit dans un chemin.
+fn workspace_extension(wanted: Option<&str>) -> Result<&'static str, String> {
+    match wanted {
+        None | Some("json") => Ok("json"),
+        Some("md") => Ok("md"),
+        _ => Err("Invalid file extension".into()),
+    }
+}
+
+fn workspace_file(
+    app: &tauri::AppHandle,
+    name: &str,
+    workspace: Option<&str>,
+    extension: Option<&str>,
+) -> Result<PathBuf, String> {
     if !name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-') || name.is_empty() {
         return Err("Invalid document id".into());
     }
+    let suffix = workspace_extension(extension)?;
     let dir = workspace_directory(app, workspace)?;
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    Ok(dir.join(format!("{name}.json")))
+    Ok(dir.join(format!("{name}.{suffix}")))
 }
 
 /// Hands a destination to the system browser.
@@ -84,8 +104,13 @@ fn open_calendar_authorization(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn load_workspace_file(app: tauri::AppHandle, name: String, workspace: Option<String>) -> Result<Option<String>, String> {
-    let path = workspace_file(&app, &name, workspace.as_deref())?;
+fn load_workspace_file(
+    app: tauri::AppHandle,
+    name: String,
+    workspace: Option<String>,
+    extension: Option<String>,
+) -> Result<Option<String>, String> {
+    let path = workspace_file(&app, &name, workspace.as_deref(), extension.as_deref())?;
     match std::fs::read_to_string(path) {
         Ok(data) => Ok(Some(data)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -102,9 +127,11 @@ fn save_workspace_file(
     data: String,
     expected: Option<String>,
     workspace: Option<String>,
+    extension: Option<String>,
 ) -> Result<(), String> {
     let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
-    let path = workspace_file(&app, &name, workspace.as_deref())?;
+    let suffix = workspace_extension(extension.as_deref())?;
+    let path = workspace_file(&app, &name, workspace.as_deref(), extension.as_deref())?;
     // `expected` is the fingerprint the window saw when it read the file. When it no
     // longer matches, something else wrote in between — an agent over MCP, another
     // window, a sync tool — and overwriting would destroy that work without a word.
@@ -114,7 +141,7 @@ fn save_workspace_file(
             return Err("stale workspace file".into());
         }
     }
-    let temp = path.with_extension("json.tmp");
+    let temp = path.with_extension(format!("{suffix}.tmp"));
     std::fs::write(&temp, data).map_err(|error| error.to_string())?;
     std::fs::rename(temp, path).map_err(|error| error.to_string())
 }
@@ -137,9 +164,202 @@ fn workspace_directory(app: &tauri::AppHandle, workspace: Option<&str>) -> Resul
     Ok(dir)
 }
 
+/// Efface un fichier d'espace. Sert a retirer le `.json` d'une page une fois
+/// qu'elle est ecrite en `.md` : les garder tous les deux versionnerait le
+/// meme texte en double, et personne ne saurait lequel fait foi.
+#[tauri::command]
+fn delete_workspace_file(
+    app: tauri::AppHandle,
+    name: String,
+    workspace: Option<String>,
+    extension: Option<String>,
+) -> Result<(), String> {
+    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
+    let path = workspace_file(&app, &name, workspace.as_deref(), extension.as_deref())?;
+    match std::fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        // Deja parti : c'est le resultat voulu.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 #[tauri::command]
 fn workspace_data_directory(app: tauri::AppHandle, workspace: Option<String>) -> Result<String, String> {
     Ok(workspace_directory(&app, workspace.as_deref())?.to_string_lossy().into_owned())
+}
+
+/// L'historique d'un espace local vit dans son propre dossier.
+#[tauri::command]
+fn vault_init(app: tauri::AppHandle, workspace: Option<String>) -> Result<bool, String> {
+    vault::init(&workspace_directory(&app, workspace.as_deref())?)
+}
+
+/// Enregistre l'etat de l'espace. Rend `None` quand rien n'a bouge, pour qu'un
+/// depot ne se remplisse pas de commits vides.
+#[tauri::command]
+fn vault_commit(
+    app: tauri::AppHandle,
+    message: String,
+    workspace: Option<String>,
+) -> Result<Option<String>, String> {
+    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
+    vault::commit(&workspace_directory(&app, workspace.as_deref())?, &message)
+}
+
+/// Le jeton d'un coffre, au trousseau du systeme.
+///
+/// Jamais dans l'URL du distant : elle part dans `.git/config`, en clair, et
+/// repart dans toute copie du dossier.
+fn vault_credential(workspace: Option<&str>) -> Result<keyring::Entry, String> {
+    let key = format!("vault/{}", workspace.unwrap_or("default"));
+    keyring::Entry::new("dev.notiooon.blok.vault", &key).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn vault_set_remote(
+    app: tauri::AppHandle,
+    url: String,
+    token: Option<String>,
+    workspace: Option<String>,
+) -> Result<(), String> {
+    vault::set_remote(&workspace_directory(&app, workspace.as_deref())?, &url)?;
+    let entry = vault_credential(workspace.as_deref())?;
+    match token {
+        Some(secret) if !secret.is_empty() => entry.set_password(&secret).map_err(|e| e.to_string()),
+        // Un jeton vide efface celui d'avant plutot que de le laisser trainer.
+        _ => match entry.delete_credential() {
+            Ok(()) => Ok(()),
+            Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        },
+    }
+}
+
+#[tauri::command]
+fn vault_remote(app: tauri::AppHandle, workspace: Option<String>) -> Result<Option<String>, String> {
+    vault::remote_url(&workspace_directory(&app, workspace.as_deref())?)
+}
+
+/// Recoit puis envoie. Le jeton sort du trousseau au dernier moment et n'est
+/// jamais rendu a la vue.
+#[tauri::command]
+fn vault_sync(app: tauri::AppHandle, workspace: Option<String>) -> Result<vault::SyncReport, String> {
+    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
+    let token = vault_credential(workspace.as_deref())
+        .ok()
+        .and_then(|entry| entry.get_password().ok());
+    vault::sync(&workspace_directory(&app, workspace.as_deref())?, token)
+}
+
+#[tauri::command]
+fn vault_log(
+    app: tauri::AppHandle,
+    limit: Option<usize>,
+    workspace: Option<String>,
+) -> Result<Vec<vault::VaultCommit>, String> {
+    vault::log(&workspace_directory(&app, workspace.as_deref())?, limit.unwrap_or(50).min(500))
+}
+
+/// Remet l'espace dans l'etat d'un commit. Le travail en cours est enregistre
+/// avant, pour qu'un retour en arriere ne fasse jamais perdre une page.
+#[tauri::command]
+fn vault_restore(
+    app: tauri::AppHandle,
+    commit: String,
+    workspace: Option<String>,
+) -> Result<(), String> {
+    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
+    vault::restore(&workspace_directory(&app, workspace.as_deref())?, &commit)
+}
+
+/// Les extensions qu'un magasin d'images peut porter. Le nom finit dans un
+/// chemin : une liste blanche, jamais ce que le client propose.
+fn asset_extension(mime: &str) -> Option<&'static str> {
+    match mime.to_ascii_lowercase().as_str() {
+        "image/png" => Some("png"),
+        "image/jpeg" => Some("jpg"),
+        "image/gif" => Some("gif"),
+        "image/webp" => Some("webp"),
+        "image/avif" => Some("avif"),
+        "image/svg+xml" => Some("svg"),
+        _ => None,
+    }
+}
+
+/// Range une image sous le nom de son empreinte et rend ce nom.
+///
+/// Écrite une fois, jamais réécrite : deux pages qui portent la même image
+/// partagent le fichier, et un dépôt git n'en garde qu'une copie pour toute
+/// son histoire. Le fichier existant est laissé tel quel — même empreinte,
+/// même contenu, et le réécrire ne ferait que risquer de l'abîmer.
+/// Range les octets d'une image dans `directory` et rend leur nom.
+///
+/// Separe de la commande pour etre eprouvable sur un vrai dossier, sans Tauri.
+fn write_asset(directory: &std::path::Path, data: &str, mime: &str) -> Result<String, String> {
+    let extension = asset_extension(mime).ok_or("Unsupported asset type")?;
+    let bytes = {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        STANDARD.decode(data.as_bytes()).map_err(|_| "Invalid base64")?
+    };
+    if bytes.is_empty() {
+        return Err("Empty asset".into());
+    }
+    let name = format!("{}.{}", sha256_hex(&bytes), extension);
+
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+    let path = directory.join(&name);
+    // Meme empreinte, memes octets : reecrire ne ferait que risquer d'abimer
+    // un fichier qu'une autre page partage peut-etre deja.
+    if path.exists() {
+        return Ok(name);
+    }
+    // Ecrire puis renommer : une fenetre qui lit pendant l'ecriture ne voit
+    // jamais un fichier a moitie la.
+    let temp = path.with_extension(format!("{extension}.tmp"));
+    std::fs::write(&temp, &bytes).map_err(|error| error.to_string())?;
+    std::fs::rename(temp, path).map_err(|error| error.to_string())?;
+    Ok(name)
+}
+
+#[tauri::command]
+fn save_workspace_asset(
+    app: tauri::AppHandle,
+    data: String,
+    mime: String,
+    workspace: Option<String>,
+) -> Result<String, String> {
+    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
+    let directory = workspace_directory(&app, workspace.as_deref())?.join("assets");
+    write_asset(&directory, &data, &mime)
+}
+
+/// Le chemin d'une image rangée, pour que la vue la montre sans la recharger
+/// en mémoire. Le nom doit être celui que ce magasin a fabriqué.
+/// Un nom que ce magasin a lui-meme fabrique. Le nom finit dans un chemin de
+/// fichier, donc tout ce qui sort du gabarit est refuse plutot qu'assaini.
+fn is_asset_name(name: &str) -> bool {
+    let Some((digest, extension)) = name.split_once('.') else { return false };
+    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+        return false;
+    }
+    matches!(extension, "png" | "jpg" | "gif" | "webp" | "avif" | "svg")
+}
+
+#[tauri::command]
+fn workspace_asset_path(
+    app: tauri::AppHandle,
+    name: String,
+    workspace: Option<String>,
+) -> Result<String, String> {
+    if !is_asset_name(&name) {
+        return Err("Invalid asset name".into());
+    }
+    let path = workspace_directory(&app, workspace.as_deref())?.join("assets").join(&name);
+    if !path.exists() {
+        return Err("Unknown asset".into());
+    }
+    Ok(path.to_string_lossy().into_owned())
 }
 
 fn cloud_credential(server: &str, account: Option<&str>) -> Result<keyring::Entry, String> {
@@ -751,7 +971,58 @@ pub fn run() {
         if let Err(e)=local_mcp::serve() {eprintln!("{e}");std::process::exit(1);}
         return;
     }
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default()
+        // La vue charge `blok-asset://localhost/<nom>` comme n'importe quelle
+        // image. Rien a resoudre en JS : aucun hook n'existe pour la source
+        // d'un bloc image, et une URL de fichier absolue ne survivrait pas au
+        // passage d'une machine a l'autre, donc ni a git.
+        .register_uri_scheme_protocol("blok-asset", |ctx, request| {
+            let name = request
+                .uri()
+                .path()
+                .trim_start_matches('/')
+                .to_string();
+            let not_found = || {
+                tauri::http::Response::builder()
+                    .status(404)
+                    .body(Vec::new())
+                    .expect("reponse 404")
+            };
+            if !is_asset_name(&name) {
+                return not_found();
+            }
+            let Ok(base) = ctx.app_handle().path().app_data_dir() else {
+                return not_found();
+            };
+            // Le nom est l'empreinte du contenu : le meme fichier d'un espace
+            // a l'autre, donc le premier trouve est le bon.
+            let mut candidates = vec![base.join("workspace").join("assets").join(&name)];
+            if let Ok(entries) = std::fs::read_dir(base.join("workspaces")) {
+                for entry in entries.flatten() {
+                    candidates.push(entry.path().join("assets").join(&name));
+                }
+            }
+            for path in candidates {
+                if let Ok(bytes) = std::fs::read(&path) {
+                    let mime = match name.rsplit('.').next() {
+                        Some("png") => "image/png",
+                        Some("jpg") => "image/jpeg",
+                        Some("gif") => "image/gif",
+                        Some("webp") => "image/webp",
+                        Some("avif") => "image/avif",
+                        Some("svg") => "image/svg+xml",
+                        _ => "application/octet-stream",
+                    };
+                    return tauri::http::Response::builder()
+                        .header("Content-Type", mime)
+                        // Immuable : le nom est l'empreinte, le contenu ne change jamais.
+                        .header("Cache-Control", "public, max-age=31536000, immutable")
+                        .body(bytes)
+                        .expect("reponse image");
+                }
+            }
+            not_found()
+        });
     #[cfg(target_os = "macos")]
     let builder = builder.append_invoke_initialization_script(include_str!("inspect_shortcut.js"));
     builder
@@ -792,7 +1063,7 @@ pub fn run() {
                 let _ = window.eval(script);
             }
         })
-        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
+        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, save_workspace_asset, workspace_asset_path, delete_workspace_file, vault_init, vault_commit, vault_log, vault_restore, vault_set_remote, vault_remote, vault_sync, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
@@ -846,5 +1117,132 @@ mod agent_failure_tests {
     fn stays_silent_when_the_complaint_says_nothing_it_knows() {
         assert_eq!(explain_agent_failure("some unrelated warning"), None);
         assert_eq!(explain_agent_failure(""), None);
+    }
+}
+
+
+#[cfg(test)]
+mod workspace_asset_tests {
+    use super::{asset_extension, is_asset_name, sha256_hex, write_asset};
+
+    /// Un dossier bien a ce test, efface a la fin.
+    struct TempDir(std::path::PathBuf);
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            let mut path = std::env::temp_dir();
+            path.push(format!("blok-asset-test-{label}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            Self(path)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    // Un vrai octet, un vrai fichier : c'est ce que `cargo check` ne dit pas.
+    #[test]
+    fn writes_the_bytes_under_their_own_digest() {
+        let dir = TempDir::new("writes");
+        // "hello" en base64.
+        let name = write_asset(&dir.0, "aGVsbG8=", "image/png").expect("ecriture");
+        assert_eq!(name, format!("{}.png", sha256_hex(b"hello")));
+        let written = std::fs::read(dir.0.join(&name)).expect("relecture");
+        assert_eq!(written, b"hello");
+    }
+
+    // La meme image collee dans deux pages n'occupe qu'un fichier, et git n'en
+    // garde qu'une copie pour toute son histoire.
+    #[test]
+    fn writes_the_same_picture_only_once() {
+        let dir = TempDir::new("dedup");
+        let first = write_asset(&dir.0, "aGVsbG8=", "image/png").expect("premiere");
+        let second = write_asset(&dir.0, "aGVsbG8=", "image/png").expect("seconde");
+        assert_eq!(first, second);
+        let count = std::fs::read_dir(&dir.0).expect("lecture").count();
+        assert_eq!(count, 1, "un seul fichier pour deux ecritures");
+    }
+
+    // Deux images differentes ne doivent jamais se marcher dessus.
+    #[test]
+    fn keeps_two_different_pictures_apart() {
+        let dir = TempDir::new("distinct");
+        let a = write_asset(&dir.0, "aGVsbG8=", "image/png").expect("a");
+        let b = write_asset(&dir.0, "d29ybGQ=", "image/png").expect("b");
+        assert_ne!(a, b);
+        assert_eq!(std::fs::read(dir.0.join(&b)).expect("relecture"), b"world");
+    }
+
+    // Rien ne doit rester a moitie ecrit a cote du fichier final.
+    #[test]
+    fn leaves_no_temporary_file_behind() {
+        let dir = TempDir::new("temp");
+        write_asset(&dir.0, "aGVsbG8=", "image/png").expect("ecriture");
+        let leftovers: Vec<_> = std::fs::read_dir(&dir.0)
+            .expect("lecture")
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "un .tmp est reste");
+    }
+
+    #[test]
+    fn refuses_to_write_what_it_cannot_name() {
+        let dir = TempDir::new("refuse");
+        assert!(write_asset(&dir.0, "aGVsbG8=", "application/x-msdownload").is_err());
+        assert!(write_asset(&dir.0, "", "image/png").is_err());
+        assert!(write_asset(&dir.0, "pas du base64 !", "image/png").is_err());
+        assert!(!dir.0.exists() || std::fs::read_dir(&dir.0).expect("lecture").count() == 0);
+    }
+
+    #[test]
+    fn names_only_the_types_a_page_holds() {
+        assert_eq!(asset_extension("image/png"), Some("png"));
+        assert_eq!(asset_extension("IMAGE/JPEG"), Some("jpg"));
+        assert_eq!(asset_extension("image/svg+xml"), Some("svg"));
+    }
+
+    // Une liste blanche, pas une deduction : un type invente ecrirait un
+    // fichier dont l'extension viendrait d'un texte recu de l'exterieur.
+    #[test]
+    fn refuses_a_type_it_does_not_know() {
+        assert_eq!(asset_extension("application/x-msdownload"), None);
+        assert_eq!(asset_extension("text/html"), None);
+        assert_eq!(asset_extension(""), None);
+    }
+
+    #[test]
+    fn accepts_a_name_it_made_itself() {
+        let name = format!("{}.png", "a".repeat(64));
+        assert!(is_asset_name(&name));
+    }
+
+    // Le nom finit dans un chemin : tout ce qui pourrait designer un autre
+    // fichier que le sien est refuse.
+    #[test]
+    fn refuses_anything_that_could_point_elsewhere() {
+        for name in [
+            "../secret.png",
+            "a/b.png",
+            &format!("{}.png", "a".repeat(63)),
+            &format!("{}.exe", "a".repeat(64)),
+            &format!("{}.png", "A".repeat(64)),
+            &"a".repeat(64),
+            "",
+            ".png",
+        ] {
+            assert!(!is_asset_name(name), "{name} aurait du etre refuse");
+        }
+    }
+
+    // Le nom vient du contenu : deux pages qui collent la meme image
+    // partagent le fichier, et git n'en garde qu'une copie.
+    #[test]
+    fn the_same_bytes_always_make_the_same_name() {
+        assert_eq!(sha256_hex(b"hello"), sha256_hex(b"hello"));
+        assert_ne!(sha256_hex(b"hello"), sha256_hex(b"hellp"));
+        assert_eq!(sha256_hex(b"hello").len(), 64);
+        assert!(is_asset_name(&format!("{}.png", sha256_hex(b"hello"))));
     }
 }

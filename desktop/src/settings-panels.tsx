@@ -8,6 +8,8 @@ import { Avatar, Choice, Feedback, SwitchRow, TextField } from './components';
 import {getTimeFormatter, readAutoTimeZone, readChatNewline, readChosenTimeZone, readContrast, readTimeFormat, readTimeZone, setAutoTimeZone, setChatNewline, setContrast, setTimeFormat, setTimeZone, subscribeDisplayPreferences, type Contrast, type TimeFormat} from './display-preferences';
 import {getTimeZoneOptions} from './calendarcn/lib/time-zones';
 import {TeamspaceIconPicker} from './cloud/teamspace-icon';
+import {userCapabilities, wiredCapabilities, capabilityLabels, type CapabilityPreferences} from '../../src/shell/capabilities';
+import {describeSync, validateRemoteUrl} from './vault-settings';
 import {WorkspaceExportSettings} from './workspace-export-settings';
 import type {ExportWorkspace} from './workspace-export';
 import './settings-panels.css';
@@ -18,7 +20,17 @@ type Preferences = {
   onAppearanceChange(mode: Appearance): void;
   onLanguageChange?: (locale: SupportedLocale) => Promise<void>;
   readDirectory?: () => Promise<string>;
+  /** Absent là où rien n'est désactivable : un build qui porte déjà tout. */
+  capabilities?: CapabilityPreferences;
+  /** Absent hors d'un espace local : il n'y a pas de dossier à versionner. */
+  vault?: VaultSettings;
 };
+
+export interface VaultSettings {
+  readRemote(): Promise<string | null>;
+  setRemote(url: string, token: string): Promise<void>;
+  sync(): Promise<{pulled: number; pushed: number; merged: boolean}>;
+}
 
 type General = {
   kind: 'general';
@@ -133,7 +145,95 @@ const TimeZonePreference = () => {
   </>;
 };
 
-function PreferencesPanel({appearance, onAppearanceChange, readDirectory, onLanguageChange}: Preferences) {
+/**
+ * Ce que cet espace garde allumé. Une capacité que le build a laissée dehors
+ * n'a pas de ligne ici : il n'y aurait rien à rallumer.
+ */
+function CapabilitiesSection({capabilities}: {capabilities: CapabilityPreferences}) {
+  const state = useSyncExternalStore(capabilities.subscribe, capabilities.getSnapshot);
+  const available = userCapabilities.filter((name) => wiredCapabilities.includes(name) && capabilities.ceiling[name]);
+  if (available.length === 0) return null;
+  return <Section title={shellText("Fonctionnalités")}>
+    {available.map((name) => <SwitchRow key={name} settingId={`capability-${name}`}
+      label={shellText(capabilityLabels[name].label)} help={shellText(capabilityLabels[name].help)}
+      checked={state[name]} onChange={(value) => capabilities.set(name, value)}/>)}
+  </Section>;
+}
+
+
+/**
+ * Le coffre git de cet espace : où il est copié, et avec quel jeton.
+ *
+ * Le jeton part au trousseau du système et n'en ressort jamais vers ici — le
+ * champ reste vide à la réouverture, et une adresse qui en contient un est
+ * refusée : elle irait en clair dans .git/config, et repartirait avec toute
+ * copie du dossier.
+ */
+function VaultSection({vault}: {vault: VaultSettings}) {
+  const [url, setUrl] = useState('');
+  const [token, setToken] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    vault.readRemote().then((value) => { if (alive) setUrl(value ?? ''); }, () => undefined);
+    return () => { alive = false; };
+  }, [vault]);
+
+  async function save() {
+    const refused = validateRemoteUrl(url);
+    if (refused) { setNotice(refused); return; }
+    setBusy(true);
+    try {
+      await vault.setRemote(url.trim(), token);
+      setToken('');
+      setNotice(shellText("Dépôt enregistré."));
+    } catch (reason) {
+      setNotice(reason instanceof Error ? reason.message : String(reason));
+    } finally { setBusy(false); }
+  }
+
+  async function syncNow() {
+    setBusy(true);
+    try {
+      setNotice(describeSync(await vault.sync()));
+    } catch (reason) {
+      setNotice(reason instanceof Error ? reason.message : String(reason));
+    } finally { setBusy(false); }
+  }
+
+  return <Section title={shellText("Coffre git")}>
+    <p className="settings-panel-note">{shellText("Gardez l’historique de cet espace dans un dépôt git, et copiez-le sur GitHub ou GitLab.")}</p>
+    <div className="settings-panel-row">
+      <div className="settings-panel-label">
+        <strong>{shellText("Adresse du dépôt")}</strong>
+        <small>{shellText("L’adresse https du dépôt, sans jeton dedans.")}</small>
+      </div>
+      <TextField data-setting="vault-url" value={url} placeholder="https://github.com/vous/coffre.git"
+        onChange={(event) => setUrl(event.target.value)} aria-label={shellText("Adresse du dépôt")}/>
+    </div>
+    <div className="settings-panel-row">
+      <div className="settings-panel-label">
+        <strong>{shellText("Jeton d’accès")}</strong>
+        <small>{shellText("Rangé dans le trousseau de cet appareil. Laissez vide pour garder celui déjà enregistré.")}</small>
+      </div>
+      <TextField data-setting="vault-token" type="password" value={token} autoComplete="off"
+        onChange={(event) => setToken(event.target.value)} aria-label={shellText("Jeton d’accès")}/>
+    </div>
+    <div className="settings-panel-row">
+      <button type="button" data-setting="vault-save" disabled={busy} onClick={() => { void save(); }}>
+        {shellText("Enregistrer le dépôt")}
+      </button>
+      <button type="button" data-setting="vault-sync" disabled={busy} onClick={() => { void syncNow(); }}>
+        {shellText("Synchroniser maintenant")}
+      </button>
+    </div>
+    <Feedback>{notice}</Feedback>
+  </Section>;
+}
+
+function PreferencesPanel({appearance, onAppearanceChange, readDirectory, onLanguageChange, capabilities, vault}: Preferences) {
   const contrast = useSyncExternalStore(subscribeDisplayPreferences, readContrast);
   const newline = useSyncExternalStore(subscribeDisplayPreferences, readChatNewline);
   const timeFormat = useSyncExternalStore(subscribeDisplayPreferences, readTimeFormat);
@@ -156,6 +256,8 @@ function PreferencesPanel({appearance, onAppearanceChange, readDirectory, onLang
         help={shellText("Dans les conversations avec l’assistant, utilisez Cmd ou Ctrl + Entrée pour envoyer le message.")}
         checked={newline} onChange={setChatNewline}/>
     </Section>
+    {capabilities && <CapabilitiesSection capabilities={capabilities}/>}
+    {vault && <VaultSection vault={vault}/>}
     <Section title={shellText("Langue et heure")}>
       <LanguagePreference onChange={onLanguageChange}/>
       <div className="settings-panel-row">

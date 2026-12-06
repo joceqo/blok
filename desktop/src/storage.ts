@@ -44,31 +44,60 @@ async function fingerprint(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/**
+ * L'extension d'un fichier d'espace. `md` est celle d'une page dans un coffre
+ * git — son diff se lit ; `json` reste celle de l'index et des pages d'avant.
+ */
+export type FileKind = 'json' | 'md';
+
+const storageKey = (name: string, workspace: WorkspaceRef, kind: FileKind): string => {
+  const base = workspace.id === 'default' ? `blok:workspace:${name}` : `blok:workspace:${workspace.id}:${name}`;
+  return kind === 'json' ? base : `${base}.${kind}`;
+};
+
 // Previews must not advance an editor's optimistic-concurrency fingerprint.
-export async function peekFile(name: string, workspace: WorkspaceRef): Promise<string | null> {
+export async function peekFile(name: string, workspace: WorkspaceRef, kind: FileKind = 'json'): Promise<string | null> {
   if (workspace.kind !== 'local') throw new Error('Remote documents require collaboration; local storage is forbidden');
   const scope = workspace.id === 'default' ? {} : { workspace: workspace.id };
   const bridge = native();
-  if (bridge) return await bridge.invoke('load_workspace_file', {name, ...scope}) as string | null;
-  return localStorage.getItem(workspace.id === 'default' ? `blok:workspace:${name}` : `blok:workspace:${workspace.id}:${name}`);
+  if (bridge) return await bridge.invoke('load_workspace_file', {name, ...scope, ...(kind === 'json' ? {} : {extension: kind})}) as string | null;
+  return localStorage.getItem(storageKey(name, workspace, kind));
 }
 
-export async function readFile(name: string, workspace: WorkspaceRef = activeWorkspace()): Promise<string | null> {
-  const data = await peekFile(name, workspace);
-  if (native()) seen.set(`${workspace.id}:${name}`, await fingerprint(data ?? ''));
+export async function readFile(name: string, workspace: WorkspaceRef = activeWorkspace(), kind: FileKind = 'json'): Promise<string | null> {
+  const data = await peekFile(name, workspace, kind);
+  if (native()) seen.set(`${workspace.id}:${name}.${kind}`, await fingerprint(data ?? ''));
   return data;
 }
 
-export async function writeFile(name: string, data: string, workspace: WorkspaceRef = activeWorkspace()): Promise<void> {
+/**
+ * Efface un fichier d'espace. Sert a retirer le `.json` d'une page une fois
+ * qu'elle est ecrite en `.md` : garder les deux versionnerait le meme texte en
+ * double, et personne ne saurait lequel fait foi.
+ */
+export async function removeFile(name: string, workspace: WorkspaceRef = activeWorkspace(), kind: FileKind = 'json'): Promise<void> {
   if (workspace.kind !== 'local') throw new Error('Remote documents require collaboration; local storage is forbidden');
   const scope = workspace.id === 'default' ? {} : { workspace: workspace.id };
-  const key = `${workspace.id}:${name}`;
+  seen.delete(`${workspace.id}:${name}.${kind}`);
+  const bridge = native();
+  if (bridge) {
+    await bridge.invoke('delete_workspace_file', { name, ...scope, ...(kind === 'json' ? {} : { extension: kind }) });
+    return;
+  }
+  localStorage.removeItem(storageKey(name, workspace, kind));
+}
+
+export async function writeFile(name: string, data: string, workspace: WorkspaceRef = activeWorkspace(), kind: FileKind = 'json'): Promise<void> {
+  if (workspace.kind !== 'local') throw new Error('Remote documents require collaboration; local storage is forbidden');
+  const scope = workspace.id === 'default' ? {} : { workspace: workspace.id };
+  const extension = kind === 'json' ? {} : { extension: kind };
+  const key = `${workspace.id}:${name}.${kind}`;
   const bridge = native();
   if (bridge) {
     // A file this window never read carries no fingerprint, so creating one still works.
     const expected = seen.get(key);
     try {
-      await bridge.invoke('save_workspace_file', expected === undefined ? { name, data, ...scope } : { name, data, expected, ...scope });
+      await bridge.invoke('save_workspace_file', expected === undefined ? { name, data, ...scope, ...extension } : { name, data, expected, ...scope, ...extension });
     } catch (error) {
       if (String((error as Error)?.message ?? error).includes('stale')) throw new StaleFileError(name);
       throw error;
@@ -76,7 +105,7 @@ export async function writeFile(name: string, data: string, workspace: Workspace
     seen.set(key, await fingerprint(data));
     return;
   }
-  localStorage.setItem(workspace.id === 'default' ? `blok:workspace:${name}` : `blok:workspace:${workspace.id}:${name}`, data);
+  localStorage.setItem(storageKey(name, workspace, kind), data);
 }
 
 export async function dataDirectory(workspace: WorkspaceRef = activeWorkspace()): Promise<string> {

@@ -20,7 +20,8 @@ export interface FooterChoices {
   invite?: () => void;
   connect(): void;
   select(workspace: WorkspaceRef): void;
-  createLocal(): void;
+  /** Absent là où les espaces locaux ne sont pas là : rien à créer. */
+  createLocal?(): void;
   createRemote(): void;
   logout(): void;
 }
@@ -148,14 +149,16 @@ export const WorkspaceChoices = ({ choices, allowCreation }: WorkspaceChoicesPro
           <DropdownMenuRadioGroup value={workspaceKey(current)}>
             {list(locals)}
           </DropdownMenuRadioGroup>
-          <DropdownMenuItem
-            data-desktop-menu-new-workspace=""
-            data-desktop-menu-item=""
-            onClick={choices.createLocal}
-          >
-            <FooterIcon name="add" />
-            {shellText("Créer un espace local")}
-          </DropdownMenuItem>
+          {choices.createLocal && (
+            <DropdownMenuItem
+              data-desktop-menu-new-workspace=""
+              data-desktop-menu-item=""
+              onClick={choices.createLocal}
+            >
+              <FooterIcon name="add" />
+              {shellText("Créer un espace local")}
+            </DropdownMenuItem>
+          )}
         </fieldset>
       )}
       {webAccount && (

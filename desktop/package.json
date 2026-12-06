@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "build:embedded": "node scripts/prepare-bundled-runtime.mjs && tauri build --config src-tauri/tauri.embedded.conf.json",
+    "build:cloud": "VITE_BLOK_WITHOUT=local-workspace npm run build:embedded",
     "preview": "vite preview",
     "tauri": "tauri",
     "test": "vitest run",

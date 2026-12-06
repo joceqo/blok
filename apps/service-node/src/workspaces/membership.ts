@@ -41,6 +41,8 @@ export interface WorkspaceRow {
   slug: string;
   createdAt: Date;
   role: WorkspaceRole;
+  /** Ce que l'administrateur permet ici. Des paires nom/booléen, sans liste connue du serveur. */
+  capabilities: Record<string, boolean>;
 }
 
 export async function listWorkspacesForUser(db: Database, userId: string): Promise<WorkspaceRow[]> {
@@ -50,6 +52,7 @@ export async function listWorkspacesForUser(db: Database, userId: string): Promi
       name: workspaces.name,
       slug: workspaces.slug,
       createdAt: workspaces.createdAt,
+      capabilities: workspaces.capabilities,
       role: workspaceMembers.role,
     })
     .from(workspaceMembers)
@@ -68,6 +71,7 @@ export async function listWorkspacesForUser(db: Database, userId: string): Promi
       name: row.name,
       slug: row.slug,
       createdAt: row.createdAt,
+      capabilities: row.capabilities ?? {},
       role,
     });
   }
