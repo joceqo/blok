@@ -39,6 +39,8 @@ import { nextPageIcon } from './page-icon-sync';
 import { applyFavicon, brandedTitle } from './tab-identity';
 import { describeAccessLoss } from './access-friction';
 import { activeWorkspace, selectWorkspace, workspaceKey, type WorkspaceRef } from './workspace-registry';
+import { migrateWorkspaceAssets } from './workspace-assets-migration';
+import { readFile, writeFile } from './storage';
 import { capabilitiesFor } from './capabilities';
 import { toolsFor } from '../../src/shell/capability-tools';
 import { createDesktopFooter, readAppearance } from './settings';
@@ -69,6 +71,32 @@ import type { DateDisplayChange } from '@blok/date-editor';
 // `defaultTools` is paragraph, header and list — block tools only. The inline
 // tools live in `allTools`, and without them the selection toolbar holds
 // nothing but the two entries core supplies by itself.
+
+/**
+ * Sort les images d'un espace local de son JSON.
+ *
+ * Relu a chaque ouverture, sans marqueur : un espace restaure depuis une
+ * sauvegarde ou importe arrive plein de data URL, et un marqueur pose au
+ * premier demarrage l'aurait condamne a ne jamais etre migre. Le balayage ne
+ * lit que du texte et ne reecrit que les pages qui portent une image, et il
+ * tourne hors du chemin d'ouverture.
+ */
+async function migrateLocalAssets(
+  ref: WorkspaceRef,
+  pageIds: string[],
+  store: (dataUrl: string) => Promise<string>,
+): Promise<void> {
+  try {
+    const report = await migrateWorkspaceAssets({
+      pageIds: () => Promise.resolve(pageIds),
+      read: (id) => readFile(id, ref),
+      write: (id, data) => writeFile(id, data, ref),
+      store,
+    });
+    if (report.moved > 0) console.info('[blok] images sorties du JSON', report);
+  } catch { /* Une migration ratee ne doit pas empecher l'espace de s'ouvrir. */ }
+}
+
 const desktopTools = {
   ...allTools,
   whiteboardPlacement: whiteboardPlacementTune,
@@ -1845,6 +1873,16 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     async start() {
       try {
         const loaded = adoptIndex(await repository.loadIndex());
+        // Les espaces d'avant portent leurs images en base64 dans le JSON de
+        // leurs pages. Sorties en fichiers une fois pour toutes, avant qu'un
+        // depot git ne les voie : son historique ne s'allege jamais ensuite.
+        // Attendu, pas lance en fond : l'editeur tient le document en memoire
+        // des qu'il l'ouvre et le reecrit a la premiere frappe. Une migration
+        // qui finit apres serait effacee par cette sauvegarde, et l'image
+        // reviendrait en base64 dans le JSON.
+        if (ref.kind === 'local') {
+          await migrateLocalAssets(ref, loaded.pages.map(page => page.id), repository.uploadImage);
+        }
         refreshDateTitles();
         ws.frame.setPages(withSections(loaded.pages), '');
         onRoute();

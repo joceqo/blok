@@ -162,14 +162,11 @@ fn asset_extension(mime: &str) -> Option<&'static str> {
 /// partagent le fichier, et un dépôt git n'en garde qu'une copie pour toute
 /// son histoire. Le fichier existant est laissé tel quel — même empreinte,
 /// même contenu, et le réécrire ne ferait que risquer de l'abîmer.
-#[tauri::command]
-fn save_workspace_asset(
-    app: tauri::AppHandle,
-    data: String,
-    mime: String,
-    workspace: Option<String>,
-) -> Result<String, String> {
-    let extension = asset_extension(&mime).ok_or("Unsupported asset type")?;
+/// Range les octets d'une image dans `directory` et rend leur nom.
+///
+/// Separe de la commande pour etre eprouvable sur un vrai dossier, sans Tauri.
+fn write_asset(directory: &std::path::Path, data: &str, mime: &str) -> Result<String, String> {
+    let extension = asset_extension(mime).ok_or("Unsupported asset type")?;
     let bytes = {
         use base64::{engine::general_purpose::STANDARD, Engine};
         STANDARD.decode(data.as_bytes()).map_err(|_| "Invalid base64")?
@@ -179,19 +176,31 @@ fn save_workspace_asset(
     }
     let name = format!("{}.{}", sha256_hex(&bytes), extension);
 
-    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
-    let directory = workspace_directory(&app, workspace.as_deref())?.join("assets");
-    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(directory).map_err(|error| error.to_string())?;
     let path = directory.join(&name);
+    // Meme empreinte, memes octets : reecrire ne ferait que risquer d'abimer
+    // un fichier qu'une autre page partage peut-etre deja.
     if path.exists() {
         return Ok(name);
     }
-    // Écrire puis renommer : une fenêtre qui lit pendant l'écriture ne voit
-    // jamais un fichier à moitié là.
+    // Ecrire puis renommer : une fenetre qui lit pendant l'ecriture ne voit
+    // jamais un fichier a moitie la.
     let temp = path.with_extension(format!("{extension}.tmp"));
     std::fs::write(&temp, &bytes).map_err(|error| error.to_string())?;
     std::fs::rename(temp, path).map_err(|error| error.to_string())?;
     Ok(name)
+}
+
+#[tauri::command]
+fn save_workspace_asset(
+    app: tauri::AppHandle,
+    data: String,
+    mime: String,
+    workspace: Option<String>,
+) -> Result<String, String> {
+    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
+    let directory = workspace_directory(&app, workspace.as_deref())?.join("assets");
+    write_asset(&directory, &data, &mime)
 }
 
 /// Le chemin d'une image rangée, pour que la vue la montre sans la recharger
@@ -932,7 +941,78 @@ mod agent_failure_tests {
 
 #[cfg(test)]
 mod workspace_asset_tests {
-    use super::{asset_extension, is_asset_name, sha256_hex};
+    use super::{asset_extension, is_asset_name, sha256_hex, write_asset};
+
+    /// Un dossier bien a ce test, efface a la fin.
+    struct TempDir(std::path::PathBuf);
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            let mut path = std::env::temp_dir();
+            path.push(format!("blok-asset-test-{label}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&path);
+            Self(path)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    // Un vrai octet, un vrai fichier : c'est ce que `cargo check` ne dit pas.
+    #[test]
+    fn writes_the_bytes_under_their_own_digest() {
+        let dir = TempDir::new("writes");
+        // "hello" en base64.
+        let name = write_asset(&dir.0, "aGVsbG8=", "image/png").expect("ecriture");
+        assert_eq!(name, format!("{}.png", sha256_hex(b"hello")));
+        let written = std::fs::read(dir.0.join(&name)).expect("relecture");
+        assert_eq!(written, b"hello");
+    }
+
+    // La meme image collee dans deux pages n'occupe qu'un fichier, et git n'en
+    // garde qu'une copie pour toute son histoire.
+    #[test]
+    fn writes_the_same_picture_only_once() {
+        let dir = TempDir::new("dedup");
+        let first = write_asset(&dir.0, "aGVsbG8=", "image/png").expect("premiere");
+        let second = write_asset(&dir.0, "aGVsbG8=", "image/png").expect("seconde");
+        assert_eq!(first, second);
+        let count = std::fs::read_dir(&dir.0).expect("lecture").count();
+        assert_eq!(count, 1, "un seul fichier pour deux ecritures");
+    }
+
+    // Deux images differentes ne doivent jamais se marcher dessus.
+    #[test]
+    fn keeps_two_different_pictures_apart() {
+        let dir = TempDir::new("distinct");
+        let a = write_asset(&dir.0, "aGVsbG8=", "image/png").expect("a");
+        let b = write_asset(&dir.0, "d29ybGQ=", "image/png").expect("b");
+        assert_ne!(a, b);
+        assert_eq!(std::fs::read(dir.0.join(&b)).expect("relecture"), b"world");
+    }
+
+    // Rien ne doit rester a moitie ecrit a cote du fichier final.
+    #[test]
+    fn leaves_no_temporary_file_behind() {
+        let dir = TempDir::new("temp");
+        write_asset(&dir.0, "aGVsbG8=", "image/png").expect("ecriture");
+        let leftovers: Vec<_> = std::fs::read_dir(&dir.0)
+            .expect("lecture")
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "un .tmp est reste");
+    }
+
+    #[test]
+    fn refuses_to_write_what_it_cannot_name() {
+        let dir = TempDir::new("refuse");
+        assert!(write_asset(&dir.0, "aGVsbG8=", "application/x-msdownload").is_err());
+        assert!(write_asset(&dir.0, "", "image/png").is_err());
+        assert!(write_asset(&dir.0, "pas du base64 !", "image/png").is_err());
+        assert!(!dir.0.exists() || std::fs::read_dir(&dir.0).expect("lecture").count() == 0);
+    }
 
     #[test]
     fn names_only_the_types_a_page_holds() {
