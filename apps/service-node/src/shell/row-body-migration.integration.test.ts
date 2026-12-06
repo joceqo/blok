@@ -40,6 +40,12 @@ describe.skipIf(!url)('migration 33 — row bodies become pages', () => {
       "INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES('p1','w1','{\"id\":\"p1\"}',$1::jsonb,'workspace')",
       [JSON.stringify({ blocks })],
     );
+    // Same body, but in the trash. The room refuses every write on a trashed
+    // page, so this one must never be rewritten.
+    await db.query(
+      "INSERT INTO pages(id,workspace_id,metadata,content,visibility,trashed) VALUES('p2','w1','{\"id\":\"p2\"}',$1::jsonb,'workspace',true)",
+      [JSON.stringify({ blocks })],
+    );
   });
 
   afterAll(async () => {
@@ -95,6 +101,17 @@ describe.skipIf(!url)('migration 33 — row bodies become pages', () => {
     const { rows } = await db.query('SELECT page_id FROM row_body_migration_resets ORDER BY page_id');
 
     expect(rows.map((r) => r.page_id)).toEqual(['p1']);
+  });
+
+  it('leaves a trashed page alone', async () => {
+    const { rows: [page] } = await db.query("SELECT jsonb_array_length(content->'blocks') AS n FROM pages WHERE id='p2'");
+    const { rowCount } = await db.query("SELECT 1 FROM row_body_migration_resets WHERE page_id='p2'");
+
+    // Rewriting a trashed page strands it: the room answers 403 on every write,
+    // so `blokctl rowbodies settle` can never recover it, and restoring it from
+    // the trash would hand back a document that refuses to open.
+    expect(Number(page.n)).toBe(7);
+    expect(rowCount).toBe(0);
   });
 
   it('changes nothing when replayed', async () => {

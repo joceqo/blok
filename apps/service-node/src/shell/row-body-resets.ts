@@ -3,6 +3,27 @@ import type { PgPool } from '../db/pool.ts';
 import { blokTicket } from '../tickets/hmac.ts';
 
 /**
+ * The room's own words behind a refusal. Its status names none of them: a 403
+ * is an unknown origin, a ticket without write, or a page the actor cannot
+ * reach, and the three are fixed in three different places.
+ */
+const refusal = async (response: Response): Promise<string> => {
+  const said = await response.text().catch(() => '');
+  const detail = said.trim().split('\n')[0]?.slice(0, 120) ?? '';
+
+  return detail === '' ? String(response.status) : `${response.status} ${detail}`;
+};
+
+/** Node reports every transport error as "fetch failed"; the cause names it. */
+const transportFailure = (error: unknown): string => {
+  if (!(error instanceof Error)) return 'unreachable';
+
+  const cause = error.cause instanceof Error ? error.cause.message : '';
+
+  return cause === '' || error.message.includes(cause) ? error.message : `${error.message}: ${cause}`;
+};
+
+/**
  * Settles the documents migration 33 rewrote.
  *
  * `pages.content` is the projection of a Yjs journal. Migration 33 rewrites it
@@ -69,23 +90,28 @@ export async function settleRowBodyResets(
       const ticket = blokTicket(secret, { user: session, doc: pageId, write: true, ttlSeconds: 60 });
 
       try {
+        // NO Origin header. The room refuses an origin that is present and
+        // unknown (collab/room/preview.ts:241) before it ever reads the ticket,
+        // and its allowed set is the public origin plus ALLOWED_ORIGINS — never
+        // its own loopback address. An absent origin is what a server-to-server
+        // call is supposed to look like, and that branch lets it through.
         const response = await fetch(`${origin}/api/blok/sync/${pageId}/reset`, {
           method: 'POST',
-          headers: { Origin: origin, Authorization: 'Bearer ' + ticket },
+          headers: { Authorization: 'Bearer ' + ticket },
           redirect: 'error',
           signal: AbortSignal.timeout(60_000),
         });
 
-        await response.body?.cancel();
         if (!response.ok) {
-          failed.push({ pageId, status: String(response.status) });
+          failed.push({ pageId, status: await refusal(response) });
           continue;
         }
+        await response.body?.cancel();
         // Only once the room answered: a failure leaves the row for the next run.
         await pool.query('UPDATE row_body_migration_resets SET reset_at=now() WHERE page_id=$1', [pageId]);
         reset.push(pageId);
       } catch (error) {
-        failed.push({ pageId, status: error instanceof Error ? error.message : 'unreachable' });
+        failed.push({ pageId, status: transportFailure(error) });
       }
     }
   } finally {
@@ -95,4 +121,24 @@ export async function settleRowBodyResets(
   log(`row bodies: ${reset.length} reset, ${failed.length} left`);
 
   return { reset, failed };
+}
+
+/**
+ * Turns migration 33 on.
+ *
+ * The setting is deliberately not part of instance settings: it is a one-way
+ * migration switch, not a product preference, and the UI has no business
+ * offering it. Doing it by hand means an UPDATE on a column nothing documents,
+ * then guessing the two steps that have to follow it.
+ */
+export async function enableRowBodyPages(
+  pool: PgPool,
+  options: { log?: (line: string) => void } = {},
+): Promise<void> {
+  const log = options.log ?? ((line: string) => console.log(line));
+
+  await pool.query('UPDATE instance_settings SET row_body_pages=true');
+  log('row bodies: enabled. Migration 33 runs at the next start, and only then.');
+  log('row bodies: restart the app service, then run `blokctl rowbodies settle`.');
+  log('row bodies: between the two, the rewritten pages do not open.');
 }
