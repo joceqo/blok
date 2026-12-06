@@ -142,6 +142,20 @@ describe('createCapabilityPreferences', () => {
     expect(localStorage.length).toBe(0);
   });
 
+  // Le plafond dit ce qui reste réglable. Une capacité que le build a laissée
+  // dehors n'a pas d'interrupteur : il n'y aurait rien à rallumer.
+  it('reports a ceiling that ignores the personal choice', () => {
+    const prefs = createCapabilityPreferences('space-1', { build: { calendar: false } });
+    prefs.set('quiz', false);
+    expect(prefs.ceiling.calendar).toBe(false);
+    expect(prefs.ceiling.quiz).toBe(true);
+  });
+
+  it('lowers the ceiling for a capability whose requirement the build dropped', () => {
+    const prefs = createCapabilityPreferences('space-1', { build: { 'local-workspace': false } });
+    expect(prefs.ceiling['git-vault']).toBe(false);
+  });
+
   it('tells subscribers when a capability changed', () => {
     const prefs = createCapabilityPreferences('space-1', {});
     let calls = 0;

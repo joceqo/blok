@@ -39,7 +39,7 @@ import { nextPageIcon } from './page-icon-sync';
 import { applyFavicon, brandedTitle } from './tab-identity';
 import { describeAccessLoss } from './access-friction';
 import { activeWorkspace, selectWorkspace, workspaceKey, type WorkspaceRef } from './workspace-registry';
-import { createCapabilityPreferences, layerWithout } from '../../src/shell/capabilities';
+import { capabilitiesFor } from './capabilities';
 import { toolsFor } from '../../src/shell/capability-tools';
 import { createDesktopFooter, readAppearance } from './settings';
 import {
@@ -523,9 +523,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   // Ce que cette installation sait faire. Le build pose le plafond — un DMG
   // construit sans une fonctionnalité ne peut pas la voir rouvrir par un
   // réglage — et le choix personnel se range sous lui, par espace.
-  const capabilities = createCapabilityPreferences(workspaceKey(ref), {
-    build: layerWithout(import.meta.env.VITE_BLOK_WITHOUT as string | undefined),
-  });
+  const capabilities = capabilitiesFor(ref);
   const workspaceTools = toolsFor({
     ...desktopTools,
     code: { class: Code, config: {

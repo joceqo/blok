@@ -130,6 +130,12 @@ export function createCapabilityPreferences(
   const current = { user: chosen, snapshot: resolveCapabilities({ ...layers, user: chosen }) };
 
   return {
+    /**
+     * Ce qui reste réglable : les couches au-dessus, sans le choix personnel.
+     * Une capacité fausse ici n'a pas d'interrupteur à montrer, puisque rien
+     * de ce que la personne pourrait cocher ne la rallumerait.
+     */
+    ceiling: resolveCapabilities(layers),
     getSnapshot: () => current.snapshot,
     subscribe(listener: () => void) {
       listeners.add(listener);

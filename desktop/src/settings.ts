@@ -22,6 +22,7 @@ import { createNotificationTrigger } from './cloud/notification-trigger';
 import { mountWorkspaceMembers, openWorkspaceInvitation } from './cloud/workspace-settings';
 import {canCreateWorkspace, hasWebAccount, type WebAccountAction} from './cloud/web-account-actions';
 import { activeWorkspace, listWorkspaces, createLocalWorkspace, workspaceKey, rememberWorkspace, LOCAL_SERVER_ORIGIN, type LocalWorkspace, type RemoteWorkspace } from './workspace-registry';
+import { capabilitiesFor } from './capabilities';
 import { dataDirectory } from './storage';
 import corePackage from '../../package.json';
 import appPackage from '../package.json';
@@ -827,6 +828,7 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
     } else if (panel === 'preferences') {
       ui.choices.push(mountSettingsPanel(content, {
         kind: 'preferences', appearance: readAppearance(), onLanguageChange: options.onLanguageChange,
+        capabilities: capabilitiesFor(currentWorkspace),
         readDirectory: native && currentWorkspace.kind === 'local' ? () => dataDirectory(currentWorkspace) : undefined,
         onAppearanceChange(mode) {
           localStorage.setItem(KEY, mode);

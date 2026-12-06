@@ -8,6 +8,7 @@ import { Avatar, Choice, Feedback, SwitchRow, TextField } from './components';
 import {getTimeFormatter, readAutoTimeZone, readChatNewline, readChosenTimeZone, readContrast, readTimeFormat, readTimeZone, setAutoTimeZone, setChatNewline, setContrast, setTimeFormat, setTimeZone, subscribeDisplayPreferences, type Contrast, type TimeFormat} from './display-preferences';
 import {getTimeZoneOptions} from './calendarcn/lib/time-zones';
 import {TeamspaceIconPicker} from './cloud/teamspace-icon';
+import {capabilities as capabilityNames, capabilityLabels, type CapabilityPreferences} from '../../src/shell/capabilities';
 import {WorkspaceExportSettings} from './workspace-export-settings';
 import type {ExportWorkspace} from './workspace-export';
 import './settings-panels.css';
@@ -18,6 +19,8 @@ type Preferences = {
   onAppearanceChange(mode: Appearance): void;
   onLanguageChange?: (locale: SupportedLocale) => Promise<void>;
   readDirectory?: () => Promise<string>;
+  /** Absent là où rien n'est désactivable : un build qui porte déjà tout. */
+  capabilities?: CapabilityPreferences;
 };
 
 type General = {
@@ -133,7 +136,22 @@ const TimeZonePreference = () => {
   </>;
 };
 
-function PreferencesPanel({appearance, onAppearanceChange, readDirectory, onLanguageChange}: Preferences) {
+/**
+ * Ce que cet espace garde allumé. Une capacité que le build a laissée dehors
+ * n'a pas de ligne ici : il n'y aurait rien à rallumer.
+ */
+function CapabilitiesSection({capabilities}: {capabilities: CapabilityPreferences}) {
+  const state = useSyncExternalStore(capabilities.subscribe, capabilities.getSnapshot);
+  const available = capabilityNames.filter((name) => capabilities.ceiling[name]);
+  if (available.length === 0) return null;
+  return <Section title={shellText("Fonctionnalités")}>
+    {available.map((name) => <SwitchRow key={name} settingId={`capability-${name}`}
+      label={shellText(capabilityLabels[name].label)} help={shellText(capabilityLabels[name].help)}
+      checked={state[name]} onChange={(value) => capabilities.set(name, value)}/>)}
+  </Section>;
+}
+
+function PreferencesPanel({appearance, onAppearanceChange, readDirectory, onLanguageChange, capabilities}: Preferences) {
   const contrast = useSyncExternalStore(subscribeDisplayPreferences, readContrast);
   const newline = useSyncExternalStore(subscribeDisplayPreferences, readChatNewline);
   const timeFormat = useSyncExternalStore(subscribeDisplayPreferences, readTimeFormat);
@@ -156,6 +174,7 @@ function PreferencesPanel({appearance, onAppearanceChange, readDirectory, onLang
         help={shellText("Dans les conversations avec l’assistant, utilisez Cmd ou Ctrl + Entrée pour envoyer le message.")}
         checked={newline} onChange={setChatNewline}/>
     </Section>
+    {capabilities && <CapabilitiesSection capabilities={capabilities}/>}
     <Section title={shellText("Langue et heure")}>
       <LanguagePreference onChange={onLanguageChange}/>
       <div className="settings-panel-row">

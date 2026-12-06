@@ -1,5 +1,7 @@
 import {shellText} from './shell-i18n';
 import {sidebarPromptLabels, type SidebarPreferences} from '../../src/shell/sidebar-preferences';
+import { capabilities as capabilityNames, capabilityLabels, type CapabilityPreferences } from '../../src/shell/capabilities';
+import { capabilitiesFor } from './capabilities';
 import {nativeMacNotifications} from './cloud/system-notifications';
 import type {WorkspaceRef} from './workspace-registry';
 
@@ -26,7 +28,7 @@ function setting(label: string, description: string, selector: string, keywords 
   return {label, description, selector, keywords};
 }
 
-export function settingsCatalog(workspace: WorkspaceRef, sidebar: SidebarPreferences, native: boolean, markdown: boolean, canExport = false) {
+export function settingsCatalog(workspace: WorkspaceRef, sidebar: SidebarPreferences, native: boolean, markdown: boolean, canExport = false, capabilities: CapabilityPreferences = capabilitiesFor(workspace)) {
   const disk = workspace.kind === 'local';
   const online = workspace.kind === 'remote' && !workspace.embedded;
   const catalog: Partial<Record<SettingsPanel, Setting[]>> = {
@@ -44,6 +46,9 @@ export function settingsCatalog(workspace: WorkspaceRef, sidebar: SidebarPrefere
       setting(shellText("Langue"), shellText("Choisissez la langue de Blok sur cet appareil."), '[data-desktop-settings-language]', 'language idioma sprache'),
       setting(shellText("Format de l’heure"), shellText("Afficher les heures du calendrier sur 12 ou 24 heures."), '[data-desktop-settings-time-format]', 'langue et heure système'),
       ...(native && disk ? [setting(shellText("Dossier des données"), shellText("Consulter et copier le chemin du dossier local."), '.settings-panel-directory', 'avancé stockage')] : []),
+      // Une capacité que le build a laissée dehors n'a pas de ligne à trouver.
+      ...capabilityNames.filter(name => capabilities.ceiling[name]).map(name =>
+        setting(shellText(capabilityLabels[name].label), shellText(capabilityLabels[name].help), '[data-setting="capability-' + name + '"]', 'fonctionnalités')),
     ],
     backups: [setting(shellText("Destination"), shellText("Sauvegarder cet espace"), '[data-backup-destination]', 'git github gitlab s3 nas dossier restauration backup')],
     general: [
