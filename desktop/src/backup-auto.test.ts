@@ -144,3 +144,75 @@ describe('createAutoBackup', () => {
     expect(saves).toHaveLength(1);
   });
 });
+
+describe('the ceiling on a debounce', () => {
+  const CEILING = 600_000;
+
+  function ceilingHarness() {
+    const saves: number[] = [];
+    const auto = createAutoBackup({
+      enabled: () => true,
+      delay: DELAY,
+      retryDelay: RETRY,
+      maxRetries: 3,
+      maxWait: CEILING,
+      save: async () => { saves.push(Date.now()); },
+    });
+    return { auto, saves };
+  }
+
+  /** Tape sans jamais laisser le calme retomber. */
+  const typeFor = async (auto: ReturnType<typeof ceilingHarness>['auto'], ms: number) => {
+    for (let elapsed = 0; elapsed < ms; elapsed += 30_000) {
+      auto.touch();
+      await vi.advanceTimersByTimeAsync(30_000);
+    }
+  };
+
+  // Le minuteur repart a zero a chaque frappe. Sans plafond, quelqu'un qui
+  // ecrit trois heures sans jamais s'arreter deux minutes n'a rien dans git
+  // depuis trois heures — et c'est trois heures que son Mac emporte en mourant.
+  it('backs up even when nobody ever stops typing', async () => {
+    const { auto, saves } = ceilingHarness();
+    const started = Date.now();
+    await typeFor(auto, CEILING * 3);
+    // Ce qui compte n'est pas le nombre de sauvegardes mais le temps qu'une
+    // frappe peut passer dehors : c'est lui que le Mac emporte en mourant.
+    const gaps = saves.map((at, index) => at - (index === 0 ? started : saves[index - 1]));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(CEILING + DELAY);
+    expect(saves.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('leaves an ordinary burst alone', async () => {
+    const { auto, saves } = ceilingHarness();
+    await typeFor(auto, 120_000);
+    expect(saves).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    expect(saves).toHaveLength(1);
+  });
+
+  // Le plafond se compte depuis la premiere frappe non sauvegardee, pas depuis
+  // le debut des temps : sinon la deuxieme rafale partirait aussitot.
+  it('counts from the first unsaved keystroke, not from the start', async () => {
+    const { auto, saves } = ceilingHarness();
+    auto.touch();
+    await vi.advanceTimersByTimeAsync(DELAY);
+    expect(saves).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(CEILING * 2);
+    auto.touch();
+    expect(saves).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(DELAY);
+    expect(saves).toHaveLength(2);
+  });
+
+  it('writes nothing past the ceiling when the switch is off', async () => {
+    const saves: number[] = [];
+    const auto = createAutoBackup({
+      enabled: () => false,
+      delay: DELAY, retryDelay: RETRY, maxRetries: 3, maxWait: CEILING,
+      save: async () => { saves.push(Date.now()); },
+    });
+    await typeFor(auto, CEILING * 2);
+    expect(saves).toHaveLength(0);
+  });
+});

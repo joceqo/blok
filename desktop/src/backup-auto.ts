@@ -23,15 +23,30 @@ export interface AutoBackupDeps {
   /** L'attente avant de retenter, quand personne ne tape plus. */
   retryDelay: number;
   maxRetries: number;
+  /**
+   * Le plus longtemps qu'une modification peut attendre, calme ou pas.
+   *
+   * Le minuteur repart a zero a chaque frappe : sans plafond, quelqu'un qui
+   * ecrit trois heures sans jamais s'arreter deux minutes n'a rien dans git
+   * depuis trois heures — et c'est trois heures que son Mac emporte en
+   * mourant. Absent, l'attente n'a pas de fin.
+   */
+  maxWait?: number;
 }
 
 export function createAutoBackup(deps: AutoBackupDeps) {
   let attempts = 0;
+  /** Quand remonte la plus ancienne modification pas encore sauvegardee. */
+  let waitingSince: number | null = null;
 
   const committer = createVaultCommitter({
     enabled: deps.enabled,
     delay: deps.delay,
     async commit() {
+      // Le plafond se compte depuis la plus ancienne frappe pas encore
+      // sauvegardee, et non depuis le debut des temps : sinon la rafale
+      // suivante partirait aussitot.
+      waitingSince = null;
       try {
         await deps.save();
         attempts = 0;
@@ -55,8 +70,15 @@ export function createAutoBackup(deps: AutoBackupDeps) {
   return {
     /** Quelque chose vient d'etre modifie. */
     touch(): void {
+      if (!deps.enabled()) return;
       // Du travail neuf merite un budget neuf, meme apres un echec.
       attempts = 0;
+      const now = Date.now();
+      waitingSince ??= now;
+      if (deps.maxWait !== undefined && now - waitingSince >= deps.maxWait) {
+        void committer.flush();
+        return;
+      }
       committer.touch();
     },
     /** Sauvegarde ce qui attend, sans attendre le calme. */

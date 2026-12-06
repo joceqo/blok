@@ -155,6 +155,8 @@ function createAutoBackupFor(ref: WorkspaceRef, flush: () => Promise<void>): Aut
     delay: 120_000,
     retryDelay: 60_000,
     maxRetries: 3,
+    // Dix minutes au plus dehors, meme sans jamais lever les mains du clavier.
+    maxWait: 600_000,
     async save() {
       const destination = savedBackupDestination(id);
       if (!destination) return;
@@ -425,6 +427,12 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   };
   const saveManifest = (): void => {
     if (!ws.index) return;
+    // Un tag, une icône, un titre, une page déplacée : tout cela vit dans
+    // l'index et non dans les blocs d'une page, et ne passe donc jamais par
+    // `markEdit`. Sans ce rappel, ajouter un tag ne déclenchait aucune
+    // sauvegarde — mesuré en direct, et c'est exactement ce qu'on attend
+    // d'une sauvegarde : qu'elle couvre tout ce qui change.
+    autoBackup?.touch();
     // A title/cover callback can fire during a move. Snapshot its parent after
     // the queued move settles, so this write cannot undo a successful move.
     const snapshot = ws.movingPage ? undefined : JSON.stringify(ws.index);
