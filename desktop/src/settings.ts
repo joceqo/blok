@@ -398,10 +398,11 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
         closeMenu();
         if (workspaceKey(ref) !== workspaceKey(currentWorkspace)) footer.dispatchEvent(new CustomEvent('blok:desktop-select-workspace', {bubbles:true, detail:ref}));
       },
-      createLocal:() => {
+      // Sans espaces locaux, il n'y a rien à créer : l'entrée disparaît.
+      ...(capabilitiesFor(currentWorkspace).getSnapshot()['local-workspace'] ? {createLocal:() => {
         closeMenu();
         openLocalWorkspaceDialog(name => footer.dispatchEvent(new CustomEvent('blok:desktop-select-workspace', {bubbles:true, detail:createLocalWorkspace(name)})));
-      },
+      }} : {}),
     };
     reactSurface = mountFooterSurface(options.footerHost, {
       name: currentWorkspace.name, icon: currentWorkspace.icon, context, choices, helpItems, destinations: destinationsItems,
@@ -478,16 +479,19 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
       group.setAttribute('role', 'group'); group.setAttribute('aria-label', shellText("Sur cet appareil"));
       group.append(el('div', 'data-desktop-menu-group-label', shellText("Sur cet appareil")));
       for (const ref of all.filter((item) => item.kind === 'local' || item.embedded)) addChoice(ref, group);
-      const addLocal = actionButton('data-desktop-menu-new-workspace', shellText("Créer un espace local"), 'add');
-      addLocal.removeAttribute('title');
-      addLocal.setAttribute('data-desktop-menu-item', ''); addLocal.setAttribute('role', 'menuitem');
-      addLocal.addEventListener('click', () => {
-        closeMenu();
-        openLocalWorkspaceDialog((name) => {
-          footer.dispatchEvent(new CustomEvent('blok:desktop-select-workspace', {bubbles: true, detail: createLocalWorkspace(name)}));
+      if (capabilitiesFor(currentWorkspace).getSnapshot()['local-workspace']) {
+        const addLocal = actionButton('data-desktop-menu-new-workspace', shellText("Créer un espace local"), 'add');
+        addLocal.removeAttribute('title');
+        addLocal.setAttribute('data-desktop-menu-item', ''); addLocal.setAttribute('role', 'menuitem');
+        addLocal.addEventListener('click', () => {
+          closeMenu();
+          openLocalWorkspaceDialog((name) => {
+            footer.dispatchEvent(new CustomEvent('blok:desktop-select-workspace', {bubbles: true, detail: createLocalWorkspace(name)}));
+          });
         });
-      });
-      group.append(addLocal); menu.append(group);
+        group.append(addLocal);
+      }
+      menu.append(group);
     }
     if (webAccount) {
       const actions = el('div', 'data-desktop-menu-group');
