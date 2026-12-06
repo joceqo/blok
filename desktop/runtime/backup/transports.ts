@@ -4,8 +4,16 @@ import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readSnapshot, type AssetStore } from './snapshot.ts';
+import { backupPageFiles, VAULT_PAGE_FILE_PATTERN } from '../../src/vault-format.ts';
 
 const exec = promisify(execFile);
+// Les seuls chemins qu'une sauvegarde Git contient. Le nom d'une page vient du
+// motif qui l'écrit, et non d'une seconde copie qui dériverait de lui.
+const allowedPath = new RegExp(
+  '^100644 blob [a-f0-9]+\\t(?:workspace-id|workspace\\.json|complete\\.sha256|\\.gitattributes' +
+    '|attachments/[a-f0-9]{32}(?:\\.[a-z0-9]{1,15})?' +
+    `|pages/${VAULT_PAGE_FILE_PATTERN})$`,
+);
 export interface GitDestination {
   url: string;
   user?: string;
@@ -84,6 +92,15 @@ export async function gitTransport(runtime: string, repo: string, destination: G
       await mkdir(join(repo, 'attachments'));
       for (const asset of current.assets)
         await copyFile(join(folder, 'attachments', asset.name), join(repo, 'attachments', asset.name));
+      // Une page par fichier, en Markdown, à côté du manifeste et non à sa
+      // place : `workspace.json` reste la seule source d'une restauration, et
+      // ces fichiers ne sont jamais relus. Sans eux, une sauvegarde pousse un
+      // unique manifeste de plusieurs mégaoctets, réécrit en entier à chaque
+      // fois — un dépôt dont aucun diff ne se lit et que deux machines ne
+      // peuvent pas fusionner.
+      await mkdir(join(repo, 'pages'));
+      for (const page of backupPageFiles(current.pages))
+        await writeFile(join(repo, 'pages', page.name), page.text);
       const bulky = current.assets.filter(
         (a) => a.size >= 32 * 1024 * 1024 || /\.(mp4|mov|webm|mkv|avi)$/i.test(a.name),
       );
@@ -115,12 +132,7 @@ export async function gitTransport(runtime: string, repo: string, destination: G
       // Checkout only the backup format's paths. Reject links and trees outside that format before checkout.
       const tree = await git(['ls-tree', '-r', 'FETCH_HEAD']);
       for (const line of tree.split('\n')) {
-        if (
-          !/^100644 blob [a-f0-9]+\t(?:workspace-id|workspace\.json|complete\.sha256|\.gitattributes|attachments\/[a-f0-9]{32}(?:\.[a-z0-9]{1,15})?)$/.test(
-            line,
-          )
-        )
-          throw new Error('Arborescence Git de sauvegarde invalide.');
+        if (!allowedPath.test(line)) throw new Error('Arborescence Git de sauvegarde invalide.');
       }
       const attrs = await git(['show', 'FETCH_HEAD:.gitattributes']);
       if (

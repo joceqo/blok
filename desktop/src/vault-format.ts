@@ -39,22 +39,38 @@ const PROSE_FIELDS: Readonly<Record<string, readonly string[]>> = {
   table: ['withHeadings', 'content'],
 };
 
+/** Les seuls champs d'un bloc que la prose sait redire. Le reste la disqualifie. */
+const WRITTEN_FIELDS = new Set(['id', 'type', 'data']);
+
+/**
+ * Le Markdown sait-il MONTRER ce bloc ?
+ *
+ * Le type ne suffit pas : une image alignée à droite, un paragraphe coloré, et
+ * le Markdown rendrait autre chose que ce qu'on lui a donné.
+ */
+function isProse(block: OutputBlockData): boolean {
+  if (!PROSE.has(block.type)) return false;
+  const allowed = PROSE_FIELDS[block.type] ?? [];
+  return Object.keys(block.data ?? {}).every((field) => allowed.includes(field));
+}
+
 /**
  * Ce bloc revient-il identique s'il passe par du Markdown ?
  *
- * Un type de confiance ne suffit pas : des enfants à tenir, un alignement, une
- * couleur, et le Markdown rendrait autre chose que ce qu'on lui a donné.
+ * Montrable ne veut pas dire relisible. Une liste blanche, et non une liste des
+ * champs connus pour gêner : mesuré sur les deux espaces de cette machine, 3805
+ * blocs sur 3806 portent `createdAt`, et presque autant `createdBy` et
+ * `lastEditedWith`. Une liste noire les laissait passer, et la prose revenait
+ * sans son auteur ni sa date — sur chaque paragraphe, sans erreur ni trace. Un
+ * champ inventé demain doit bloquer de lui-même.
+ *
+ * La hiérarchie compte parmi eux : elle se tient par `content` et `parent` dans
+ * le document enregistré — pas les `contentIds`/`parentId` du runtime, qui
+ * n'arrivent jamais jusqu'ici.
  */
 export function isFaithfulInMarkdown(block: OutputBlockData): boolean {
-  if (!PROSE.has(block.type)) return false;
-  // La hierarchie se tient par les identifiants, que le Markdown ne porte pas.
-  // Ce sont `content` et `parent` dans le document enregistre — pas les
-  // `contentIds`/`parentId` du runtime, qui n'arrivent jamais jusqu'ici.
-  if (block.content !== undefined || block.parent !== undefined) return false;
-  // Un reglage de bloc, une indentation : le Markdown ne sait pas les dire.
-  if (block.tunes !== undefined || block.indent !== undefined) return false;
-  const allowed = PROSE_FIELDS[block.type] ?? [];
-  return Object.keys(block.data ?? {}).every((field) => allowed.includes(field));
+  if (!isProse(block)) return false;
+  return Object.keys(block).every((field) => WRITTEN_FIELDS.has(field));
 }
 
 function escapeYaml(value: string): string {
@@ -71,15 +87,106 @@ function readYamlValue(raw: string): string {
   }
 }
 
-/** La page, telle qu'elle se range sur le disque et se lit dans un diff. */
-export function pageToMarkdown(page: VaultPage): string {
+function write(page: VaultPage, asProse: (block: OutputBlockData) => boolean): string {
   // Le frontmatter se tient sur des lignes simples : aere, il cesse d'etre
   // du YAML et le premier lecteur venu n'y retrouve plus rien.
   const head = ['---', `id: ${escapeYaml(page.id)}`, `title: ${escapeYaml(page.title)}`, '---'].join('\n');
   const body = page.blocks
-    .map((block) => (isFaithfulInMarkdown(block) ? proseOf(block) : FENCE + '\n' + JSON.stringify(block) + '\n```'))
+    .map((block) => (asProse(block) ? proseOf(block) : FENCE + '\n' + JSON.stringify(block) + '\n```'))
     .join('\n\n');
   return (body ? `${head}\n\n${body}` : head).replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+}
+
+/** La page, telle qu'elle se range dans un coffre et s'en relit à l'identique. */
+export function pageToMarkdown(page: VaultPage): string {
+  return write(page, isFaithfulInMarkdown);
+}
+
+/**
+ * La page telle qu'on la LIT, pour une sauvegarde qu'on ne relit pas.
+ *
+ * Une sauvegarde garde `workspace.json` pour source : ces fichiers-là ne sont
+ * jamais rechargés, seulement lus par un humain dans un diff. Ils peuvent donc
+ * montrer en prose ce qu'un coffre devrait enfermer en JSON pour n'en rien
+ * perdre — un paragraphe horodaté s'écrit en toutes lettres plutôt qu'en un
+ * objet d'une ligne, et c'est là toute la différence entre un dépôt qu'on
+ * relit et un blob de 8 Mo.
+ */
+export function pageToReadableMarkdown(page: VaultPage): string {
+  return write(page, isProse);
+}
+
+/**
+ * À quoi ressemble le nom de fichier d'une page, et rien d'autre.
+ *
+ * Partagé avec le contrôle d'arborescence de la restauration, qui refuse tout
+ * chemin qu'il ne reconnaît pas : deux copies de ce motif dériveraient, et un
+ * titre un peu rare rendrait une sauvegarde irrécupérable sans que rien ne
+ * l'ait signalé au moment de l'écrire.
+ */
+export const VAULT_PAGE_FILE_PATTERN = '[a-z0-9-]{1,100}\\.md';
+
+/** Le nom de fichier d'une page : lisible, et le même d'une sauvegarde à l'autre. */
+function fileNameOf(page: VaultPage, suffix: string): string {
+  const slug = page.title
+    // Le NFD d\u00e9tache les accents, mais pas les lettres soud\u00e9es : sans cette
+    // ligne, \u00ab au c\u0153ur de \u00bb donne `au-c-ur-de`, le \u0153 tombant comme une
+    // ponctuation. Les titres fran\u00e7ais en sont pleins.
+    .replace(/\u0153/gi, 'oe')
+    .replace(/\u00e6/gi, 'ae')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/, '');
+  return `${slug || 'sans-titre'}-${suffix}.md`;
+}
+
+/**
+ * Les fichiers lisibles d'une sauvegarde, un par page.
+ *
+ * Le nom porte le titre pour qu'une liste de fichiers modifiés dise déjà ce
+ * qui a bougé, et l'identifiant pour qu'il ne change pas d'une sauvegarde à
+ * l'autre. Deux pages peuvent très bien porter le même titre — 199 titres pour
+ * 234 pages dans l'espace de cette machine — alors un nom déjà pris reprend
+ * l'identifiant entier plutôt que d'écraser la page d'à côté en silence.
+ */
+export function vaultPageFiles(pages: VaultPage[]): { name: string; text: string }[] {
+  const taken = new Set<string>();
+  return pages.map((page) => {
+    const id = page.id.toLowerCase().replace(/[^a-z0-9]/g, '');
+    let name = fileNameOf(page, id.slice(0, 8));
+    if (taken.has(name)) name = fileNameOf(page, id);
+    taken.add(name);
+    return { name, text: pageToReadableMarkdown(page) };
+  });
+}
+
+/** Une page telle que la sauvegarde la lit de la base. */
+export interface StoredPage {
+  id: string;
+  metadata: Record<string, unknown>;
+  content: unknown;
+}
+
+/**
+ * Les fichiers lisibles d'une sauvegarde d'espace.
+ *
+ * La lecture des colonnes vit ici, avec le format qu'elle alimente, et non
+ * dans le runtime de sauvegarde : aucune configuration Vitest ne lance les
+ * tests de `desktop/runtime`, et se tromper de champ y donnerait 234 fichiers
+ * vides sans la moindre erreur.
+ */
+export function backupPageFiles(rows: StoredPage[]): { name: string; text: string }[] {
+  return vaultPageFiles(
+    rows.map((row) => ({
+      id: row.id,
+      title: String(row.metadata?.title ?? ''),
+      blocks: ((row.content as { blocks?: OutputBlockData[] } | null)?.blocks ?? []) as OutputBlockData[],
+    })),
+  );
 }
 
 /**
