@@ -55,17 +55,27 @@ describe('workspace isolation', () => {
     const calls: Array<Record<string, unknown> | undefined> = [];
     let finish!: () => void;
     const gate = new Promise<void>((resolve) => { finish = resolve; });
-    const invoke = vi.fn(async (_command: string, args?: Record<string, unknown>) => { calls.push(args); if (calls.length === 1) await gate; });
+    // Ecrire une page, c'est deposer le .md puis retirer le .json d'avant :
+    // ce sont les sauvegardes qu'on compte, pas chaque aller-retour.
+    const saves: Array<Record<string, unknown> | undefined> = [];
+    const invoke = vi.fn(async (command: string, args?: Record<string, unknown>) => {
+      calls.push(args);
+      if (command === 'save_workspace_file') saves.push(args);
+      if (saves.length === 1) await gate;
+    });
     Reflect.set(window, '__TAURI_INTERNALS__', {invoke});
     const first = repository.writePage('page', JSON.stringify({ title: 'first', blocks: [] }));
     const second = repository.writePage('page', JSON.stringify({ title: 'second', blocks: [] }));
-    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
     const originalId = original.id;
     original.id = 'changed-elsewhere';
     finish(); await first; await second;
-    expect(calls).toHaveLength(2);
-    expect(calls[0]?.workspace).toBe(originalId);
-    expect(calls[1]?.workspace).toBe(originalId);
+    expect(saves).toHaveLength(2);
+    expect(saves[0]?.workspace).toBe(originalId);
+    expect(saves[1]?.workspace).toBe(originalId);
+    // Et tout ce qui est parti, sauvegarde comme effacement, vise l'espace
+    // d'origine : c'est ce que ce test garde.
+    expect(calls.every((call) => call?.workspace === originalId)).toBe(true);
   });
   it('rejects all local document I/O for a remote ref', async () => {
     const invoke = vi.fn(); Reflect.set(window, '__TAURI_INTERNALS__', {invoke});
