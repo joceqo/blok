@@ -808,6 +808,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     openTrace?.mark('browser.editor_startup');
     const instance = new Blok({
       holder,
+      // The page spans its zone so a wide database can bleed past the text
+      // (shell.css). Centring keeps the column where the 900px article put it.
+      style: { contentAlign: 'center' },
       agent: ws.access.readOnlyWorkspace ? undefined : editAssistant.agent,
       readOnly: readOnly(id),
       tools: { ...workspaceTools,

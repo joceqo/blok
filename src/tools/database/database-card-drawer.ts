@@ -1485,13 +1485,22 @@ export class DatabaseCardDrawer {
     if (host === null) {
       return;
     }
-    // The drawer is `position: fixed` with its own z-index, so it covers the page
-    // on its own. Pushing the page aside with a padding reflowed the whole document
-    // every time a row was opened — on a 1440px window the peek could claim 960px,
-    // leaving a ~220px column once the host app's sidebar was out.
+    // Notion narrows the page into the room left beside the peek; it never
+    // slides the page, which would carry the text off the window's edge. The
+    // inset is what the peek covers of this host, so a host that starts after
+    // a sidebar is already accounted for.
+    const width = Math.min(this.peekWidth, peekMaxWidth());
+    const rtl = getElementDirection(this.wrapper) === 'rtl';
+    const rect = host.getBoundingClientRect();
+    const covered = Math.max(0, Math.round(rtl ? width - rect.left : rect.right - (window.innerWidth - width)));
+
     this.peekHost = host;
     peekHostOwners.set(host, this);
     host.setAttribute('data-blok-database-peek', '');
+    // Inline, not a CSS variable a rule reads: the editor's own `padding:
+    // initial` sits in a layer that beats any selector we could write here.
+    host.style.setProperty('--_blok-peek-inset', `${covered}px`);
+    host.style.paddingInlineEnd = `${covered}px`;
   }
 
   /**
@@ -1510,6 +1519,7 @@ export class DatabaseCardDrawer {
     // It turns the transition off.
     host.removeAttribute('data-blok-database-peek-resizing');
     host.style.setProperty('--_blok-peek-inset', '0px');
+    host.style.paddingInlineEnd = '0px';
     host.style.setProperty('--_blok-peek-gap', '0px');
     const done = (): void => this.releasePeekHost();
     const onEnd = (event: TransitionEvent): void => {

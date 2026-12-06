@@ -4684,6 +4684,15 @@ button[data-blok-database-board-lane-count]:hover {
   transition: background-color 100ms ease-in-out;
 }
 
+/* The side peek narrows its host instead of covering it: the page reflows into
+   the room beside the peek, so nothing a reader is on slides out of view. The
+   inset is measured in narrowPeekHost (database-card-drawer.ts). */
+/* The inset itself is an inline style (narrowPeekHost): the editor's own
+   `padding: initial` is layered and beats any selector written here. This rule
+   only eases it. */
+[data-blok-database-peek] { transition: padding-inline-end 200ms ease; }
+@media (prefers-reduced-motion: reduce) { [data-blok-database-peek] { transition: none; } }
+
 /* Board container for slide transitions */
 [data-blok-database-board-container] {
   position: relative;
