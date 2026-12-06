@@ -7,6 +7,8 @@ import {readInboxPreference, setInboxPreference, subscribeInboxPreferences} from
 import {loadEmailNotifications, readEmailNotification, setEmailNotification, subscribeEmailNotifications, type EmailNotificationScope} from './cloud/email-notification-preferences';
 import {nativeMacNotifications, openSystemNotificationSettings, sendSystemNotice, systemPermission, type SystemPermission} from './cloud/system-notifications';
 import {SettingsSwitchRow} from './settings-switch-row';
+import {capabilitiesFor} from './capabilities';
+import {activeWorkspace} from './workspace-registry';
 import './settings-panels.css';
 
 function SidebarPanel({sidebar}: {sidebar: SidebarPreferences}) {
@@ -31,6 +33,9 @@ function SidebarPanel({sidebar}: {sidebar: SidebarPreferences}) {
 }
 
 function EmailNotifications() {
+  // Sans calendrier, il n'y a pas d'invitation à recevoir : garder ces deux
+  // réglages promettrait des e-mails que rien n'enverra.
+  const hasCalendar = capabilitiesFor(activeWorkspace()).getSnapshot().calendar;
   const activity = useSyncExternalStore(subscribeEmailNotifications, () => readEmailNotification('activity'));
   const always = useSyncExternalStore(subscribeEmailNotifications, () => readEmailNotification('always'));
   const pageUpdates = useSyncExternalStore(subscribeEmailNotifications, () => readEmailNotification('pageUpdates'));
@@ -48,12 +53,14 @@ function EmailNotifications() {
     <SettingsSwitchRow settingId="email-page-updates" label={shellText("Modifications de pages")}
       help={shellText("Recevez des e-mails récapitulatifs sur les pages pour lesquelles vous avez activé les notifications et celles que vous avez créées")}
       checked={pageUpdates} onChange={value => setEmailNotification('pageUpdates', value)}/>
-    <SettingsSwitchRow settingId="email-calendar-invites" label={shellText("Invitations à des événements")}
-      help={shellText("Recevez un e-mail quand quelqu’un vous invite à un événement du calendrier")}
-      checked={calendarInvites} onChange={value => setEmailNotification('calendarInvites', value)}/>
-    <SettingsSwitchRow settingId="email-calendar-responses" label={shellText("Réponses à vos invitations")}
-      help={shellText("Recevez un e-mail quand un invité accepte ou refuse un événement que vous organisez")}
-      checked={calendarResponses} onChange={value => setEmailNotification('calendarResponses', value)}/>
+    {hasCalendar && <>
+      <SettingsSwitchRow settingId="email-calendar-invites" label={shellText("Invitations à des événements")}
+        help={shellText("Recevez un e-mail quand quelqu’un vous invite à un événement du calendrier")}
+        checked={calendarInvites} onChange={value => setEmailNotification('calendarInvites', value)}/>
+      <SettingsSwitchRow settingId="email-calendar-responses" label={shellText("Réponses à vos invitations")}
+        help={shellText("Recevez un e-mail quand un invité accepte ou refuse un événement que vous organisez")}
+        checked={calendarResponses} onChange={value => setEmailNotification('calendarResponses', value)}/>
+    </>}
     <SettingsSwitchRow settingId="email-digest" label={shellText("Récapitulatif des activités de l’espace de travail")}
       help={shellText("Recevez des résumés par e-mail de ce qui se passe dans votre espace de travail")}
       checked={digest} onChange={value => setEmailNotification('digest', value)}/>
