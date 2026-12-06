@@ -332,7 +332,9 @@ export function createDesktopFooter(onThemeChange: (mode: Appearance) => void, c
   };
   const destinationsItems = () => [
       {name: 'library', icon: IconLibrary20, title: shellText("Bibliothèque"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-library', {bubbles:true}))},
-      {name: 'calendar', icon: IconCalendar20, title: shellText("Calendrier"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-agenda', {bubbles:true}))},
+      ...(capabilitiesFor(currentWorkspace).getSnapshot().calendar
+        ? [{name: 'calendar', icon: IconCalendar20, title: shellText("Calendrier"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-agenda', {bubbles:true}))}]
+        : []),
       ...(currentWorkspace.kind === 'remote' ? [{name: 'trash', icon: IconTrash20, title: shellText("Corbeille"), closeOnActivate: true, onActivate: () => footer.dispatchEvent(new Event('blok:desktop-open-trash', {bubbles:true}))}] : []),
     ];
   const openFooterPopup = (trigger: HTMLButtonElement): void => {

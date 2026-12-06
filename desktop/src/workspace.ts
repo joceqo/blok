@@ -8,7 +8,7 @@ import {databaseReadMemory,saveFeedback} from './chat-feedback';
 import {shellText} from './shell-i18n';
 import {rememberShellLanguage, shellLocale} from './shell-i18n';
 import { libraryPageId, libraryPageUrl, librarySkillId, librarySkillUrl, libraryUrl, libraryView, type LibraryView } from './library-route';
-import { calendarUrl, editorUrl, isCalendarUrl } from './calendar-route';
+import { calendarUrl, editorUrl, isCalendarUrl, routeFor } from './calendar-route';
 import { whiteboardElementTool } from './whiteboard-element';
 import { mountPageWhiteboard, whiteboardPlacementTune } from './page-whiteboard';
 import { clearPageRoute, pageIdForWorkspaceLink, pageUrlForView, pageView, resolveWorkspacePageLink, webPageLink, workspacePageLink, type PageView } from './page-link';
@@ -197,7 +197,17 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   let peekReturnFocus: HTMLElement | undefined;
   let libraryHistory: {ids: string[]; visits: Map<string, number | undefined>} | undefined;
   const currentLibrary = () => libraryView(new URL(location.href));
-  const isCalendarRoute = (): boolean => isCalendarUrl(new URL(location.href));
+  // Ce que cette installation sait faire. Le build pose le plafond — un DMG
+  // construit sans une fonctionnalité ne peut pas la voir rouvrir par un
+  // réglage — et le choix personnel se range sous lui, par espace.
+  const capabilities = capabilitiesFor(ref);
+  // Un onglet enregistré sur le calendrier survit à sa coupure : l'URL est
+  // ramenée sur l'éditeur, sinon elle promettrait une vue qui ne vient pas.
+  if (!capabilities.getSnapshot().calendar && isCalendarUrl(new URL(location.href))) {
+    history.replaceState(history.state, '', routeFor(new URL(location.href), false));
+  }
+  const isCalendarRoute = (): boolean =>
+    capabilities.getSnapshot().calendar && isCalendarUrl(new URL(location.href));
   const ai = createAiClient(ref);
   let selectionChannel: AbortController | undefined;
   let editAssistant: ReturnType<typeof pageEditorAssistant> | undefined;
@@ -520,10 +530,6 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       notifyPage(pageId);
     },
   };
-  // Ce que cette installation sait faire. Le build pose le plafond — un DMG
-  // construit sans une fonctionnalité ne peut pas la voir rouvrir par un
-  // réglage — et le choix personnel se range sous lui, par espace.
-  const capabilities = capabilitiesFor(ref);
   const workspaceTools = toolsFor({
     ...desktopTools,
     code: { class: Code, config: {
@@ -1219,7 +1225,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       signal.throwIfAborted();
       return upcomingCalendarEvents(createCalendarStore(ref), signal);
     },
-    onCalendar: () => ws.footer.dispatchEvent(new Event('blok:desktop-open-agenda')),
+    // Sans `onCalendar`, la sidebar laisse tomber d'elle-même son onglet, sa
+    // section d'événements et son raccourci : rien à filtrer ailleurs.
+    onCalendar: capabilities.getSnapshot().calendar
+      ? () => ws.footer.dispatchEvent(new Event('blok:desktop-open-agenda'))
+      : undefined,
     onCreatePrivate: () => createPage(null, ref.kind === 'remote'),
     onSearch: showPageSearch,
     onHome: openHome,
@@ -1399,6 +1409,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   });
   ws.footer.addEventListener('blok:desktop-open-library', () => openLibrary());
   ws.footer.addEventListener('blok:desktop-open-agenda', () => {
+    if (!capabilities.getSnapshot().calendar) return;
     if (isCalendarRoute() || !window.dispatchEvent(new Event('blok:open-calendar', {cancelable:true}))) return;
     history.pushState({fromBlokPage:true}, '', calendarUrl(new URL(location.href)));
     onRoute();
