@@ -4,6 +4,7 @@ import {
   capabilityRequires,
   capabilityLabels,
   resolveCapabilities,
+  wiredCapabilities,
   type Capability,
 } from '../../../src/shell/capabilities';
 import { capabilityTools } from '../../../src/shell/capability-tools';
@@ -105,5 +106,33 @@ describe('capability registry law', () => {
   it('never claims the paragraph', () => {
     const claimed = Object.values(capabilityTools).flatMap((tools) => [...(tools ?? [])]);
     expect(claimed).not.toContain('paragraph');
+  });
+
+  // Un interrupteur sans câblage derrière promettrait ce qu'aucun clic ne
+  // tient : la personne coupe le calendrier, et le calendrier reste là.
+  it('only calls wired what the registry knows', () => {
+    for (const name of wiredCapabilities) expect(capabilities).toContain(name);
+  });
+
+  it('names each wired capability once', () => {
+    expect(new Set(wiredCapabilities).size).toBe(wiredCapabilities.length);
+  });
+
+  // Une capacité qui retire des blocs agit forcément : elle doit être câblée,
+  // sinon le registre retirerait des tools que nul réglage ne peut rendre.
+  it('wires every capability that claims a tool', () => {
+    for (const name of Object.keys(capabilityTools)) {
+      expect(wiredCapabilities, `${name} retire des blocs sans être câblée`).toContain(name as Capability);
+    }
+  });
+
+  // Câbler une capacité sans câbler ce dont elle dépend laisserait un
+  // interrupteur dont l'effet dépend d'un réglage qu'on ne peut pas atteindre.
+  it('wires what a wired capability requires', () => {
+    for (const name of wiredCapabilities) {
+      for (const need of capabilityRequires[name] ?? []) {
+        expect(wiredCapabilities, `${name} est câblée mais ${need}, dont elle dépend, ne l'est pas`).toContain(need);
+      }
+    }
   });
 });

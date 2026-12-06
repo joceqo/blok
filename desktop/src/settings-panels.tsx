@@ -8,7 +8,7 @@ import { Avatar, Choice, Feedback, SwitchRow, TextField } from './components';
 import {getTimeFormatter, readAutoTimeZone, readChatNewline, readChosenTimeZone, readContrast, readTimeFormat, readTimeZone, setAutoTimeZone, setChatNewline, setContrast, setTimeFormat, setTimeZone, subscribeDisplayPreferences, type Contrast, type TimeFormat} from './display-preferences';
 import {getTimeZoneOptions} from './calendarcn/lib/time-zones';
 import {TeamspaceIconPicker} from './cloud/teamspace-icon';
-import {capabilities as capabilityNames, capabilityLabels, type CapabilityPreferences} from '../../src/shell/capabilities';
+import {wiredCapabilities, capabilityLabels, type CapabilityPreferences} from '../../src/shell/capabilities';
 import {WorkspaceExportSettings} from './workspace-export-settings';
 import type {ExportWorkspace} from './workspace-export';
 import './settings-panels.css';
@@ -142,7 +142,7 @@ const TimeZonePreference = () => {
  */
 function CapabilitiesSection({capabilities}: {capabilities: CapabilityPreferences}) {
   const state = useSyncExternalStore(capabilities.subscribe, capabilities.getSnapshot);
-  const available = capabilityNames.filter((name) => capabilities.ceiling[name]);
+  const available = wiredCapabilities.filter((name) => capabilities.ceiling[name]);
   if (available.length === 0) return null;
   return <Section title={shellText("Fonctionnalités")}>
     {available.map((name) => <SwitchRow key={name} settingId={`capability-${name}`}

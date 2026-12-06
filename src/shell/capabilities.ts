@@ -44,6 +44,16 @@ export const capabilityRequires: Partial<Record<Capability, readonly Capability[
   'git-vault': ['local-workspace'],
 };
 
+/**
+ * Celles dont le câblage est posé.
+ *
+ * Les autres sont déclarées parce que le registre dit où l'on va, mais rien ne
+ * les lit encore : leur montrer un interrupteur promettrait ce qu'aucun clic
+ * ne tiendrait. Une capacité rejoint cette liste le jour où la couper change
+ * quelque chose, pas avant.
+ */
+export const wiredCapabilities: readonly Capability[] = ['quiz'];
+
 /** L'avis d'une couche. Une capacité absente n'a pas d'avis, donc reste permise. */
 export type CapabilityLayer = Partial<Record<Capability, boolean>>;
 

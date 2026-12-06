@@ -1,6 +1,6 @@
 import {shellText} from './shell-i18n';
 import {sidebarPromptLabels, type SidebarPreferences} from '../../src/shell/sidebar-preferences';
-import { capabilities as capabilityNames, capabilityLabels, type CapabilityPreferences } from '../../src/shell/capabilities';
+import { wiredCapabilities, capabilityLabels, type CapabilityPreferences } from '../../src/shell/capabilities';
 import { capabilitiesFor } from './capabilities';
 import {nativeMacNotifications} from './cloud/system-notifications';
 import type {WorkspaceRef} from './workspace-registry';
@@ -47,7 +47,7 @@ export function settingsCatalog(workspace: WorkspaceRef, sidebar: SidebarPrefere
       setting(shellText("Format de l’heure"), shellText("Afficher les heures du calendrier sur 12 ou 24 heures."), '[data-desktop-settings-time-format]', 'langue et heure système'),
       ...(native && disk ? [setting(shellText("Dossier des données"), shellText("Consulter et copier le chemin du dossier local."), '.settings-panel-directory', 'avancé stockage')] : []),
       // Une capacité que le build a laissée dehors n'a pas de ligne à trouver.
-      ...capabilityNames.filter(name => capabilities.ceiling[name]).map(name =>
+      ...wiredCapabilities.filter(name => capabilities.ceiling[name]).map(name =>
         setting(shellText(capabilityLabels[name].label), shellText(capabilityLabels[name].help), '[data-setting="capability-' + name + '"]', 'fonctionnalités')),
     ],
     backups: [setting(shellText("Destination"), shellText("Sauvegarder cet espace"), '[data-backup-destination]', 'git github gitlab s3 nas dossier restauration backup')],
