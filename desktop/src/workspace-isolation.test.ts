@@ -57,8 +57,8 @@ describe('workspace isolation', () => {
     const gate = new Promise<void>((resolve) => { finish = resolve; });
     const invoke = vi.fn(async (_command: string, args?: Record<string, unknown>) => { calls.push(args); if (calls.length === 1) await gate; });
     Reflect.set(window, '__TAURI_INTERNALS__', {invoke});
-    const first = repository.writePage('page', 'first');
-    const second = repository.writePage('page', 'second');
+    const first = repository.writePage('page', JSON.stringify({ title: 'first', blocks: [] }));
+    const second = repository.writePage('page', JSON.stringify({ title: 'second', blocks: [] }));
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     const originalId = original.id;
     original.id = 'changed-elsewhere';

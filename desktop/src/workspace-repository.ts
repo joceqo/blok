@@ -7,6 +7,8 @@ import { loadIndex, parseWorkspaceIndex, peekFile, readFile, saveIndex, writeFil
 import { nativeSessionAdapter } from './native-session';
 import type { WorkspaceRef } from './workspace-registry';
 import { resolveAssetReference, storeAsset, type AssetBridge } from './workspace-assets';
+import { pageToMarkdown, markdownToPage } from './vault-format';
+import type { OutputBlockData } from '../../types';
 
 /** Tauri quand il est là. Dans un navigateur, il n'y a pas de disque. */
 const assetBridge = (): AssetBridge | undefined =>
@@ -251,9 +253,20 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       const url = `${base}/export/pages/${encodeURIComponent(id)}?private=${privatePages ? '1' : '0'}`;
       return (await requestResponse(url, { signal })).text();
     },
+    /**
+     * Une page, d'ou qu'elle vienne.
+     *
+     * Le `.md` d'abord : c'est la forme qui se lit dans un diff git. Le
+     * `.json` ensuite, pour les pages ecrites avant la migration — aucune ne
+     * doit devenir illisible parce que le format a change.
+     */
     readPage(id: string) {
       if (ref.kind !== 'local') throw new Error('Remote documents require collaboration');
-      return (pageWrites.get(id) ?? Promise.resolve()).then(() => readFile(id, ref));
+      return (pageWrites.get(id) ?? Promise.resolve()).then(async () => {
+        const written = await readFile(id, ref, 'md');
+        if (written !== null) return JSON.stringify(markdownToPage(written));
+        return await readFile(id, ref);
+      });
     },
     async readMindMapSource(id: string, blockId: string, signal: AbortSignal): Promise<string | null> {
       type Document = { blocks?: { id?: string; type?: string; data?: { code?: unknown; language?: unknown } }[] };
@@ -266,9 +279,30 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       const block = document?.blocks?.find(item => item.id === blockId && item.type === 'code');
       return block?.data?.language === 'mind-elixir' && typeof block.data.code === 'string' ? block.data.code : null;
     },
+    /**
+     * Une page s'ecrit en Markdown, pour qu'un commit se lise. Ce que le
+     * Markdown ne sait pas dire part entier en JSON, dans une cloture : le
+     * format est eprouve sans perte, bloc par bloc.
+     */
     writePage(id: string, data: string) {
       if (ref.kind !== 'local') throw new Error('Remote documents require collaboration');
-      const pending = (pageWrites.get(id) ?? Promise.resolve()).then(() => writeFile(id, data, ref));
+      const pending = (pageWrites.get(id) ?? Promise.resolve()).then(async () => {
+        const document = (() => {
+          try {
+            return JSON.parse(data) as { title?: string; blocks?: OutputBlockData[] };
+          } catch {
+            return null;
+          }
+        })();
+        // Ce qui ne se lit pas comme un document s'ecrit tel quel, en JSON.
+        // Refuser de l'ecrire perdrait la page pour de bon ; mieux vaut la
+        // garder sous sa forme d'origine que de la laisser tomber.
+        if (document === null || !Array.isArray(document.blocks)) {
+          await writeFile(id, data, ref);
+          return;
+        }
+        await writeFile(id, pageToMarkdown({ id, title: document.title ?? '', blocks: document.blocks }), ref, 'md');
+      });
       pageWrites.set(id, pending);
       return pending;
     },

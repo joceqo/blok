@@ -29,13 +29,32 @@ struct AgentRun {
 #[derive(Default)]
 struct AgentRuns(Arc<Mutex<HashMap<String, Arc<AgentRun>>>>);
 
-fn workspace_file(app: &tauri::AppHandle, name: &str, workspace: Option<&str>) -> Result<PathBuf, String> {
+/// Les extensions qu'un fichier d'espace peut porter.
+///
+/// `md` est celle d'une page dans un coffre git : son diff se lit. `json`
+/// reste celle de l'index et des pages d'avant la migration. Une liste
+/// fermee, parce que le nom vient de la vue et finit dans un chemin.
+fn workspace_extension(wanted: Option<&str>) -> Result<&'static str, String> {
+    match wanted {
+        None | Some("json") => Ok("json"),
+        Some("md") => Ok("md"),
+        _ => Err("Invalid file extension".into()),
+    }
+}
+
+fn workspace_file(
+    app: &tauri::AppHandle,
+    name: &str,
+    workspace: Option<&str>,
+    extension: Option<&str>,
+) -> Result<PathBuf, String> {
     if !name.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-') || name.is_empty() {
         return Err("Invalid document id".into());
     }
+    let suffix = workspace_extension(extension)?;
     let dir = workspace_directory(app, workspace)?;
     std::fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
-    Ok(dir.join(format!("{name}.json")))
+    Ok(dir.join(format!("{name}.{suffix}")))
 }
 
 /// Hands a destination to the system browser.
@@ -85,8 +104,13 @@ fn open_calendar_authorization(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn load_workspace_file(app: tauri::AppHandle, name: String, workspace: Option<String>) -> Result<Option<String>, String> {
-    let path = workspace_file(&app, &name, workspace.as_deref())?;
+fn load_workspace_file(
+    app: tauri::AppHandle,
+    name: String,
+    workspace: Option<String>,
+    extension: Option<String>,
+) -> Result<Option<String>, String> {
+    let path = workspace_file(&app, &name, workspace.as_deref(), extension.as_deref())?;
     match std::fs::read_to_string(path) {
         Ok(data) => Ok(Some(data)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -103,9 +127,11 @@ fn save_workspace_file(
     data: String,
     expected: Option<String>,
     workspace: Option<String>,
+    extension: Option<String>,
 ) -> Result<(), String> {
     let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
-    let path = workspace_file(&app, &name, workspace.as_deref())?;
+    let suffix = workspace_extension(extension.as_deref())?;
+    let path = workspace_file(&app, &name, workspace.as_deref(), extension.as_deref())?;
     // `expected` is the fingerprint the window saw when it read the file. When it no
     // longer matches, something else wrote in between — an agent over MCP, another
     // window, a sync tool — and overwriting would destroy that work without a word.
@@ -115,7 +141,7 @@ fn save_workspace_file(
             return Err("stale workspace file".into());
         }
     }
-    let temp = path.with_extension("json.tmp");
+    let temp = path.with_extension(format!("{suffix}.tmp"));
     std::fs::write(&temp, data).map_err(|error| error.to_string())?;
     std::fs::rename(temp, path).map_err(|error| error.to_string())
 }
