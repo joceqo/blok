@@ -32,6 +32,7 @@
       "@bloklabs/core/locales": [ "./types/locales.d.ts" ],
       "@bloklabs/core/adapters": [ "./src/adapters.ts" ],
       "@/types/*": [ "./types/*", "./docs/src/types/*" ],
+      "@src/*": [ "./src/*" ],
       "@/*": [ "./docs/src/*" ],
       "@editorjs/editorjs": [ "./types" ],
       "@editorjs/editorjs/*": [ "./types/*" ]

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { capabilityTools, toolsFor } from '../../../src/shell/capability-tools';
-import { capabilities, resolveCapabilities, type CapabilityState } from '../../../src/shell/capabilities';
+import { capabilityTools, toolsFor } from '@src/shell/capability-tools';
+import { capabilities, resolveCapabilities, type CapabilityState } from '@src/shell/capabilities';
 
 const tools = { paragraph: 1, quiz: 2, 'quiz-question': 3, code: 4 };
 const state = (over: Partial<CapabilityState> = {}): CapabilityState =>

@@ -5,7 +5,7 @@ import {
   layerWithout,
   resolveCapabilities,
   type Capability,
-} from '../../../src/shell/capabilities';
+} from '@src/shell/capabilities';
 
 const on = (list: readonly Capability[]) => Object.fromEntries(list.map((name) => [name, true]));
 const off = (list: readonly Capability[]) => Object.fromEntries(list.map((name) => [name, false]));

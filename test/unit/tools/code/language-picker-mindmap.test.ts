@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildLanguagePickerItems } from '../../../../src/tools/code/language-picker';
-import { MIND_ELIXIR_LANGUAGE } from '../../../../src/tools/code/constants';
+import { buildLanguagePickerItems } from '@src/tools/code/language-picker';
+import { MIND_ELIXIR_LANGUAGE } from '@src/tools/code/constants';
 
 const items = (over: Partial<Parameters<typeof buildLanguagePickerItems>[0]> = {}) =>
   buildLanguagePickerItems({

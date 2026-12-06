@@ -6,9 +6,9 @@ import {
   resolveCapabilities,
   wiredCapabilities,
   type Capability,
-} from '../../../src/shell/capabilities';
-import { capabilityTools } from '../../../src/shell/capability-tools';
-import { BUILT_IN_BLOCK_STATICS } from '../../../src/shared/tool-descriptions/built-in-statics';
+} from '@src/shell/capabilities';
+import { capabilityTools } from '@src/shell/capability-tools';
+import { BUILT_IN_BLOCK_STATICS } from '@src/shared/tool-descriptions/built-in-statics';
 
 /**
  * Le registre des capacités est la seule liste qui dit ce qu'une installation
