@@ -40,8 +40,10 @@ import { applyFavicon, brandedTitle } from './tab-identity';
 import { describeAccessLoss } from './access-friction';
 import { activeWorkspace, selectWorkspace, workspaceKey, type WorkspaceRef } from './workspace-registry';
 import { migrateWorkspaceAssets } from './workspace-assets-migration';
+import { createVaultCommitter, type VaultCommitter } from './vault';
 import { readFile, writeFile } from './storage';
 import { capabilitiesFor } from './capabilities';
+import type { CapabilityPreferences } from '../../src/shell/capabilities';
 import { toolsFor } from '../../src/shell/capability-tools';
 import { createDesktopFooter, readAppearance } from './settings';
 import {
@@ -95,6 +97,31 @@ async function migrateLocalAssets(
     });
     if (report.moved > 0) console.info('[blok] images sorties du JSON', report);
   } catch { /* Une migration ratee ne doit pas empecher l'espace de s'ouvrir. */ }
+}
+
+
+/**
+ * L'historique git de cet espace, si la capacite est la.
+ *
+ * Le depot est pose a l'ouverture, et seulement quand quelque chose existe a
+ * versionner. Les ecritures sont regroupees : un commit par sauvegarde
+ * donnerait une revision par phrase tapee.
+ */
+function createVaultFor(ref: WorkspaceRef, capabilities: CapabilityPreferences): VaultCommitter {
+  const scope = ref.kind === 'local' && ref.id !== 'default' ? { workspace: ref.id } : {};
+  const bridge = (): { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> } | undefined =>
+    (window as { __TAURI_INTERNALS__?: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> } }).__TAURI_INTERNALS__;
+  const on = () => ref.kind === 'local' && capabilities.getSnapshot()['git-vault'] && bridge() !== undefined;
+  return createVaultCommitter({
+    enabled: on,
+    delay: 20_000,
+    async commit(message) {
+      const tauri = bridge();
+      if (!tauri) return null;
+      await tauri.invoke('vault_init', scope);
+      return (await tauri.invoke('vault_commit', { message, ...scope })) as string | null;
+    },
+  });
 }
 
 const desktopTools = {
@@ -229,6 +256,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   // construit sans une fonctionnalité ne peut pas la voir rouvrir par un
   // réglage — et le choix personnel se range sous lui, par espace.
   const capabilities = capabilitiesFor(ref);
+  const vault = createVaultFor(ref, capabilities);
   // Un onglet enregistré sur le calendrier survit à sa coupure : l'URL est
   // ramenée sur l'éditeur, sinon elle promettrait une vue qui ne vient pas.
   if (!capabilities.getSnapshot().calendar && isCalendarUrl(new URL(location.href))) {
@@ -614,6 +642,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       ws.pageToolbar?.setBreadcrumbs(breadcrumbs(id));
       return;
     }
+    // Ce qui attend part avec la fermeture : la derniere frappe doit etre
+    // dans le depot, pas dans un minuteur qui ne sonnera jamais.
+    void vault.flush();
     starters?.destroy(); starters = undefined;
     ws.currentId = id;
     recentPages.visit(id);
@@ -796,7 +827,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
 
                     return raw ? JSON.parse(raw) as OutputData : null;
                   },
-                  write: (pageId: string, data: OutputData) => repository.writePage(pageId, JSON.stringify(data)),
+                  write: (pageId: string, data: OutputData) => repository.writePage(pageId, JSON.stringify(data)).then(() => { vault.touch(); }),
                 } }),
             }),
             ...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}),
@@ -874,6 +905,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         },
         async save(data) {
           await repository.writePage(id, JSON.stringify(data));
+          vault.touch();
         },
         onError: showError,
       } }),
