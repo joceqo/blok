@@ -1,6 +1,6 @@
 import {shellText} from './shell-i18n';
 import {sidebarPromptLabels, type SidebarPreferences} from '../../src/shell/sidebar-preferences';
-import { wiredCapabilities, capabilityLabels, type CapabilityPreferences } from '../../src/shell/capabilities';
+import { userCapabilities, wiredCapabilities, capabilityLabels, type CapabilityPreferences } from '../../src/shell/capabilities';
 import { capabilitiesFor } from './capabilities';
 import {nativeMacNotifications} from './cloud/system-notifications';
 import type {WorkspaceRef} from './workspace-registry';
@@ -52,7 +52,7 @@ export function settingsCatalog(workspace: WorkspaceRef, sidebar: SidebarPrefere
         setting(shellText("Jeton d’accès"), shellText("Le jeton du dépôt, rangé dans le trousseau de cet appareil."), '[data-setting="vault-token"]', 'git coffre token'),
         setting(shellText("Synchroniser maintenant"), shellText("Envoyer et recevoir les modifications du dépôt."), '[data-setting="vault-sync"]', 'git coffre push pull'),
       ] : []),
-      ...wiredCapabilities.filter(name => capabilities.ceiling[name]).map(name =>
+      ...userCapabilities.filter(name => wiredCapabilities.includes(name) && capabilities.ceiling[name]).map(name =>
         setting(shellText(capabilityLabels[name].label), shellText(capabilityLabels[name].help), '[data-setting="capability-' + name + '"]', 'fonctionnalités')),
     ],
     backups: [setting(shellText("Destination"), shellText("Sauvegarder cet espace"), '[data-backup-destination]', 'git github gitlab s3 nas dossier restauration backup')],

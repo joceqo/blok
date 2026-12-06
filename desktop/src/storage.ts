@@ -70,6 +70,23 @@ export async function readFile(name: string, workspace: WorkspaceRef = activeWor
   return data;
 }
 
+/**
+ * Efface un fichier d'espace. Sert a retirer le `.json` d'une page une fois
+ * qu'elle est ecrite en `.md` : garder les deux versionnerait le meme texte en
+ * double, et personne ne saurait lequel fait foi.
+ */
+export async function removeFile(name: string, workspace: WorkspaceRef = activeWorkspace(), kind: FileKind = 'json'): Promise<void> {
+  if (workspace.kind !== 'local') throw new Error('Remote documents require collaboration; local storage is forbidden');
+  const scope = workspace.id === 'default' ? {} : { workspace: workspace.id };
+  seen.delete(`${workspace.id}:${name}.${kind}`);
+  const bridge = native();
+  if (bridge) {
+    await bridge.invoke('delete_workspace_file', { name, ...scope, ...(kind === 'json' ? {} : { extension: kind }) });
+    return;
+  }
+  localStorage.removeItem(storageKey(name, workspace, kind));
+}
+
 export async function writeFile(name: string, data: string, workspace: WorkspaceRef = activeWorkspace(), kind: FileKind = 'json'): Promise<void> {
   if (workspace.kind !== 'local') throw new Error('Remote documents require collaboration; local storage is forbidden');
   const scope = workspace.id === 'default' ? {} : { workspace: workspace.id };

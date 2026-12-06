@@ -3,7 +3,7 @@ import {pageActivity, type ActivityMetadata, type ActivityVersion} from './page-
 import { pageAccess } from './page-access';
 import { moveDestinations, PageMoveConflict } from './page-move';
 import { mergeWorkspaceIndex } from './workspace-merge';
-import { loadIndex, parseWorkspaceIndex, peekFile, readFile, saveIndex, writeFile, type WorkspaceIndex } from './storage';
+import { loadIndex, parseWorkspaceIndex, peekFile, readFile, saveIndex, writeFile, type WorkspaceIndex, removeFile } from './storage';
 import { nativeSessionAdapter } from './native-session';
 import type { WorkspaceRef } from './workspace-registry';
 import { resolveAssetReference, storeAsset, type AssetBridge } from './workspace-assets';
@@ -302,6 +302,9 @@ export function workspaceRepository(workspace: WorkspaceRef) {
           return;
         }
         await writeFile(id, pageToMarkdown({ id, title: document.title ?? '', blocks: document.blocks }), ref, 'md');
+        // Le `.json` d'avant s'en va, une fois le `.md` ecrit et pas avant :
+        // garder les deux versionnerait la meme page en double.
+        await removeFile(id, ref).catch(() => undefined);
       });
       pageWrites.set(id, pending);
       return pending;

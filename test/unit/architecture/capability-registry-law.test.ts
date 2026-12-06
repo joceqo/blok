@@ -4,6 +4,7 @@ import {
   capabilityRequires,
   capabilityLabels,
   resolveCapabilities,
+  userCapabilities,
   wiredCapabilities,
   type Capability,
 } from '@src/shell/capabilities';
@@ -124,6 +125,25 @@ describe('capability registry law', () => {
     for (const name of Object.keys(capabilityTools)) {
       expect(wiredCapabilities, `${name} retire des blocs sans être câblée`).toContain(name as Capability);
     }
+  });
+
+  // Ce qu'on peut cocher doit exister et agir : une case sans cablage derriere
+  // promettrait ce qu'aucun clic ne tient.
+  it('only lets a person set what is wired', () => {
+    for (const name of userCapabilities) {
+      expect(capabilities, `${name} est inconnu`).toContain(name);
+      expect(wiredCapabilities, `${name} est reglable sans etre cablee`).toContain(name);
+    }
+  });
+
+  // Les espaces locaux tiennent au DMG construit, pas a une case : l'offrir
+  // laisserait croire qu'on se retire un mode de travail d'un clic.
+  it('keeps build-only capabilities out of the preferences', () => {
+    expect(userCapabilities).not.toContain('local-workspace');
+  });
+
+  it('names each settable capability once', () => {
+    expect(new Set(userCapabilities).size).toBe(userCapabilities.length);
   });
 
   // Câbler une capacité sans câbler ce dont elle dépend laisserait un

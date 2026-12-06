@@ -54,6 +54,16 @@ export const capabilityRequires: Partial<Record<Capability, readonly Capability[
  */
 export const wiredCapabilities: readonly Capability[] = ['quiz', 'calendar', 'mindmap', 'local-workspace', 'git-vault'];
 
+/**
+ * Celles qu'une personne regle elle-meme, dans ses preferences.
+ *
+ * Les autres se decident au build et nulle part ailleurs : qu'une
+ * installation ait des espaces locaux tient au DMG qu'on a construit, pas a
+ * une case a cocher — l'offrir laisserait croire qu'on peut se retirer un
+ * mode de travail, ou se le rendre, d'un clic.
+ */
+export const userCapabilities: readonly Capability[] = ['calendar', 'quiz', 'mindmap', 'git-vault'];
+
 /** L'avis d'une couche. Une capacité absente n'a pas d'avis, donc reste permise. */
 export type CapabilityLayer = Partial<Record<Capability, boolean>>;
 

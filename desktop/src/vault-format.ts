@@ -73,12 +73,13 @@ function readYamlValue(raw: string): string {
 
 /** La page, telle qu'elle se range sur le disque et se lit dans un diff. */
 export function pageToMarkdown(page: VaultPage): string {
-  const head = ['---', `id: ${escapeYaml(page.id)}`, `title: ${escapeYaml(page.title)}`, '---', ''];
-  const body: string[] = [];
-  for (const block of page.blocks) {
-    body.push(isFaithfulInMarkdown(block) ? proseOf(block) : FENCE + '\n' + JSON.stringify(block) + '\n```');
-  }
-  return head.concat(body).join('\n\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
+  // Le frontmatter se tient sur des lignes simples : aere, il cesse d'etre
+  // du YAML et le premier lecteur venu n'y retrouve plus rien.
+  const head = ['---', `id: ${escapeYaml(page.id)}`, `title: ${escapeYaml(page.title)}`, '---'].join('\n');
+  const body = page.blocks
+    .map((block) => (isFaithfulInMarkdown(block) ? proseOf(block) : FENCE + '\n' + JSON.stringify(block) + '\n```'))
+    .join('\n\n');
+  return (body ? `${head}\n\n${body}` : head).replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
 
 /**

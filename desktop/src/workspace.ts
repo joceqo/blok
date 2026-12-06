@@ -42,7 +42,7 @@ import { activeWorkspace, selectWorkspace, workspaceKey, type WorkspaceRef } fro
 import { migrateWorkspaceAssets } from './workspace-assets-migration';
 import { createVaultCommitter, type VaultCommitter } from './vault';
 import { readFile, writeFile } from './storage';
-import { capabilitiesFor } from './capabilities';
+import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
 import type { CapabilityPreferences } from '../../src/shell/capabilities';
 import { toolsFor } from '../../src/shell/capability-tools';
 import { createDesktopFooter, readAppearance } from './settings';
@@ -265,6 +265,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   // construit sans une fonctionnalité ne peut pas la voir rouvrir par un
   // réglage — et le choix personnel se range sous lui, par espace.
   const capabilities = capabilitiesFor(ref);
+  reloadOnCapabilityChange(ref);
   const vault = createVaultFor(ref, capabilities);
   // Un onglet enregistré sur le calendrier survit à sa coupure : l'URL est
   // ramenée sur l'éditeur, sinon elle promettrait une vue qui ne vient pas.

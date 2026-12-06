@@ -14,6 +14,8 @@ describe('pageToMarkdown', () => {
     expect(written.startsWith('---\n')).toBe(true);
     expect(written).toContain('title: Une page');
     expect(written).toContain('id: p1');
+    // Des lignes simples : aere, ce n'est plus du YAML.
+    expect(written.split('\n').slice(0, 4)).toEqual(['---', 'id: p1', 'title: Une page', '---']);
   });
 
   // Ce qui s'écrit en Markdown doit rester du Markdown : c'est tout l'interet

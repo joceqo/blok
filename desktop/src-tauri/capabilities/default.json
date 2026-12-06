@@ -33,6 +33,7 @@
     "allow-workspace-data-directory",
     "allow-save-workspace-asset",
     "allow-workspace-asset-path",
+    "allow-delete-workspace-file",
     "allow-vault-init",
     "allow-vault-commit",
     "allow-vault-log",
