@@ -244,7 +244,7 @@ pub(crate) fn sync(dir: &Path, token: Option<String>) -> Result<SyncReport, Stri
 
 #[cfg(test)]
 mod tests {
-    use super::{commit, init, log, remote_url, restore, set_remote, sync};
+    use super::{commit, credentials, init, log, remote_url, restore, set_remote, sync};
     use std::path::Path;
 
     fn write(dir: &Path, name: &str, body: &str) {
@@ -506,6 +506,52 @@ mod tests {
         let remote = bare_remote();
         let mine = first_side(remote.path(), "mien");
         assert!(sync(mine.path(), None).is_err(), "sans commit, il n y a pas de branche");
+    }
+
+    /// L'epreuve du feu : un vrai depot distant.
+    ///
+    /// Ignore par defaut — il demande un reseau et un jeton. Pour le lancer :
+    /// `BLOK_VAULT_URL=https://github.com/moi/coffre.git BLOK_VAULT_TOKEN=... \
+    ///  cargo test --lib vault::tests::talks_to_a_real_remote -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn talks_to_a_real_remote() {
+        let Ok(url) = std::env::var("BLOK_VAULT_URL") else { return };
+        let token = std::env::var("BLOK_VAULT_TOKEN").ok();
+
+        let fresh = |to: &Path| {
+            let mut options = git2::FetchOptions::new();
+            options.remote_callbacks(credentials(token.clone()));
+            let mut builder = git2::build::RepoBuilder::new();
+            builder.fetch_options(options);
+            builder.clone(&url, to)
+        };
+
+        // Comme une seconde machine qui rejoint un coffre : on clone, on
+        // ecrit, on renvoie. Un depot neuf divergerait des le premier mot.
+        let holder = tempfile::tempdir().expect("dossier");
+        let dir = holder.path().join("coffre");
+        if fresh(&dir).is_err() {
+            // Le distant est vide : c'est cette machine qui le pose.
+            std::fs::create_dir_all(&dir).expect("dossier");
+            init(&dir).expect("init");
+        }
+        set_remote(&dir, &url).expect("remote");
+        let dir = dir.as_path();
+        let stamp = std::env::var("BLOK_VAULT_STAMP").unwrap_or_else(|_| "essai".into());
+        write(dir, "page.json", &format!("{{\"essai\":\"{stamp}\"}}"));
+        commit(dir, "Une page ecrite par le coffre").expect("commit");
+        let report = sync(dir, token.clone()).expect("sync");
+        println!("[REEL] envoye: {} recu: {} fusion: {}", report.pushed, report.pulled, report.merged);
+        assert_eq!(report.pushed, 1);
+
+        // Et ce qui est parti doit revenir : un second coffre, vide, le relit.
+        let other = tempfile::tempdir().expect("dossier");
+        let path = other.path().join("relecture");
+        fresh(&path).expect("clone");
+        let read = std::fs::read_to_string(path.join("page.json")).expect("relecture");
+        println!("[REEL] relu depuis le distant: {read}");
+        assert!(read.contains(&stamp), "la page doit revenir telle qu elle est partie");
     }
 
     #[test]
