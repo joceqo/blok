@@ -1,10 +1,11 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
 import { copyFile, mkdir, open, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readSnapshot, type AssetStore } from './snapshot.ts';
 import { backupPageFiles, VAULT_PAGE_FILE_PATTERN } from '../../src/vault-format.ts';
+import { basicAuthorization, parseGitCredentials, type GitCredentials } from '../../src/git-credentials.ts';
 
 const exec = promisify(execFile);
 // Les seuls chemins qu'une sauvegarde Git contient. Le nom d'une page vient du
@@ -19,6 +20,34 @@ export interface GitDestination {
   user?: string;
   token?: string;
 }
+/**
+ * Ce que le git du systeme a pour cet hote, ou `null`.
+ *
+ * Lance avec l'environnement ordinaire, et non celui, scelle, de la
+ * sauvegarde : c'est justement la configuration de la machine qu'on vient
+ * lire. Le git embarque, lui, ne porte pas l'assistant qu'elle designe.
+ */
+async function systemCredentials(url: URL): Promise<GitCredentials | null> {
+  const answer = await new Promise<string>((resolve) => {
+    let out = '';
+    const child = spawn('git', ['credential', 'fill'], {
+      // Jamais de question a l'ecran : une sauvegarde qui part toute seule
+      // resterait bloquee sur une invite que personne ne voit.
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      stdio: ['pipe', 'pipe', 'ignore'],
+      timeout: 10_000,
+    });
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => { out += chunk; });
+    // Pas de git, pas d'assistant, pas de reponse : la sauvegarde echouera avec
+    // son message habituel, qui dit quoi verifier.
+    child.on('error', () => resolve(''));
+    child.on('close', () => resolve(out));
+    child.stdin.end(`protocol=${url.protocol.slice(0, -1)}\nhost=${url.host}\n\n`);
+  });
+  return parseGitCredentials(answer);
+}
+
 export async function gitTransport(runtime: string, repo: string, destination: GitDestination) {
   const url = new URL(destination.url);
   if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash)
@@ -35,12 +64,16 @@ export async function gitTransport(runtime: string, repo: string, destination: G
     GIT_CONFIG_KEY_0: '',
     GIT_CONFIG_VALUE_0: '',
   };
-  if (destination.token) {
+  // Un jeton saisi l'emporte. Sinon on prend ceux que cette machine connait
+  // deja : sans cela, une sauvegarde automatique exigerait un jeton cree a la
+  // main, avec une expiration a surveiller, la ou tout est deja en place.
+  const credentials = destination.token
+    ? { user: destination.user || 'oauth2', secret: destination.token }
+    : await systemCredentials(url);
+  if (credentials) {
     env.GIT_CONFIG_COUNT = '1';
     env.GIT_CONFIG_KEY_0 = 'http.' + url.href + '.extraHeader';
-    env.GIT_CONFIG_VALUE_0 =
-      'Authorization: Basic ' +
-      Buffer.from((destination.user || 'oauth2') + ':' + destination.token).toString('base64');
+    env.GIT_CONFIG_VALUE_0 = basicAuthorization(credentials.user, credentials.secret);
   }
   const git = async (args: string[]) => {
     try {

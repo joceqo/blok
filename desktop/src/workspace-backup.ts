@@ -151,7 +151,7 @@ export function mountWorkspaceBackup(container: HTMLElement, ref: RemoteWorkspac
         kind.value === 's3' || (kind.value === 'git' && ['url', 'user', 'token'].includes(item.key));
       if (item.key === 'url') item.label.firstElementChild!.textContent = kind.value === 'git' ? shellText('URL HTTPS du dépôt Git') : shellText('URL du service S3');
       if (item.key === 'user') item.label.firstElementChild!.textContent = kind.value === 'git' ? shellText('Utilisateur Git') : shellText('Clé d’accès S3');
-      if (item.key === 'token') item.label.firstElementChild!.textContent = kind.value === 'git' ? shellText('Jeton Git') : shellText('Secret S3');
+      if (item.key === 'token') item.label.firstElementChild!.textContent = kind.value === 'git' ? shellText('Jeton Git (facultatif)') : shellText('Secret S3');
       item.label.hidden = !visible;
       item.input.disabled = !visible;
       item.input.required = visible && (kind.value === 's3' || item.key === 'url');

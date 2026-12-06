@@ -1518,6 +1518,8 @@
   "Utilisateur Git": "Git username",
   "Clé d’accès S3": "S3 access key",
   "Jeton Git": "Git token",
+  "Sauvegarder automatiquement après chaque modification": "Back up automatically after every change",
+  "Jeton Git (facultatif)": "Git token (optional)",
   "Secret S3": "S3 secret",
   "Actions rapides": "Quick actions",
   "Commencer la transcription": "Start transcription",

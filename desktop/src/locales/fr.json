@@ -1518,6 +1518,8 @@
   "Utilisateur Git": "Utilisateur Git",
   "Clé d’accès S3": "Clé d’accès S3",
   "Jeton Git": "Jeton Git",
+  "Sauvegarder automatiquement après chaque modification": "Sauvegarder automatiquement après chaque modification",
+  "Jeton Git (facultatif)": "Jeton Git (facultatif)",
   "Secret S3": "Secret S3",
   "Actions rapides": "Actions rapides",
   "Commencer la transcription": "Commencer la transcription",
