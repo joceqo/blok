@@ -554,6 +554,50 @@ mod tests {
         assert!(read.contains(&stamp), "la page doit revenir telle qu elle est partie");
     }
 
+    /// Deux machines, un coffre, le vrai GitHub. Ignore comme son voisin.
+    #[test]
+    #[ignore]
+    fn two_machines_keep_each_other_s_work() {
+        let Ok(url) = std::env::var("BLOK_VAULT_URL") else { return };
+        let token = std::env::var("BLOK_VAULT_TOKEN").ok();
+        let stamp = std::env::var("BLOK_VAULT_STAMP").unwrap_or_else(|_| "duo".into());
+
+        let join = |to: &Path| {
+            let mut options = git2::FetchOptions::new();
+            options.remote_callbacks(credentials(token.clone()));
+            let mut builder = git2::build::RepoBuilder::new();
+            builder.fetch_options(options);
+            builder.clone(&url, to).expect("clone");
+            set_remote(to, &url).expect("remote");
+        };
+
+        let first = tempfile::tempdir().expect("dossier");
+        let a = first.path().join("a");
+        join(&a);
+        let second = tempfile::tempdir().expect("dossier");
+        let b = second.path().join("b");
+        join(&b);
+
+        // Chacune ecrit sa page, sans savoir ce que fait l'autre.
+        write(&a, &format!("de-a-{stamp}.json"), "ecrit par la machine A");
+        commit(&a, "A ecrit").expect("commit A");
+        sync(&a, token.clone()).expect("sync A");
+
+        write(&b, &format!("de-b-{stamp}.json"), "ecrit par la machine B");
+        commit(&b, "B ecrit").expect("commit B");
+        let report = sync(&b, token.clone()).expect("sync B");
+        println!("[DUO] B -> envoye: {} recu: {} fusion: {}", report.pushed, report.pulled, report.merged);
+
+        assert!(report.merged, "B doit avoir fusionne le travail de A");
+        assert!(b.join(format!("de-a-{stamp}.json")).exists(), "le travail de A doit etre arrive chez B");
+        assert!(b.join(format!("de-b-{stamp}.json")).exists(), "celui de B doit rester");
+
+        // Et A, en se synchronisant a son tour, doit recevoir celui de B.
+        let back = sync(&a, token).expect("sync A de nouveau");
+        println!("[DUO] A -> envoye: {} recu: {} fusion: {}", back.pushed, back.pulled, back.merged);
+        assert!(a.join(format!("de-b-{stamp}.json")).exists(), "le travail de B doit revenir chez A");
+    }
+
     #[test]
     fn refuses_a_commit_id_it_cannot_read() {
         let dir = tempfile::tempdir().expect("dossier");
