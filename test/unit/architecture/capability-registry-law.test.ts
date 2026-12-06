@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import {
+  capabilities,
+  capabilityRequires,
+  capabilityLabels,
+  resolveCapabilities,
+  type Capability,
+} from '../../../src/shell/capabilities';
+
+/**
+ * Le registre des capacités est la seule liste qui dit ce qu'une installation
+ * peut ne pas avoir. Il est lu par le build (ce qui est compilé), par l'admin
+ * d'instance (ce qui est permis) et par le panneau de réglages (ce qui est
+ * montré). Une entrée qui dérive de l'une de ces trois lectures donne une
+ * fonctionnalité qu'on ne peut plus ni éteindre ni retrouver.
+ */
+describe('capability registry law', () => {
+  // Sans libellé, la capacité existe mais aucun réglage ne peut la nommer :
+  // elle devient un interrupteur fantôme que personne ne trouve.
+  it('gives every capability a label and a help line', () => {
+    for (const name of capabilities) {
+      const entry = capabilityLabels[name];
+      expect(entry, `${name} n'a pas d'entrée dans capabilityLabels`).toBeTruthy();
+      expect(entry.label.trim(), `${name} n'a pas de libellé`).not.toBe('');
+      expect(entry.help.trim(), `${name} n'a pas d'aide`).not.toBe('');
+    }
+  });
+
+  it('labels nothing that is not a capability', () => {
+    expect(Object.keys(capabilityLabels).sort()).toEqual([...capabilities].sort());
+  });
+
+  // Une dépendance mal orthographiée ne lèverait rien à l'exécution : elle
+  // serait simplement ignorée, et la capacité resterait allumée sans son socle.
+  it('only requires capabilities that exist', () => {
+    for (const [name, required] of Object.entries(capabilityRequires)) {
+      expect(capabilities, `${name} est inconnu`).toContain(name as Capability);
+      for (const dependency of required ?? []) {
+        expect(capabilities, `${name} dépend de ${dependency}, qui n'existe pas`).toContain(dependency);
+      }
+    }
+  });
+
+  it('never makes a capability require itself', () => {
+    for (const [name, required] of Object.entries(capabilityRequires)) {
+      expect(required ?? [], `${name} dépend de lui-même`).not.toContain(name as Capability);
+    }
+  });
+
+  // Un cycle ferait boucler la résolution ou, pire, la ferait répondre selon
+  // l'ordre de déclaration.
+  it('has no requirement cycle', () => {
+    const seen = new Map<Capability, 'visiting' | 'done'>();
+    const walk = (name: Capability, trail: Capability[]): void => {
+      if (seen.get(name) === 'done') return;
+      expect(seen.get(name), `cycle de dépendances : ${[...trail, name].join(' → ')}`).not.toBe('visiting');
+      seen.set(name, 'visiting');
+      for (const dependency of capabilityRequires[name] ?? []) walk(dependency, [...trail, name]);
+      seen.set(name, 'done');
+    };
+    for (const name of capabilities) walk(name, []);
+  });
+
+  // La résolution doit répondre pour toute la liste : une capacité oubliée
+  // serait lue comme `undefined`, donc traitée comme éteinte par hasard.
+  it('resolves every capability, and only those', () => {
+    expect(Object.keys(resolveCapabilities({})).sort()).toEqual([...capabilities].sort());
+  });
+
+  // Le défaut décide de ce que voit quelqu'un qui n'a jamais ouvert les réglages.
+  it('starts every capability on', () => {
+    expect(Object.values(resolveCapabilities({})).every(Boolean)).toBe(true);
+  });
+
+  it('names each capability once', () => {
+    expect(new Set(capabilities).size).toBe(capabilities.length);
+  });
+
+  // Un identifiant sert de clé de stockage et de nom de drapeau de build :
+  // tout ce qui sort de kebab-case casse l'un ou l'autre en silence.
+  it('keeps every identifier in kebab-case', () => {
+    for (const name of capabilities) expect(name).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
+  });
+});
