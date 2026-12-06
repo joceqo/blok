@@ -129,28 +129,24 @@ describe('storeAsset', () => {
 });
 
 describe('resolveAssetReference', () => {
-  it('turns a reference into something the view can show', async () => {
-    const url = await resolveAssetReference(assetReference('c'.repeat(64) + '.png'), undefined, bridgeThatStores());
-    expect(url).toBe('blok-asset:///data/assets/' + 'c'.repeat(64) + '.png');
+  // Le protocole sert le fichier lui-meme : la vue charge l'URL telle quelle.
+  it('hands the reference straight back, ready to load', async () => {
+    const reference = assetReference('c'.repeat(64) + '.png');
+    expect(await resolveAssetReference(reference, undefined, bridgeThatStores())).toBe(reference);
   });
 
   it('leaves an ordinary url alone', async () => {
     expect(await resolveAssetReference('https://example.test/a.png', undefined, bridgeThatStores())).toBe('https://example.test/a.png');
-  });
-
-  // Une image rangée puis supprimée ne doit pas casser l'ouverture de la page.
-  it('gives back the reference when the file is gone', async () => {
-    const missing = { invoke: () => Promise.reject(new Error('Unknown asset')) };
-    const reference = assetReference('d'.repeat(64) + '.png');
-    expect(await resolveAssetReference(reference, undefined, missing)).toBe(reference);
   });
 });
 
 describe('isAssetReference', () => {
   it('knows its own references from everything else', () => {
     expect(isAssetReference(assetReference('e'.repeat(64) + '.png'))).toBe(true);
+    // Ce que porte le document doit etre chargeable tel quel par la vue.
+    expect(assetReference('e'.repeat(64) + '.png')).toMatch(/^blok-asset:\/\/localhost\//);
     expect(isAssetReference('https://example.test/a.png')).toBe(false);
     expect(isAssetReference(png)).toBe(false);
-    expect(isAssetReference('blok-asset:../escape.png')).toBe(false);
+    expect(isAssetReference('blok-asset://localhost/../escape.png')).toBe(false);
   });
 });

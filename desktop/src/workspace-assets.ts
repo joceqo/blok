@@ -47,8 +47,16 @@ export function isAssetName(name: string): boolean {
   return Object.values(EXTENSIONS).includes(name.slice(65));
 }
 
-/** Ce qu'un document porte à la place de l'image : un renvoi, jamais le blob. */
-const REFERENCE = 'blok-asset:';
+/**
+ * Ce qu'un document porte à la place de l'image.
+ *
+ * Une URL que la vue charge elle-même : le protocole `blok-asset` est servi
+ * par Tauri depuis le dossier de l'espace. Rien à résoudre en JS, parce
+ * qu'aucun crochet n'existe pour la source d'un bloc image — et un chemin de
+ * fichier absolu ne survivrait ni au passage d'une machine à l'autre, ni à
+ * git. Le nom, lui, est le même partout : c'est l'empreinte du contenu.
+ */
+const REFERENCE = 'blok-asset://localhost/';
 
 export function assetReference(name: string): string {
   return REFERENCE + name;
@@ -92,24 +100,13 @@ export async function storeAsset(
 }
 
 /**
- * Le renvoi, changé en quelque chose que la vue sait montrer. Le fichier est
- * servi depuis le disque, donc la page ne le reporte pas en mémoire.
+ * Le renvoi est déjà chargeable : le protocole s'en occupe. Gardée pour les
+ * URL que l'hôte distant signe encore, et pour laisser passer le reste.
  */
 export async function resolveAssetReference(
   value: string,
-  workspace: string | undefined,
-  bridge: AssetBridge | undefined,
+  _workspace: string | undefined,
+  _bridge: AssetBridge | undefined,
 ): Promise<string> {
-  if (!bridge || !isAssetReference(value)) return value;
-  try {
-    const path = await bridge.invoke('workspace_asset_path', {
-      name: value.slice(REFERENCE.length),
-      ...(workspace === undefined ? {} : { workspace }),
-    });
-    if (typeof path !== 'string') return value;
-    return bridge.convertFileSrc ? bridge.convertFileSrc(path) : value;
-  } catch {
-    // Une image supprimée du disque ne doit pas empêcher la page de s'ouvrir.
-    return value;
-  }
+  return value;
 }

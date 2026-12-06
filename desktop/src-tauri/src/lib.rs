@@ -840,7 +840,58 @@ pub fn run() {
         if let Err(e)=local_mcp::serve() {eprintln!("{e}");std::process::exit(1);}
         return;
     }
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default()
+        // La vue charge `blok-asset://localhost/<nom>` comme n'importe quelle
+        // image. Rien a resoudre en JS : aucun hook n'existe pour la source
+        // d'un bloc image, et une URL de fichier absolue ne survivrait pas au
+        // passage d'une machine a l'autre, donc ni a git.
+        .register_uri_scheme_protocol("blok-asset", |ctx, request| {
+            let name = request
+                .uri()
+                .path()
+                .trim_start_matches('/')
+                .to_string();
+            let not_found = || {
+                tauri::http::Response::builder()
+                    .status(404)
+                    .body(Vec::new())
+                    .expect("reponse 404")
+            };
+            if !is_asset_name(&name) {
+                return not_found();
+            }
+            let Ok(base) = ctx.app_handle().path().app_data_dir() else {
+                return not_found();
+            };
+            // Le nom est l'empreinte du contenu : le meme fichier d'un espace
+            // a l'autre, donc le premier trouve est le bon.
+            let mut candidates = vec![base.join("workspace").join("assets").join(&name)];
+            if let Ok(entries) = std::fs::read_dir(base.join("workspaces")) {
+                for entry in entries.flatten() {
+                    candidates.push(entry.path().join("assets").join(&name));
+                }
+            }
+            for path in candidates {
+                if let Ok(bytes) = std::fs::read(&path) {
+                    let mime = match name.rsplit('.').next() {
+                        Some("png") => "image/png",
+                        Some("jpg") => "image/jpeg",
+                        Some("gif") => "image/gif",
+                        Some("webp") => "image/webp",
+                        Some("avif") => "image/avif",
+                        Some("svg") => "image/svg+xml",
+                        _ => "application/octet-stream",
+                    };
+                    return tauri::http::Response::builder()
+                        .header("Content-Type", mime)
+                        // Immuable : le nom est l'empreinte, le contenu ne change jamais.
+                        .header("Cache-Control", "public, max-age=31536000, immutable")
+                        .body(bytes)
+                        .expect("reponse image");
+                }
+            }
+            not_found()
+        });
     #[cfg(target_os = "macos")]
     let builder = builder.append_invoke_initialization_script(include_str!("inspect_shortcut.js"));
     builder
