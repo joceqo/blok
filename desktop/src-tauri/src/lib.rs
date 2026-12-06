@@ -142,6 +142,80 @@ fn workspace_data_directory(app: tauri::AppHandle, workspace: Option<String>) ->
     Ok(workspace_directory(&app, workspace.as_deref())?.to_string_lossy().into_owned())
 }
 
+/// Les extensions qu'un magasin d'images peut porter. Le nom finit dans un
+/// chemin : une liste blanche, jamais ce que le client propose.
+fn asset_extension(mime: &str) -> Option<&'static str> {
+    match mime.to_ascii_lowercase().as_str() {
+        "image/png" => Some("png"),
+        "image/jpeg" => Some("jpg"),
+        "image/gif" => Some("gif"),
+        "image/webp" => Some("webp"),
+        "image/avif" => Some("avif"),
+        "image/svg+xml" => Some("svg"),
+        _ => None,
+    }
+}
+
+/// Range une image sous le nom de son empreinte et rend ce nom.
+///
+/// Écrite une fois, jamais réécrite : deux pages qui portent la même image
+/// partagent le fichier, et un dépôt git n'en garde qu'une copie pour toute
+/// son histoire. Le fichier existant est laissé tel quel — même empreinte,
+/// même contenu, et le réécrire ne ferait que risquer de l'abîmer.
+#[tauri::command]
+fn save_workspace_asset(
+    app: tauri::AppHandle,
+    data: String,
+    mime: String,
+    workspace: Option<String>,
+) -> Result<String, String> {
+    let extension = asset_extension(&mime).ok_or("Unsupported asset type")?;
+    let bytes = {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        STANDARD.decode(data.as_bytes()).map_err(|_| "Invalid base64")?
+    };
+    if bytes.is_empty() {
+        return Err("Empty asset".into());
+    }
+    let name = format!("{}.{}", sha256_hex(&bytes), extension);
+
+    let _guard = WORKSPACE_WRITE_LOCK.lock().map_err(|_| "Workspace write lock poisoned")?;
+    let directory = workspace_directory(&app, workspace.as_deref())?.join("assets");
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let path = directory.join(&name);
+    if path.exists() {
+        return Ok(name);
+    }
+    // Écrire puis renommer : une fenêtre qui lit pendant l'écriture ne voit
+    // jamais un fichier à moitié là.
+    let temp = path.with_extension(format!("{extension}.tmp"));
+    std::fs::write(&temp, &bytes).map_err(|error| error.to_string())?;
+    std::fs::rename(temp, path).map_err(|error| error.to_string())?;
+    Ok(name)
+}
+
+/// Le chemin d'une image rangée, pour que la vue la montre sans la recharger
+/// en mémoire. Le nom doit être celui que ce magasin a fabriqué.
+#[tauri::command]
+fn workspace_asset_path(
+    app: tauri::AppHandle,
+    name: String,
+    workspace: Option<String>,
+) -> Result<String, String> {
+    let (digest, extension) = name.split_once('.').ok_or("Invalid asset name")?;
+    if digest.len() != 64 || !digest.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+        return Err("Invalid asset name".into());
+    }
+    if !matches!(extension, "png" | "jpg" | "gif" | "webp" | "avif" | "svg") {
+        return Err("Invalid asset name".into());
+    }
+    let path = workspace_directory(&app, workspace.as_deref())?.join("assets").join(&name);
+    if !path.exists() {
+        return Err("Unknown asset".into());
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
 fn cloud_credential(server: &str, account: Option<&str>) -> Result<keyring::Entry, String> {
     let url = tauri::Url::parse(server).map_err(|_| "Invalid server")?;
     if url.origin().ascii_serialization() != server || (url.scheme() != "https" && !(url.scheme() == "http" && matches!(url.host_str(), Some("localhost" | "127.0.0.1")))) {
@@ -792,7 +866,7 @@ pub fn run() {
                 let _ = window.eval(script);
             }
         })
-        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
+        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, save_workspace_asset, workspace_asset_path, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {

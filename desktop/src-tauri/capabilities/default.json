@@ -31,6 +31,8 @@
     "allow-save-workspace-file",
     "allow-save-workspace-export",
     "allow-workspace-data-directory",
+    "allow-save-workspace-asset",
+    "allow-workspace-asset-path",
     "allow-agent-provider-status",
     "allow-agent-ask",
     "allow-load-cloud-session",

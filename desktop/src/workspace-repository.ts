@@ -6,6 +6,11 @@ import { mergeWorkspaceIndex } from './workspace-merge';
 import { loadIndex, parseWorkspaceIndex, peekFile, readFile, saveIndex, writeFile, type WorkspaceIndex } from './storage';
 import { nativeSessionAdapter } from './native-session';
 import type { WorkspaceRef } from './workspace-registry';
+import { resolveAssetReference, storeAsset, type AssetBridge } from './workspace-assets';
+
+/** Tauri quand il est là. Dans un navigateur, il n'y a pas de disque. */
+const assetBridge = (): AssetBridge | undefined =>
+  (window as { __TAURI_INTERNALS__?: AssetBridge }).__TAURI_INTERNALS__;
 export class RepositoryHttpError extends Error { constructor(public status: number, message = `Serveur indisponible (${status})`) { super(message); } }
 const snapshot = (index: WorkspaceIndex): WorkspaceIndex => JSON.parse(JSON.stringify(index)) as WorkspaceIndex;
 /** A repository owns one immutable identity, including all queued writes. */
@@ -324,11 +329,20 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       await request(`${base}/pages/${encodeURIComponent(source)}/duplicate`, {method: 'POST', body: JSON.stringify(page)});
     },
     async uploadImage(dataUrl: string): Promise<string> {
-      if (ref.kind === 'local') return dataUrl;
+      // Un espace local range l'image sur son disque et ne garde qu'un renvoi.
+      // La laisser en base64 la collerait dans le JSON de la page : chaque
+      // sauvegarde réécrirait les octets, et un dépôt git en garderait une
+      // copie entière par commit, sans jamais pouvoir les oublier.
+      if (ref.kind === 'local') {
+        return await storeAsset(dataUrl, ref.id === 'default' ? undefined : ref.id, assetBridge());
+      }
       const image = await request<{url: string}>(`${base}/images`, {method: 'POST', body: JSON.stringify({dataUrl})});
       return new URL(image.url, ref.server).href;
     },
     async assetUrl(url: string): Promise<string> {
+      if (ref.kind === 'local') {
+        return await resolveAssetReference(url, ref.id === 'default' ? undefined : ref.id, assetBridge());
+      }
       if (ref.kind !== 'remote') return url;
       const asset = new URL(url, ref.server);
       if (asset.origin !== ref.server || !asset.pathname.startsWith('/files/')) return url;
