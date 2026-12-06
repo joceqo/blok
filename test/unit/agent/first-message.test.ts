@@ -13,6 +13,20 @@ const SEED = {
 };
 
 describe('composeFirstMessage', () => {
+  it('reads only the targeted blocks when the user explicitly selects text or blocks', async () => {
+    const session = openJsonSession(SEED);
+    try {
+      const read = vi.fn((args: ViewArgs) => session.read(args));
+      const message = await composeFirstMessage('Shorten', 'selected text', read, ['p1'], 'text');
+
+      expect(read.mock.calls).toEqual([[{ ids: ['p1'], detail: 'full' }]]);
+      expect(message).toContain('First line here');
+      expect(message).not.toContain('"id":"h1"');
+    } finally {
+      await session.close();
+    }
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
   });

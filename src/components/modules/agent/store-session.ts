@@ -54,7 +54,7 @@ export const createStoreAgentSession = (input: {
     },
     describe: query => describeContract(input.contract, query),
     execute: (batch, options = {}) => runBatch({
-      batch, ctx, applier, actor: input.actor, signal: options.signal, approve: options.approve, log, batchNo: ++state.batchNo,
+      batch, ctx, applier, actor: input.actor, signal: options.signal, approve: options.approve, confirmWrite: options.confirmWrite, log, batchNo: ++state.batchNo,
       checkDraft: input.checkDraft,
     }),
     log: () => [...log],

@@ -1850,10 +1850,11 @@ export class Toolbox extends EventsDispatcher<ToolboxEventMap> {
     const pillHost = this.slashPill ?? this.currentContentEditable;
 
     if (pillHost instanceof HTMLElement) {
-      pillHost.setAttribute(
-        DATA_ATTR.slashSearch,
-        query.length === 0 ? this.i18nLabels.slashSearchPlaceholder : ''
-      );
+      const placeholder = query.length === 0 ? this.i18nLabels.slashSearchPlaceholder : '';
+
+      if (pillHost.getAttribute(DATA_ATTR.slashSearch) !== placeholder) {
+        pillHost.setAttribute(DATA_ATTR.slashSearch, placeholder);
+      }
     }
 
     this.popover?.filterItems(query);

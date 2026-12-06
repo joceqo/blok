@@ -205,6 +205,14 @@ export const tabSanitize = (): SanitizerConfig => {
   return { title: false, icon: false };
 };
 
+export const quizSanitize = (): SanitizerConfig => {
+  return { title: false };
+};
+
+export const quizQuestionSanitize = (): SanitizerConfig => {
+  return { kind: false, choices: false, answerId: false, answer: false, explanation: false, askWhy: false };
+};
+
 export const tableSanitize = (): ToolSanitizerConfig => {
   return {
     content: {
@@ -266,6 +274,8 @@ export const BUILT_IN_BLOCK_SANITIZE: Readonly<Record<string, () => SanitizerCon
   'database-row': databaseRowSanitize,
   'database-comment': databaseCommentSanitize,
   tab: tabSanitize,
+  quiz: quizSanitize,
+  'quiz-question': quizQuestionSanitize,
   column_list: none,
   column: none,
   tabs: none,

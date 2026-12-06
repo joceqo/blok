@@ -281,7 +281,15 @@ export type DescribedIndexCommand =
 export type DescribedCommand = CommandEntry & { preconditions?: string[] };
 
 export type ContractSlice =
-  | { index: { tools: { name: string; summary: string }[]; commands: DescribedIndexCommand[]; guidance: string } }
+  | {
+    index: {
+      tools: { name: string; summary: string }[];
+      commands: DescribedIndexCommand[];
+      /** How many of each the index holds, so a caller never counts the arrays itself. */
+      counts: { tools: number; commands: number };
+      guidance: string;
+    };
+  }
   /** The tool's actions are its commands, listed once under commands. */
   | { tool: Omit<BlockToolManifestEntry, 'actions'>; commands: DescribedCommand[] }
   /** An inline tool: its effect names the mark (or embed) a segment writes. */
@@ -404,6 +412,8 @@ export type AgentApprovalRequest =
 export type AgentApprover = (request: AgentApprovalRequest) => Promise<boolean>;
 
 export interface AgentExecuteOptions {
+  /** Interactive editor review of a validated write batch, before any host effect. */
+  confirmWrite?: (batch: AgentBatch) => Promise<boolean>;
   signal?: AbortSignal;
   approve?: AgentApprover;
 }

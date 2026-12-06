@@ -104,6 +104,26 @@ export const LEAF_FIXTURES: LeafFixture[] = [
       { id: `${idPrefix}-p`, type: 'paragraph', data: { text: 'Inside the tab' }, parent: `${idPrefix}-t` },
     ],
   },
+  {
+    tool: 'quiz',
+    blocks: (parentId, idPrefix) => [
+      top({ id: idPrefix, type: 'quiz', data: { title: 'Comprendre try_files' }, content: [`${idPrefix}-q`] }, parentId),
+      {
+        id: `${idPrefix}-q`,
+        type: 'quiz-question',
+        parent: idPrefix,
+        content: [`${idPrefix}-p`],
+        data: {
+          kind: 'choice',
+          choices: [{ id: 'a', text: 'A first card' }, { id: 'b', text: 'A second card' }],
+          answerId: 'b',
+          explanation: 'Why the second card is the right one.',
+          askWhy: false,
+        },
+      },
+      { id: `${idPrefix}-p`, type: 'paragraph', data: { text: 'Which one falls back?' }, parent: `${idPrefix}-q` },
+    ],
+  },
   // The frame is a codepen iframe: the figure renders offline, the page inside it needs the network.
   leaf('embed', { service: 'codepen', source: 'https://codepen.io/team/pen/abc123', embed: 'https://codepen.io/abc123?default-tab=result' }),
   leaf('bookmark', {
@@ -155,6 +175,20 @@ export const CONTAINER_FIXTURES: ContainerFixture[] = [
       { id: `${idPrefix}-t`, type: 'tab', data: { title: 'First tab' }, parent: idPrefix, content: childIds },
     ],
     childParentId: (idPrefix) => `${idPrefix}-t`,
+  },
+  {
+    tool: 'quiz-question',
+    blocks: (idPrefix, childIds) => [
+      { id: idPrefix, type: 'quiz', data: { title: 'A series' }, content: [`${idPrefix}-q`] },
+      {
+        id: `${idPrefix}-q`,
+        type: 'quiz-question',
+        parent: idPrefix,
+        content: childIds,
+        data: { kind: 'open', choices: [], answer: 'The reference answer.', explanation: '', askWhy: false },
+      },
+    ],
+    childParentId: (idPrefix) => `${idPrefix}-q`,
   },
 ];
 

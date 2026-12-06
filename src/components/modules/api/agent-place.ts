@@ -1,9 +1,12 @@
+import { textOffsetOf } from '../../utils/caret/selection';
 import type { BlokModules } from '../../../types-internal/blok-modules';
 
 /** Where the user is: the text for the model and the blocks it names. */
 export interface UserPlace {
   text: string;
   blockIds: string[];
+  kind?: 'blocks' | 'text' | 'caret';
+  ranges?: { blockId: string; inputIndex: number; start: number; end: number; expectText: string }[];
 }
 
 export const NOWHERE: UserPlace = { text: '', blockIds: [] };
@@ -22,17 +25,23 @@ export const describeUserPlace = (blok: BlokModules): UserPlace => {
 
     return {
       text: `(Editor context: the user selected whole blocks ${ids.join(', ')}. "This" in the request means those blocks.)`,
+      kind: 'blocks',
       blockIds: ids,
     };
   }
 
+  const ranges: NonNullable<UserPlace['ranges']> = [];
   const quotes = new Map<string, string[]>();
 
   // An empty share is a triple-click's end at the start of the next block.
-  blok.CrossBlockSelection.textSelection?.subRanges
-    .map(({ block, range }) => ({ id: block.id, text: range.toString() }))
-    .filter(({ text }) => text !== '')
-    .forEach(({ id, text }) => quotes.set(id, [...quotes.get(id) ?? [], text]));
+  for (const { block, input, range } of blok.CrossBlockSelection.textSelection?.subRanges ?? []) {
+    const text = range.toString();
+    if (!text) continue;
+    quotes.set(block.id, [...quotes.get(block.id) ?? [], text]);
+    ranges.push({ blockId: block.id, inputIndex: block.inputs.indexOf(input),
+      start: textOffsetOf(input, range.startContainer, range.startOffset),
+      end: textOffsetOf(input, range.endContainer, range.endOffset), expectText: text });
+  }
 
   if (quotes.size > 1) {
     const ids = [...quotes.keys()];
@@ -40,6 +49,8 @@ export const describeUserPlace = (blok: BlokModules): UserPlace => {
 
     return {
       text: `(Editor context: the user selected text across blocks ${ids.join(', ')}. ${quoted} "This" in the request means that text.)`,
+      kind: 'text',
+      ranges,
       blockIds: ids,
     };
   }
@@ -58,9 +69,21 @@ export const describeUserPlace = (blok: BlokModules): UserPlace => {
   }
 
   const selected = selection.isCollapsed ? '' : selection.toString();
+  const range = selected && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+  const input = range && block.inputs.find(field => field.contains(range.startContainer) && field.contains(range.endContainer));
+  const target = input && range ? {
+    start: textOffsetOf(input, range.startContainer, range.startOffset),
+    end: textOffsetOf(input, range.endContainer, range.endOffset),
+    expectText: selected,
+  } : null;
   const text = selected === ''
     ? `(Editor context: the user's caret is in block ${block.id}.) Write new content right after this block unless the request names another place.`
     : `(Editor context: the user selected this text in block ${block.id}: ${JSON.stringify(selected)}. "This" in the request means that text.)`;
 
-  return { text, blockIds: [block.id] };
+  return {
+    text: target ? text + ' Selected range: ' + JSON.stringify(target) : text,
+    blockIds: [block.id],
+    kind: selected ? 'text' : 'caret',
+    ...(target && input && { ranges: [{ blockId: block.id, inputIndex: block.inputs.indexOf(input), ...target }] }),
+  };
 };

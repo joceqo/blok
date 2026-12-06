@@ -15,14 +15,41 @@ export interface CodeData extends BlockToolData {
   language: string;
   /** Whether to show line numbers in the gutter */
   lineNumbers?: boolean;
+  /** Wrap long lines; defaults to true for existing documents. */
+  wrapLines?: boolean;
   /** File name shown above the code, e.g. "block.ts". Omitted when empty. */
   filename?: string;
+  /** Show the saved filename above the code; hidden by default. */
+  showFilename?: boolean;
+  /**
+   * The Mermaid theme a `mermaid` diagram is drawn with: "default", "neutral",
+   * "forest" or "dark". Omitted when the diagram follows the page's own theme.
+   */
+  diagramTheme?: string;
+}
+
+export interface CodeConfig {
+  /** Connect Mind Elixir node links to the host's page navigator. */
+  pageLinks?: {
+    href?(pageId: string): string;
+    open?(pageId: string, context: { event?: MouseEvent | KeyboardEvent }): void;
+  };
+  /** Loads code for a Mind Elixir projection through the host's document permissions. */
+  readMindMapSource?(pageId: string, blockId: string, signal: AbortSignal): Promise<string | null>;
+  /** Opens a projection's source page and reveals its original block. */
+  openMindMapSource?(pageId: string, blockId: string): void;
+  /**
+   * Whether this installation draws mind maps. Default: it does. Set to false
+   * and the Mind Elixir language leaves the picker and no projection mounts —
+   * for a build that ships without them.
+   */
+  mindMap?: boolean;
 }
 
 /**
  * Code Tool constructor options
  */
-export type CodeConstructorOptions = BlockToolConstructorOptions<CodeData>;
+export type CodeConstructorOptions = BlockToolConstructorOptions<CodeData, CodeConfig>;
 
 /**
  * Code Tool for the Blok Editor

@@ -216,8 +216,9 @@ export interface Blocks {
   /**
    * Returns Block API object by passed Block id
    * @param id - id of the block
+   * @param options - set warnIfMissing to false for lookups where absence is expected
    */
-  getById(id: string): BlockAPI | null;
+  getById(id: string, options?: { warnIfMissing?: boolean }): BlockAPI | null;
 
   /**
    * Returns current Block index

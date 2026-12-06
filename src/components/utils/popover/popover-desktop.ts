@@ -140,6 +140,8 @@ export interface PopoverCurrentItem {
  */
 /** Params only Blok's own callers pass. */
 export type PopoverDesktopParams = PopoverParams & {
+  /** Measure the mounted root list and keep its opening width while filtering. */
+  measureRenderedContainer?: boolean;
   /**
    * With `cover`: open above when the popover does not fit below and fits above, its bottom this far
    * above the virtual position's top. Once above, it stays above while open.
@@ -437,6 +439,8 @@ export class PopoverDesktop extends PopoverAbstract {
 
   private isSearching = false;
 
+  private readonly measureRenderedContainer: boolean;
+
   /**
    * Construct the instance
    * @param params - popover params
@@ -446,6 +450,7 @@ export class PopoverDesktop extends PopoverAbstract {
   constructor(params: PopoverDesktopParams, itemsRenderParams?: PopoverItemRenderParamsMap) {
     super(params, itemsRenderParams);
 
+    this.measureRenderedContainer = params.measureRenderedContainer === true;
     this.coverFlipOffset = params.coverFlipOffset;
     this.coverVerticalMargin = params.coverVerticalMargin;
     this.asideStayMargin = params.asideStayMargin;
@@ -696,33 +701,13 @@ export class PopoverDesktop extends PopoverAbstract {
       document.body.appendChild(mountTarget);
     }
 
-    this.syncDirection();
-
-    if (hasAnchor) {
-      this.anchorIsFixed = this.params.position === undefined && isFixedToViewport(this.trigger);
-
-      const { top, left, openTop, openLeft } = this.calculatePosition();
-      this.nodes.popover.style.position = this.anchorIsFixed ? 'fixed' : 'absolute';
-      this.nodes.popover.style.top = `${top}px`;
-      this.nodes.popover.style.left = `${left}px`;
-      this.nodes.popover.style.setProperty(CSSVariables.PopoverTop, '0px');
-      this.nodes.popover.style.setProperty(CSSVariables.PopoverLeft, '0px');
-      this.applyResolvedSide(openTop, openLeft);
-    }
-
-    const measuredSize = this.size;
-
-    this.nodes.popover.style.setProperty(CSSVariables.PopoverHeight, measuredSize.height + 'px');
-
-    if (this.params.width === undefined || this.params.width === 'auto') {
-      const minWidth = this.params.minWidth !== undefined ? parseFloat(this.params.minWidth) : 0;
-      const width = Math.max(measuredSize.width, minWidth);
-
-      this.nodes.popover.style.setProperty('--width', width + 'px');
-    }
-
-    if (!hasAnchor) {
-      this.applyNonTriggerPosition(measuredSize);
+    if (this.measureRenderedContainer) {
+      this.invalidateSizeCache();
+      this.nodes.popover.style.setProperty('--width', 'max-content');
+      this.nodes.popoverContainer.style.minWidth = this.params.minWidth ?? '';
+    } else {
+      this.syncDirection();
+      this.positionOnOpen(hasAnchor);
     }
 
     // Keep the popover anchored to its trigger while it is open: a page scroll,
@@ -753,15 +738,7 @@ export class PopoverDesktop extends PopoverAbstract {
           return;
         }
 
-        /**
-         * The show()-time size is measured on a detached clone and can settle
-         * differently once the menu actually renders (fonts, promoted items,
-         * min-width). On size/viewport changes (ResizeObserver and window
-         * resize fire without a scroll event) re-measure so the recomputed
-         * position uses the real size — a stale width can slide the menu over
-         * its own trigger. Scrolls keep the cache: size cannot change there
-         * and re-cloning per scroll frame would thrash layout.
-         */
+        // A resize can change the menu's dimensions; scrolling only moves its anchor.
         if (event?.type !== 'scroll') {
           this.invalidateSizeCache();
         }
@@ -779,12 +756,46 @@ export class PopoverDesktop extends PopoverAbstract {
     // after two animation frames if nothing arrives.
     this.armSuppressSyncHover();
     super.show();
+    if (this.measureRenderedContainer) {
+      // The top-layer surface now has its actual styles. Place it before the first paint.
+      this.positionOnOpen(hasAnchor);
+    }
+
     this.flipper?.activate(this.flippableElements);
 
     // Focus the first item: search field if present, otherwise first menu item
     queueMicrotask(() => {
       this.focusInitialElement();
     });
+  }
+
+  private positionOnOpen(hasAnchor: boolean): void {
+    if (hasAnchor) {
+      this.anchorIsFixed = this.params.position === undefined && isFixedToViewport(this.trigger);
+
+      const { top, left, openTop, openLeft } = this.calculatePosition();
+      this.nodes.popover.style.position = this.anchorIsFixed ? 'fixed' : 'absolute';
+      this.nodes.popover.style.top = `${top}px`;
+      this.nodes.popover.style.left = `${left}px`;
+      this.nodes.popover.style.setProperty(CSSVariables.PopoverTop, '0px');
+      this.nodes.popover.style.setProperty(CSSVariables.PopoverLeft, '0px');
+      this.applyResolvedSide(openTop, openLeft);
+    }
+
+    const measuredSize = this.size;
+
+    this.nodes.popover.style.setProperty(CSSVariables.PopoverHeight, measuredSize.height + 'px');
+
+    if (this.params.width === undefined || this.params.width === 'auto') {
+      const minWidth = this.params.minWidth !== undefined ? parseFloat(this.params.minWidth) : 0;
+      const width = Math.max(measuredSize.width, minWidth);
+
+      this.nodes.popover.style.setProperty('--width', width + 'px');
+    }
+
+    if (!hasAnchor) {
+      this.applyNonTriggerPosition(measuredSize);
+    }
   }
 
   /**
@@ -853,7 +864,8 @@ export class PopoverDesktop extends PopoverAbstract {
     this.setOpenLeft(openLeft);
 
     // `data-align` is logical: in RTL the start edge is the right one.
-    const opensTowardEnd = openLeft === (getElementDirection(this.nodes.popover) === 'ltr');
+    const direction = this.nodes.popover.style.direction || getElementDirection(this.nodes.popover);
+    const opensTowardEnd = openLeft === (direction === 'ltr');
 
     this.nodes.popover.setAttribute('data-side', openTop ? 'top' : 'bottom');
     this.nodes.popover.setAttribute('data-align', opensTowardEnd ? 'end' : 'start');
@@ -924,7 +936,7 @@ export class PopoverDesktop extends PopoverAbstract {
       : resolveAnchorSnapshot(
         this.explicitPositionAnchor ?? this.captureExplicitPosition(this.params.position)
       );
-    const liveRect = this.trigger?.getBoundingClientRect();
+    const liveRect = explicitPosition === undefined ? this.trigger?.getBoundingClientRect() : undefined;
     const isLiveRectCollapsed = liveRect !== undefined && !isMeasurableRect(liveRect);
     const fallbackRect = isLiveRectCollapsed && this.capturedTriggerAnchor !== undefined
       ? resolveAnchorSnapshot(this.capturedTriggerAnchor)
@@ -2185,6 +2197,17 @@ export class PopoverDesktop extends PopoverAbstract {
       return this._size;
     }
 
+    if (this.measureRenderedContainer && this.isShown) {
+      const container = this.nodes.popoverContainer;
+      // The opening animation scales its bounding rect. Read the untransformed border box.
+      this._size = {
+        width: Math.ceil(parseFloat(window.getComputedStyle(container).width) || container.offsetWidth),
+        height: container.offsetHeight,
+      };
+
+      return this._size;
+    }
+
     const size = {
       height: 0,
       width: 0,
@@ -2636,6 +2659,7 @@ export class PopoverDesktop extends PopoverAbstract {
     promotedItems: Array<{ item: PopoverItemDefault; score: number; chain: string[] }>;
   }): void => {
     const isEmptyQuery = data.query === '';
+    const wasEmptyResult = this.isSearching && this.nodes.nothingFoundMessage.hasAttribute(DATA_ATTR.nothingFoundDisplayed);
 
     // Filtering slides rows under a resting pointer; that hover is not the user's.
     this.armSuppressSyncHover();
@@ -2649,7 +2673,7 @@ export class PopoverDesktop extends PopoverAbstract {
     const allTopLevel = (data.topLevelItems as unknown as PopoverItemDefault[])
       .filter(item => item.name === undefined || !this.isNamePermanentlyHidden(item.name));
 
-    if (this.nodes.contextLabel !== undefined) {
+    if (this.nodes.contextLabel !== undefined && this.nodes.contextLabel.hasAttribute(DATA_ATTR.hidden) === isEmptyQuery) {
       if (isEmptyQuery) {
         this.nodes.contextLabel.removeAttribute(DATA_ATTR.hidden);
         this.nodes.contextLabel.classList.remove('hidden');
@@ -2666,6 +2690,13 @@ export class PopoverDesktop extends PopoverAbstract {
 
     const isNothingFound = matchingTopLevel.length === 0 && data.promotedItems.length === 0;
 
+    if (this.measureRenderedContainer && wasEmptyResult && isNothingFound && !isEmptyQuery) {
+      // The empty state is already rendered. A typed key still resets keyboard navigation.
+      this.updateSearchNavigation(false, matchingTopLevel, data.promotedItems, allTopLevel);
+
+      return;
+    }
+
     this.announceResults(data.query, isNothingFound, matchingTopLevel.length + data.promotedItems.length);
 
     this.items
@@ -2677,7 +2708,9 @@ export class PopoverDesktop extends PopoverAbstract {
           ? !matchingTopLevel.includes(item) || isPermanentlyHidden || (isEmptyQuery && this.isItemHiddenByTab(item))
           : (isSeparatorOrHtml && (isNothingFound || !isEmptyQuery)) || isPermanentlyHidden;
 
-        item.toggleHidden(isHidden);
+        if (item.getElement()?.hasAttribute(DATA_ATTR.hidden) !== isHidden) {
+          item.toggleHidden(isHidden);
+        }
         if (isDefaultItem) item.toggleSearchSuffix(!isEmptyQuery);
       });
 
@@ -2766,12 +2799,21 @@ export class PopoverDesktop extends PopoverAbstract {
       this.applyResolvedSide(openTop, openLeft);
     }
 
+    this.updateSearchNavigation(isEmptyQuery, matchingTopLevel, data.promotedItems, allTopLevel);
+  };
+
+  private updateSearchNavigation(
+    isEmptyQuery: boolean,
+    matchingTopLevel: PopoverItemDefault[],
+    promotedItems: Array<{ item: PopoverItemDefault }>,
+    allTopLevel: PopoverItemDefault[]
+  ): void {
     // Build flippable elements list: top-level matches + promoted items
     const topLevelFlippable = isEmptyQuery
       ? this.flippableElements.filter(el => el !== this.footerAction)
       : matchingTopLevel.map(item => item.getElement());
 
-    const promotedFlippable = data.promotedItems.map(({ item }) => item.getElement());
+    const promotedFlippable = promotedItems.map(({ item }) => item.getElement());
 
     const flippableElements = [
       ...topLevelFlippable,
@@ -2791,11 +2833,11 @@ export class PopoverDesktop extends PopoverAbstract {
     }
 
     // Typing a query is keyboard intent: the first match becomes current.
-    const firstMatch = isEmptyQuery ? undefined : [...allTopLevel, ...data.promotedItems.map(({ item }) => item)]
+    const firstMatch = isEmptyQuery ? undefined : [...allTopLevel, ...promotedItems.map(({ item }) => item)]
       .find(item => item.getElement() === flippableElements[0]);
 
     this.reportCurrentItem(firstMatch ?? null, 'keyboard');
-  };
+  }
 
   /**
    * Writes the current filter result count (or the empty-state message) into

@@ -185,7 +185,7 @@ describe('Touch Handler', () => {
       expect(blok.BlockManager.setCurrentBlockByChildNode).not.toHaveBeenCalled();
     });
 
-    describe('same-trigger press (clicking the item that opened the popover does nothing)', () => {
+    describe('leaving repeat trigger presses to the popover', () => {
       afterEach(() => {
         PopoverRegistry.resetForTests();
       });

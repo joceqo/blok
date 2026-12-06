@@ -185,3 +185,28 @@ describe('freePropertyName', () => {
     expect(freePropertyName(names, wanted)).toBe(expected);
   });
 });
+
+describe('a view carries no empty keys', () => {
+  const schema = createDefaultSchema((name) => name);
+
+  it('omits groupBy entirely on a view that does not group, rather than holding undefined', () => {
+    const table = createDefaultView('table', schema, (name) => name);
+
+    expect(Object.hasOwn(table, 'groupBy')).toBe(false);
+    expect(Object.values(table).every((value) => value !== undefined)).toBe(true);
+  });
+
+  it('omits explicitly cleared grouping keys supplied by a caller', () => {
+    const table = newView({ id: 'v', name: 'V', type: 'table', position: 'a0', groupBy: undefined, subGroupBy: undefined }, schema);
+
+    expect(Object.hasOwn(table, 'groupBy')).toBe(false);
+    expect(Object.hasOwn(table, 'subGroupBy')).toBe(false);
+    expect(Object.hasOwn(createDefaultView('board', [], (id) => id), 'groupBy')).toBe(false);
+  });
+
+  it('still carries groupBy when the view groups by a property', () => {
+    const grouped = newView({ id: 'v', name: 'Board', type: 'board', position: 'a0', groupBy: schema[0].id }, schema);
+
+    expect(grouped.groupBy).toBe(schema[0].id);
+  });
+});

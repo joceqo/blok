@@ -1327,7 +1327,7 @@
               "structuredContent": {
                 "error": {
                   "code": "INVALID_ARGS",
-                  "message": "view must be an object of blok_read arguments.",
+                  "message": "view must be \"edit\" or an object of blok_read arguments.",
                   "retryable": false
                 }
               },
@@ -1365,7 +1365,7 @@
               "structuredContent": {
                 "error": {
                   "code": "INVALID_ARGS",
-                  "message": "view must be an object of blok_read arguments.",
+                  "message": "view must be \"edit\" or an object of blok_read arguments.",
                   "retryable": false
                 }
               },
@@ -1403,7 +1403,7 @@
               "structuredContent": {
                 "error": {
                   "code": "INVALID_ARGS",
-                  "message": "view must be an object of blok_read arguments.",
+                  "message": "view must be \"edit\" or an object of blok_read arguments.",
                   "retryable": false
                 }
               },
@@ -4199,6 +4199,10 @@
                       "summary": "Replace a range, or the whole field. Plain text takes the marks where a found or offset range starts."
                     },
                     {
+                      "name": "toggle.wrap",
+                      "summary": "Group existing sibling blocks under a new toggle in their original reading order."
+                    },
+                    {
                       "name": "video.setSource",
                       "summary": "Set or replace the video from a URL."
                     },
@@ -4935,7 +4939,7 @@
                 "ok": false,
                 "error": {
                   "code": "INVALID_ARGS",
-                  "message": "blok_execute: unknown field \"zzz\"; accepted fields: commands, expectRevision",
+                  "message": "blok_execute: unknown field \"zzz\"; accepted fields: commands, expectRevision, brief",
                   "path": "/zzz",
                   "retryable": false
                 },
@@ -6736,6 +6740,7 @@
                   "selfPlacesChildren": false,
                   "restrictedInTableCell": false,
                   "summaryFields": [
+                    "caption",
                     "alignment",
                     "size",
                     "width"

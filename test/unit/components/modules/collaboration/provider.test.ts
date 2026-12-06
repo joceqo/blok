@@ -1593,6 +1593,42 @@ describe('createCollabProvider', () => {
     }
   });
 
+  it('distinguishes opening, control and sync timeouts from a close and recovery', () => {
+    const onTransportSignal = vi.fn();
+    const harness = createHarness({ handshakeTimeoutMs: 5000, onTransportSignal });
+    const peer = new DocumentStore(new YBlockSerializer());
+
+    harness.provider.connect();
+    vi.advanceTimersByTime(5000);
+    advanceToReconnect(harness);
+    harness.socket().open();
+    vi.advanceTimersByTime(5000);
+    advanceToReconnect(harness);
+
+    harness.socket().serverClose(1006, 'private reason');
+    advanceToReconnect(harness);
+    const waiting = harness.socket();
+    waiting.open();
+    waiting.deliver(controlFrame());
+    vi.advanceTimersByTime(5000);
+    advanceToReconnect(harness);
+
+    const online = harness.socket();
+    online.open();
+    online.deliver(controlFrame());
+    completeFirstSync(harness, online, peer);
+    online.serverClose(1011);
+    expect(onTransportSignal.mock.calls.flat()).toEqual([
+      { kind: 'socket_open_timeout', stage: 'opening' },
+      { kind: 'control_timeout', stage: 'synchronizing' },
+      { kind: 'socket_closed', stage: 'opening', closeCode: 1006 },
+      { kind: 'sync_timeout', stage: 'synchronizing' },
+      { kind: 'sync_recovered', stage: 'connected' },
+      { kind: 'socket_closed', stage: 'connected', closeCode: 1011 },
+    ]);
+    peer.destroy();
+  });
+
   describe('close-code policy', () => {
     const terminalCases: { code: number; error: string }[] = [
       { code: 4400, error: 'bad-request' },

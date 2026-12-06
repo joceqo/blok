@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { allTools } from '../../src/full';
+import { defaultInlineTools } from '../../src/tools/index';
 import { MarkerInlineTool } from '../../src/components/inline-tools/inline-tool-marker';
 import { Quote } from '../../src/tools/quote';
 import { CalloutTool } from '../../src/tools/callout';
@@ -12,6 +13,13 @@ describe('full.ts exports', () => {
     it('should include marker inline tool', () => {
       expect(allTools).toHaveProperty('marker');
       expect(allTools.marker.class).toBe(MarkerInlineTool);
+    });
+
+    // The shipped bundle is what a host spreads to get "every built-in tool".
+    // Drop an inline tool from it and a selection toolbar loses that button
+    // with nothing to say so — the desktop app shipped with none at all.
+    it.each(Object.keys(defaultInlineTools))('registers the %s inline tool', (name) => {
+      expect(allTools).toHaveProperty(name);
     });
 
     // Quote, Callout, Code and Toggle declare a `conversionConfig` (so they are

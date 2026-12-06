@@ -175,8 +175,18 @@ const cleanOneItem = (
  * @param value - HTML to harden
  * @returns the HTML with executable-scheme URL attributes removed
  */
+const HREF_OR_SRC = /href|src/i;
+
 export const stripUnsafeUrls = (value: string): string => {
   if (!value || value.indexOf('<') === -1) {
+    return value;
+  }
+
+  // Only href/src are ever removed, and an attribute name cannot come from an
+  // entity — so markup naming neither cannot change. Worth checking: the parse
+  // below builds a whole document, and rendering a page runs this over every
+  // rich text. Covers xlink:href, which contains "href".
+  if (!HREF_OR_SRC.test(value)) {
     return value;
   }
 

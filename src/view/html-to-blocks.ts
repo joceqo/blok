@@ -520,7 +520,7 @@ const subtreeFact = (
  * @param node - node to search
  */
 const hasImage = (ctx: Ctx, node: HtmlChildNode): boolean =>
-  subtreeFact(ctx.holdsImage, node, (parent, children) =>
+  subtreeFact(ctx.holdsImage, node, (_parent, children) =>
     children.some((child) => (isElement(child) && child.tagName === 'img') || ctx.holdsImage.get(child) === true));
 
 /**

@@ -72,6 +72,17 @@ describe('toggle open state in a real editor', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps the meeting container and transcript children on clients without a recorder', async () => {
+    const loaded = await createEditor([
+      { id: 'meeting', type: 'toggle', data: { text: 'Réunion', meetingNotes: true } },
+      { id: 'words', type: 'paragraph', parent: 'meeting', data: { text: 'Bonjour' } },
+    ]);
+    const saved = await loaded.save();
+
+    expect(saved.blocks.find(block => block.id === 'meeting')?.data.meetingNotes).toBe(true);
+    expect(saved.blocks.find(block => block.id === 'words')?.parent).toBe('meeting');
+  });
+
   it('opens a loaded toggle that this browser left open', async () => {
     localStorage.setItem('blok:view:doc-1:t:open', JSON.stringify({ v: true, t: Date.now() }));
 
