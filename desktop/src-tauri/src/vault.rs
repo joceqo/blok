@@ -598,6 +598,44 @@ mod tests {
         assert!(a.join(format!("de-b-{stamp}.json")).exists(), "le travail de B doit revenir chez A");
     }
 
+    /// Une base dont chaque ligne a sa ligne de fichier : deux machines qui
+    /// editent des lignes differentes doivent fusionner toutes seules.
+    #[test]
+    fn two_machines_edit_different_rows_of_one_database() {
+        let remote = bare_remote();
+        let theirs = first_side(remote.path(), "leur");
+
+        // Vingt lignes, une par ligne de fichier, comme le format les ecrit.
+        let base: Vec<String> = (0..20)
+            .map(|i| format!("```blok\n{{\"id\":\"row-{i}\",\"type\":\"database-row\",\"data\":{{\"c\":\"valeur {i}\"}}}}\n```"))
+            .collect();
+        write(theirs.path(), "base.md", &base.join("\n\n"));
+        commit(theirs.path(), "la base").expect("commit");
+        sync(theirs.path(), None).expect("sync");
+
+        let holder = joining_side(remote.path(), "mien");
+        let mine = holder.path().join("coffre");
+
+        // Eux changent la ligne 3, moi la ligne 17.
+        let mut leur = base.clone();
+        leur[3] = leur[3].replace("valeur 3", "change par eux");
+        write(theirs.path(), "base.md", &leur.join("\n\n"));
+        commit(theirs.path(), "leur ligne").expect("commit");
+        sync(theirs.path(), None).expect("sync eux");
+
+        let mut mien = base.clone();
+        mien[17] = mien[17].replace("valeur 17", "change par moi");
+        write(&mine, "base.md", &mien.join("\n\n"));
+        commit(&mine, "ma ligne").expect("commit");
+        let report = sync(&mine, None).expect("deux lignes differentes doivent fusionner");
+
+        assert!(report.merged, "la fusion doit se faire toute seule");
+        let merged = std::fs::read_to_string(mine.join("base.md")).expect("relecture");
+        assert!(merged.contains("change par eux"), "leur ligne doit etre la");
+        assert!(merged.contains("change par moi"), "la mienne aussi");
+        assert!(merged.contains("valeur 10"), "le reste de la base ne doit pas bouger");
+    }
+
     #[test]
     fn refuses_a_commit_id_it_cannot_read() {
         let dir = tempfile::tempdir().expect("dossier");
