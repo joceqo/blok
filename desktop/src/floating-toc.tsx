@@ -119,6 +119,31 @@ export function createFloatingToc(scroller: HTMLElement, redactor: HTMLElement):
     outlineChanged = true;
     schedule();
   }
+  /**
+   * Notion hides the outline while the pointer is over content that runs under
+   * it — a wide table, a board. The outline is `position: fixed` and the content
+   * is elsewhere in the tree, so no CSS selector can tie the two: the overlap is
+   * measured here. It comes back as soon as the pointer leaves.
+   */
+  function coveringToc(target: EventTarget | null): boolean {
+    if (!(target instanceof Element) || nav.hidden) return false;
+    const wide = target.closest<HTMLElement>('[data-blok-database-table-scroller], [data-blok-database-board-container]');
+
+    if (wide === null || wide.scrollWidth <= wide.clientWidth) return false;
+    const a = wide.getBoundingClientRect();
+    const b = nav.getBoundingClientRect();
+
+    return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  }
+  function onPointerOver(event: PointerEvent) {
+    nav.toggleAttribute('data-covered', coveringToc(event.target));
+  }
+  function onPointerLeave() {
+    nav.removeAttribute('data-covered');
+  }
+  scroller.addEventListener('pointerover', onPointerOver);
+  scroller.addEventListener('pointerleave', onPointerLeave);
+
   const observer = new MutationObserver(invalidate);
   observer.observe(redactor, { subtree: true, childList: true, characterData: true, attributes: true,
     attributeFilter: ['class', 'hidden', 'aria-hidden', 'data-blok-heading-level', 'data-blok-toggle-open', 'data-blok-id'] });
@@ -138,6 +163,8 @@ export function createFloatingToc(scroller: HTMLElement, redactor: HTMLElement):
       observer.disconnect();
       resize.disconnect();
       scroller.removeEventListener('scroll', schedule);
+      scroller.removeEventListener('pointerover', onPointerOver);
+      scroller.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('resize', schedule);
       if (frame !== null) window.cancelAnimationFrame(frame);
       root.unmount();

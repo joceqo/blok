@@ -217,9 +217,16 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
    The playground spans its zone the same way, which is why it never showed it.
    The column stays centred through style.contentAlign in workspace.ts. */
 [data-desktop-document] {
-  width: 100%; min-height: 100%; margin-inline: auto; padding: 30px 64px 120px;
+  --desktop-page-inset: 64px;
+  width: 100%; min-height: 100%; margin-inline: auto;
+  padding: 30px var(--desktop-page-inset) 120px;
 }
-[data-desktop-document][data-full-width] { padding-inline: clamp(24px, 5vw, 96px); }
+[data-desktop-document][data-full-width] { --desktop-page-inset: clamp(24px, 5vw, 96px); }
+/* A database wide enough to scroll runs to the page's edge instead of being
+   cut on the inset, as Notion does: the article gives its inset back. */
+[data-desktop-document] :is([data-blok-database-table-scroller], [data-blok-database-board-container]) {
+  margin-inline-end: calc(-1 * var(--desktop-page-inset));
+}
 [data-desktop-document][data-has-cover] { padding-top: 38px; }
 [data-desktop-document] [data-desktop-title-date-token] { color: var(--desktop-muted); cursor: pointer; }
 [data-desktop-document] [data-desktop-title-date-at] { opacity: .6; }
@@ -231,6 +238,11 @@ body[data-blok-theme="light"] [data-desktop-settings-overlay] {
 }
 [data-desktop-floating-toc]::-webkit-scrollbar { display: none; }
 [data-desktop-floating-toc][hidden] { display: none; }
+/* Content running under the outline wins the space while the pointer is on it,
+   the way Notion's does. floating-toc.tsx measures the overlap. */
+[data-desktop-floating-toc] { transition: opacity 120ms ease-out; }
+[data-desktop-floating-toc][data-covered] { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { [data-desktop-floating-toc] { transition: none; } }
 [data-desktop-floating-toc]:is(:hover, :has(a:focus-visible)) {
   width: 232px; padding: 5px;
   background: var(--desktop-strip); border-color: var(--desktop-border);

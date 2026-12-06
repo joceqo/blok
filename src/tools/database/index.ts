@@ -566,13 +566,6 @@ const refocusButton = (root: Element, key: ButtonKey | null): void => {
 const cleanDescription = (value: unknown): string =>
   typeof value === 'string' ? cleanHtml(value, { ...INLINE_TEXT_SANITIZE }) : '';
 
-const PEEK_PUSH_DEFAULT = 320;
-const peekPushOf = (value: unknown): number => {
-  if (value === 'all') return Infinity;
-
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : PEEK_PUSH_DEFAULT;
-};
-
 const KNOWN_KEYS: ReadonlySet<string> = new Set(['emoji', 'title', 'description', 'schema', 'views', 'activeViewId', 'deletedProperties', 'source', 'automations', 'hideDataSourceTitles', 'fullPage', INITIAL_VIEW_KEY, LINK_PICKER_KEY, ALONE_SKIPS_PANEL_KEY]);
 
 const sourceRefOf = (data: DatabaseData | undefined): DatabaseSourceRef | undefined => {
@@ -11806,7 +11799,6 @@ export class DatabaseTool implements BlockTool {
           return true;
         },
         peekHost: () => this.element?.closest<HTMLElement>(`[${DATA_ATTR.editor}]`) ?? null,
-        peekPush: () => peekPushOf(this.config.peekPush),
         onPageLayoutChange: (edit, visibility, tabs) => {
           if (this.readOnly || this.structureLocked()) return;
           this.applyPageLayout(edit, visibility, tabs);
