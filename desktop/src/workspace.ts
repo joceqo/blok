@@ -41,6 +41,9 @@ import { describeAccessLoss } from './access-friction';
 import { activeWorkspace, selectWorkspace, workspaceKey, type WorkspaceRef } from './workspace-registry';
 import { migrateWorkspaceAssets } from './workspace-assets-migration';
 import { createVaultCommitter, type VaultCommitter } from './vault';
+import { createAutoBackup, type AutoBackup } from './backup-auto';
+import { savedBackupDestination } from './workspace-backup';
+import { nativeBridge } from './native-runtime';
 import { readFile, writeFile } from './storage';
 import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
 import type { CapabilityPreferences } from '../../src/shell/capabilities';
@@ -133,6 +136,44 @@ function createVaultFor(ref: WorkspaceRef, capabilities: CapabilityPreferences):
   });
 }
 
+/**
+ * La sauvegarde git d'un espace servi par la base embarquée, tenue à jour.
+ *
+ * Un tel espace n'a pas de fichiers : `createVaultFor` ne peut rien pour lui,
+ * et sa seule route vers git est la sauvegarde — qui attendait un clic. Avec
+ * une destination enregistrée et l'interrupteur allumé, elle part d'elle-même
+ * une fois le calme retombé.
+ *
+ * Deux minutes, et non vingt secondes comme un coffre : une sauvegarde lit
+ * toute la base et pousse un commit, là où un coffre écrit un fichier.
+ */
+function createAutoBackupFor(ref: WorkspaceRef, flush: () => Promise<void>): AutoBackup | null {
+  if (ref.kind !== 'remote' || !ref.device || !('__TAURI_INTERNALS__' in window)) return null;
+  const id = ref.id;
+  return createAutoBackup({
+    enabled: () => savedBackupDestination(id) !== null,
+    delay: 120_000,
+    retryDelay: 60_000,
+    maxRetries: 3,
+    async save() {
+      const destination = savedBackupDestination(id);
+      if (!destination) return;
+      // Ce qui est encore dans l'éditeur n'est pas dans la base, et c'est la
+      // base que la sauvegarde lit.
+      await flush();
+      // Le jeton reste vide : il sort du trousseau côté natif, au dernier moment.
+      const result = (await nativeBridge()!.invoke('embedded_workspace_backup', {
+        options: {
+          action: 'save', kind: 'git', workspace: id,
+          url: destination.url, user: destination.user ?? '', token: '',
+          bucket: '', region: '', prefix: '',
+        },
+      })) as { error?: string } | undefined;
+      if (result?.error) throw new Error(result.error);
+    },
+  });
+}
+
 const desktopTools = {
   ...allTools,
   whiteboardPlacement: whiteboardPlacementTune,
@@ -190,7 +231,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const edits = navigationEdits(ref);
   const localAuthor = () => (ref.id === 'default' && localStorage.getItem('blok:desktop:profile-name')) || shellText('Profil local');
   const localCreation = () => ref.kind === 'local' ? {localCreation: {at: Date.now(), name: localAuthor()}} : {};
-  const markEdit = (id: string) => edits.mark(id, ref.kind === 'local' ? localAuthor() : undefined);
+  const markEdit = (id: string) => {
+    edits.mark(id, ref.kind === 'local' ? localAuthor() : undefined);
+    autoBackup?.touch();
+  };
   const pageUrl = (id: string, view?: PageView): string => workspacePageLink(ref, id, view);
   const emojis = customEmojiStore(ref);
   const pageIcon = (value: string) => /^(https?:|data:image\/|\/files\/)/i.test(value) ? {type: 'image' as const, url: value} : {type: 'emoji' as const, value};
@@ -267,6 +311,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const capabilities = capabilitiesFor(ref);
   reloadOnCapabilityChange(ref);
   const vault = createVaultFor(ref, capabilities);
+  const autoBackup = createAutoBackupFor(ref, () => flushDocument());
   // Un onglet enregistré sur le calendrier survit à sa coupure : l'URL est
   // ramenée sur l'éditeur, sinon elle promettrait une vue qui ne vient pas.
   if (!capabilities.getSnapshot().calendar && isCalendarUrl(new URL(location.href))) {
@@ -1960,6 +2005,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       try {
         await flushDocument();
       } finally { ws.frame.element.inert = wasInert; }
+      // Lancée sans être attendue : fermer l'app ne doit pas se mettre à
+      // dépendre de GitHub. Si le processus part avant la fin, le dépôt
+      // temporaire disparaît avec lui — l'envoi a eu lieu ou non, rien entre
+      // les deux — et la prochaine frappe relancera la sauvegarde.
+      void autoBackup?.flush();
     },
     onRoute,
     toggleSidebar() {

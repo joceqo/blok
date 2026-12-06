@@ -216,6 +216,41 @@ fn vault_credential(workspace: Option<&str>) -> Result<keyring::Entry, String> {
     keyring::Entry::new("dev.notiooon.blok.vault", &key).map_err(|error| error.to_string())
 }
 
+/// Le jeton d'une sauvegarde automatique, au trousseau du systeme.
+///
+/// Separe de celui d'un coffre : un espace peut avoir les deux, vers deux
+/// depots differents. Le formulaire de sauvegarde, lui, n'a jamais garde de
+/// jeton — il se retapait a chaque fois, ce qu'une sauvegarde qui part toute
+/// seule ne peut pas demander.
+pub(crate) fn backup_credential(workspace: &str) -> Result<keyring::Entry, String> {
+    keyring::Entry::new("dev.notiooon.blok.backup", workspace).map_err(|error| error.to_string())
+}
+
+/// Range le jeton d'une sauvegarde automatique. Un jeton vide efface l'ancien.
+#[tauri::command]
+fn backup_set_token(workspace: String, token: Option<String>) -> Result<(), String> {
+    let entry = backup_credential(&workspace)?;
+    match token {
+        Some(secret) if !secret.is_empty() => entry.set_password(&secret).map_err(|e| e.to_string()),
+        _ => match entry.delete_credential() {
+            Ok(()) => Ok(()),
+            Err(keyring::Error::NoEntry) => Ok(()),
+            Err(error) => Err(error.to_string()),
+        },
+    }
+}
+
+/// Un jeton est-il range pour cet espace ? Le jeton lui-meme ne sort jamais
+/// vers la vue : seule la reponse par oui ou par non l'interesse.
+#[tauri::command]
+fn backup_has_token(workspace: String) -> Result<bool, String> {
+    match backup_credential(&workspace)?.get_password() {
+        Ok(secret) => Ok(!secret.is_empty()),
+        Err(keyring::Error::NoEntry) => Ok(false),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 #[tauri::command]
 fn vault_set_remote(
     app: tauri::AppHandle,
@@ -1063,7 +1098,7 @@ pub fn run() {
                 let _ = window.eval(script);
             }
         })
-        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, save_workspace_asset, workspace_asset_path, delete_workspace_file, vault_init, vault_commit, vault_log, vault_restore, vault_set_remote, vault_remote, vault_sync, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
+        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, save_workspace_asset, workspace_asset_path, delete_workspace_file, vault_init, vault_commit, vault_log, vault_restore, vault_set_remote, vault_remote, vault_sync, backup_set_token, backup_has_token, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {

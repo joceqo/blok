@@ -4,10 +4,28 @@ import { nativeBridge, deviceWorkspaces } from './native-runtime';
 import { selectWorkspace, type RemoteWorkspace } from './workspace-registry';
 import { shellText } from './shell-i18n';
 
-type Destination = { kind: 'folder' | 'git' | 's3'; url?: string; user?: string; bucket?: string; region?: string; prefix?: string };
+type Destination = { kind: 'folder' | 'git' | 's3'; url?: string; user?: string; bucket?: string; region?: string; prefix?: string; auto?: boolean };
+
+const destinationKey = (workspace: string) => 'blok:desktop:backup-destination:' + workspace;
+
+/**
+ * La destination d'une sauvegarde qui part toute seule, ou `null`.
+ *
+ * Seul un dépôt Git en porte une : un dossier ouvre un sélecteur, et un bucket
+ * S3 publie une génération entière à chaque fois. Le jeton n'est pas ici — il
+ * dort au trousseau et ne rejoint la commande qu'au dernier moment.
+ */
+export function savedBackupDestination(workspace: string): Destination | null {
+  try {
+    const value = JSON.parse(localStorage.getItem(destinationKey(workspace)) ?? 'null') as Destination | null;
+    return value && value.kind === 'git' && value.auto === true && value.url ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 export function mountWorkspaceBackup(container: HTMLElement, ref: RemoteWorkspace, flush: () => Promise<void>) {
-  const key = 'blok:desktop:backup-destination:' + ref.id;
+  const key = destinationKey(ref.id);
   let saved: Destination = { kind: 'folder' };
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? 'null');
@@ -65,6 +83,14 @@ export function mountWorkspaceBackup(container: HTMLElement, ref: RemoteWorkspac
     if (key === 'region') input.value = 'us-east-1';
     return { key, input, label: field(label, input) };
   });
+  // Un espace servi par la base embarquée n'a pas de fichiers : le coffre git
+  // ne peut rien pour lui, et la sauvegarde est sa seule route vers git. Sans
+  // cet interrupteur elle attend un clic, donc le travail d'une journée ne
+  // part que si quelqu'un y pense.
+  const auto = document.createElement('input');
+  auto.type = 'checkbox';
+  auto.setAttribute('data-backup-auto', '');
+  const autoRow = field('Sauvegarder automatiquement après chaque modification', auto);
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
   const submit = document.createElement('button');
@@ -73,6 +99,7 @@ export function mountWorkspaceBackup(container: HTMLElement, ref: RemoteWorkspac
   remember.type = 'button';
   remember.textContent = shellText('Enregistrer la destination');
   function loadDestination() {
+    auto.checked = saved.kind === 'git' && saved.auto === true;
     for (const { key, input } of controls) {
       const previous = saved.kind === kind.value && key !== 'token' && Object.hasOwn(saved, key) ? saved[key as keyof Destination] : undefined;
       input.value = typeof previous === 'string' ? previous : key === 'region' ? 'us-east-1' : key === 'prefix' ? 'blok' : '';
@@ -85,24 +112,40 @@ export function mountWorkspaceBackup(container: HTMLElement, ref: RemoteWorkspac
     const url = new URL(values.url);
     if ((url.protocol !== 'https:' && !(selected === 's3' && url.protocol === 'http:' && url.hostname === '127.0.0.1')) ||
         url.username || url.password || url.hash || url.search) throw new Error(shellText('Indiquez une URL de service sans identifiants.'));
-    return selected === 'git' ? {kind: selected, url: url.href, user: values.user} :
+    return selected === 'git' ? {kind: selected, url: url.href, user: values.user, auto: auto.checked} :
       {kind: selected, url: url.href, bucket: values.bucket, region: values.region, prefix: values.prefix};
   }
   function persist(value: Destination) {
     localStorage.setItem(key, JSON.stringify(value));
     saved = value;
   }
-  remember.onclick = () => {
+  remember.onclick = async () => {
     try {
       for (const {key, input} of controls) {
         if (!input.disabled && key !== 'user' && key !== 'token' && !input.reportValidity()) return;
       }
-      persist(preference());
+      const chosen = preference();
+      persist(chosen);
+      const token = controls.find((c) => c.key === 'token')?.input;
+      const bridge = nativeBridge();
+      // Allumé, le jeton part au trousseau : il ne traversera plus le
+      // JavaScript. Éteint, l'ancien s'efface — le laisser traîner pour une
+      // sauvegarde qui ne part plus n'a aucune raison d'être. Hors de l'app
+      // native il n'y a pas de trousseau, et pas de sauvegarde automatique
+      // non plus : enregistrer la destination reste ce que c'était.
+      if (chosen.kind === 'git' && token && bridge) {
+        await bridge.invoke('backup_set_token', {
+          workspace: ref.id,
+          token: chosen.auto ? token.value : '',
+        });
+        if (chosen.auto) token.value = '';
+      }
       status.textContent = shellText('Destination enregistrée pour cet espace.');
     } catch (error) { status.textContent = String(error); }
   };
   const update = () => {
     remember.hidden = action.value === 'restore';
+    autoRow.hidden = !(kind.value === 'git' && action.value === 'save');
     for (const item of controls) {
       const visible =
         kind.value === 's3' || (kind.value === 'git' && ['url', 'user', 'token'].includes(item.key));

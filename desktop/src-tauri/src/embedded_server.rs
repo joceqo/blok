@@ -452,11 +452,33 @@ pub(crate) async fn embedded_device_session(
 pub(crate) async fn embedded_workspace_backup(
     webview: tauri::WebviewWindow,
     app: tauri::AppHandle,
-    options: serde_json::Value,
+    mut options: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     use std::io::Write;
     if !trusted_webview(webview.label(), &webview.url().map_err(|e| e.to_string())?) {
         return Err("Commande réservée à Blok Desktop.".into());
+    }
+    // Une sauvegarde qui part toute seule n'a personne pour taper le jeton. Il
+    // sort donc du trousseau ici, au dernier moment : la vue ne l'a jamais eu,
+    // et il ne traverse pas le JavaScript.
+    if options
+        .get("token")
+        .and_then(serde_json::Value::as_str)
+        .is_none_or(str::is_empty)
+    {
+        if let Some(workspace) = options
+            .get("workspace")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned)
+        {
+            if let Ok(Ok(secret)) =
+                crate::backup_credential(&workspace).map(|entry| entry.get_password())
+            {
+                if let Some(map) = options.as_object_mut() {
+                    map.insert("token".into(), serde_json::Value::String(secret));
+                }
+            }
+        }
     }
     ready_server(app.clone()).await?;
     tauri::async_runtime::spawn_blocking(move || {
