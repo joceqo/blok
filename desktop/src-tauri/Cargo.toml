@@ -28,7 +28,12 @@ base64 = "0.22"
 tempfile = "3"
 # `https` pour parler a GitHub ou GitLab, et rien de plus : pas de libssh2,
 # l'authentification se fait par jeton sur une URL https.
-git2 = { version = "0.20", default-features = false, features = ["https"] }
+#
+# `vendored-*` compile libgit2 et openssl DANS le binaire. Sans eux, cargo se
+# lie a celles de Homebrew : l'app ne demarre sur aucune machine qui ne les a
+# pas, et refuse meme de demarrer ici — une bibliotheque signee par une autre
+# equipe ne se charge pas dans un process durci.
+git2 = { version = "0.20", default-features = false, features = ["https", "vendored-libgit2", "vendored-openssl"] }
 
 [profile.release]
 codegen-units = 1
