@@ -26,9 +26,9 @@ tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
 percent-encoding = "2"
 base64 = "0.22"
 tempfile = "3"
-# Sans ses features par defaut : ni openssl ni libssh2 tant que le coffre
-# reste local. Le remote viendra avec ce qu'il lui faut.
-git2 = { version = "0.20", default-features = false }
+# `https` pour parler a GitHub ou GitLab, et rien de plus : pas de libssh2,
+# l'authentification se fait par jeton sur une URL https.
+git2 = { version = "0.20", default-features = false, features = ["https"] }
 
 [profile.release]
 codegen-units = 1

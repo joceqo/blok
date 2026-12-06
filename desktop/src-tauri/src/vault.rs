@@ -110,9 +110,141 @@ fn commit_pending(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+
+/// Ce qu'une synchronisation a fait, pour pouvoir le dire.
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub(crate) struct SyncReport {
+    /// Commits recus du distant.
+    pub pulled: usize,
+    /// Commits envoyes.
+    pub pushed: usize,
+    /// Vrai quand les deux cotes ont diverge et qu'une fusion a ete faite.
+    pub merged: bool,
+}
+
+/// Le nom du distant. Un seul, toujours le meme : un coffre se synchronise
+/// avec un depot, pas avec une collection.
+const REMOTE: &str = "origin";
+
+/// Retient l'adresse du depot distant.
+pub(crate) fn set_remote(dir: &Path, url: &str) -> Result<(), String> {
+    let repo = open(dir)?;
+    // Le jeton ne doit jamais finir dans la config du depot : il irait sur
+    // disque en clair, et repartirait dans toute copie du dossier.
+    if url.contains('@') && url.starts_with("https://") && url[8..].contains(':') {
+        return Err("Put the token in the keychain, not in the url".into());
+    }
+    match repo.find_remote(REMOTE) {
+        Ok(_) => repo.remote_set_url(REMOTE, url).map_err(|e| e.message().to_string()),
+        Err(_) => repo.remote(REMOTE, url).map(|_| ()).map_err(|e| e.message().to_string()),
+    }
+}
+
+/// L'adresse du distant, si elle est posee.
+pub(crate) fn remote_url(dir: &Path) -> Result<Option<String>, String> {
+    let repo = open(dir)?;
+    Ok(repo.find_remote(REMOTE).ok().and_then(|r| r.url().map(|u| u.to_string())))
+}
+
+fn credentials(token: Option<String>) -> git2::RemoteCallbacks<'static> {
+    let mut callbacks = git2::RemoteCallbacks::new();
+    callbacks.credentials(move |_url, username, _allowed| {
+        match token {
+            // GitHub comme GitLab acceptent le jeton en mot de passe.
+            Some(ref secret) => git2::Cred::userpass_plaintext(username.unwrap_or("git"), secret),
+            None => git2::Cred::default(),
+        }
+    });
+    callbacks
+}
+
+fn head_branch(repo: &git2::Repository) -> Result<String, String> {
+    let head = repo.head().map_err(|_| "Nothing committed yet".to_string())?;
+    head.shorthand().map(|name| name.to_string()).ok_or_else(|| "Detached head".to_string())
+}
+
+/// Va chercher le distant, fusionne ce qui est arrive, renvoie ce qui est parti.
+///
+/// Le sens compte : on recoit avant d'envoyer. Pousser d'abord sur un depot
+/// qui a bouge serait refuse, et forcer ecraserait le travail d'en face.
+pub(crate) fn sync(dir: &Path, token: Option<String>) -> Result<SyncReport, String> {
+    let repo = open(dir)?;
+    let branch = head_branch(&repo)?;
+    let mut remote = repo.find_remote(REMOTE).map_err(|_| "No remote set".to_string())?;
+    let mut report = SyncReport { pulled: 0, pushed: 0, merged: false };
+
+    let before = repo.head().ok().and_then(|h| h.target());
+
+    {
+        let mut options = git2::FetchOptions::new();
+        options.remote_callbacks(credentials(token.clone()));
+        remote
+            .fetch(&[&branch], Some(&mut options), None)
+            .map_err(|e| e.message().to_string())?;
+    }
+
+    // Ce que le distant a et que nous n'avons pas.
+    if let Ok(fetched) = repo.find_reference("FETCH_HEAD") {
+        let theirs = repo.reference_to_annotated_commit(&fetched).map_err(|e| e.message().to_string())?;
+        let (analysis, _) = repo.merge_analysis(&[&theirs]).map_err(|e| e.message().to_string())?;
+        if analysis.is_fast_forward() {
+            let mut reference = repo
+                .find_reference(&format!("refs/heads/{branch}"))
+                .map_err(|e| e.message().to_string())?;
+            reference
+                .set_target(theirs.id(), "sync: avance sur le distant")
+                .map_err(|e| e.message().to_string())?;
+            repo.set_head(&format!("refs/heads/{branch}")).map_err(|e| e.message().to_string())?;
+            repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force()))
+                .map_err(|e| e.message().to_string())?;
+        } else if !analysis.is_up_to_date() {
+            // Les deux cotes ont ecrit : la fusion est la seule reponse qui ne
+            // jette le travail de personne.
+            repo.merge(&[&theirs], None, None).map_err(|e| e.message().to_string())?;
+            let mut index = repo.index().map_err(|e| e.message().to_string())?;
+            if index.has_conflicts() {
+                repo.cleanup_state().ok();
+                repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force())).ok();
+                return Err("Les deux cotes ont change les memes pages".into());
+            }
+            // Deux parents, pas un : sans le commit distant comme ancetre, le
+            // depot d'en face refuserait ce qu'on lui envoie, et avec raison.
+            let tree_id = index.write_tree().map_err(|e| e.message().to_string())?;
+            let tree = repo.find_tree(tree_id).map_err(|e| e.message().to_string())?;
+            let ours = repo.head().map_err(|e| e.message().to_string())?
+                .peel_to_commit().map_err(|e| e.message().to_string())?;
+            let other = repo.find_commit(theirs.id()).map_err(|e| e.message().to_string())?;
+            let who = git2::Signature::now("Blok", "blok@localhost").map_err(|e| e.message().to_string())?;
+            repo.commit(Some("HEAD"), &who, &who, "Fusion avec le depot distant", &tree, &[&ours, &other])
+                .map_err(|e| e.message().to_string())?;
+            repo.cleanup_state().ok();
+            repo.checkout_head(Some(git2::build::CheckoutBuilder::new().force()))
+                .map_err(|e| e.message().to_string())?;
+            report.merged = true;
+        }
+    }
+
+    let after = repo.head().ok().and_then(|h| h.target());
+    if before != after {
+        report.pulled = 1;
+    }
+
+    {
+        let mut options = git2::PushOptions::new();
+        options.remote_callbacks(credentials(token));
+        let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
+        match remote.push(&[&refspec], Some(&mut options)) {
+            Ok(()) => report.pushed = 1,
+            Err(error) => return Err(error.message().to_string()),
+        }
+    }
+
+    Ok(report)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{commit, init, log, restore};
+    use super::{commit, init, log, remote_url, restore, set_remote, sync};
     use std::path::Path;
 
     fn write(dir: &Path, name: &str, body: &str) {
@@ -222,6 +354,158 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.path().join("page.json")).expect("relecture"), "premiere version");
         // Le travail en cours est dans l'historique, pas perdu.
         assert!(log(dir.path(), 10).expect("log").len() >= 2);
+    }
+
+
+    /// Un depot nu qui sert de distant : une vraie synchronisation, sans reseau.
+    fn bare_remote() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect("dossier");
+        git2::Repository::init_bare(dir.path()).expect("depot nu");
+        dir
+    }
+
+    /// Le premier cote pose le depot ; les suivants le clonent, comme une
+    /// seconde machine qui rejoint un coffre existant.
+    fn first_side(remote: &Path, label: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect(label);
+        init(dir.path()).expect("init");
+        set_remote(dir.path(), remote.to_str().expect("chemin")).expect("remote");
+        dir
+    }
+
+    fn joining_side(remote: &Path, label: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().expect(label);
+        let path = dir.path().join("coffre");
+        git2::Repository::clone(remote.to_str().expect("chemin"), &path).expect("clone");
+        std::mem::forget(std::fs::metadata(&path));
+        dir
+    }
+
+    #[test]
+    fn remembers_where_the_remote_is() {
+        let dir = tempfile::tempdir().expect("dossier");
+        init(dir.path()).expect("init");
+        set_remote(dir.path(), "https://github.test/moi/coffre.git").expect("remote");
+        assert_eq!(remote_url(dir.path()).expect("lecture").as_deref(), Some("https://github.test/moi/coffre.git"));
+    }
+
+    #[test]
+    fn replaces_a_remote_instead_of_adding_a_second() {
+        let dir = tempfile::tempdir().expect("dossier");
+        init(dir.path()).expect("init");
+        set_remote(dir.path(), "https://github.test/a.git").expect("premier");
+        set_remote(dir.path(), "https://github.test/b.git").expect("second");
+        assert_eq!(remote_url(dir.path()).expect("lecture").as_deref(), Some("https://github.test/b.git"));
+    }
+
+    // Un jeton dans l'URL finirait en clair dans .git/config, et repartirait
+    // dans toute copie du dossier.
+    #[test]
+    fn refuses_a_token_hidden_in_the_url() {
+        let dir = tempfile::tempdir().expect("dossier");
+        init(dir.path()).expect("init");
+        assert!(set_remote(dir.path(), "https://moi:ghp_secret@github.test/a.git").is_err());
+    }
+
+    #[test]
+    fn sends_what_this_side_wrote() {
+        let remote = bare_remote();
+        let mine = first_side(remote.path(), "mien");
+        write(mine.path(), "page.json", "{}");
+        commit(mine.path(), "une page").expect("commit");
+        let report = sync(mine.path(), None).expect("sync");
+        assert_eq!(report.pushed, 1);
+    }
+
+    // Ce qu'une autre machine a ecrit doit arriver ici.
+    #[test]
+    fn brings_back_what_the_other_side_wrote() {
+        let remote = bare_remote();
+        let theirs = first_side(remote.path(), "leur");
+        write(theirs.path(), "page.json", "de la-bas");
+        commit(theirs.path(), "leur page").expect("commit");
+        sync(theirs.path(), None).expect("sync eux");
+
+        let holder = joining_side(remote.path(), "mien");
+        let mine = holder.path().join("coffre");
+        write(&mine, "autre.json", "d ici");
+        commit(&mine, "ma page").expect("commit");
+        sync(&mine, None).expect("sync moi");
+
+        assert!(mine.join("page.json").exists(), "la page d en face doit arriver");
+        assert!(mine.join("autre.json").exists(), "la mienne doit rester");
+    }
+
+    // Deux cotes qui ecrivent des pages differentes doivent fusionner, pas
+    // s'ecraser : aucun des deux travaux ne se perd.
+    #[test]
+    fn merges_two_sides_that_both_wrote() {
+        let remote = bare_remote();
+        let theirs = first_side(remote.path(), "leur");
+        write(theirs.path(), "commune.json", "base");
+        commit(theirs.path(), "base").expect("commit");
+        sync(theirs.path(), None).expect("sync");
+
+        let holder = joining_side(remote.path(), "mien");
+        let mine = holder.path().join("coffre");
+
+        write(theirs.path(), "leur.json", "leur travail");
+        commit(theirs.path(), "leur ajout").expect("commit");
+        sync(theirs.path(), None).expect("sync eux");
+
+        write(&mine, "mien.json", "mon travail");
+        commit(&mine, "mon ajout").expect("commit");
+        let report = sync(&mine, None).expect("sync moi");
+
+        assert!(report.merged, "une divergence doit fusionner");
+        assert!(mine.join("leur.json").exists(), "leur travail doit arriver");
+        assert!(mine.join("mien.json").exists(), "le mien doit rester");
+    }
+
+    // La meme page changee des deux cotes ne peut pas etre tranchee toute
+    // seule : mieux vaut le dire que choisir a l'aveugle.
+    #[test]
+    fn says_so_when_both_sides_changed_the_same_page() {
+        let remote = bare_remote();
+        let theirs = first_side(remote.path(), "leur");
+        write(theirs.path(), "commune.json", "base");
+        commit(theirs.path(), "base").expect("commit");
+        sync(theirs.path(), None).expect("sync");
+
+        let holder = joining_side(remote.path(), "mien");
+        let mine = holder.path().join("coffre");
+
+        write(theirs.path(), "commune.json", "version de la-bas");
+        commit(theirs.path(), "leur version").expect("commit");
+        sync(theirs.path(), None).expect("sync eux");
+
+        write(&mine, "commune.json", "version d ici");
+        commit(&mine, "ma version").expect("commit");
+        let refused = sync(&mine, None).expect_err("un conflit doit etre annonce");
+        assert!(refused.contains("memes pages"), "le message doit dire ce qui s est passe : {refused}");
+
+        // Et le coffre doit rester utilisable : un depot laisse en pleine
+        // fusion refuserait tout, jusqu a une ligne de commande.
+        let repo = git2::Repository::open(&mine).expect("depot");
+        assert_eq!(repo.state(), git2::RepositoryState::Clean, "le depot ne doit pas rester en fusion");
+        write(&mine, "apres.json", "on continue");
+        assert!(commit(&mine, "apres le conflit").expect("commit").is_some(), "on doit pouvoir continuer a ecrire");
+    }
+
+    #[test]
+    fn refuses_to_sync_without_a_remote() {
+        let dir = tempfile::tempdir().expect("dossier");
+        init(dir.path()).expect("init");
+        write(dir.path(), "page.json", "{}");
+        commit(dir.path(), "une").expect("commit");
+        assert!(sync(dir.path(), None).is_err());
+    }
+
+    #[test]
+    fn says_nothing_to_send_before_the_first_commit() {
+        let remote = bare_remote();
+        let mine = first_side(remote.path(), "mien");
+        assert!(sync(mine.path(), None).is_err(), "sans commit, il n y a pas de branche");
     }
 
     #[test]
