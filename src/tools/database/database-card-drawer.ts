@@ -70,6 +70,7 @@ import { NoEditorConstructorError, loadEditorConstructor } from '../../component
 import { logLabeled } from '../../components/utils/logger';
 import { prefersReducedMotion } from '../../components/utils/reduced-motion';
 import type { BuilderTabs, PageLayoutModuleEntry } from './page-layout-builder';
+import { dbMenuWidth, dbMenuWidthPx } from './database-menu-width';
 
 /** Where a property made from a builder menu goes. */
 type AddedPlace = 'pin' | 'group' | 'page' | 'panel' | { sectionId: string };
@@ -126,8 +127,9 @@ const slidesIn = (): boolean => {
 /**
  * Runs `done` once, when the drawer's slide ends. Reduced motion turns that
  * transition off, and then no transitionend ever comes.
+ * Returns a cancel that drops the wait without running `done`.
  */
-const afterSlide = (drawer: HTMLElement, done: () => void): void => {
+const afterSlide = (drawer: HTMLElement, done: () => void): (() => void) => {
   const state = { finished: false };
   const finish = (): void => {
     if (state.finished) {
@@ -141,15 +143,22 @@ const afterSlide = (drawer: HTMLElement, done: () => void): void => {
   const onEnd = (event: TransitionEvent): void => {
     if (event.target === drawer && event.propertyName === 'transform') {
       drawer.removeEventListener('transitionend', onEnd);
+      window.clearTimeout(timer);
       finish();
     }
   };
 
   drawer.addEventListener('transitionend', onEnd);
-  window.setTimeout(() => {
+  const timer = window.setTimeout(() => {
     drawer.removeEventListener('transitionend', onEnd);
     finish();
   }, DRAWER_TRANSITION_FALLBACK_MS);
+
+  return () => {
+    state.finished = true;
+    drawer.removeEventListener('transitionend', onEnd);
+    window.clearTimeout(timer);
+  };
 };
 
 const PILL_FADE_FALLBACK_MS = 250;
@@ -594,6 +603,9 @@ export class DatabaseCardDrawer {
   private placeholder: DatabaseRow | null = null;
   /** The empty panel sliding out over a full page opened from a side peek. */
   private shell: HTMLElement | null = null;
+  /** Cancels for slides still running. destroy() drops them: a late one would touch a torn-down page. */
+  private readonly slides = new Set<() => void>();
+  private openFrame: number | null = null;
   private readonly onEditViewDefault: CardDrawerOptions['onEditViewDefault'];
   private readonly rowLink: CardDrawerOptions['rowLink'];
   private readonly onExpand: CardDrawerOptions['onExpand'];
@@ -951,13 +963,14 @@ export class DatabaseCardDrawer {
     this.fillUnderTheSlide(drawer, content, editorHolder, row);
     this.applyMode(mode);
 
-    requestAnimationFrame(() => {
+    this.openFrame = requestAnimationFrame(() => {
+      this.openFrame = null;
       if (this.drawer !== drawer) return;
       drawer.setAttribute('data-open', '');
       if (this.drawer === drawer && this.mode === 'side') {
         this.narrowPeekHost();
       }
-      afterSlide(drawer, () => {
+      this.afterSlide(drawer, () => {
         if (titleInput) {
           this.autoResizeTitle(titleInput);
           if (!titleInput.value && this.drawer === drawer) titleInput.focus();
@@ -1197,6 +1210,9 @@ export class DatabaseCardDrawer {
       cancelAnimationFrame(this.pendingFill);
       this.pendingFill = null;
     }
+    // A reopen arms a new frame; the old one, left armed, would slide a destroyed drawer.
+    if (this.openFrame !== null) cancelAnimationFrame(this.openFrame);
+    this.openFrame = null;
     const wasOpen = this.drawer !== null;
     // The side peek slides out with its body still in it; the body goes back
     // to the pool once the slide ends.
@@ -1244,7 +1260,7 @@ export class DatabaseCardDrawer {
       drawer.removeAttribute('aria-modal');
       drawer.setAttribute('inert', '');
       drawer.removeAttribute('data-open');
-      afterSlide(drawer, () => {
+      this.afterSlide(drawer, () => {
         if (this.exitingDrawer !== drawer) return;
         this.finishExit();
 
@@ -1269,6 +1285,11 @@ export class DatabaseCardDrawer {
 
   destroy(): void {
     this.closeNestedSheet();
+    // destroy() below does every slide's cleanup itself.
+    this.slides.forEach((cancel) => cancel());
+    this.slides.clear();
+    if (this.openFrame !== null) cancelAnimationFrame(this.openFrame);
+    this.openFrame = null;
     this.dropShell();
     this.events?.off('i18n:changed', this.followOuterDirection);
     this.pageScroll.unlock();
@@ -1304,6 +1325,8 @@ export class DatabaseCardDrawer {
     }
 
     this.finishExit();
+    // Drawers still sliding out: a quick close, open, close leaves more than one.
+    this.wrapper.querySelectorAll('[data-blok-database-drawer]').forEach((exiting) => exiting.remove());
 
     this.currentRowId = null;
     this.currentRow = null;
@@ -1506,6 +1529,15 @@ export class DatabaseCardDrawer {
   private cancelHostWiden(): void {
     this.hostWiden?.();
     this.hostWiden = null;
+  }
+
+  private afterSlide(el: HTMLElement, done: () => void): void {
+    const cancel = afterSlide(el, () => {
+      this.slides.delete(cancel);
+      done();
+    });
+
+    this.slides.add(cancel);
   }
 
   private releasePeekHost(): void {
@@ -1718,9 +1750,8 @@ export class DatabaseCardDrawer {
       trigger: anchor,
       // notion-motion.md Round 56 §8: the list touches the button's bottom.
       offset: 0,
-      width: 'auto',
-      // Notion's list is 500 wide; a phone keeps a 16px gutter.
-      minWidth: `${Math.max(0, Math.min(500, window.innerWidth - 32))}px`,
+      // A set width, not a floor: a long title is cut, the card never grows. A narrow window keeps a 16px gutter.
+      width: `${Math.max(0, Math.min(dbMenuWidth('db-peek-backlinks', this.i18n), window.innerWidth - 32))}px`,
       items: [
         { type: PopoverItemType.Html, element: heading },
         ...items.map((item): PopoverItemParams => ({
@@ -2245,7 +2276,7 @@ export class DatabaseCardDrawer {
     void shell.getBoundingClientRect();
     shell.removeAttribute('data-open');
     this.shell = shell;
-    afterSlide(shell, () => {
+    this.afterSlide(shell, () => {
       if (this.shell === shell) this.dropShell();
     });
   }
@@ -2312,7 +2343,7 @@ export class DatabaseCardDrawer {
       position: modeGroupRect(anchor),
       positionContext: anchor,
       offset: 0,
-      width: '220px',
+      width: dbMenuWidthPx('database-peek-mode-menu', this.i18n),
       autoFocusFirstItem: false,
       items: editDefault === undefined || this.readOnly ? items : [
         ...items,
@@ -2362,8 +2393,7 @@ export class DatabaseCardDrawer {
       class: DATABASE_MENU_CLASS,
       animateClose: true,
       trigger: anchor,
-      width: 'auto',
-      minWidth: '240px',
+      width: dbMenuWidthPx('db-peek-row-tab-menu', this.i18n),
       items: [
         ...(this.customizable ? [{
           type: PopoverItemType.Default as const,
@@ -2418,9 +2448,7 @@ export class DatabaseCardDrawer {
       trigger: anchor,
       position: DOMRect.fromRect({ x: end - box.width, y: box.top, width: box.width, height: box.height }),
       positionContext: anchor,
-      width: 'auto',
-      // notion-motion.md Round 35 (r35-peekmenu.raw): 256 wide.
-      minWidth: '256px',
+      width: dbMenuWidthPx('database-peek-page-actions', this.i18n),
       autoFocusFirstItem: false,
       searchable: true,
       messages: { search: this.label('tools.database.searchActions') },
@@ -4074,7 +4102,7 @@ export class DatabaseCardDrawer {
   private paintValue(slot: HTMLElement, def: PropertyDefinition, value: PropertyValue | undefined): void {
     const cell = renderCellValue(def, value, {
       ...this.cellContext(),
-      i18n: { t: (key, params) => this.t(key, params) },
+      i18n: { t: (key, params) => this.t(key, params), getLocale: () => this.i18n?.getLocale?.() ?? 'en' },
       readOnly: this.readOnly,
       followLinks: true,
       shortUrls: true,
@@ -4217,8 +4245,9 @@ export class DatabaseCardDrawer {
 
     this.cellEditor = openCellEditor(def, readPropertyValue(row, def), slot, {
       ...this.cellContext(),
-      i18n: { t: (key) => this.t(key) },
-      readOnly: false,
+      // getLocale: the editors size their menus from the menu width table.
+      i18n: { t: (key) => this.t(key), getLocale: () => this.i18n?.getLocale?.() ?? 'en' },
+      readOnly: this.readOnly,
       options: shownOptions.list,
       // Every editor opens over its value, so the value seems to turn editable in place.
       coverCell: 'value',

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Links, Meta, Outlet, Scripts, useLocation } from 'react-router';
 import App from './App';
-import { I18nProvider, StoredLocaleRedirect, useRouteLocale } from './contexts/I18nContext';
+import { I18nProvider, useRouteLocale } from './contexts/I18nContext';
 import { FrameworkProvider } from './contexts/FrameworkContext';
 import { buildMetaDescriptors } from './seo/meta-descriptors';
 import { MarkdownPointer } from './seo/MarkdownPointer';
@@ -10,7 +10,7 @@ import { INPUT_MODALITY_SCRIPT } from './lib/input-modality';
 import stylesheet from './index.css?url';
 // The manifest is the single declaration of the brand colour. Imported raw
 // (not re-typed here) so the tag and the manifest cannot drift apart.
-import siteManifest from '../public/site.webmanifest?raw';
+import siteManifest from '../public/brand/site.webmanifest?raw';
 
 const GA_MEASUREMENT_ID = 'G-P4F8SK0C03';
 
@@ -66,16 +66,17 @@ export const links = () => [
     href: '/fonts/plus-jakarta-sans-latin.woff2',
     crossOrigin: 'anonymous',
   },
-  { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
-  { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/favicon-16x16.png' },
-  { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32x32.png' },
-  { rel: 'icon', type: 'image/png', sizes: '48x48', href: '/favicon-48x48.png' },
-  { rel: 'icon', type: 'image/png', sizes: '64x64', href: '/favicon-64x64.png' },
-  { rel: 'icon', type: 'image/png', sizes: '128x128', href: '/favicon-128x128.png' },
-  { rel: 'icon', type: 'image/png', sizes: '256x256', href: '/favicon-256x256.png' },
-  { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
-  { rel: 'apple-touch-icon', sizes: '192x192', href: '/android-chrome-192x192.png' },
-  { rel: 'manifest', href: '/site.webmanifest' },
+  // Under /brand/: archived docs load the root's old icons under the old names.
+  { rel: 'icon', type: 'image/x-icon', href: '/brand/favicon.ico' },
+  { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/brand/favicon-16x16.png' },
+  { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/brand/favicon-32x32.png' },
+  { rel: 'icon', type: 'image/png', sizes: '48x48', href: '/brand/favicon-48x48.png' },
+  { rel: 'icon', type: 'image/png', sizes: '64x64', href: '/brand/favicon-64x64.png' },
+  { rel: 'icon', type: 'image/png', sizes: '128x128', href: '/brand/favicon-128x128.png' },
+  { rel: 'icon', type: 'image/png', sizes: '256x256', href: '/brand/favicon-256x256.png' },
+  { rel: 'icon', type: 'image/svg+xml', href: '/brand/favicon.svg' },
+  { rel: 'apple-touch-icon', sizes: '192x192', href: '/brand/android-chrome-192x192.png' },
+  { rel: 'manifest', href: '/brand/site.webmanifest' },
 ];
 
 /**
@@ -91,8 +92,7 @@ export const meta = ({ location }: { location: { pathname: string } }) => [
 
 export const Layout = ({ children }: { children: ReactNode }) => {
   // Written here, not by an effect: prerendering renders this file to HTML and
-  // never runs effects, so a runtime mutation would leave every Russian file
-  // claiming lang="en".
+  // never runs effects.
   const { pathname } = useLocation();
   const { locale } = splitLocalePath(pathname);
 
@@ -127,7 +127,6 @@ export const Layout = ({ children }: { children: ReactNode }) => {
 const Root = () => (
   <I18nProvider locale={useRouteLocale()}>
     <FrameworkProvider>
-      <StoredLocaleRedirect />
       <App>
         <Outlet />
       </App>

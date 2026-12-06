@@ -171,11 +171,25 @@ test('Number format is 192 wide, its end edge on its row\'s', async ({ page }) =
 
   expect(list.width).toBe(192);
   expect(list.x + list.width).toBe(row.right);
-  // No format name is cut off at that width.
-  const clipped = await page.locator('[data-blok-item-name^="format-"] [data-blok-popover-item-title]').evaluateAll((titles) =>
-    titles.filter((title) => title.scrollWidth > title.clientWidth).map((title) => title.textContent));
+  // Whether the longest names fit at 192 depends on the font: on macOS they do, with
+  // Linux's DejaVu Sans four do not. A name that does not fit ends in an ellipsis
+  // inside its row and never runs past it.
+  const overflowing = await page.locator('[data-blok-item-name^="format-"] [data-blok-popover-item-title]').evaluateAll((titles) =>
+    titles.filter((title) => {
+      const row = title.closest('[data-blok-item-name]');
+      const style = getComputedStyle(title);
 
-  expect(clipped).toEqual([]);
+      if (row === null) {
+        return true;
+      }
+      const rowEnd = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+      const runsPast = title.getBoundingClientRect().right > rowEnd + 0.5;
+      const cutWithoutEllipsis = title.scrollWidth > title.clientWidth && (style.textOverflow !== 'ellipsis' || style.overflowX === 'visible');
+
+      return runsPast || cutWithoutEllipsis;
+    }).map((title) => title.textContent));
+
+  expect(overflowing).toEqual([]);
 });
 
 test('Type swaps the panel for the type list, fitted in the window; Escape lands on the label menu', async ({ page }) => {
@@ -235,7 +249,7 @@ test('a list flips above its row when less than 12px would be left under it', as
   expect(list.y + list.height).toBe(moved.y);
 });
 
-// §17.2: Notion's search input is 244x20, 18px in and 16px down. The rows start 48 down: menu geometry 12 + 28 + 4 + 4.
+// §17.2: Notion's search input is 244x20, 18px in and 16px down. The rows start 52 down: 12 + a 28 field + the 12 search gap.
 test('Target property\'s search field has Notion\'s size, so the list is Notion\'s height', async ({ page }) => {
   await openPanel(page);
   await page.locator('[data-blok-item-name="rollupProperty"]').click();
@@ -245,11 +259,11 @@ test('Target property\'s search field has Notion\'s size, so the list is Notion\
   const count = await page.locator('[data-blok-item-name^="rollupProperty-"]').count();
 
   expect({ x: (input?.x ?? 0) - list.x, y: (input?.y ?? 0) - list.y, width: input?.width, height: input?.height }).toEqual({ x: 18, y: 16, width: 244, height: 20 });
-  expect(first.y - list.y).toBe(48);
-  expect(list.height).toBe(48 + count * 29 - 1 + 4);
+  expect(first.y - list.y).toBe(52);
+  expect(list.height).toBe(52 + count * 29 - 1 + 4);
 });
 
-// notion-motion.md Round 83 §4: "Filter formats…" 14px, 156x20 at +18,+16. The first row is 48 down (menu geometry).
+// notion-motion.md Round 83 §4: "Filter formats…" 14px, 156x20 at +18,+16. The first row is 52 down (the search gap).
 test('Number format\'s search field is Notion\'s "Filter formats…" field', async ({ page }) => {
   await openPanel(page);
   await page.locator('[data-blok-item-name="numberFormat"]').click();
@@ -261,7 +275,7 @@ test('Number format\'s search field is Notion\'s "Filter formats…" field', asy
   await expect(field).toHaveAttribute('placeholder', 'Filter formats…');
   await expect(field).toHaveCSS('font-size', '14px');
   expect({ x: (input?.x ?? 0) - list.x, y: (input?.y ?? 0) - list.y, width: input?.width, height: input?.height }).toEqual({ x: 18, y: 16, width: 156, height: 20 });
-  expect(first.y - list.y).toBe(48);
+  expect(first.y - list.y).toBe(52);
 });
 
 // notion-motion.md Round 83 §4, R94 §1 #6: Escape closes the list and puts DOM focus on the Number format row.

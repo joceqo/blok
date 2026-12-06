@@ -626,6 +626,7 @@
   --blok-toolbar-hover-bg: #211b170d;
   --blok-popover-border: rgba(55, 53, 47, 0.09);
   --blok-popover-shadow: rgba(13, 20, 33, 0.1);
+  --blok-tabs-tray-shade: rgba(55, 53, 47, 0.16);
   --blok-popover-bg: #ffffff;
   --blok-popover-box-shadow: 0 0 0 1px rgba(55, 53, 47, 0.08), 0 4px 8px -2px rgba(55, 53, 47, 0.06), 0 12px 32px -8px rgba(55, 53, 47, 0.16);
   --blok-inline-toolbar-shadow: 0 20px 24px rgba(25, 25, 25, 0.05), 0 5px 8px rgba(25, 25, 25, 0.027), 0 0 0 1px rgba(42, 28, 0, 0.07);
@@ -772,6 +773,8 @@
   --blok-table-add-pill-bg: transparent;
   --blok-table-add-pill-bg-hover: #f7f7f7;
   --blok-table-add-pill-icon: currentColor;
+  --blok-table-thumb: rgba(55, 53, 47, 0.22);
+  --blok-table-thumb-active: rgba(55, 53, 47, 0.42);
   --blok-text-on-dark: #ffffff;
   --blok-database-card-actions-bg: #1e2533;
   --blok-button-focus-bg-hover: #fbfcfe;
@@ -904,16 +907,19 @@
   --blok-crop-modal-btn-shadow: rgba(0, 0, 0, 0.3);
   --blok-link-picker-ink: #37352f;
   --blok-link-picker-ink-secondary: rgba(55, 53, 47, 0.7);
-  --blok-ease-spring-island: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --blok-find-match-bg: rgba(255, 212, 0, 0.32);
-  --blok-find-match-active-bg: rgba(255, 138, 0, 0.5);
-  --blok-find-lens-ring: rgba(255, 128, 0, 0.72);
-  --blok-find-empty-bg: rgba(235, 87, 87, 0.07);
-  --blok-find-empty-border: rgba(235, 87, 87, 0.55);
+  --blok-find-match-bg: rgba(255, 212, 0, 0.42);
+  --blok-find-match-active-bg: #ffd84d;
+  --blok-find-match-active-text: #1f1a00;
+  --blok-find-match-active-tint: rgba(255, 138, 0, 0.5);
+  --blok-find-match-seam: rgba(232, 160, 0, 0.6);
+  --blok-find-primary-bg: #2383e2;
+  --blok-find-primary-bg-hover: #1f76cc;
+  --blok-find-primary-text: #ffffff;
   --blok-find-bar-width: 362px;
   --blok-find-offset-x: 16px;
   --blok-find-offset-y: 12px;
-  --blok-find-control-size: 28px;
+  --blok-find-control-size: 34px;
+  --blok-find-icon: #8d8b86;
   --blok-z-find: 25;
 }
 @media (prefers-color-scheme: dark) {
@@ -941,6 +947,7 @@
     --blok-toolbar-hover-bg: #ffffff0e;
     --blok-popover-border: rgba(255, 255, 255, 0.14);
     --blok-popover-shadow: rgba(0, 0, 0, 0.6);
+    --blok-tabs-tray-shade: rgba(0, 0, 0, 0.5);
     --blok-popover-bg: #252525;
     --blok-popover-box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 4px 8px -2px rgba(0, 0, 0, 0.3), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
     --blok-inline-toolbar-shadow: 0 20px 24px rgba(0, 0, 0, 0.35), 0 5px 8px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.1);
@@ -1077,6 +1084,8 @@
     --blok-table-add-pill-bg: #2c2c2b;
     --blok-table-add-pill-bg-hover: #2e2e2d;
     --blok-table-add-pill-icon: #9e9e9d;
+    --blok-table-thumb: rgba(255, 255, 255, 0.22);
+    --blok-table-thumb-active: rgba(255, 255, 255, 0.42);
     --blok-text-on-dark: #ffffff;
     --blok-database-card-actions-bg: #0f1420;
     --blok-button-focus-bg-hover: #2d2d2c;
@@ -1087,11 +1096,9 @@
     --blok-database-column-pill-text: rgba(255, 255, 255, 0.9);
     --blok-database-card-actions-icon: rgba(255, 255, 255, 0.75);
     --blok-database-card-actions-divider: rgba(255, 255, 255, 0.4);
-    --blok-find-match-bg: rgba(255, 212, 0, 0.2);
-    --blok-find-match-active-bg: rgba(255, 146, 38, 0.5);
-    --blok-find-lens-ring: rgba(255, 163, 68, 0.8);
-    --blok-find-empty-bg: rgba(251, 93, 93, 0.12);
-    --blok-find-empty-border: rgba(251, 93, 93, 0.6);
+    --blok-find-match-bg: rgba(255, 212, 0, 0.26);
+    --blok-find-match-active-bg: #f5cd47;
+    --blok-find-match-seam: rgba(255, 214, 10, 0.6);
   }
 }
 :where([data-blok-theme="dark"] [data-blok-interface]), :where([data-blok-theme="dark"] [data-blok-popover]), :where([data-blok-theme="dark"] [data-blok-top-layer]:not([data-blok-interface] *)) {
@@ -1118,6 +1125,7 @@
   --blok-toolbar-hover-bg: #ffffff0e;
   --blok-popover-border: rgba(255, 255, 255, 0.14);
   --blok-popover-shadow: rgba(0, 0, 0, 0.6);
+  --blok-tabs-tray-shade: rgba(0, 0, 0, 0.5);
   --blok-popover-bg: #252525;
   --blok-popover-box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12), 0 4px 8px -2px rgba(0, 0, 0, 0.3), 0 12px 32px -8px rgba(0, 0, 0, 0.5);
   --blok-inline-toolbar-shadow: 0 20px 24px rgba(0, 0, 0, 0.35), 0 5px 8px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(255, 255, 255, 0.1);
@@ -1254,6 +1262,8 @@
   --blok-table-add-pill-bg: #2c2c2b;
   --blok-table-add-pill-bg-hover: #2e2e2d;
   --blok-table-add-pill-icon: #9e9e9d;
+  --blok-table-thumb: rgba(255, 255, 255, 0.22);
+  --blok-table-thumb-active: rgba(255, 255, 255, 0.42);
   --blok-text-on-dark: #ffffff;
   --blok-database-card-actions-bg: #0f1420;
   --blok-button-focus-bg-hover: #2d2d2c;
@@ -1264,11 +1274,9 @@
   --blok-database-column-pill-text: rgba(255, 255, 255, 0.9);
   --blok-database-card-actions-icon: rgba(255, 255, 255, 0.75);
   --blok-database-card-actions-divider: rgba(255, 255, 255, 0.4);
-  --blok-find-match-bg: rgba(255, 212, 0, 0.2);
-  --blok-find-match-active-bg: rgba(255, 146, 38, 0.5);
-  --blok-find-lens-ring: rgba(255, 163, 68, 0.8);
-  --blok-find-empty-bg: rgba(251, 93, 93, 0.12);
-  --blok-find-empty-border: rgba(251, 93, 93, 0.6);
+  --blok-find-match-bg: rgba(255, 212, 0, 0.26);
+  --blok-find-match-active-bg: #f5cd47;
+  --blok-find-match-seam: rgba(255, 214, 10, 0.6);
 }
 :where([data-blok-native-selection]) {
   --blok-selection-inline: Highlight;

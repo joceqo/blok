@@ -1,7 +1,7 @@
 import type { AgentThinkingLevel } from '../../../../types/api';
 import { PopoverEvent } from '../../../../types/utils/popover/popover-event';
 import { DATA_ATTR } from '../../constants/data-attributes';
-import { IconArrowUp16, IconCheck20, IconCheck16, IconPlayerSpeed20, IconRose20, IconUndo16 } from '../../icons';
+import { IconArrowUp16, IconCheck20, IconCheck16, IconPlayerSpeed20, IconUndo16 } from '../../icons';
 import { generateBlockId } from '../../utils/id-generator';
 import { loadSheet } from '../../utils/lazy-styles';
 import { PopoverDesktop } from '../../utils/popover';
@@ -11,8 +11,12 @@ import { promoteToTopLayer, removeFromTopLayer } from '../../utils/top-layer';
 import type { SkillDestination } from '../../../shared/skills';
 
 import type { AssistantAction, AssistantInsert } from './actions';
+import { keepEyes, stopGlyph } from './bar-glyphs';
+import { mountCharacter } from './character';
+import type { Character, CharacterState } from './character';
 import { gapSize, releaseGap, reserveGap } from './gap';
 import type { GapSide } from './gap';
+import { menuWidthPx } from '../../utils/popover/menu-width';
 
 export interface AssistantBarCallbacks {
   onSubmit(prompt: string): void;
@@ -37,7 +41,8 @@ export interface AssistantThinkingView {
 
 export type AssistantBarView =
   | { kind: 'prompt' }
-  | { kind: 'working'; status: string }
+  /** `writing`: this step changes the page; otherwise the model thinks or reads. */
+  | { kind: 'working'; status: string; writing?: boolean }
   /** `edited`: this answer changed the document, so only its first line shows. */
   | { kind: 'answered'; reply: string; changed: boolean; edited: boolean }
   /** `resumable`: the run ran out of steps, so Continue picks it up again. */
@@ -47,6 +52,9 @@ const ATTR = {
   dock: 'data-blok-assistant',
   reply: 'data-blok-assistant-reply',
   status: 'data-blok-assistant-status',
+  dots: 'data-blok-assistant-dots',
+  dot: 'data-blok-assistant-dot',
+  ellipsis: 'data-blok-assistant-ellipsis',
   summary: 'data-blok-assistant-summary',
   alert: 'data-blok-assistant-alert',
   head: 'data-blok-assistant-head',
@@ -55,7 +63,7 @@ const ATTR = {
   row: 'data-blok-assistant-row',
   field: 'data-blok-assistant-field',
   icon: 'data-blok-assistant-icon',
-  light: 'data-blok-assistant-light',
+  peeking: 'data-blok-assistant-peeking',
   send: 'data-blok-assistant-send',
   thinking: 'data-blok-assistant-thinking',
   thinkingMenu: 'data-blok-assistant-thinking-menu',
@@ -66,6 +74,8 @@ const ATTR = {
   actionIcon: 'data-blok-assistant-action-icon',
   undo: 'data-blok-assistant-undo',
   keep: 'data-blok-assistant-keep',
+  keepCheck: 'data-blok-assistant-keep-check',
+  keepEyes: 'data-blok-assistant-keep-eyes',
   continue: 'data-blok-assistant-continue',
   insert: 'data-blok-assistant-insert',
   actions: 'data-blok-assistant-actions',
@@ -80,8 +90,11 @@ const ATTR = {
 const BAR_GAP = 'bar';
 const SLOTS_GAP = 'bar-slots';
 
-/** Space above and below the bar inside its gap (the approved mockup's margins). */
-const SPACE_BEFORE = 6;
+/** Blok sits on the bar's top edge: the room he takes over it. */
+const HEADROOM = 28;
+
+/** Space above and below the bar inside its gap. Above, Blok's room and a little air over him. */
+const SPACE_BEFORE = HEADROOM + 2;
 const SPACE_AFTER = 10;
 
 /** How far the bar reaches past the content column on each side. */
@@ -162,37 +175,6 @@ const withoutImages = (html: string): DocumentFragment => {
   return template.content;
 };
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-/** Lays the light that runs round the rose while the model works. Its gradient id is unique per mark. */
-const addLight = (mark: HTMLElement): void => {
-  const svg = mark.querySelector('svg');
-  const rose = svg?.querySelector('path');
-
-  if (!svg || !rose) {
-    return;
-  }
-
-  const id = `blok-assistant-light-${generateBlockId()}`;
-  const gradient = document.createElementNS(SVG_NS, 'linearGradient');
-  const light = document.createElementNS(SVG_NS, 'path');
-
-  gradient.id = id;
-  ['x1', 'y1', 'x2', 'y2'].forEach((key, index) => gradient.setAttribute(key, index < 2 ? '0' : '1'));
-  ['0', '0.5', '1'].forEach((offset) => {
-    const stop = document.createElementNS(SVG_NS, 'stop');
-
-    stop.setAttribute('offset', offset);
-    gradient.append(stop);
-  });
-  light.setAttribute('d', rose.getAttribute('d') ?? '');
-  light.setAttribute('pathLength', '100');
-  light.setAttribute('fill', 'none');
-  light.setAttribute('stroke', `url(#${id})`);
-  light.setAttribute(ATTR.light, '');
-  svg.append(gradient, light);
-};
-
 /**
  * The "Ask AI" prompt bar, in the page under its anchor block.
  *
@@ -254,10 +236,12 @@ export class AssistantBar {
   private thinkingView: AssistantThinkingView | null = null;
   private thinkingMenu: PopoverDesktop | null = null;
   private replyToken = 0;
+  private readonly character: Character;
 
   public constructor(
     private readonly t: (key: string, vars?: Record<string, string | number>) => string,
-    private readonly callbacks: AssistantBarCallbacks
+    private readonly callbacks: AssistantBarCallbacks,
+    private readonly locale: () => string = (): string => 'en'
   ) {
     this.element = build('div', {
       [ATTR.dock]: '',
@@ -272,16 +256,15 @@ export class AssistantBar {
     // The answer and its actions sit on top, the field at the bottom: reading order is
     // visual order, and the field never moves, so focus and IME composition survive.
     this.head = build('div', { [ATTR.head]: '' });
-    const headIcon = build('span', { [ATTR.icon]: '', 'aria-hidden': 'true' });
     const answer = build('div', { [ATTR.answer]: '' });
     const row = build('div', { [ATTR.row]: '' });
     const icon = build('span', { [ATTR.icon]: '', 'aria-hidden': 'true' });
     const field = build('div', { [ATTR.field]: '' });
 
-    headIcon.innerHTML = IconRose20;
-    icon.innerHTML = IconRose20;
-    addLight(headIcon);
-    addLight(icon);
+    // One Blok, on the card's top edge, whatever rows show under him.
+    this.character = mountCharacter(icon, 28);
+    this.character.pressOn(icon);
+    this.character.lookAt(() => this.typedEnd());
     this.field = build('textarea', {
       'data-blok-field': 'text',
       rows: '1',
@@ -306,7 +289,7 @@ export class AssistantBar {
 
     this.send = build('button', { type: 'button', [ATTR.send]: '', 'aria-label': t('assistant.send') });
     this.send.innerHTML = IconArrowUp16;
-    this.stop = this.iconButton(ATTR.stop, `<span ${ATTR.stopGlyph} aria-hidden="true"></span>`, t('assistant.stop'));
+    this.stop = this.iconButton(ATTR.stop, stopGlyph(ATTR.stopGlyph), t('assistant.stop'));
     this.thinking = build('button', {
       type: 'button',
       [ATTR.thinking]: '',
@@ -316,14 +299,15 @@ export class AssistantBar {
     });
     this.thinking.innerHTML = IconPlayerSpeed20;
     this.thinking.hidden = true;
-    this.undo = this.labelledButton(ATTR.undo, IconUndo16, t('assistant.discard'));
-    this.keep = this.labelledButton(ATTR.keep, IconCheck16, t('assistant.keep'));
+    this.undo = this.iconButton(ATTR.undo, IconUndo16, t('assistant.discard'));
+    this.keep = this.iconButton(ATTR.keep, IconCheck16 + keepEyes(ATTR.keepEyes), t('assistant.keep'));
+    this.keep.querySelector('svg')?.setAttribute(ATTR.keepCheck, '');
     this.resume = build('button', { type: 'button', [ATTR.button]: '', [ATTR.continue]: '' });
     this.resume.textContent = t('assistant.continue');
     this.insert = build('button', { type: 'button', [ATTR.button]: '', [ATTR.insert]: '' });
     this.insert.textContent = t('assistant.insert');
-    this.head.append(headIcon, answer, this.insert, this.resume, this.undo, this.keep);
-    row.append(icon, field, this.thinking, this.send, this.stop);
+    this.head.append(answer, this.insert, this.resume, this.undo, this.keep);
+    row.append(field, this.thinking, this.send, this.stop);
     // Under the row: hiding them on the first keystroke never moves the field.
     this.actions = build('div', { [ATTR.actions]: '', role: 'group', 'aria-label': t('assistant.actions') });
 
@@ -333,15 +317,24 @@ export class AssistantBar {
     this.slots.append(...['', 'short'].map((size) => build('div', { [DATA_ATTR.aiSlot]: size, class: 'blok-ai-shimmer' })));
     this.slots.hidden = true;
 
-    this.element.append(this.head, this.reply, row, this.actions, this.slots);
+    this.element.append(icon, this.head, this.reply, row, this.actions, this.slots);
 
     this.field.addEventListener('keydown', (event) => this.onKeydown(event));
-    this.field.addEventListener('input', () => this.sync());
+    this.field.addEventListener('input', () => {
+      this.character.touch();
+      this.sync();
+    });
     this.send.addEventListener('click', () => this.submit());
     this.thinking.addEventListener('click', () => this.toggleThinkingMenu());
     this.stop.addEventListener('click', () => callbacks.onStop());
-    this.keep.addEventListener('click', () => callbacks.onKeep());
-    this.undo.addEventListener('click', () => callbacks.onDiscard());
+    this.keep.addEventListener('click', () => {
+      this.character.cheer();
+      callbacks.onKeep();
+    });
+    this.undo.addEventListener('click', () => {
+      this.character.sadden();
+      callbacks.onDiscard();
+    });
     this.resume.addEventListener('click', () => callbacks.onContinue());
     this.insert.addEventListener('click', () => callbacks.onInsert(this.insertAs));
     this.approve.addEventListener('click', () => this.settleApproval(true));
@@ -356,6 +349,11 @@ export class AssistantBar {
 
     this.element.hidden = true;
     this.render({ kind: 'prompt' });
+  }
+
+  /** Stops Blok's frames and listeners. The bar is not used after this. */
+  public destroy(): void {
+    this.character.destroy();
   }
 
   public get isOpen(): boolean {
@@ -553,14 +551,17 @@ export class AssistantBar {
     this.inPlaceHeight = inPlace ? this.inPlaceHeight ?? height - actions : null;
 
     const base = this.inPlaceHeight;
-    const top = base === null ? null : rect.top + (rect.height - base) / 2;
+    const centred = base === null ? null : rect.top + (rect.height - base) / 2;
+    // Blok stands over the bar: it starts his height under the block's top, so he never covers the block above.
+    const top = centred === null ? null : Math.max(centred, rect.top + HEADROOM);
+    const lowered = top === null || centred === null ? 0 : top - centred;
     // Floating: only the slots and any growth push the page, from the bar's bottom on.
     const below = base === null || top === null ? 0 : Math.max(0, top + base - rect.bottom);
     const under = this.slots.hidden || this.slotsUnder?.isConnected !== true ? null : this.slotsUnder;
     const slotsUnderBar = !this.slots.hidden && under === null;
     const offset = base === null
       ? reserveGap(anchor, BAR_GAP, SPACE_BEFORE + height + SPACE_AFTER, side)
-      : reserveGap(anchor, BAR_GAP, Math.max(0, height - base) + (slotsUnderBar ? below + SPACE_AFTER : 0));
+      : reserveGap(anchor, BAR_GAP, Math.max(0, height - base) + lowered + (slotsUnderBar ? Math.max(0, below - lowered) + SPACE_AFTER : 0));
     const slotsHolder = this.slots.hidden ? null : under ?? anchor;
     // Slots under the bar share its gap; slots under a block sit below it.
     const slotsSide = under === null ? side : 'end';
@@ -585,7 +586,8 @@ export class AssistantBar {
     // client sizes leave out classic scrollbars; they are 0 only with no layout (jsdom).
     const view = document.documentElement.clientHeight || window.innerHeight;
 
-    const pinned = Math.max(WINDOW_EDGE, Math.min(this.homeTop, view - WINDOW_EDGE - height));
+    // At the window's top it keeps Blok's room over it too.
+    const pinned = Math.max(WINDOW_EDGE + HEADROOM, Math.min(this.homeTop, view - WINDOW_EDGE - height));
     const end = range.end?.isConnected === true ? range.end.getBoundingClientRect().bottom + SPACE_BEFORE : Infinity;
     // Past the part's end the bar leaves the window's top with it, but never rises over its spot.
     const barTop = Math.min(pinned, Math.max(this.homeTop, end));
@@ -636,7 +638,7 @@ export class AssistantBar {
     this.element.toggleAttribute(ATTR.working, working);
     this.showReply(view.kind === 'answered' ? view.reply : '', view.kind === 'answered' && view.edited);
     this.alert.textContent = view.kind === 'error' ? view.message : '';
-    this.status.textContent = working ? view.status : '';
+    this.showStatus(working ? view.status : '');
     if (working) {
       this.thinkingMenu?.hide();
     }
@@ -712,8 +714,7 @@ export class AssistantBar {
     const menu = new PopoverDesktop({
       trigger: this.thinking,
       flippable: true,
-      width: 'auto',
-      minWidth: '180px',
+      width: menuWidthPx('ai-thinking-menu', this.locale()),
       autoFocusFirstItem: false,
       contextLabel: this.t('assistant.thinking'),
       messages: { actions: this.t('assistant.thinking') },
@@ -819,6 +820,54 @@ export class AssistantBar {
     this.send.hidden = working;
     this.send.disabled = this.field.value.trim() === '';
     this.thinking.hidden = working || this.thinkingView === null;
+    const state = this.characterState();
+
+    this.character.setState(state);
+    // At rest only his eyes show over the edge (assistant.css).
+    this.element.toggleAttribute(ATTR.peeking, state === 'rest');
+  }
+
+  /**
+   * The step line. Its closing "…" is drawn as three dots that lift in turn;
+   * the character itself stays in the text, hidden, for screen readers, find and copy.
+   */
+  private showStatus(text: string): void {
+    if (!text.endsWith('…')) {
+      this.status.textContent = text;
+
+      return;
+    }
+
+    const dots = build('span', { [ATTR.dots]: '' });
+    const ellipsis = build('span', { [ATTR.ellipsis]: '' });
+
+    ellipsis.textContent = '…';
+    dots.append(ellipsis, ...Array.from({ length: 3 }, () => build('span', { [ATTR.dot]: '', 'aria-hidden': 'true' })));
+    this.status.replaceChildren(text.slice(0, -1), dots);
+  }
+
+  /** What Blok is doing: the run's state, or listening as soon as something is typed. */
+  private characterState(): CharacterState {
+    if (this.view.kind === 'working') {
+      return this.view.writing === true ? 'write' : 'think';
+    }
+    if (this.field.value !== '') {
+      return 'listen';
+    }
+    if (this.view.kind === 'answered') {
+      return 'done';
+    }
+
+    return this.view.kind === 'error' ? 'stop' : 'rest';
+  }
+
+  /** The end of the typed text, in viewport px. A guess from the letter count: only its direction matters. */
+  private typedEnd(): readonly [number, number] {
+    const box = this.field.getBoundingClientRect();
+    const size = Number.parseFloat(getComputedStyle(this.field).fontSize) || 14;
+    const line = this.field.value.split('\n').at(-1) ?? '';
+
+    return [box.left + Math.min(line.length * size * 0.5, box.width), box.top + box.height / 2];
   }
 
   private showActions(shown: boolean): void {
@@ -904,16 +953,6 @@ export class AssistantBar {
     }
     this.slotsHolder = null;
     this.anchor = null;
-  }
-
-  /** An icon and its visible label; the label names the button, so it needs no hint. */
-  private labelledButton(attribute: string, icon: string, label: string): HTMLButtonElement {
-    const button = build('button', { type: 'button', [attribute]: '' });
-
-    button.innerHTML = icon;
-    button.append(label);
-
-    return button;
   }
 
   /** An icon button: the label is its name and its hover hint. */

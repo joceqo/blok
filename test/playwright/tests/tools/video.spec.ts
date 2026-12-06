@@ -5,6 +5,7 @@ import type { Locator, Page } from '@playwright/test';
 import type { Blok, OutputData } from '@/types';
 import { ensureBlokBundleBuilt, TEST_PAGE_URL } from '../helpers/ensure-build';
 import { BLOK_INTERFACE_SELECTOR } from '../../../../src/components/constants';
+import { menuWidth } from '../../../../src/components/utils/popover/menu-width';
 import { expect, gotoTestPage, test } from '../helpers/shared-page';
 
 const HOLDER_ID = 'blok';
@@ -631,6 +632,14 @@ test.describe('a narrow player (capsule)', () => {
 
       return found;
     };
+    // Opacity reaches 1 at 180ms, but the parts still ride a 420ms spring that overshoots.
+    // Wait out every finite animation in the block; the player also holds endless ones.
+    const settle = (): Promise<void> => block.evaluate(async (element) => {
+      const finite = element.getAnimations({ subtree: true })
+        .filter((animation) => Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)));
+
+      await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)));
+    });
 
     await showControls(page);
     await expect(figureOf(page)).toHaveAttribute('data-capsule', '');
@@ -645,6 +654,7 @@ test.describe('a narrow player (capsule)', () => {
     await expect(gear).toHaveCSS('border-radius', '6px');
     await expect(gear).toHaveCSS('backdrop-filter', 'none');
     await expect.poll(async () => (await box(capsule)).height).toBeCloseTo(36, 0);
+    await settle();
 
     const frame = await box(block.locator('[data-role="video-media"]'));
     const fsBox = await box(fullscreen);
@@ -665,9 +675,7 @@ test.describe('a narrow player (capsule)', () => {
 
     // No sheet over the picture: the row takes the capsule's place, exactly.
     await expect(tiles).toBeVisible();
-    await row.evaluate(async (element) => {
-      await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
-    });
+    await settle();
 
     const rowBox = await box(row);
 
@@ -884,7 +892,7 @@ test.describe('read-only right-click menu', () => {
   // offsetWidth/offsetHeight ignore the open animation's scale.
   const size = (card: Locator): Promise<{ width: number; height: number }> => card.evaluate((el: HTMLElement) => ({ width: el.offsetWidth, height: el.offsetHeight }));
 
-  test('opens where the pointer is, 265px wide, and spills past a short picture instead of clipping', async ({ page }) => {
+  test('opens where the pointer is, at its menu width table width, and spills past a short picture instead of clipping', async ({ page }) => {
     await openReadOnly(page);
     const video = page.getByTestId('video-player');
 
@@ -901,7 +909,7 @@ test.describe('read-only right-click menu', () => {
     // The card grows from its corner under the pointer, so that corner holds still while it opens.
     expect(Math.abs(c.x - v.x - 40)).toBeLessThanOrEqual(1);
     expect(Math.abs(c.y - v.y - 30)).toBeLessThanOrEqual(1);
-    expect((await size(card)).width).toBe(265);
+    expect((await size(card)).width).toBe(menuWidth('video-context-menu'));
   });
 
   test('flips to the pointer\'s left and above it near the picture\'s far corner', async ({ page }) => {

@@ -70,19 +70,38 @@ Scope note: lint and test only the files you changed while iterating. The full-p
 
 ## Breaking Changes
 
-Blok is a published library. A change that alters a public surface lands on real consumers, and the user decides the version bump and the release notes.
+Blok is a published library. The user decides the version bump and the release notes.
 
-**Tell the user, in the reply, at the moment you make the change.** Say what breaks, who it breaks for, and what the migration is. Do not bury it in a list.
+**The one test:** after upgrading, must a consumer change their code, config, or stored data to keep things working? Yes → breaking. No → not breaking, however big the change looks. If you cannot name the line of consumer code that stops working, it is not breaking.
 
-**Label the commit.** Put `BREAKING` in the subject and a `BREAKING CHANGE:` line in the body giving the old behaviour, the new behaviour, and the migration step.
+**Breaking:**
+- Removing or renaming an exported symbol, an icon export, a public type in `types/`, or a config key.
+- Changing a type so code that compiled before no longer compiles.
+- Changing a tool's saved JSON shape, or how existing saved data loads.
+- Changing what a public API method accepts or returns (e.g. `markdownToBlocks` returning a different shape).
+- Removing or renaming a `DATA_ATTR` key or a `--blok-*` CSS variable. Changing a variable's value is not breaking.
+- Changing a config default so the same config turns a feature on or off, or changes saved data.
+- Raising the minimum Node version, a peer dependency range, or the Go module path.
 
-**Counts as breaking:** removing or renaming an exported symbol, a public type in `types/`, a config key, a data attribute, a CSS variable, or a field in a block's saved data; changing a default; changing a tool's saved JSON shape; anything a consumer's `tsc` or runtime would notice.
+**Not breaking** (ordinary `feat`/`fix`, no label, no notice):
+- Any change to the look: a redesign, layout, spacing, colours, corners, shadows, icon drawings, motion, menu geometry.
+- UI wording.
+- Adding, moving, or removing controls in Blok's own menus, toolbars, and cards (e.g. moving an item into a ⋯ menu), unless a config key or API controlled them.
+- Keyboard or focus behaviour inside Blok's own UI.
+- A fix that makes output correct: clipboard HTML/text, export output, paste results.
+- DOM structure and class names. They are not a public API; only `DATA_ATTR` keys and `--blok-*` variables are.
+- Bundle splitting, lazy loading, and performance, as long as every export still resolves.
+- Internals under `src/` with no published surface, tests, docs wording.
 
-**Does not count:** internals under `src/` with no published surface, tests, docs wording.
+A big visible change still belongs in the release notes. Say so in the commit body. Do not label it `BREAKING` for that.
+
+When unsure, ask the user before labelling. Do not label to be safe: a false `BREAKING` forces a major version bump.
+
+**When a change IS breaking:**
+- **Tell the user, in the reply, at the moment you make the change.** Say what breaks, who it breaks for, and what the migration is. Do not bury it in a list. If a compatible route exists, offer it first.
+- **Label the commit.** Put `BREAKING` in the subject and a `BREAKING CHANGE:` line in the body giving the old behaviour, the new behaviour, and the migration step.
 
 **Also does not count: a surface that never shipped.** If the thing you are changing was itself added after the last published release, no consumer can be on it, so changing or removing it is ordinary work — no `BREAKING` label, no notification. Check before labelling: `git tag --sort=-v:refname | head -1` for the last release, then `git log <tag>..HEAD -- <file>` to see whether the surface predates it.
-
-If the break is avoidable, say so and offer the compatible route before committing to it.
 
 ## Project Overview
 
@@ -135,7 +154,7 @@ Every backend feature in `packages/server` is written three times: in Go (`packa
 - All three test suites read the same fixtures under `test/unit/server-conformance/fixtures`.
 - A backend change is not done until all three servers have it, with tests.
 - `test/unit/architecture/server-go-parity-law.test.ts` fails if CI stops running any target.
-- The Rust server ships nothing yet. The Rust MCP server ships on crates.io as `blok-mcp`. `packages/server/rust/README.md` has its layout, rules and publishing steps.
+- The Rust server ships on crates.io as `blok-server`, the Rust MCP server as `blok-mcp`. `packages/server/rust/README.md` has its layout, rules and publishing steps.
 
 ## Architecture
 
@@ -195,6 +214,7 @@ An icon is NEVER faded (USER, 2026-12-01). It is drawn in solid, full ink, in ev
 - No pale gray to make an idle icon look quiet. An idle icon has the same ink as a selected one (`--blok-text-primary`).
 - Mark a selected icon with the neutral plate behind it, not with brighter ink.
 - Text next to an icon may be secondary. The icon is not.
+- One exception (USER, 2026-12-04): the find bar's icons are one solid gray, `--blok-find-icon`, the same in both themes. It is a solid colour, never an alpha. A disabled one is `--blok-text-tertiary`.
 
 ### Hints show on hover only, after a delay
 A hint (tooltip) NEVER shows instantly. It shows only when the pointer hovers its trigger, and only after a delay. Focus never shows a hint, because a click focuses its target and the hint would pop up at once.
@@ -212,12 +232,29 @@ Every menu has the same bones: **4 · 12 · 40 · 28**. Measured from Notion's m
 2. **12 — the content edge.** Everything that is not a plate sits 12px in from the card, on both sides: the search field, section labels, divider lines, footer notes, the icon box's left side, and the right end of shortcuts, "›", "✓" and switches.
 3. **40 — the label.** A label starts 40px in: 4 plate + 8 padding + 20 icon box + 8 gap. A row with no icon starts its text on 12.
 4. **28 — the row.** A plate is 28px tall. Plates sit 1px apart. A two-line row grows; its label stays on 40.
-5. **Lines** run from 12 to 12, never to the card's edge. They keep 4px clear of the plates above and below.
+5. **Lines** run from 12 to 12, never to the card's edge. A plain line keeps 4px clear of the plates above and below; a line that starts a labeled group follows the gap rules below.
 6. **The search field** sits 12px from the card's top and sides and is 28px tall. Its text starts 6px inside it, at 18. A glyph, if any, takes that spot and the text follows it.
 7. **Boxes, not ink.** Line up boxes, not drawings: a label sits on the icon box's left edge, wherever the drawing inside starts. A "›" box ends on 12; its ink ends a few px short of a shortcut's text, and that is right.
 
 - The numbers live in one place: the `--blok-menu-*` tokens at the top of `src/styles/popover-animation.css`. Never write 4, 12, 28 or 40 by hand in a menu rule.
 - `test/playwright/tests/ui/menu-geometry-law.spec.ts` opens every menu and checks each number to 0.5px. `test/unit/architecture/menu-geometry-coverage-law.test.ts` fails when a file that builds a menu is not in that spec's registry (`test/playwright/fixtures/menu-geometry-surfaces.ts`, plus one file per area in `test/playwright/fixtures/menu-geometry/`). A new menu is not done until it is there and green. Its `PENDING` list is debt: register a menu and remove its line; never add one.
+
+### Menu gap rules
+The space between a menu's parts follows nine rules (USER, 2026-12-04), measured live from 15 Notion menus. They hold for every menu, card, picker and panel, now and in future. Text gaps run to the text itself, not to its line box.
+
+1. Rows sit 1px apart.
+2. A plain line has 4px above and below. The first row is 4px from the top, the last 4px from the bottom.
+3. A section label at the top of a menu starts 10px down.
+4. A section label sits 9px above its first row.
+5. A labeled group after another group starts with a line: 9px from the last row to the line, 12px from the line to the label.
+6. A search field: 12px to the first row, 18px to a section label.
+7. A name field (property, view or option name): 8px to the first row. A cell editor's top field: 10px to its label.
+8. Footer notes: 13px below the line, 6px under their title, then 4px apart, 13px above the bottom.
+9. The view settings panel and its pages: 11px from a row to a line, then 8px to a row or 16px to a label.
+
+- The numbers live in the `--blok-menu-*` and `--blok-panel-*` gap tokens in `src/styles/popover-animation.css`. Never write them by hand. A label's margin must subtract its half-leading, so the text, not the box, lands on the number.
+- `test/playwright/fixtures/menu-gap-check.ts` reads a menu top to bottom and checks each rule; `menu-geometry-law.spec.ts` runs it on every registered menu. A menu's `gaps` option says `mode: 'panel'` or names a gap Notion itself sets differently (`allow`, with the measurement).
+- Notes and the measuring harness: `~/Packages/.blok-undo/gap-lab/` (`gap-rules.md`, `notion-live/`).
 
 ### Corner rules
 Every rounded thing in Blok, now and in future, takes its corner from these rules (USER, 2026-12-01). Measured from Notion. Desktop and phone alike.

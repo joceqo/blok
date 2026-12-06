@@ -173,24 +173,6 @@ export const CORE_REST: MenuSurface[] = [
     parts: POPOVER,
   },
   {
-    id: 'find-replace',
-    source: ['src/components/modules/find/find-bar.ts'],
-    open: async (page) => {
-      await mountBlocks(page, para('Find a word here'));
-      await editable(page).click();
-      // Blok picks the replace shortcut from the user agent, so ask the page.
-      const mac = await page.evaluate(() => navigator.userAgent.toLowerCase().includes('mac'));
-
-      await page.keyboard.press(mac ? 'Meta+Alt+f' : 'Control+h');
-      await page.getByTestId('find-input').fill('word');
-      await page.getByTestId('find-replace-input').fill('term');
-      await page.getByTestId('find-replace-menu').click();
-
-      return page.locator('[data-blok-popover][data-blok-find-replace-menu] [data-blok-popover-container]');
-    },
-    parts: POPOVER,
-  },
-  {
     id: 'paste-url-menu',
     source: ['src/tools/link/paste-menu/controller.ts'],
     open: async (page) => {
@@ -240,7 +222,7 @@ export const CORE_REST: MenuSurface[] = [
       await page.keyboard.press(`${MOD}+KeyJ`);
       await page.getByTestId('assistant-thinking').click();
       await page.getByRole('menuitemradio', { name: 'Low' }).waitFor();
-      // The bar's rose and light loop forever, and the law waits for every animation to end.
+      // The bar's endless animations (the shine, Blok's ink) never end, and the law waits for every animation to end.
       await page.evaluate(() => document.getAnimations()
         .filter((animation) => animation.effect?.getTiming().iterations === Infinity)
         .forEach((animation) => animation.cancel()));
@@ -396,6 +378,54 @@ export const CORE_REST: MenuSurface[] = [
       icon: ':scope > [data-link-suggestion-icon]',
       label: '[data-link-suggestion-url]',
       field: '[data-blok-testid="inline-tool-input"]',
+      multiline: true,
+    },
+  },
+  {
+    id: 'inline-link-card-cmdk',
+    source: ['src/components/inline-tools/inline-tool-link.ts'],
+    open: async (page) => {
+      await mountBlocks(page, [
+        { type: 'header', data: { text: 'Overview', level: 2 } },
+        { type: 'header', data: { text: 'Next steps', level: 2 } },
+        { type: 'paragraph', data: { text: 'Link this word' } },
+      ]);
+      await selectWord(page, 'Link this word', 5, 9);
+      await page.keyboard.press(`${MOD}+k`);
+      await page.locator('[data-link-heading-row]').first().waitFor();
+
+      return openedPopover(page);
+    },
+    parts: {
+      rows: '[data-link-options] [role="option"]',
+      label: ':scope > span:not([aria-hidden]) > :first-child',
+      trailing: ':scope > [data-link-heading-tag]',
+      field: '[data-blok-testid="inline-tool-input"]',
+      texts: '[data-link-options] [data-link-group] > div:first-child:not(:last-child)',
+    },
+  },
+  {
+    id: 'inline-link-card-recents',
+    source: ['src/components/inline-tools/inline-tool-link.ts'],
+    open: async (page) => {
+      await page.evaluate(() => localStorage.setItem('blok-recent-links', JSON.stringify([{ url: 'https://example.com', title: 'Example', checked: true }])));
+      await mountBlocks(page, [
+        { type: 'header', data: { text: 'Overview', level: 2 } },
+        { type: 'paragraph', data: { text: 'Link this word' } },
+      ]);
+      await selectWord(page, 'Link this word', 5, 9);
+      await page.getByTestId('inline-toolbar').locator('[data-blok-item-name="link"]').click();
+      await page.locator('[data-link-heading-row]').first().waitFor();
+      await page.locator('[data-link-recent-row]').first().waitFor();
+
+      return openedPopover(page);
+    },
+    parts: {
+      rows: '[data-link-options] [role="option"]',
+      icon: ':scope > [aria-hidden="true"]:first-child',
+      label: ':scope > span:not([aria-hidden]) > :first-child',
+      field: '[data-blok-testid="inline-tool-input"]',
+      texts: '[data-link-options] [data-link-group] > div:first-child:not(:last-child)',
       multiline: true,
     },
   },

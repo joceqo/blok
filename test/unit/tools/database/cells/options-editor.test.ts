@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DATA_ATTR } from '../../../../../src/components/constants/data-attributes';
 import en from '../../../../../src/components/i18n/locales/en.json';
 
 import { IconChevronRight16 } from '../../../../../src/components/icons';
@@ -11,6 +12,7 @@ import { createDefaultStatusSettings } from '../../../../../src/tools/database/p
 import { PopoverRegistry } from '../../../../../src/components/utils/popover/popover-registry';
 import { PopoverDesktop } from '../../../../../src/components/utils/popover';
 import type { PropertyDefinition, SelectOption } from '../../../../../src/tools/database/types';
+import { menuWidthPx } from '../../../../../src/components/utils/popover/menu-width';
 
 const i18n = { t: (key: string) => key };
 
@@ -87,6 +89,13 @@ describe('options editor (Edit property for select, multi-select and status)', (
 
     expect(rowIds(root)).toEqual(['o1', 'o2', 'o3']);
     expect(root.querySelector('[data-blok-database-select-option-check]')).toBeNull();
+  });
+
+  // Menu gap rule 5: Edit property's line before "Options" sits 9 under the rows above, as before any labeled group.
+  it('marks itself as opening a labeled group', () => {
+    const { root } = mount(selectProp());
+
+    expect(root.hasAttribute(DATA_ATTR.menuGroupStart)).toBe(true);
   });
 
   it('adds an option from "+": a new id, a colour and the last position', () => {
@@ -531,6 +540,16 @@ describe('options editor (Edit property for select, multi-select and status)', (
         ]);
         expect(inFlyout('[data-blok-database-option-group]').textContent).toContain('tools.database.groupStatusGroup');
         expect(inFlyout('[data-blok-database-option-group-value]').textContent).toBe('In progress');
+      });
+
+      it('opens the option menu and its Group › list at their table widths, whatever their rows measure', () => {
+        const { root } = mountStatus();
+
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ width: 600, height: 20 }));
+        optionRow(root, 'n').click();
+        expect(flyout()?.style.getPropertyValue('--width')).toBe(menuWidthPx('db-options-flyout', 'en'));
+        inFlyout('[data-blok-database-option-group]').click();
+        expect(groupMenu()?.style.getPropertyValue('--width')).toBe(menuWidthPx('db-status-group-menu', 'en'));
       });
 
       it('Group › moves the option to the group picked there', () => {

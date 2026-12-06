@@ -10,6 +10,11 @@ export const TABS_ATTR = {
   pillLabel: 'data-blok-tabs-pill-label',
   indicator: 'data-blok-tabs-indicator',
   add: 'data-blok-tabs-add',
+  addLabel: 'data-blok-tabs-add-label',
+  /** On the strip and the panels while the tabs stand in a column. */
+  side: 'data-blok-tabs-side',
+  tray: 'data-blok-tabs-tray',
+  liftable: 'data-blok-tabs-liftable',
   panels: 'data-blok-tabs-panels',
   renameInput: 'data-blok-tabs-rename-input',
   tab: 'data-blok-tab',

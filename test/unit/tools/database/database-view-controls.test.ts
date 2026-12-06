@@ -6,6 +6,7 @@ import type { DatabaseViewConfig, FilterRule, PropertyDefinition } from '../../.
 import { HINT_DELAY, destroy as destroyTooltip } from '../../../../src/components/utils/tooltip';
 import { hover, shownHint } from './hint-harness';
 import { PopoverDesktop } from '../../../../src/components/utils/popover/popover-desktop';
+import { menuWidthPx } from '../../../../src/components/utils/popover/menu-width';
 import { PAGE_LIST_ROLLUP } from '../../../../src/shared/database/value-helpers';
 import { IconLockOpen20, IconPencilLine20, IconSigma20 } from '../../../../src/components/icons';
 
@@ -386,6 +387,13 @@ describe('DatabaseViewControls', () => {
 
     expect(q('database-pick-property-num')).not.toBeNull();
     expect(q('database-pick-property-act')).toBeNull();
+  });
+
+  it.each(['en', 'ka'])('opens "+ Filter" at its menu width table width in %s', (locale) => {
+    setup({ levers: { i18n: { t: (key: string) => key, getLocale: () => locale } } });
+    click('database-toolbar-filter');
+
+    expect(q('database-filter-picker')?.style.width).toBe(menuWidthPx('db-filter-picker', locale));
   });
 
   // research/21 §1c (feel/findings-table T27): 290 wide, search on top, first option highlighted on open.
@@ -1309,6 +1317,13 @@ describe('DatabaseViewControls', () => {
       expect(lock?.hasAttribute('data-popover-open')).toBe(true);
     });
 
+    it.each(['en', 'ru'])('opens the menu at the table width in %s', (locale) => {
+      setup({ locked: true, levers: { ...lockLevers({ forMe: false }), i18n: { t: (key: string) => key, getLocale: () => locale } } });
+      click('database-toolbar-locked');
+
+      expect(item('database-unlock-for-me')?.closest<HTMLElement>('[data-blok-popover]')?.style.getPropertyValue('--width')).toBe(menuWidthPx('database-lock-menu', locale));
+    });
+
     // notion-motion.md Round 69 §1: Notion's "Unlock for me" has a pencil, "Unlock for everyone" the open lock.
     it('draws a pencil on Unlock for me and the open lock on Unlock for everyone, in a menu of its own look', () => {
       setup({ locked: true, levers: lockLevers({ forMe: false }) });
@@ -1547,6 +1562,20 @@ describe('DatabaseViewControls', () => {
 
       return env;
     };
+
+    it.each(['en', 'ka'])('opens a value-field filter, its ⋯ and its operator list at their menu width table widths in %s', (locale) => {
+      const env = setup({ levers: { i18n: { t: (key: string) => key, getLocale: () => locale } } });
+
+      env.saved.view = { ...env.saved.view, filters: [{ id: 'f2', propertyId: 'title', operator: 'contains', value: '' }] };
+      env.controls.refresh();
+      click('database-filter-pill-f2');
+      expect(q('database-filter-popover')?.style.width).toBe(menuWidthPx('db-filter-rule', locale));
+      click('database-filter-more');
+      expect(q('database-filter-more-menu')?.style.width).toBe(menuWidthPx('db-filter-more-flyout', locale));
+      click('database-filter-more');
+      click('database-filter-operator');
+      expect(q('database-filter-operator-picker')?.style.width).toBe(menuWidthPx('db-filter-operator-flyout', locale));
+    });
 
     // research/08:232 and shots-08/67-filter-number.png: a value-field filter popover is 220 wide. The option
     // token field's width was never measured, so it keeps 260.
@@ -2401,8 +2430,9 @@ describe('DatabaseViewControls', () => {
 
           const tip = message();
 
-          expect(tip?.style.left).toBe(side === 'left' ? `${left - 80.7}px` : `${left + 118 - 80.7 / 2}px`);
-          expect(tip?.style.top).toBe(side === 'left' ? `${101.5 + (28 - 26.8) / 2}px` : `${101.5 + 28 - 4}px`);
+          // The CSSOM rounds a length to six significant digits.
+          expect(parseFloat(tip?.style.left ?? '')).toBeCloseTo(side === 'left' ? left - 80.7 : left + 118 - 80.7 / 2, 3);
+          expect(parseFloat(tip?.style.top ?? '')).toBeCloseTo(side === 'left' ? 101.5 + (28 - 26.8) / 2 : 101.5 + 28 - 4, 3);
         });
 
         it('does not show while typing', () => {
@@ -2587,6 +2617,18 @@ describe('DatabaseViewControls', () => {
       expect(controls.effective(saved.view).sorts[0]).toMatchObject({ propertyId: 'num', direction: 'desc' });
     });
 
+    it.each(['en', 'bg'])('sizes the sort pickers from the menu width table in %s', (locale) => {
+      const env = setup({ levers: { i18n: { t: (key: string) => key, getLocale: () => locale } } });
+
+      click('database-toolbar-sort');
+      expect(q('database-sort-picker')?.style.width).toBe(menuWidthPx('db-sort-picker', locale));
+      env.saved.view = { ...env.saved.view, sorts: [{ id: 's1', propertyId: 'num', direction: 'asc' }] };
+      env.controls.refresh();
+      click('database-sort-pill');
+      click('database-sort-direction-s1');
+      expect(q('database-sort-direction-picker')?.style.width).toBe(menuWidthPx('db-sort-direction-flyout', locale));
+    });
+
     // notion-motion.md Round 17 §5: the rule's pickers are flyouts under their button; the rule panel stays.
     it('opens the direction list as a 180-wide flyout over the rule panel, the current direction checked', () => {
       withSort();
@@ -2612,14 +2654,14 @@ describe('DatabaseViewControls', () => {
       expect(q('database-sort-panel')?.isConnected).toBe(true);
     });
 
-    it('opens the property list as a 280-wide flyout over the rule panel, and a pick changes the rule', () => {
+    it('opens the property list as a flyout at its table width over the rule panel, and a pick changes the rule', () => {
       const { controls, saved } = withSort();
 
       click('database-sort-pill');
       click('database-sort-property-s1');
       const flyout = q('database-sort-property-picker');
 
-      expect(flyout?.style.width).toBe('280px');
+      expect(flyout?.style.width).toBe(menuWidthPx('db-sort-property-flyout', 'en'));
       expect(q('database-sort-panel')?.contains(flyout)).toBe(false);
       expect(q('database-sort-panel')?.querySelector('[data-blok-testid="database-sort-row-s1"]')).not.toBeNull();
 
@@ -2724,7 +2766,7 @@ describe('DatabaseViewControls', () => {
       expect(q('database-sort-panel')?.contains(picker)).toBe(false);
       expect(q('database-sort-add')).not.toBeNull();
       expect(q('database-sort-add-picker-search')).toHaveFocus();
-      expect(picker?.style.width).toBe('280px');
+      expect(picker?.style.width).toBe(menuWidthPx('db-sort-add-picker', 'en'));
       expect(picker?.querySelector('[data-blok-testid="database-pick-property-num"]')).toBeNull();
       expect(picker?.querySelector('[data-blok-testid="database-pick-property-title"]')).not.toBeNull();
     });

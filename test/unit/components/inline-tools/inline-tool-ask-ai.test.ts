@@ -53,6 +53,37 @@ describe('AskAiInlineTool', () => {
     expect(within(row).getByRole('menuitem', { name: 'Ask AI' }).className).not.toContain('font-medium');
   });
 
+  it('marks Blok in the row, and only him: the skills\' icons are not Blok', () => {
+    const { row } = setup();
+    const bloks = [...row.querySelectorAll('[data-blok-ask-ai-blok]')];
+
+    expect(bloks).toHaveLength(1);
+    expect(bloks[0].querySelector('svg[data-blok-character]')).not.toBeNull();
+  });
+
+  it('stands Blok beside the Ask AI button, not in it, so a press on him opens nothing', () => {
+    const { row, openAssistant, close } = setup();
+    const blok = row.querySelector('[data-blok-ask-ai-blok]');
+    const open = within(row).getByRole('menuitem', { name: 'Ask AI' });
+
+    expect(blok?.closest('[data-blok-ask-ai-open]')).toBeNull();
+    expect(blok?.nextElementSibling).toBe(open);
+    expect(blok).toHaveAttribute('aria-hidden', 'true');
+
+    fireEvent.click(blok as Element);
+
+    expect(openAssistant).not.toHaveBeenCalled();
+    expect(close).not.toHaveBeenCalled();
+  });
+
+  it('keeps the text selected when Blok is pressed, so the toolbar stays open', () => {
+    const { row } = setup();
+    const blok = row.querySelector('[data-blok-ask-ai-blok]');
+
+    // A press on a plain element drops the page's selection, and the toolbar closes with it.
+    expect(fireEvent.mouseDown(blok as Element)).toBe(false);
+  });
+
   it('keeps the skills folded until the toggle opens them, and folds them again', () => {
     const { row } = setup();
     const toggle = within(row).getByRole('menuitem', { name: 'Suggestions' });

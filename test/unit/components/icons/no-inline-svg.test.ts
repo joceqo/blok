@@ -46,6 +46,10 @@ import { join, relative, sep } from 'node:path';
  * - src/shell/agent-chat/icon.tsx         → holds no drawing: it mounts a lucide
  *                                              IconNode the chat is given, and only
  *                                              supplies the <svg> root around it
+ * - src/components/modules/assistant/bar-glyphs.ts → Stop's filled 10px
+ *                                              square and Keep's eyes, part
+ *                                              of Blok's face on a 30-unit box;
+ *                                              neither is a Blok Line icon
  * - src/stories/** (Storybook story files)   → fixtures demonstrating the
  *                                              external custom-icon API
  * - JSDoc comments mentioning `<svg>...</svg>` as documentation
@@ -64,6 +68,7 @@ const ALLOWED_FILES = new Set([
   'tools/image/darkroom/shape-glyph.ts',
   'components/utils/cover-download.ts',
   'shell/agent-chat/icon.tsx',
+  'components/modules/assistant/bar-glyphs.ts',
 ]);
 
 const ALLOWED_DIR_PREFIXES = [

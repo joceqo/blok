@@ -21,10 +21,9 @@ const mockLinksWithI18nKeys: NavLink[] = [
 const TestWrapper: React.FC<{
   children: React.ReactNode;
   initialPath?: string;
-  locale?: 'en' | 'ru';
-}> = ({ children, initialPath = '/', locale = 'en' }) => (
+}> = ({ children, initialPath = '/' }) => (
   <MemoryRouter initialEntries={[initialPath]}>
-    <I18nProvider locale={locale}>{children}</I18nProvider>
+    <I18nProvider>{children}</I18nProvider>
   </MemoryRouter>
 );
 
@@ -72,23 +71,36 @@ describe('Nav', () => {
       </TestWrapper>
     );
 
-    // Logo renders as an img element with alt="Blok"
     const logo = screen.getByRole('img', { name: 'Blok' });
     expect(logo).toBeInTheDocument();
   });
 
-  // `h-7 w-auto` gives the browser a height but no width until the PNG's
-  // header arrives, so the brand row jumped sideways on first paint.
-  it('reserves the wordmark box before the image loads', () => {
+  it('shows the Blok logo in the home link, not the old pictures', () => {
     render(
       <TestWrapper>
         <Nav links={mockLinks} />
       </TestWrapper>
     );
 
-    const wordmark = screen.getByTestId('nav-wordmark');
-    expect(wordmark).toHaveAttribute('width');
-    expect(wordmark).toHaveAttribute('height');
+    const logo = screen.getByTestId('logo');
+    expect(screen.getByRole('link', { name: 'Blok' })).toContainElement(logo);
+    expect(logo.querySelector('[data-blok-character]')).not.toBeNull();
+    expect(screen.queryByTestId('nav-wordmark')).toBeNull();
+    expect(document.querySelector('img[src*="logo-"]')).toBeNull();
+  });
+
+  // The logo is drawn in the page, so its box is known before anything loads
+  // and the brand row never jumps sideways on first paint.
+  it('reserves the logo box in the markup', () => {
+    render(
+      <TestWrapper>
+        <Nav links={mockLinks} />
+      </TestWrapper>
+    );
+
+    const logo = screen.getByTestId('logo');
+    expect(logo.style.width).toMatch(/em$/);
+    expect(logo.style.height).toMatch(/em$/);
   });
 
   it('should mark the active link based on current path', () => {
@@ -159,7 +171,6 @@ describe('Nav', () => {
       </TestWrapper>
     );
 
-    // The home link has Logo image and "Blok" text
     const homeLink = screen.getByRole('link', { name: /Blok/i });
     expect(homeLink).toHaveAttribute('href', '/');
   });
@@ -175,21 +186,9 @@ describe('Nav', () => {
     expect(screen.getByText('Demo')).toBeInTheDocument();
   });
 
-  it('should render translated labels when locale is Russian and i18nKey is provided', () => {
-render(
-      <TestWrapper locale="ru">
-        <Nav links={mockLinksWithI18nKeys} />
-      </TestWrapper>
-    );
-
-    expect(screen.getByText('Документация')).toBeInTheDocument();
-    expect(screen.getByText('Демо')).toBeInTheDocument();
-    expect(screen.getByText('Миграция')).toBeInTheDocument();
-  });
-
-  it('should render English labels when locale is English and i18nKey is provided', () => {
-render(
-      <TestWrapper locale="en">
+  it('should render translated labels when i18nKey is provided', () => {
+    render(
+      <TestWrapper>
         <Nav links={mockLinksWithI18nKeys} />
       </TestWrapper>
     );
@@ -206,24 +205,6 @@ render(
       </TestWrapper>
     );
     expect(screen.getByLabelText('Search (⌘K)')).toBeInTheDocument();
-  });
-
-  it('should render translated toggle menu label when locale is Russian', () => {
-render(
-      <TestWrapper locale="ru">
-        <Nav links={mockLinks} />
-      </TestWrapper>
-    );
-    expect(screen.getByLabelText('Открыть меню навигации')).toBeInTheDocument();
-  });
-
-  it('should render translated search aria-label when locale is Russian', () => {
-render(
-      <TestWrapper locale="ru">
-        <Nav links={mockLinks} />
-      </TestWrapper>
-    );
-    expect(screen.getByLabelText('Поиск (⌘K)')).toBeInTheDocument();
   });
 
   describe('analytics', () => {
@@ -284,19 +265,19 @@ render(
     });
 
     it('uses the stable link label, not the translated one, as the analytics label', () => {
-  render(
-        <TestWrapper locale="ru">
-          <Nav links={mockLinksWithI18nKeys} />
+      render(
+        <TestWrapper>
+          <Nav links={[{ href: '/docs', label: 'Stable docs label', i18nKey: 'nav.docs' }]} />
         </TestWrapper>
       );
 
-      fireEvent.click(screen.getByLabelText('Открыть меню навигации'));
-      fireEvent.click(screen.getByRole('link', { name: 'Документация' }));
+      fireEvent.click(screen.getByLabelText('Toggle menu'));
+      fireEvent.click(screen.getByRole('link', { name: 'Docs' }));
 
       expect(gtagCalls()).toContainEqual([
         'event',
         'nav_link_click',
-        { label: 'Docs', to: '/docs' },
+        { label: 'Stable docs label', to: '/docs' },
       ]);
     });
   });

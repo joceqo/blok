@@ -674,18 +674,7 @@ export class PagePicker {
   private appendNewPageSection(newPage: PagePickerNewPage, rows: HTMLElement[], add: (entry: Entry) => void): void {
     const query = this.query;
 
-    if (rows.length > 0) {
-      const separator = document.createElement('div');
-      const line = document.createElement('div');
-
-      separator.setAttribute('role', 'presentation');
-      separator.setAttribute(DATA_ATTR.testid, 'page-picker-separator');
-      separator.className = 'py-1 px-2';
-      line.className = 'h-px w-full bg-popover-border/60';
-      separator.append(line);
-      rows.push(separator);
-    }
-    rows.push(this.buildHeader('new', this.t('tools.page.mentionNewSection')));
+    rows.push(...this.buildGroupStart(rows.length > 0, 'new', this.t('tools.page.mentionNewSection')));
     add({
       key: 'new:sub-page',
       element: this.buildActionOption('page-picker-new-sub-page', IconPlus20,
@@ -706,7 +695,7 @@ export class PagePicker {
     if (this.tree === null || this.tree === undefined || this.query !== '' || top.length === 0) {
       return;
     }
-    rows.push(this.buildHeader('workspace', this.tree.label));
+    rows.push(...this.buildGroupStart(rows.length > 0, 'workspace', this.tree.label));
     const walk = (pages: PickerPage[], trail: string[]): void => pages.forEach((page) => {
       // A host loop would otherwise open forever.
       if (trail.includes(page.pageId)) {
@@ -795,11 +784,32 @@ export class PagePicker {
     this.render();
   }
 
-  private buildHeader(name: 'link' | 'new' | 'date' | 'workspace', text: string): HTMLElement {
+  /** A labeled group's start: its label, and a line above it when rows come before (menu gap rule 5). */
+  private buildGroupStart(afterRows: boolean, name: 'new' | 'workspace', text: string): HTMLElement[] {
+    const header = this.buildHeader(name, text, afterRows);
+
+    if (!afterRows) {
+      return [header];
+    }
+    const separator = document.createElement('div');
+    const line = document.createElement('div');
+
+    separator.setAttribute('role', 'presentation');
+    separator.setAttribute(DATA_ATTR.testid, 'page-picker-separator');
+    // Desktop: 9 under the last row, 4 above the label's box. A phone keeps py-1.
+    separator.className = 'py-1 px-2 not-mobile:pt-(--blok-menu-group-line) not-mobile:pb-(--blok-menu-line-clear)';
+    line.className = 'h-px w-full bg-popover-border/60';
+    separator.append(line);
+
+    return [separator, header];
+  }
+
+  private buildHeader(name: 'link' | 'new' | 'date' | 'workspace', text: string, afterLine = false): HTMLElement {
     const header = document.createElement('div');
 
     header.setAttribute('role', 'presentation');
     header.setAttribute('data-blok-page-picker-section', name);
+    header.setAttribute(DATA_ATTR.menuLabel, afterLine ? 'after-line' : '');
     header.className = 'flex items-center gap-1.5 px-2 pt-2 pb-1 text-xs font-medium text-menu-section-label cursor-default select-none';
     header.textContent = text;
     if (name === 'link' && this.loading) {

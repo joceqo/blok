@@ -305,7 +305,7 @@ const getLifecycle = (): ReturnType<typeof deriveLifecycle> => {
 };
 
 describe('current English catalog lifecycle coverage', () => {
-  it('rebuilds a disjoint 2285 + 144 + 646 + 13 closure for all 3088 keys', () => {
+  it('rebuilds a disjoint 2291 + 144 + 646 + 13 closure for all 3094 keys', () => {
     const { lifecycle } = getLifecycle();
     const counts = Object.fromEntries(
       ([
@@ -319,7 +319,7 @@ describe('current English catalog lifecycle coverage', () => {
       ])
     );
 
-    expect(lifecycle.size).toBe(3088);
+    expect(lifecycle.size).toBe(3094);
     expect(counts).toEqual({
       // tools.callout.editIcon moved finite-dynamic -> executable-literal when
       // the callout emoji button stopped being named by the emoji glyph and
@@ -512,6 +512,7 @@ describe('current English catalog lifecycle coverage', () => {
       // +1: tools.database.rollupProperty, called by literal in the rollup setup menu (moved from registered-namespace-compatible).
       // +2: the unset rollup setup menu's Relation and Property prompts, rollupSelectRelation/rollupSelectProperty, by literal.
       // +4: a table file's "⋯" menu, its label and its View original, Rename and Delete rows, by literal.
+      // +2: the find bar's "Find or replace" placeholder and its "Not found", find.findOrReplace/find.notFound, by literal.
       // +3: the table relation picker's create row: its placeholder, "No results" and "New {page} in {database}", by literal.
       // +5: the Edit formula box's Built-ins label, "Preview with", "No output", "Type: {type}" and "{type} property.", by literal.
       // +1: Edit formula lost its Done button (formulaDone) and gained "Discard all changes" and "Debug mode", by literal.
@@ -604,8 +605,9 @@ describe('current English catalog lifecycle coverage', () => {
       // Its mode tabs and local resets (tools.image.editModes, editModeAdjust, editModeFilters,
       // resetStraighten, resetBrightness, resetContrast, resetSaturation, resetFilter) lost their callers.
       // +1: the markup width row reads "Size" for text, by literal (tools.image.size).
-      // +6 from this branch's own screens (shell, desktop, assistant), called by literal.
-      'executable-literal': 2285,
+      // +6 from this branch's own screens (shell, desktop, assistant), called by literal,
+      // and +6 from upstream's tabs layout rows, find bar and assistant bar.
+      'executable-literal': 2291,
       // +10: the tabs block calls its 9 tools.tabs.* keys and toolbox.preview.tabs by literal.
       // toolNames.page moved here from finite-dynamic when the page-reference picker called it directly.
       // -5: tools.video.back/on/off/speedDecrease/speedIncrease left i18nLabel

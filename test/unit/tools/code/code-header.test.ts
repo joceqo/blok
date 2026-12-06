@@ -41,7 +41,7 @@ const createOptions = (
   api: {
     toolbar: { toggleBlockSettings },
     events: { on: vi.fn(), off: vi.fn() },
-    i18n: { t: (k: string) => TRANSLATIONS[k] ?? k },
+    i18n: { t: (k: string) => TRANSLATIONS[k] ?? k, getLocale: () => 'en' },
     blocks: { getCurrentBlockIndex: vi.fn().mockReturnValue(0), insert: vi.fn() },
   } as unknown as API,
   readOnly,

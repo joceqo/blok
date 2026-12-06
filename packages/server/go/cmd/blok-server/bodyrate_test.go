@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net"
@@ -9,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JackUait/blok/packages/server/go/v2/blokserver"
+	"github.com/JackUait/blok/packages/server/go/v3/blokserver"
 )
 
 const kestrel408 = "HTTP/1.1 408 Request Timeout\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -43,7 +44,12 @@ func trickleAfter(t *testing.T, address, head, body string, size int, gap, pause
 	}()
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	answer, _ := io.ReadAll(conn)
-	lines := strings.Split(string(answer), "\r\n")
+	return withoutDate(string(answer))
+}
+
+// withoutDate drops the lines that differ per run or per host.
+func withoutDate(answer string) string {
+	lines := strings.Split(answer, "\r\n")
 	kept := lines[:0]
 	for _, line := range lines {
 		if !strings.HasPrefix(line, "Date: ") && line != "Server: Kestrel" {
@@ -163,5 +169,36 @@ func TestTimeBetweenReadsDoesNotCount(t *testing.T) {
 	got := rawAnswer(t, address, post("Content-Length: 6\r\n", "abcdef"))
 	if !strings.HasPrefix(got, "HTTP/1.1 200 OK\r\n") || !strings.Contains(got, "abcdef") {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// lateByte is a body whose read returns a byte only after the rate timer has
+// fired, as a trickled byte can land between the timer and the deadline.
+type lateByte struct{ delay time.Duration }
+
+func (l lateByte) Read(p []byte) (int, error) {
+	time.Sleep(l.delay)
+	p[0] = 'a'
+	return 1, nil
+}
+
+func (lateByte) Close() error { return nil }
+
+// Kestrel aborts the request on a rate failure, so the route's context is
+// cancelled by the time its read fails, even when the read itself got a byte.
+func TestASlowReadThatStillGotAByteCancelsTheRequest(t *testing.T) {
+	withBodyRate(t, 10*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	body := &limitedBody{
+		ReadCloser: lateByte{delay: 60 * time.Millisecond}, limit: 1000, length: 200, routeSet: true,
+		setDeadline: func(time.Time) error { return nil }, abort: cancel,
+	}
+	_, err := body.Read(make([]byte, 8))
+	if !errors.Is(err, blokserver.ErrRequestBodyTooSlow) {
+		t.Fatalf("read error %v", err)
+	}
+	if ctx.Err() == nil {
+		t.Fatal("the request context is still live after a slow read")
 	}
 }

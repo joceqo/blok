@@ -211,7 +211,12 @@ public sealed partial class CollabHistoryManagerTests
     await EditAsync(manager, Update("a", "two"));
     time.Advance(SignalWindow);
     await observer.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+    // The minute also evicted the room, which may still be releasing its
+    // session: 30 s more before that ends would abandon the release.
+    await manager.SettleRoomsAsync().WaitAsync(TimeSpan.FromSeconds(30));
+    // The clock moves while the call has not returned its task yet.
     time.Advance(TimeSpan.FromSeconds(30));
+    observer.Advanced.SetResult();
     await manager.SettleAsync().WaitAsync(TimeSpan.FromSeconds(60));
 
     await EditAsync(manager, Update("a", "three"));
@@ -282,6 +287,9 @@ public sealed partial class CollabHistoryManagerTests
 
     internal TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+    /// <summary>The hung call returns its task only once this is set.</summary>
+    internal TaskCompletionSource Advanced { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     private int calls;
 
     internal IReadOnlyList<CollabChangeSignal> Signals
@@ -318,6 +326,7 @@ public sealed partial class CollabHistoryManagerTests
       if (HangFirst && Interlocked.Increment(ref calls) == 1)
       {
         Entered.TrySetResult();
+        Advanced.Task.Wait(CancellationToken.None);
         await new TaskCompletionSource().Task;
       }
 

@@ -3,6 +3,7 @@ import type {
   AgentAskOptions,
   AgentRun,
   AgentIdentity,
+  AgentMcpConfig,
   AgentOpenAITool,
   AgentThinkingLevel,
   AgentToolsOptions,
@@ -18,6 +19,8 @@ import { Module } from '../../__module';
 import { announce } from '../../utils/announcer';
 import { prefersReducedMotion } from '../../utils/reduced-motion';
 import { createEditorAgentSession, liveContractSource, type ContractSource } from '../agent/editor-session';
+import { snapshotFromTools } from '../../tools/registry-snapshot';
+import { getBlokVersion } from '../../utils/version';
 import { inputIndexForField } from '../collaboration/agent-placement';
 import { composeFirstMessage } from '../../../agent/first-message';
 import { readThinkingConfig } from '../../../agent/thinking';
@@ -283,6 +286,19 @@ export class AgentCore extends Module {
     return options.format === 'anthropic'
       ? tools.filter((tool): tool is AgentAnthropicTool => 'input_schema' in tool)
       : tools.filter((tool): tool is AgentOpenAITool => 'parameters' in tool);
+  }
+
+  public async mcpConfig(): Promise<AgentMcpConfig> {
+    const { mcpConfigFrom } = await import('../agent/mcp-config');
+    const snapshot = snapshotFromTools(this.Blok.Tools, {
+      blokVersion: getBlokVersion(),
+      readOnly: false,
+      defaultBlock: this.Blok.Tools.defaultTool.name,
+      services: [],
+      i18n: this.Blok.I18n,
+    });
+
+    return mcpConfigFrom(this.Blok.Tools, snapshot, this.config.agent?.overrides);
   }
 
   public async guidance(): Promise<string> {

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent } from '@testing-library/dom';
 
-import { IconRose20 } from '../../../../../src/components/icons';
 import { AssistantBar } from '../../../../../src/components/modules/assistant/assistant-bar';
+import { LOOPS } from '../../../../../src/components/modules/assistant/character/drawing';
 
 const callbacks = {
   onSubmit: vi.fn(),
@@ -17,6 +18,18 @@ const callbacks = {
 describe('assistant bar: its mark', () => {
   let bar: AssistantBar;
 
+  const marks = (): Element[] => [...bar.element.querySelectorAll('[data-blok-assistant-icon]')];
+  const states = (): Array<string | null | undefined> => marks().map((mark) => mark.querySelector('svg')?.getAttribute('data-blok-character'));
+  const type = (text: string): void => {
+    const field = bar.element.querySelector('textarea');
+
+    if (field === null) {
+      throw new Error('no field');
+    }
+    field.value = text;
+    fireEvent.input(field);
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     bar = new AssistantBar((key) => key, callbacks);
@@ -24,37 +37,89 @@ describe('assistant bar: its mark', () => {
   });
 
   afterEach(() => {
+    bar.destroy();
     bar.element.remove();
     vi.restoreAllMocks();
   });
 
-  it('draws the rose next to the field and next to the answer', () => {
-    const marks = [...bar.element.querySelectorAll('[data-blok-assistant-icon]')];
-    const rose = new DOMParser().parseFromString(IconRose20, 'image/svg+xml').querySelector('path')?.getAttribute('d');
-
-    expect(marks).toHaveLength(2);
-    marks.forEach((mark) => expect(mark.querySelector('path')?.getAttribute('d')).toBe(rose));
+  it('draws one Blok at 28px, as the bar\'s own child: outside the field row and the answer', () => {
+    expect(marks()).toHaveLength(1);
+    expect(marks()[0].parentElement).toBe(bar.element);
+    expect(marks()[0].querySelectorAll('svg')).toHaveLength(1);
+    expect(marks()[0].querySelector('svg')?.getAttribute('width')).toBe('28');
+    expect(marks()[0].querySelector('[data-blok-character-part="doodle"]')?.getAttribute('d')).toBe(LOOPS);
+    expect(bar.element.querySelector('[data-blok-assistant-row] [data-blok-assistant-icon], [data-blok-assistant-head] [data-blok-assistant-icon]')).toBeNull();
   });
 
-  it('lays one light over each rose, on the same line, coloured by its own gradient', () => {
-    const other = new AssistantBar((key) => key, callbacks);
-    const marks = [...bar.element.querySelectorAll('[data-blok-assistant-icon]'), ...other.element.querySelectorAll('[data-blok-assistant-icon]')];
-    const rose = new DOMParser().parseFromString(IconRose20, 'image/svg+xml').querySelector('path')?.getAttribute('d');
-    const ids = marks.map((mark) => {
-      const lights = mark.querySelectorAll('[data-blok-assistant-light]');
-      const light = lights[0];
-      const id = light?.getAttribute('stroke')?.match(/^url\(#(.+)\)$/)?.[1] ?? '';
+  it('peeks over the edge only while he rests on an empty field, and sits up for everything else', () => {
+    const peeking = (): boolean => bar.element.hasAttribute('data-blok-assistant-peeking');
 
-      // One path only: no blurred copy under it.
-      expect(lights).toHaveLength(1);
-      expect(mark.querySelectorAll('path')).toHaveLength(2);
-      expect(light?.getAttribute('d')).toBe(rose);
-      expect(light?.getAttribute('pathLength')).toBe('100');
-      expect(mark.querySelector(`linearGradient[id="${id}"]`)?.querySelectorAll('stop')).toHaveLength(3);
+    expect(peeking()).toBe(true);
 
-      return id;
-    });
+    type('Write a plan');
+    expect(peeking()).toBe(false);
 
-    expect(new Set(ids).size).toBe(4);
+    type('');
+    expect(peeking()).toBe(true);
+
+    bar.render({ kind: 'working', status: 'Thinking…' });
+    expect(peeking()).toBe(false);
+
+    bar.render({ kind: 'answered', reply: 'Done.', changed: true, edited: true });
+    expect(peeking()).toBe(false);
+
+    bar.render({ kind: 'error', message: 'Stopped.', changed: false });
+    expect(peeking()).toBe(false);
+
+    bar.render({ kind: 'prompt' });
+    expect(peeking()).toBe(true);
+  });
+
+  it('has no rose and no light left', () => {
+    expect(bar.element.querySelector('[data-blok-assistant-light]')).toBeNull();
+    expect(bar.element.querySelector('linearGradient')).toBeNull();
+  });
+
+  it('rests on an empty field and listens once something is typed', () => {
+    expect(states()).toEqual(['rest']);
+
+    type('Write a plan');
+    expect(states()).toEqual(['listen']);
+
+    type('');
+    expect(states()).toEqual(['rest']);
+  });
+
+  it('thinks while the model thinks or reads, and writes while it writes', () => {
+    bar.render({ kind: 'working', status: 'Thinking…' });
+    expect(states()).toEqual(['think']);
+
+    bar.render({ kind: 'working', status: 'Writing a paragraph…', writing: true });
+    expect(states()).toEqual(['write']);
+
+    bar.render({ kind: 'working', status: 'Reading the page…', writing: false });
+    expect(states()).toEqual(['think']);
+  });
+
+  it('is done when the answer lands and stopped when the run fails or is stopped', () => {
+    bar.render({ kind: 'answered', reply: 'Done.', changed: true, edited: true });
+    expect(states()).toEqual(['done']);
+
+    bar.render({ kind: 'error', message: 'Stopped.', changed: false });
+    expect(states()).toEqual(['stop']);
+  });
+
+  it('listens again as soon as a follow-up is typed after an answer', () => {
+    bar.render({ kind: 'answered', reply: 'Done.', changed: true, edited: true });
+    type('And a table');
+
+    expect(states()).toEqual(['listen']);
+  });
+
+  it('goes back to rest for a new prompt', () => {
+    bar.render({ kind: 'error', message: 'Stopped.', changed: false });
+    bar.render({ kind: 'prompt' });
+
+    expect(states()).toEqual(['rest']);
   });
 });

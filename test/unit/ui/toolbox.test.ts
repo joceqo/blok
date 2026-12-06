@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import { Toolbox, ToolboxEvent } from '../../../src/components/ui/toolbox';
 import type { API, BlockToolData, ToolboxConfigEntry, BlockAPI } from '@/types';
 import type { BlockToolAdapter } from '../../../src/components/tools/block';
@@ -7,6 +7,7 @@ import type { Popover } from '../../../src/components/utils/popover';
 import { PopoverEvent } from '@/types/utils/popover/popover-event';
 import { BlokMobileLayoutToggled } from '../../../src/components/events';
 import { Shortcuts } from '../../../src/components/utils/shortcuts';
+import { menuWidthPx } from '../../../src/components/utils/popover/menu-width';
 
 /**
  * Creates a mock ToolsCollection with proper forEach implementation
@@ -360,7 +361,7 @@ describe('Toolbox', () => {
       );
     });
 
-    it('should pass minWidth of 220px to the popover', () => {
+    it('gives the popover the toolbox width from the table, in the editor locale', () => {
       new Toolbox({
         api: mocks.api,
         tools: mocks.tools,
@@ -368,7 +369,18 @@ describe('Toolbox', () => {
         i18n: mockI18n,
       });
 
-      expect(lastPopoverParams.value).toHaveProperty('minWidth', '220px');
+      expect(lastPopoverParams.value).toHaveProperty('width', menuWidthPx('toolbox', 'en'));
+      expect(lastPopoverParams.value).not.toHaveProperty('minWidth');
+
+      new Toolbox({
+        api: mocks.api,
+        tools: mocks.tools,
+        i18nLabels,
+        i18n: { ...mockI18n, getLocale: () => 'ru' },
+      });
+
+      expect(lastPopoverParams.value).toHaveProperty('width', menuWidthPx('toolbox', 'ru'));
+      expect(menuWidthPx('toolbox', 'ru')).not.toBe(menuWidthPx('toolbox', 'en'));
     });
 
     it('should not pass scopeElement to the popover so it defaults to document.body', () => {
@@ -678,6 +690,9 @@ describe('Toolbox', () => {
       const holder = document.createElement('div');
 
       holder.appendChild(pillElement);
+      // The anchor reads computed padding, which is empty on a detached element.
+      document.body.appendChild(holder);
+      onTestFinished(() => holder.remove());
 
       vi.mocked(mocks.api.blocks.getBlockByIndex).mockReturnValue({
         ...mocks.blockAPI,
@@ -722,6 +737,9 @@ describe('Toolbox', () => {
       const holder = document.createElement('div');
 
       holder.appendChild(pillElement);
+      // The anchor reads computed padding, which is empty on a detached element.
+      document.body.appendChild(holder);
+      onTestFinished(() => holder.remove());
 
       vi.mocked(mocks.api.blocks.getBlockByIndex).mockReturnValue({
         ...mocks.blockAPI,
@@ -762,6 +780,9 @@ describe('Toolbox', () => {
       const holder = document.createElement('div');
 
       holder.appendChild(pillElement);
+      // The anchor reads computed padding, which is empty on a detached element.
+      document.body.appendChild(holder);
+      onTestFinished(() => holder.remove());
 
       vi.mocked(mocks.api.blocks.getBlockByIndex).mockReturnValue({
         ...mocks.blockAPI,

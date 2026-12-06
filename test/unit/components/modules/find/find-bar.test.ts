@@ -4,6 +4,8 @@ import type { Mock } from 'vitest';
 import { FindBar } from '../../../../../src/components/modules/find/find-bar';
 import type { FindBarCallbacks } from '../../../../../src/components/modules/find/find-bar';
 import { DATA_ATTR } from '../../../../../src/components/constants/data-attributes';
+import { menuWidthPx } from '../../../../../src/components/utils/popover/menu-width';
+import { IconArrowUpSmall20, IconCrossSmall20, IconLetterCase20, IconReplaceLoop20, IconReturn16 } from '../../../../../src/components/icons';
 import { HINT_DELAY, destroy as destroyTooltip } from '../../../../../src/components/utils/tooltip';
 
 const t = (key: string, vars?: Record<string, string | number>): string =>
@@ -81,7 +83,8 @@ describe('FindBar', () => {
 
   const findInput = (): HTMLInputElement => byTestId<HTMLInputElement>(bar.element, 'find-input');
   const replaceInput = (): HTMLInputElement => byTestId<HTMLInputElement>(bar.element, 'find-replace-input');
-  const replaceAllRow = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-blok-item-name="replace-all"]');
+  const replaceAll = (): HTMLButtonElement => byTestId<HTMLButtonElement>(bar.element, 'find-replace-all');
+  const drawingOf = (markup: string): string => new DOMParser().parseFromString(markup, 'text/html').querySelector('path')?.getAttribute('d') ?? '';
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -107,17 +110,71 @@ describe('FindBar', () => {
       expect(findInput().placeholder).toBe('find.placeholder');
     });
 
+    it('invites a replace too in an editor that can be edited', () => {
+      bar.open({ readOnly: false });
+
+      expect(findInput().placeholder).toBe('find.findOrReplace');
+      expect(findInput().getAttribute('aria-label')).toBe('find.findOrReplace');
+    });
+
+    it('offers only to find in a read-only editor', () => {
+      bar.open({ readOnly: false });
+      bar.setReadOnly(true);
+
+      expect(findInput().placeholder).toBe('find.placeholder');
+      expect(findInput().getAttribute('aria-label')).toBe('find.placeholder');
+    });
+
     it('starts the find field with the input, not a search icon', () => {
       expect(byTestId(bar.element, 'find-field').firstElementChild).toBe(findInput());
       expect(byTestId(bar.element, 'find-field').querySelector('svg')).toBeNull();
-      // field.css draws the glyph as ::before on the 'search' variant.
-      expect(byTestId(bar.element, 'find-field').getAttribute('data-blok-field')).toBe('text');
+    });
+
+    // The shared field look is a filled box with a focus ring. These fields are bare text on the card.
+    it('draws both fields bare, without the shared field box', () => {
+      expect(byTestId(bar.element, 'find-field').hasAttribute('data-blok-field')).toBe(false);
+      expect(byTestId(bar.element, 'find-replace-field').hasAttribute('data-blok-field')).toBe(false);
+    });
+
+    it('puts the Replace button after the arrows and before the close, with no control before the field', () => {
+      const order = Array.from(byTestId(bar.element, 'find-bar').firstElementChild?.querySelectorAll('[data-blok-testid]') ?? [])
+        .map((part) => part.getAttribute('data-blok-testid'))
+        .filter((id) => id !== 'find-options-count');
+
+      expect(order).toEqual(['find-field', 'find-input', 'find-counter', 'find-options', 'find-previous', 'find-next', 'find-replace-toggle', 'find-close']);
     });
 
     it('labels every icon button', () => {
       for (const key of ['find.previous', 'find.next', 'find.close', 'find.options', 'find.toggleReplace']) {
         expect(button(bar.element, key).type).toBe('button');
       }
+    });
+
+    it('draws the Replace button as the loop', () => {
+      expect(drawingOf(byTestId(bar.element, 'find-replace-toggle').innerHTML)).toBe(drawingOf(IconReplaceLoop20));
+    });
+
+    it('closes with the small cross', () => {
+      expect(button(bar.element, 'find.close').querySelector('path')?.getAttribute('d')).toBe(drawingOf(IconCrossSmall20));
+    });
+
+    // The small arrow is as wide as the small cross. A full-size one stands out of the row.
+    it('steps with the small arrow, one drawing for both ways', () => {
+      expect(button(bar.element, 'find.previous').querySelector('path')?.getAttribute('d')).toBe(drawingOf(IconArrowUpSmall20));
+      expect(button(bar.element, 'find.next').querySelector('path')?.getAttribute('d')).toBe(drawingOf(IconArrowUpSmall20));
+    });
+
+    // find.css turns the arrow down by this attribute.
+    it('marks Next, and only Next, as the arrow to turn down', () => {
+      expect(button(bar.element, 'find.next').hasAttribute('data-blok-find-next')).toBe(true);
+      expect(button(bar.element, 'find.previous').hasAttribute('data-blok-find-next')).toBe(false);
+    });
+
+    it('marks search options with Aa, not a gear', () => {
+      const drawing = new DOMParser().parseFromString(IconLetterCase20, 'text/html').querySelector('path')?.getAttribute('d');
+
+      expect(drawing).toBeTruthy();
+      expect(button(bar.element, 'find.options').querySelector('path')?.getAttribute('d')).toBe(drawing);
     });
 
     it('announces the counter politely', () => {
@@ -236,7 +293,7 @@ describe('FindBar', () => {
   });
 
   describe('replace toggle', () => {
-    it('shows no tooltip, and keeps its label for screen readers', () => {
+    it('says Replace on hover, and keeps its label for screen readers', () => {
       bar.destroy();
       destroyTooltip();
       bar = create();
@@ -252,7 +309,7 @@ describe('FindBar', () => {
         vi.useRealTimers();
       }
 
-      expect(document.getElementById('blok-tooltip')?.textContent ?? '').not.toContain('find.toggleReplace');
+      expect(document.getElementById('blok-tooltip')?.textContent).toBe('find.replace');
       expect(toggle.getAttribute('aria-label')).toBe('find.toggleReplace');
     });
   });
@@ -399,13 +456,48 @@ describe('FindBar', () => {
         el.getAttribute('aria-label') === 'find.matchCase' || el.getAttribute('aria-label') === 'find.wholeWord')).toBe(false);
     });
 
-    it('opens a menu with a checkbox row per option', () => {
+    // The lock sets overflow on <body>, and that cuts a smooth scroll to a match short: the page jumps.
+    it('leaves the page free to scroll while the options menu is open', () => {
+      optionsButton().click();
+
+      expect(document.body.style.overflow).not.toBe('hidden');
+      expect(document.body.hasAttribute('data-blok-scroll-locked')).toBe(false);
+      expect(menuRows()).toHaveLength(2);
+    });
+
+    it('opens the options menu at its table width, in the editor locale', () => {
+      for (const code of ['en', 'el']) {
+        bar.destroy();
+        bar = new FindBar({ t, callbacks, isMac: true, locale: () => code });
+        document.body.appendChild(bar.element);
+        bar.open({ readOnly: false });
+        optionsButton().click();
+
+        const menu = document.querySelector<HTMLElement>('[data-blok-find-options-menu]');
+
+        expect(menu?.style.getPropertyValue('--width')).toBe(menuWidthPx('find-options', code));
+        optionsButton().click();
+      }
+      expect(menuWidthPx('find-options', 'el')).not.toBe('240px');
+    });
+
+        it('opens a menu with a checkbox row per option', () => {
       optionsButton().click();
 
       expect(optionsButton().getAttribute('aria-expanded')).toBe('true');
       expect(menuRows()).toHaveLength(2);
       expect(row('find.matchCase').getAttribute('aria-checked')).toBe('false');
       expect(row('find.wholeWord').getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('starts each row with its label, and ends a row that is on with a check', () => {
+      optionsButton().click();
+
+      menuRows().forEach((item) => {
+        expect(item.querySelector('[data-blok-testid="popover-item-icon"]')).toBeNull();
+        expect(item.lastElementChild?.getAttribute('data-blok-testid')).toBe('popover-item-trailing-icon');
+        expect(item.lastElementChild?.querySelector('svg')).not.toBeNull();
+      });
     });
 
     it('toggles an option from its row and keeps the menu open', () => {
@@ -556,7 +648,73 @@ describe('FindBar', () => {
       type(findInput(), 'zzz');
       bar.setResults({ current: -1, total: 0 });
 
-      expect(counter()).toBe('find.noResults');
+      expect(counter()).toBe('find.notFound');
+    });
+
+    describe('with nothing found', () => {
+      const hiddenParts = (): Record<string, boolean> => Object.fromEntries(
+        ['find-options', 'find-previous', 'find-next', 'find-replace-toggle', 'find-close']
+          .map((id) => [id, byTestId<HTMLButtonElement>(bar.element, id).hasAttribute('hidden')])
+      );
+      const ALL_SHOWN = { 'find-options': false, 'find-previous': false, 'find-next': false, 'find-replace-toggle': false, 'find-close': false };
+
+      beforeEach(() => {
+        bar.open({ readOnly: false });
+      });
+
+      it('hides the options, the arrows and the Replace button, and keeps the close', () => {
+        type(findInput(), 'zzz');
+        bar.setResults({ current: -1, total: 0 });
+
+        expect(hiddenParts()).toEqual({ 'find-options': true, 'find-previous': true, 'find-next': true, 'find-replace-toggle': true, 'find-close': false });
+      });
+
+      // The spacers between button groups would leave a wide gap before the close.
+      it('drops the spacers between the hidden groups too', () => {
+        const spacers = (): boolean[] => Array.from(bar.element.querySelectorAll<HTMLElement>('[data-blok-find-divider]')).map((spacer) => spacer.hasAttribute('hidden'));
+
+        expect(spacers()).toEqual([false, false]);
+
+        type(findInput(), 'zzz');
+        bar.setResults({ current: -1, total: 0 });
+
+        expect(spacers()).toEqual([true, true]);
+
+        bar.setResults({ current: 0, total: 2 });
+
+        expect(spacers()).toEqual([false, false]);
+      });
+
+      it('shows them all while the field is empty', () => {
+        bar.setResults({ current: -1, total: 0 });
+
+        expect(hiddenParts()).toEqual(ALL_SHOWN);
+      });
+
+      it('brings them back when a match shows up', () => {
+        type(findInput(), 'zzz');
+        bar.setResults({ current: -1, total: 0 });
+        bar.setResults({ current: 0, total: 2 });
+
+        expect(hiddenParts()).toEqual(ALL_SHOWN);
+      });
+
+      it('keeps the Replace button hidden in a read-only editor once matches are back', () => {
+        bar.setReadOnly(true);
+        type(findInput(), 'zzz');
+        bar.setResults({ current: -1, total: 0 });
+        bar.setResults({ current: 0, total: 2 });
+
+        expect(hiddenParts()).toEqual({ ...ALL_SHOWN, 'find-replace-toggle': true });
+      });
+
+      it('moves focus from a button it hides back to the find field', () => {
+        type(findInput(), 'zzz');
+        byTestId<HTMLButtonElement>(bar.element, 'find-options').focus();
+        bar.setResults({ current: -1, total: 0 });
+
+        expect(findInput()).toHaveFocus();
+      });
     });
   });
 
@@ -740,6 +898,28 @@ describe('FindBar', () => {
       expect(bar.replacement).toBe('dog');
     });
 
+    it('puts the caret in the replace field when opened from its toggle', () => {
+      button(bar.element, 'find.toggleReplace').click();
+
+      expect(replaceInput()).toHaveFocus();
+    });
+
+    it('keeps the caret in the find field when the bar opens with replace', () => {
+      bar.close();
+      bar.open({ replace: true, readOnly: false });
+
+      expect(findInput()).toHaveFocus();
+    });
+
+    it('gives the caret back to the find field when closed from its toggle', () => {
+      const toggle = button(bar.element, 'find.toggleReplace');
+
+      toggle.click();
+      toggle.click();
+
+      expect(findInput()).toHaveFocus();
+    });
+
     it('closes again from its toggle', () => {
       const toggle = button(bar.element, 'find.toggleReplace');
 
@@ -751,7 +931,7 @@ describe('FindBar', () => {
     });
 
     it.each([
-      { name: 'the replace menu', testId: 'find-replace-menu', field: 'replace' },
+      { name: 'Replace all', testId: 'find-replace-all', field: 'replace' },
       { name: 'Replace', testId: 'find-replace', field: 'replace' },
       { name: 'Next', testId: 'find-next', field: 'find' },
     ])('keeps focus in the bar when $name disables itself', ({ testId, field }) => {
@@ -769,7 +949,7 @@ describe('FindBar', () => {
       bar.setResults({ current: -1, total: 0 });
 
       expect(byTestId<HTMLButtonElement>(bar.element, 'find-replace').disabled).toBe(true);
-      expect(byTestId<HTMLButtonElement>(bar.element, 'find-replace-menu').disabled).toBe(true);
+      expect(byTestId<HTMLButtonElement>(bar.element, 'find-replace-all').disabled).toBe(true);
     });
 
     it('disables both replace buttons when no match can be replaced', () => {
@@ -781,7 +961,7 @@ describe('FindBar', () => {
       press(replaceInput(), { key: 'Enter', metaKey: true });
 
       expect(byTestId<HTMLButtonElement>(bar.element, 'find-replace').disabled).toBe(true);
-      expect(byTestId<HTMLButtonElement>(bar.element, 'find-replace-menu').disabled).toBe(true);
+      expect(byTestId<HTMLButtonElement>(bar.element, 'find-replace-all').disabled).toBe(true);
       expect(byTestId<HTMLButtonElement>(bar.element, 'find-next').disabled).toBe(false);
       expect(callbacks.onReplace).not.toHaveBeenCalled();
       expect(callbacks.onReplaceAll).not.toHaveBeenCalled();
@@ -795,7 +975,7 @@ describe('FindBar', () => {
       press(replaceInput(), { key: 'Enter' });
 
       expect(byTestId<HTMLButtonElement>(bar.element, 'find-replace').disabled).toBe(true);
-      expect(byTestId<HTMLButtonElement>(bar.element, 'find-replace-menu').disabled).toBe(false);
+      expect(byTestId<HTMLButtonElement>(bar.element, 'find-replace-all').disabled).toBe(false);
       expect(callbacks.onReplace).not.toHaveBeenCalled();
     });
 
@@ -825,10 +1005,26 @@ describe('FindBar', () => {
         expect(hoverText('find-replace')).toContain('find.replaceUnavailable');
       });
 
+      // A plain string line would paint its first word bright ("This match can't be edited").
+      it('paints only the label bright, never a word of the reason', () => {
+        bar.destroy();
+        destroyTooltip();
+        bar = new FindBar({ t: (key) => (key === 'find.replaceUnavailable' ? 'This match stays' : key), callbacks, isMac: true });
+        document.body.appendChild(bar.element);
+        bar.open({ replace: true, readOnly: false });
+        bar.setResults({ current: 0, total: 3, replaceable: 2, currentReplaceable: false });
+
+        expect(hoverText('find-replace')).toContain('This match stays');
+
+        const bright = Array.from(document.querySelectorAll<HTMLElement>('#blok-tooltip span')).map((span) => span.textContent);
+
+        expect(bright).toEqual(['find.replace']);
+      });
+
       it('says no match can be edited', () => {
         bar.setResults({ current: 0, total: 3, replaceable: 0, currentReplaceable: false });
 
-        expect(hoverText('find-replace-menu')).toContain('find.replaceAllUnavailable');
+        expect(hoverText('find-replace-all')).toContain('find.replaceAllUnavailable');
       });
 
       it('says the current match already reads like the replacement', () => {
@@ -841,14 +1037,14 @@ describe('FindBar', () => {
       it('says every match already reads like the replacement', () => {
         bar.setResults({ current: 0, total: 3, replaceable: 0, currentReplaceable: false, currentUnchanged: true, unchanged: true });
 
-        expect(hoverText('find-replace-menu')).toContain('find.replaceUnchanged');
-        expect(hoverText('find-replace-menu')).not.toContain('find.replaceAllUnavailable');
+        expect(hoverText('find-replace-all')).toContain('find.replaceUnchanged');
+        expect(hoverText('find-replace-all')).not.toContain('find.replaceAllUnavailable');
       });
 
       it('says there are no results', () => {
         bar.setResults({ current: -1, total: 0 });
 
-        expect(hoverText('find-replace')).toContain('find.noResults');
+        expect(hoverText('find-replace')).toContain('find.notFound');
       });
 
       it('goes back to the label and shortcut once the button works again', () => {
@@ -879,75 +1075,57 @@ describe('FindBar', () => {
       replaceInput().value = 'new';
 
       byTestId(bar.element, 'find-replace').click();
-      byTestId(bar.element, 'find-replace-menu').click();
-      replaceAllRow()?.click();
+      replaceAll().click();
 
       expect(callbacks.onReplace).toHaveBeenCalledWith('new');
       expect(callbacks.onReplaceAll).toHaveBeenCalledWith('new');
       expect(byTestId(bar.element, 'find-replace').textContent).toBe('find.replace');
     });
 
-    describe('replace split button', () => {
-      const menuButton = (): HTMLButtonElement => byTestId<HTMLButtonElement>(bar.element, 'find-replace-menu');
-
+    describe('replace buttons', () => {
       beforeEach(() => {
         bar.open({ replace: true, readOnly: false });
         bar.setResults({ current: 0, total: 2 });
       });
 
-      it('has Replace as the click and Replace all behind a menu button', () => {
-        expect(menuButton().getAttribute('aria-haspopup')).toBe('menu');
-        expect(menuButton().getAttribute('aria-expanded')).toBe('false');
-        expect(menuButton().getAttribute('aria-label')).toBe('find.replaceAll');
-        expect(bar.element.querySelector('[data-blok-testid="find-replace-all"]')).toBeNull();
-        expect(replaceAllRow()).toBeNull();
+      it('shows Replace all in plain sight, before Replace, with no menu', () => {
+        const actions = byTestId(bar.element, 'find-replace').parentElement;
+
+        expect(Array.from(actions?.children ?? [])).toEqual([replaceAll(), byTestId(bar.element, 'find-replace')]);
+        expect(replaceAll().textContent).toBe('find.replaceAll');
+        expect(replaceAll().hasAttribute('aria-haspopup')).toBe(false);
+        expect(bar.element.querySelector('[data-blok-testid="find-replace-menu"]')).toBeNull();
       });
 
-      it('opens a menu whose row replaces all and closes it', () => {
+      it('replaces all from its button and opens nothing', () => {
         replaceInput().value = 'new';
-        menuButton().click();
-
-        expect(menuButton().getAttribute('aria-expanded')).toBe('true');
-        expect(replaceAllRow()?.textContent).toContain('find.replaceAll');
-        expect(replaceAllRow()?.textContent).toContain('⌘⏎');
-
-        replaceAllRow()?.click();
+        replaceAll().click();
 
         expect(callbacks.onReplaceAll).toHaveBeenCalledWith('new');
         expect(callbacks.onReplace).not.toHaveBeenCalled();
-        expect(replaceAllRow()).toBeNull();
-        expect(menuButton().getAttribute('aria-expanded')).toBe('false');
+        expect(document.querySelector('[data-blok-popover]')).toBeNull();
       });
 
-      it('closes only the menu on Escape', () => {
-        menuButton().click();
-        press(menuButton(), { key: 'Escape' });
-
-        expect(replaceAllRow()).toBeNull();
-        expect(callbacks.onClose).not.toHaveBeenCalled();
-        expect(bar.isOpen).toBe(true);
+      it('ends Replace with the Enter sign, the key that presses it', () => {
+        expect(drawingOf(byTestId(bar.element, 'find-replace').innerHTML)).toBe(drawingOf(IconReturn16));
       });
 
-      it('closes the menu when no match can be replaced any more', () => {
-        menuButton().click();
-        bar.setResults({ current: 0, total: 2, replaceable: 0, currentReplaceable: false });
+      it('names the Replace all shortcut on hover', () => {
+        bar.destroy();
+        destroyTooltip();
+        bar = create();
+        bar.open({ replace: true, readOnly: false });
+        bar.setResults({ current: 0, total: 2 });
 
-        expect(replaceAllRow()).toBeNull();
-        expect(menuButton().disabled).toBe(true);
-      });
+        vi.useFakeTimers();
+        try {
+          replaceAll().dispatchEvent(new MouseEvent('mouseenter'));
+          vi.runAllTimers();
+        } finally {
+          vi.useRealTimers();
+        }
 
-      it('closes the menu with the replace row', () => {
-        menuButton().click();
-        button(bar.element, 'find.toggleReplace').click();
-
-        expect(replaceAllRow()).toBeNull();
-      });
-
-      it('closes the menu with the bar', () => {
-        menuButton().click();
-        bar.close();
-
-        expect(replaceAllRow()).toBeNull();
+        expect(document.getElementById('blok-tooltip')?.textContent).toContain('⌘⏎');
       });
     });
 
@@ -1372,6 +1550,49 @@ describe('FindBar', () => {
       expect(frames[0]?.opacity).toBe(1);
       expect(frames.at(-1)?.opacity).toBe(1);
       expect(frames.some((frame) => frame.opacity === 0)).toBe(true);
+    });
+
+    it('opens without moving the typed text apart from its field', () => {
+      bar.open({ readOnly: false, query: 'this' });
+
+      expect(animate.mock.contexts).not.toContain(findInput());
+    });
+
+    it('lands the word without squashing the field', async () => {
+      const landed = animate.getMockImplementation();
+
+      animate.mockImplementation((keyframes, options) => {
+        const animation = landed?.(keyframes, options);
+
+        if (animation === undefined) {
+          throw new Error('no stub');
+        }
+
+        return { ...animation, finished: Promise.resolve() };
+      });
+      bar.open({ readOnly: false });
+      const before = animate.mock.calls.length;
+
+      bar.open({ readOnly: false, query: 'this', hop: source });
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(chip()).toBeNull();
+      expect(animate.mock.calls.slice(before).some(([frames]) => Array.isArray(frames) && frames.some((frame) => 'scale' in frame))).toBe(false);
+    });
+
+    it('rolls the counter back in without passing its place', () => {
+      bar.open({ readOnly: false, query: 'this' });
+      const counter = byTestId(bar.element, 'find-counter');
+      const before = animate.mock.calls.length;
+
+      bar.open({ readOnly: false, query: 'this', hop: source });
+      const roll = animate.mock.calls.slice(before).find((_, index) => animate.mock.contexts[before + index] === counter);
+      const frames = Array.isArray(roll?.[0]) ? roll[0] : [];
+      const easing = String(frames.find((frame) => String(frame.easing).startsWith('linear('))?.easing ?? '');
+
+      expect(easing).not.toBe('');
+      expect(easing.slice(7, -1).split(',').map(Number).every((point) => point <= 1)).toBe(true);
     });
 
     it('lands without nudging the field\'s text off where the word put it', async () => {

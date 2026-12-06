@@ -18,6 +18,22 @@
   --blok-menu-field: 28px;
   /* Plus the field's 1px border: the text starts 6px inside the box. */
   --blok-menu-field-pad: 5px;
+  /* Gaps (CLAUDE.md "Menu gap rules"). Text gaps run to the text itself, not its line box. */
+  --blok-menu-label-top: 10px;
+  --blok-menu-label-gap: 9px;
+  --blok-menu-group-line: 9px;
+  --blok-menu-line-label: 12px;
+  --blok-menu-search-gap: 12px;
+  --blok-menu-search-label: 18px;
+  --blok-menu-name-gap: 8px;
+  --blok-menu-header-label: 10px;
+  --blok-menu-note-line: 13px;
+  --blok-menu-note-title: 6px;
+  --blok-menu-note-gap: 4px;
+  --blok-menu-note-bottom: 13px;
+  --blok-panel-line-above: 11px;
+  --blok-panel-line-row: 8px;
+  --blok-panel-line-label: 16px;
 }
 
 /* ─── Popover entrance & exit animation ─────────────────────────────────── */
@@ -180,11 +196,12 @@
         }
       }
 
-      /* One line: the label, then the date. */
+      /* One line: the label, then the date. A long name wraps instead of widening the menu. */
       > [data-blok-item-name='edit-metadata'] > div {
+        min-width: 0;
+        overflow-wrap: anywhere;
         color: var(--blok-block-menu-hint);
         font-size: 12px;
-        line-height: 17px;
 
         > * {
           display: inline;
@@ -199,10 +216,10 @@
   }
 }
 
-/* The inline toolbar sets width on the element. Search moves convert items into
+/* The width comes from the menu's width param. Search moves convert items into
    the block menu; the promoted mark keeps that menu from taking this layout. */
 [data-blok-popover-container][data-blok-conversion-menu] {
-  width: min(232px, calc(100vw - 16px)) !important;
+  max-width: calc(100vw - 16px);
   min-width: 0;
   /* Grows to fit every option; the window is the only cap. */
   max-height: calc(100dvh - 16px);
@@ -226,13 +243,6 @@
     font-size: 13px;
     font-weight: 400;
   }
-}
-
-/* Labelled choices may wrap in narrow menus or longer translations. */
-[data-blok-convert-item] > [data-blok-popover-item-title] {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 @media (max-width: 650px) {
@@ -366,7 +376,8 @@
 
     > [data-blok-testid='popover-search-field'] {
       min-height: var(--blok-menu-field);
-      margin: var(--blok-menu-edge) var(--blok-menu-plate-pad) var(--blok-menu-plate-inset);
+      /* The list's own top padding makes up the rest of the gap to the first row. */
+      margin: var(--blok-menu-edge) var(--blok-menu-plate-pad) calc(var(--blok-menu-search-gap) - var(--blok-menu-plate-inset));
       padding-inline: var(--blok-menu-field-pad);
     }
 
@@ -410,14 +421,65 @@
         padding-inline: var(--blok-menu-plate-pad);
       }
 
+      /* line-height: normal makes the box the text's own box, so the paddings land on the text.
+         The bottom padding counts the item's 1px gap and the list's 3px. */
       > [data-blok-item-name='edit-metadata'] > div {
-        padding-inline: var(--blok-menu-plate-pad);
+        padding: calc(var(--blok-menu-note-line) - var(--blok-menu-line-clear)) var(--blok-menu-plate-pad) calc(var(--blok-menu-note-bottom) - var(--blok-menu-plate-inset));
+        line-height: normal;
+      }
+
+      /* A popover line before a labeled group sits 9 under the last row (rule 5). */
+      > [data-blok-popover-item-separator]:has(+ [data-blok-popover-item-html] > :is([data-blok-menu-label], [data-blok-menu-group-start])) {
+        padding-top: calc(var(--blok-menu-group-line) - var(--blok-menu-row-gap));
+      }
+
+      > [data-blok-popover-item-separator] + [data-blok-popover-item-html] > [data-blok-menu-label] {
+        padding-top: calc(var(--blok-menu-line-label) - var(--blok-menu-line-clear));
       }
 
       /* Custom content (a picker, a note) keeps the same 1px gap, so it ends 4px from the bottom too. */
       > [data-blok-popover-item-html]:not([data-blok-hidden]) {
         margin-block-end: var(--blok-menu-row-gap);
       }
+    }
+  }
+}
+
+/* A phone keeps its menus as they were: the code language picker's family lines are desktop only. */
+@media (max-width: 650px) {
+  [data-blok-popover-item-separator]:has(+ [data-blok-popover-item-html] > [data-blok-code-language-section]) {
+    display: none;
+  }
+}
+
+/* Section labels, in every popover: the inline toolbar's card too, since Cmd+K opens the link card in it.
+   Desktop only, like the menu geometry. */
+@media (min-width: 651px) {
+  [data-blok-popover-container] {
+    /* A section label (rules 3, 4, 5). line-height: normal makes its box the text's box, so the gaps land on the text.
+       The top counts the 4px above it: the list's padding, or a search field's gap. The bottom counts the next row's 1px gap. */
+    [data-blok-menu-label] {
+      line-height: normal;
+      padding-block: calc(var(--blok-menu-label-top) - var(--blok-menu-plate-inset)) calc(var(--blok-menu-label-gap) - var(--blok-menu-row-gap));
+    }
+
+    /* Under a line that keeps 4 below itself. */
+    [data-blok-menu-label='after-line'] {
+      padding-top: calc(var(--blok-menu-line-label) - var(--blok-menu-line-clear));
+    }
+
+    /* The line drawn inside the label, after a row with its 1px gap. */
+    [data-blok-menu-label]:has(> [data-blok-menu-line]) {
+      padding-top: calc(var(--blok-menu-group-line) - var(--blok-menu-row-gap));
+
+      > [data-blok-menu-line] {
+        margin-bottom: var(--blok-menu-line-label);
+      }
+    }
+
+    /* The card's own label, over the list: nothing above it, the list's 4px below it. */
+    > [data-blok-menu-label] {
+      padding-block: var(--blok-menu-label-top) calc(var(--blok-menu-label-gap) - var(--blok-menu-plate-inset));
     }
   }
 }

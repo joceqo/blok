@@ -892,7 +892,7 @@ export const serverMcpBuilds: ServerMcpBuild[] = [
     id: 'csharp',
     title: 'C#: Blok.Mcp and Blok.Server.Mcp',
     description:
-      'Two NuGet packages, for .NET 10. `Blok.Mcp` is a .NET tool that runs `blok-mcp` on its own. `Blok.Server.Mcp` puts the same server inside your ASP.NET Core app.\n\nIn the app:\n\n- `AddBlokMcp` takes the document source and the access check.\n- Without `Authorize`, a registered `IBlokAuthorization` decides. With neither, `MapBlokMcp` throws at startup, unless you set `AllowEveryCallerEveryDocument` or serve only live rooms through `TicketUrl` with no document source.\n- `MapBlokMcp` serves stateless streamable HTTP. Its path defaults to `/mcp`.',
+      'Two NuGet packages, for .NET 10 and 11. `Blok.Mcp` is a .NET tool that runs `blok-mcp` on its own. `Blok.Server.Mcp` puts the same server inside your ASP.NET Core app.\n\nIn the app:\n\n- `AddBlokMcp` takes the document source and the access check.\n- Without `Authorize`, a registered `IBlokAuthorization` decides. With neither, `MapBlokMcp` throws at startup, unless you set `AllowEveryCallerEveryDocument` or serve only live rooms through `TicketUrl` with no document source.\n- `MapBlokMcp` serves stateless streamable HTTP. Its path defaults to `/mcp`.',
     samples: [
       {
         label: 'Install the tool and run it',
@@ -942,7 +942,7 @@ app.Run();`,
       {
         label: 'Install the command and run it',
         language: 'bash',
-        code: 'go install github.com/JackUait/blok/packages/server/go/v2/cmd/blok-mcp@latest\nblok-mcp --source files:./docs',
+        code: 'go install github.com/JackUait/blok/packages/server/go/v3/cmd/blok-mcp@latest\nblok-mcp --source files:./docs',
         install: true,
       },
       {

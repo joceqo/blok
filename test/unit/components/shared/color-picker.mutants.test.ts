@@ -6,6 +6,7 @@ import { COLOR_PRESETS, COLOR_PRESETS_DARK } from '../../../../src/components/sh
 import type { ColorPreset } from '../../../../src/components/shared/color-presets';
 import type { I18n } from '../../../../types/api';
 import * as tooltipModule from '../../../../src/components/utils/tooltip';
+import { cssValue } from '../../helpers/css-value';
 
 const RECENT_KEY = 'blok-recent-colors';
 const NEUTRAL_BG = 'var(--blok-swatch-neutral-bg)';
@@ -247,8 +248,8 @@ describe('color-picker mutant kills', () => {
       const { element } = createColorPicker(createOptions());
 
       expect(tileOf(element, 'test-swatch-text-red').style.boxShadow).toBe('inset 0 0 0 1px var(--blok-swatch-ring-hover)');
-      expect(tileOf(element, 'test-swatch-bg-red').style.boxShadow).toBe(`inset 0 0 0 1px color-mix(in srgb, ${preset('red').text} 30%, transparent)`);
-      expect(tileOf(element, 'test-swatch-bg-default').style.boxShadow).toBe(`inset 0 0 0 1px color-mix(in srgb, ${TEXT_PRIMARY} 30%, transparent)`);
+      expect(tileOf(element, 'test-swatch-bg-red').style.boxShadow).toBe(cssValue('box-shadow', `inset 0 0 0 1px color-mix(in srgb, ${preset('red').text} 30%, transparent)`));
+      expect(tileOf(element, 'test-swatch-bg-default').style.boxShadow).toBe(cssValue('box-shadow', `inset 0 0 0 1px color-mix(in srgb, ${TEXT_PRIMARY} 30%, transparent)`));
     });
   });
 
@@ -257,7 +258,7 @@ describe('color-picker mutant kills', () => {
       const { element } = createColorPicker(createOptions());
 
       expect(element.getAttribute('data-blok-testid')).toBe('test-picker');
-      expect(element.className).toBe('grid w-76 grid-cols-2 gap-x-2 gap-y-2.5 p-0 mobile:w-full');
+      expect(element.className).toBe('grid w-76 grid-cols-2 gap-x-2 gap-y-2.5 not-mobile:gap-y-[calc(var(--blok-menu-line-label)-var(--blok-menu-label-top)+var(--blok-menu-plate-inset))] p-0 mobile:w-full');
     });
 
     it('titles each section with a picker-unique id under the blok-color-picker- prefix', () => {
@@ -393,7 +394,7 @@ describe('color-picker mutant kills', () => {
         const section = byTestId(element, `test-section-${key}`);
 
         expect(section.hidden).toBe(false);
-        expect([...section.classList]).toEqual(expect.arrayContaining(['flex', 'min-w-0', 'flex-col', 'gap-1']));
+        expect([...section.classList]).toEqual(expect.arrayContaining(['flex', 'min-w-0', 'flex-col', 'gap-(--blok-menu-row-gap)']));
       }
 
       const firstColumn = [...byTestId(element, 'test-section-text').classList];
@@ -527,10 +528,10 @@ describe('color-picker mutant kills', () => {
       const { element } = createColorPicker(createOptions());
       const section = byTestId(element, 'test-section-recent');
 
-      expect(section.className).toBe('flex min-w-0 flex-col gap-1');
+      expect(section.className).toBe('flex min-w-0 flex-col gap-(--blok-menu-row-gap) mobile:gap-1');
       // Recents lead the panel and span both columns.
       expect(element.firstElementChild?.contains(section)).toBe(true);
-      expect(element.firstElementChild?.className).toBe('col-span-2');
+      expect(element.firstElementChild?.className).toBe("col-span-2 not-mobile:after:block not-mobile:after:h-px not-mobile:after:mx-2 not-mobile:after:mt-(--blok-menu-group-line) not-mobile:after:bg-popover-border/60 not-mobile:after:content-['']");
       expect(section.children[0].textContent).toBe('Recently used');
       expect(section.children[0].className).toBe('text-xs font-medium text-text-secondary px-2');
       expect(byTestId(element, 'test-swatch-recent-text-red').parentElement?.className).toBe('flex gap-[calc((100%-14rem)/7)] px-2');

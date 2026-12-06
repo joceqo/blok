@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { TableScrollHaze } from '../../../../src/tools/table/table-scroll-haze';
 
 /**
@@ -18,6 +18,10 @@ const createScrollContainer = (options: {
   Object.defineProperty(el, 'scrollWidth', { value: options.scrollWidth ?? 800, configurable: true });
   Object.defineProperty(el, 'clientWidth', { value: options.clientWidth ?? 400, configurable: true });
   Object.defineProperty(el, 'scrollLeft', { value: options.scrollLeft ?? 0, writable: true, configurable: true });
+
+  // Computed style is empty on a detached element, so the container sits in the page.
+  document.body.appendChild(el);
+  onTestFinished(() => el.remove());
 
   return el;
 };
@@ -105,6 +109,77 @@ describe('TableScrollHaze', () => {
       Object.defineProperty(sc, 'offsetLeft', { value: box.left, configurable: true });
       Object.defineProperty(sc, 'offsetWidth', { value: box.width, configurable: true });
     };
+
+    it('ends both hazes with the scroller, so they stay off the scroll thumb under it', () => {
+      const sc = createScrollContainer();
+
+      wrapper.appendChild(sc);
+      layOut(sc, { wrapperWidth: 720, left: 0, width: 708 });
+      // The wrapper is 18px taller than the scroller: the thumb's rail.
+      Object.defineProperty(wrapper, 'clientHeight', { value: 196, configurable: true });
+      Object.defineProperty(sc, 'offsetTop', { value: 0, configurable: true });
+      Object.defineProperty(sc, 'offsetHeight', { value: 178, configurable: true });
+
+      const haze = new TableScrollHaze();
+
+      haze.init(wrapper, sc);
+
+      const rightHaze = wrapper.querySelector('[data-blok-table-haze="right"]') as HTMLElement;
+      const leftHaze = wrapper.querySelector('[data-blok-table-haze="left"]') as HTMLElement;
+
+      expect(rightHaze.style.bottom).toBe('18px');
+      expect(leftHaze.style.bottom).toBe('18px');
+      expect(rightHaze.style.top).toBe('0px');
+
+      haze.destroy();
+    });
+
+    it('follows the scroller when its box changes: a top-level table reaches the editor edges after first layout', () => {
+      const callbacks: Array<() => void> = [];
+      const observed: Element[] = [];
+
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(callback: () => void) {
+          callbacks.push(callback);
+        }
+
+        public observe(el: Element): void {
+          observed.push(el);
+        }
+
+        public disconnect(): void {
+          observed.length = 0;
+        }
+      });
+      onTestFinished(() => {
+        vi.unstubAllGlobals();
+      });
+
+      const sc = createScrollContainer();
+
+      wrapper.appendChild(sc);
+      layOut(sc, { wrapperWidth: 720, left: 0, width: 708 });
+
+      const haze = new TableScrollHaze();
+
+      haze.init(wrapper, sc);
+
+      const rightHaze = wrapper.querySelector('[data-blok-table-haze="right"]') as HTMLElement;
+      const leftHaze = wrapper.querySelector('[data-blok-table-haze="left"]') as HTMLElement;
+
+      expect(observed).toContain(sc);
+
+      // The bleed lands: the scroller now spans a 1512px page around the 720px column.
+      layOut(sc, { wrapperWidth: 720, left: -424, width: 1512 });
+      callbacks.forEach((callback) => callback());
+
+      expect(leftHaze.style.left).toBe('-424px');
+      expect(rightHaze.style.right).toBe('-368px');
+
+      haze.destroy();
+
+      expect(observed).toHaveLength(0);
+    });
 
     it('ends the right haze at the scroller clip edge in ltr', () => {
       const sc = createScrollContainer();

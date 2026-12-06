@@ -135,10 +135,8 @@ const openBar = (): HTMLElement => {
   return dock;
 };
 
-/** Replace all lives in the menu behind the Replace split button. */
 const clickReplaceAll = (): void => {
-  openBar().querySelector<HTMLButtonElement>('[data-blok-testid="find-replace-menu"]')?.click();
-  document.querySelector<HTMLElement>('[data-blok-item-name="replace-all"]')?.click();
+  openBar().querySelector<HTMLButtonElement>('[data-blok-testid="find-replace-all"]')?.click();
 };
 
 const searchInput = (_wrapper?: HTMLElement): HTMLInputElement => {
@@ -992,7 +990,7 @@ describe('Find module', () => {
 
   describe('replace buttons', () => {
     const replaceButton = (): HTMLButtonElement => byTestIdIn(openBar(), 'find-replace');
-    const replaceAllButton = (): HTMLButtonElement => byTestIdIn(openBar(), 'find-replace-menu');
+    const replaceAllButton = (): HTMLButtonElement => byTestIdIn(openBar(), 'find-replace-all');
     const byTestIdIn = (root: Element, testId: string): HTMLButtonElement => {
       const button = root.querySelector(`[data-blok-testid="${testId}"]`);
 
@@ -1244,7 +1242,7 @@ describe('Find module', () => {
     expect(searchInput(wrapper).value).toBe('this');
   });
 
-  it('never flashes "No results" while a prefilled query waits for its search', async () => {
+  it('never flashes "Not found" while a prefilled query waits for its search', async () => {
     // A real ResizeObserver reports once after layout, before the query's search timer.
     vi.stubGlobal('ResizeObserver', class {
       private readonly callback: () => void;
@@ -1306,6 +1304,233 @@ describe('Find module', () => {
     await settle();
 
     expect(searchInput(wrapper).value).toBe('words');
+  });
+
+  describe('match strokes', () => {
+    /** Every letter is 10px wide; a block's text starts at x 100, on its own line 30px under the block before. */
+    const lineOf = (node: Node): number => {
+      const holder = (node instanceof Element ? node : node.parentElement)?.closest('[data-blok-element]');
+
+      return [...document.querySelectorAll('[data-blok-element]')].indexOf(holder as Element) * 30;
+    };
+    const boxOf = (range: Range): DOMRect =>
+      new DOMRect(100 + range.startOffset * 10, lineOf(range.startContainer), (range.endOffset - range.startOffset) * 10, 18);
+    const caps = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-blok-testid="find-cap"]')];
+    const sweepCaps = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-blok-testid="find-cap-sweep"]')];
+    const seams = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-blok-testid="find-seam"]')];
+    const solidCaps = (): HTMLElement[] => caps().filter((cap) => cap.hasAttribute('data-blok-find-cap-solid'));
+    const reducedMotion = (reduce: boolean): void => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduce && query.includes('reduce'), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    };
+
+    beforeEach(() => {
+      Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value(this: Range) {
+        return [boxOf(this)];
+      } });
+      Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, value(this: Range) {
+        return boxOf(this);
+      } });
+      reducedMotion(false);
+    });
+
+    afterEach(() => {
+      Reflect.deleteProperty(Range.prototype, 'getClientRects');
+      Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+    });
+
+    const openWith = async (contents: Parameters<typeof createEditor>[0], query: string): Promise<Harness> => {
+      const harness = editor(contents);
+
+      press(harness.redactor, { key: 'f', code: 'KeyF', ctrlKey: true });
+      await settle();
+      typeQuery(harness.wrapper, query);
+
+      return harness;
+    };
+
+    it('gives every match on screen round ends, solid on the current one', async () => {
+      await openWith([{ id: 'a', text: 'an apple' }, { id: 'b', text: 'apple pie' }], 'apple');
+
+      expect(caps().map((cap) => cap.style.transform)).toEqual([
+        'translate(128px)',
+        'translate(182px) translateX(-100%)',
+        'translate(98px, 30px)',
+        'translate(152px, 30px) translateX(-100%)',
+      ]);
+      expect(solidCaps()).toEqual(caps().slice(0, 2));
+    });
+
+    it('paints the current match in its own highlight and the others in theirs', async () => {
+      await openWith([{ id: 'a', text: 'an apple' }, { id: 'b', text: 'apple pie' }], 'apple');
+
+      expect(painted('blok-find-match-active')).toEqual(['apple']);
+      expect(painted('blok-find-match')).toEqual(['apple']);
+    });
+
+    it('draws a line, and no round ends, where matches touch', async () => {
+      await openWith([{ id: 'a', text: 'asdasd' }], 'asd');
+
+      expect(seams().map((seam) => seam.style.transform)).toEqual(['translate(129px)']);
+      expect(caps()).toHaveLength(2);
+    });
+
+    it('moves the solid ends to the match the reader steps to', async () => {
+      reducedMotion(true);
+      const { wrapper } = await openWith([{ id: 'a', text: 'an apple' }, { id: 'b', text: 'apple pie' }], 'apple');
+
+      press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+
+      expect(solidCaps()).toEqual(caps().slice(2));
+      expect(sweepCaps()).toHaveLength(0);
+    });
+
+    it('passes the stroke from the old match to the new one, then lands', async () => {
+      const { wrapper } = await openWith([{ id: 'a', text: 'an apple' }, { id: 'b', text: 'apple pie' }], 'apple');
+
+      press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+
+      // First frame: the old match is still solid, the new one has nothing yet, and their resting ends are soft.
+      expect(painted('blok-find-match-active')).toEqual(['apple']);
+      expect(activeText()).toBe('an apple');
+      expect(solidCaps()).toHaveLength(0);
+      expect(sweepCaps()).toHaveLength(2);
+
+      vi.advanceTimersByTime(48);
+
+      // Mid-way: part of each match is solid.
+      const solid = painted('blok-find-match-active');
+
+      expect(solid).toHaveLength(2);
+      expect(solid.every((part) => part.length < 5 && 'apple'.includes(part))).toBe(true);
+      expect(painted('blok-find-match').join('')).not.toBe('');
+
+      vi.advanceTimersByTime(400);
+
+      expect(painted('blok-find-match-active')).toEqual(['apple']);
+      expect(activeText()).toBe('apple pie');
+      expect(painted('blok-find-match')).toEqual(['apple']);
+      expect(sweepCaps()).toHaveLength(0);
+      expect(solidCaps()).toEqual(caps().slice(2));
+    });
+
+    it('a second step in the middle of a pass starts from whole matches', async () => {
+      const { wrapper } = await openWith([{ id: 'a', text: 'apple' }, { id: 'b', text: 'apple' }, { id: 'c', text: 'apple' }], 'apple');
+
+      press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+      vi.advanceTimersByTime(48);
+      press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+      vi.advanceTimersByTime(400);
+
+      expect(activeText()).toBe('apple');
+      expect(painted('blok-find-match-active')).toEqual(['apple']);
+      expect(painted('blok-find-match')).toEqual(['apple', 'apple']);
+      expect(solidCaps()).toEqual(caps().slice(4));
+    });
+
+    // A header that reacts to the scroll changes the page on every step. Each change searches again.
+    it('a change elsewhere on the page in the middle of a pass does not cut it short', async () => {
+      const { wrapper } = await openWith([{ id: 'a', text: 'an apple' }, { id: 'b', text: 'apple pie' }], 'apple');
+
+      press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+      vi.advanceTimersByTime(32);
+      document.body.append(document.createElement('header'));
+      // Let the observer report and the search it schedules run, still inside the pass.
+      await vi.advanceTimersByTimeAsync(120);
+
+      // Still passing: the moving ends are there, and the resting ones are soft under them.
+      expect(sweepCaps().length).toBeGreaterThan(0);
+      expect(solidCaps()).toHaveLength(0);
+
+      await vi.advanceTimersByTimeAsync(400);
+
+      expect(sweepCaps()).toHaveLength(0);
+      expect(painted('blok-find-match-active')).toEqual(['apple']);
+      expect(activeText()).toBe('apple pie');
+      expect(painted('blok-find-match')).toEqual(['apple']);
+      expect(solidCaps()).toEqual(caps().slice(2));
+    });
+
+    it('a change to the text under a pass ends it', async () => {
+      const { wrapper, blocks } = await openWith([{ id: 'a', text: 'an apple' }, { id: 'b', text: 'apple pie' }], 'apple');
+
+      press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+      vi.advanceTimersByTime(32);
+      const input = blocks[1].holder.querySelector('[contenteditable]');
+
+      if (input !== null) {
+        input.textContent = 'apple tart';
+      }
+      await vi.advanceTimersByTimeAsync(120);
+
+      expect(sweepCaps()).toHaveLength(0);
+      expect(activeText()).toBe('apple tart');
+      expect(painted('blok-find-match-active')).toEqual(['apple']);
+    });
+
+    it('typing a new query starts no pass', async () => {
+      const { wrapper } = await openWith([{ id: 'a', text: 'an apple' }, { id: 'b', text: 'apple pie' }], 'apple');
+
+      typeQuery(wrapper, 'pie');
+
+      expect(sweepCaps()).toHaveLength(0);
+      expect(painted('blok-find-match-active')).toEqual(['pie']);
+      expect(solidCaps()).toHaveLength(2);
+    });
+
+    it('ends a pass when a scroller moves the text under it', async () => {
+      const { wrapper, redactor } = await openWith([{ id: 'a', text: 'an apple' }, { id: 'b', text: 'apple pie' }], 'apple');
+
+      press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+      vi.advanceTimersByTime(48);
+      redactor.dispatchEvent(new Event('scroll'));
+
+      expect(sweepCaps()).toHaveLength(0);
+      expect(painted('blok-find-match-active')).toEqual(['apple']);
+      expect(activeText()).toBe('apple pie');
+      expect(solidCaps()).toEqual(caps().slice(2));
+    });
+
+    it('draws no ends for a match in a block far below the window', async () => {
+      const harness = editor([{ id: 'a', text: 'apple' }, { id: 'b', text: 'apple' }]);
+
+      vi.spyOn(harness.blocks[1].holder, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 5000, 600, 24));
+      press(harness.redactor, { key: 'f', code: 'KeyF', ctrlKey: true });
+      await settle();
+      typeQuery(harness.wrapper, 'apple');
+
+      expect(caps()).toHaveLength(2);
+      expect(painted('blok-find-match').length + painted('blok-find-match-active').length).toBe(2);
+    });
+
+    it('draws no end where a scroller has cut the match off', async () => {
+      const harness = editor([{ id: 'a', text: 'an apple' }]);
+      const { holder } = harness.blocks[0];
+
+      // The scroller shows x 140 to 400: the match starts at 130, left of it.
+      holder.style.overflowX = 'auto';
+      vi.spyOn(holder, 'getBoundingClientRect').mockReturnValue(new DOMRect(140, 0, 260, 24));
+      press(harness.redactor, { key: 'f', code: 'KeyF', ctrlKey: true });
+      await settle();
+      typeQuery(harness.wrapper, 'apple');
+
+      expect(caps().map((cap) => cap.getAttribute('data-blok-find-cap'))).toEqual(['right']);
+    });
+
+    it('removes the strokes when the bar closes', async () => {
+      const { wrapper } = await openWith([{ id: 'a', text: 'an apple' }], 'apple');
+
+      press(searchInput(wrapper), { key: 'Escape', code: 'Escape' });
+
+      expect(caps().filter((cap) => cap.closest('[hidden]') === null)).toHaveLength(0);
+    });
+
+    it('removes its layer from the page when the editor is destroyed', async () => {
+      const { find } = await openWith([{ id: 'a', text: 'an apple' }], 'apple');
+
+      find.destroy();
+
+      expect(document.querySelector('[data-blok-testid="find-marks"]')).toBeNull();
+    });
   });
 
   describe('word hop', () => {
@@ -1438,7 +1663,8 @@ describe('Find module', () => {
       await Promise.resolve();
       vi.runAllTimers();
 
-      expect(painted('blok-find-match').length + painted('blok-find-match-active').length).toBe(2);
+      // Two matches, each with one stroke: not the six words "cat" the preview now shows.
+      expect(redactor.querySelectorAll('[data-blok-find-preview-mark]')).toHaveLength(2);
       expect(redactor.querySelectorAll(PREVIEW)).toHaveLength(1);
     });
 
@@ -1471,6 +1697,188 @@ describe('Find module', () => {
 
       expect(texts(preview, '[data-blok-find-preview-old]')).toEqual(['cat', 'cat']);
       expect(preview.textContent).toBe('cat and cat');
+    });
+
+    describe('new first', () => {
+      const MARK = '[data-blok-find-preview-mark]';
+      const CURRENT = '[data-blok-find-preview-current]';
+      const reducedMotion = (reduce: boolean): void => {
+        vi.stubGlobal('matchMedia', (query: string) => ({ matches: reduce && query.includes('reduce'), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+      };
+      const openReplacing = async (contents: Parameters<typeof createEditor>[0], query: string, replacement: string): Promise<Harness> => {
+        const harness = editor(contents);
+
+        press(harness.redactor, { key: 'f', code: 'KeyF', ctrlKey: true });
+        await settle();
+        typeQuery(harness.wrapper, query);
+        typeReplacement(replacement);
+
+        return harness;
+      };
+
+      beforeEach(() => {
+        reducedMotion(false);
+      });
+
+      it('puts the stroke on each new word, and the solid one on the current match\'s', async () => {
+        const { blocks } = await openReplacing([{ id: 'a', text: 'cat and cat' }], 'cat', 'dog');
+        const preview = previewOf(blocks[0].holder);
+
+        expect(texts(preview, MARK)).toEqual(['dog', 'dog']);
+        expect([...preview.querySelectorAll(MARK)].every((mark) => mark.hasAttribute('data-blok-find-preview-new'))).toBe(true);
+        expect([...preview.querySelectorAll(MARK)].map((mark) => mark.matches(CURRENT))).toEqual([true, false]);
+        expect(preview.querySelectorAll('[data-blok-find-preview-old][data-blok-find-preview-mark]')).toHaveLength(0);
+      });
+
+      it('paints no fill under a previewed match: the old word is only struck', async () => {
+        await openReplacing([{ id: 'a', text: 'cat and cat' }], 'cat', 'dog');
+
+        expect(painted('blok-find-match')).toEqual([]);
+        expect(painted('blok-find-match-active')).toEqual([]);
+      });
+
+      it('keeps the normal stroke on a match it cannot replace', async () => {
+        const harness = editor([{ id: 'a', text: 'cat one' }, { id: 'b', text: 'cat two' }]);
+
+        harness.blocks[1].holder.querySelector('[contenteditable]')?.setAttribute('contenteditable', 'false');
+        press(harness.redactor, { key: 'f', code: 'KeyF', ctrlKey: true });
+        await settle();
+        typeQuery(harness.wrapper, 'cat');
+        typeReplacement('dog');
+
+        expect(harness.blocks[1].holder.querySelector(PREVIEW)).toBeNull();
+        expect(painted('blok-find-match')).toEqual(['cat']);
+        expect(painted('blok-find-match-active')).toEqual([]);
+        expect(previewOf(harness.blocks[0].holder).querySelectorAll(`${MARK}${CURRENT}`)).toHaveLength(1);
+      });
+
+      it('moves the solid stroke to the new word of the match the reader steps to', async () => {
+        reducedMotion(true);
+        const { wrapper, blocks } = await openReplacing([{ id: 'a', text: 'cat and cat' }], 'cat', 'dog');
+
+        press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+
+        const marks = [...previewOf(blocks[0].holder).querySelectorAll(MARK)];
+
+        expect(marks.map((mark) => mark.matches(CURRENT))).toEqual([false, true]);
+        expect(marks.some((mark) => mark.hasAttribute('data-blok-find-preview-arrive') || mark.hasAttribute('data-blok-find-preview-leave'))).toBe(false);
+      });
+
+      it('stepping forward, draws the stroke on the new word from its left and pulls it off the old one to its right', async () => {
+        const { wrapper, blocks } = await openReplacing([{ id: 'a', text: 'cat and cat' }], 'cat', 'dog');
+
+        press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+
+        const [left, arrived] = [...previewOf(blocks[0].holder).querySelectorAll(MARK)];
+
+        expect(arrived.hasAttribute('data-blok-find-preview-arrive')).toBe(true);
+        expect(arrived.getAttribute('data-blok-find-preview-anchor')).toBe('left');
+        expect(left.hasAttribute('data-blok-find-preview-leave')).toBe(true);
+        expect(left.getAttribute('data-blok-find-preview-anchor')).toBe('right');
+        expect(left.matches(CURRENT)).toBe(false);
+      });
+
+      it('stepping back, the stroke comes in from the right and leaves to the left', async () => {
+        const { wrapper, blocks } = await openReplacing([{ id: 'a', text: 'cat and cat and cat' }], 'cat', 'dog');
+
+        press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+        press(searchInput(wrapper), { key: 'Enter', code: 'Enter', shiftKey: true });
+
+        const [arrived, left, other] = [...previewOf(blocks[0].holder).querySelectorAll(MARK)];
+
+        expect(arrived.matches(CURRENT)).toBe(true);
+        expect(arrived.getAttribute('data-blok-find-preview-anchor')).toBe('right');
+        expect(left.hasAttribute('data-blok-find-preview-leave')).toBe(true);
+        expect(left.getAttribute('data-blok-find-preview-anchor')).toBe('left');
+        expect(other.getAttributeNames().filter((name) => /arrive|leave|anchor|current/.test(name))).toEqual([]);
+      });
+
+      it('drops the move marks when the move has played', async () => {
+        const { wrapper, blocks } = await openReplacing([{ id: 'a', text: 'cat and cat' }], 'cat', 'dog');
+
+        press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+
+        const [left, arrived] = [...previewOf(blocks[0].holder).querySelectorAll(MARK)];
+
+        left.dispatchEvent(new Event('animationend'));
+        arrived.dispatchEvent(new Event('animationend'));
+
+        expect(left.getAttributeNames().filter((name) => /arrive|leave|anchor/.test(name))).toEqual([]);
+        expect(arrived.getAttributeNames().filter((name) => /arrive|leave|anchor/.test(name))).toEqual([]);
+        expect(arrived.matches(CURRENT)).toBe(true);
+      });
+
+      it('lets the move play on when the page changes elsewhere', async () => {
+        const { wrapper, redactor, blocks } = await openReplacing([{ id: 'a', text: 'cat and cat' }], 'cat', 'dog');
+
+        press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+
+        const before = [...previewOf(blocks[0].holder).querySelectorAll(MARK)];
+
+        redactor.appendChild(document.createElement('p'));
+        await Promise.resolve();
+        vi.runAllTimers();
+
+        const after = [...previewOf(blocks[0].holder).querySelectorAll(MARK)];
+
+        expect(after[1]).toBe(before[1]);
+        expect(after[1].hasAttribute('data-blok-find-preview-arrive')).toBe(true);
+        expect(after[0].hasAttribute('data-blok-find-preview-leave')).toBe(true);
+        expect(after.map((mark) => mark.matches(CURRENT))).toEqual([false, true]);
+      });
+
+      it('rebuilds a block\'s preview when its text changed under it', async () => {
+        const { redactor, blocks } = await openReplacing([{ id: 'a', text: 'cat and cat' }], 'cat', 'dog');
+        const input = blocks[0].holder.querySelector('[contenteditable]');
+
+        input?.append(' and cat');
+        await Promise.resolve();
+        vi.runAllTimers();
+
+        expect(texts(previewOf(blocks[0].holder), MARK)).toEqual(['dog', 'dog', 'dog']);
+        expect(redactor.querySelectorAll(PREVIEW)).toHaveLength(1);
+      });
+
+      it('stays on a previewed match when the page changes elsewhere', async () => {
+        // As the stylesheet does: the real text under a preview is not rendered.
+        Object.defineProperty(Element.prototype, 'checkVisibility', {
+          configurable: true,
+          value(this: Element): boolean {
+            return this.closest('[data-blok-find-preview]') === null || this.closest('[data-blok-find-preview-clone]') !== null;
+          },
+        });
+
+        try {
+          reducedMotion(true);
+          const { wrapper, redactor, blocks } = editor([{ id: 'a', text: 'cat and cat' }, { id: 'b', text: 'cat fixed' }]);
+
+          blocks[1].holder.querySelector('[contenteditable]')?.setAttribute('contenteditable', 'false');
+          press(redactor, { key: 'f', code: 'KeyF', ctrlKey: true });
+          await settle();
+          typeQuery(wrapper, 'cat');
+          typeReplacement('dog');
+          press(searchInput(wrapper), { key: 'Enter', code: 'Enter' });
+          redactor.appendChild(document.createElement('p'));
+          await Promise.resolve();
+          vi.runAllTimers();
+
+          const marks = [...previewOf(blocks[0].holder).querySelectorAll(MARK)];
+
+          expect(marks.map((mark) => mark.matches(CURRENT))).toEqual([false, true]);
+        } finally {
+          Reflect.deleteProperty(Element.prototype, 'checkVisibility');
+        }
+      });
+
+      it('with nothing to put in its place, keeps the stroke on the struck word', async () => {
+        const { blocks } = await openReplacing([{ id: 'a', text: 'cat and cat' }], 'cat', '');
+        const preview = previewOf(blocks[0].holder);
+
+        expect(texts(preview, MARK)).toEqual(['cat', 'cat']);
+        expect([...preview.querySelectorAll(MARK)].every((mark) => mark.hasAttribute('data-blok-find-preview-old'))).toBe(true);
+        expect([...preview.querySelectorAll(MARK)].map((mark) => mark.matches(CURRENT))).toEqual([true, false]);
+        expect(preview.querySelectorAll('[data-blok-find-preview-new]')).toHaveLength(0);
+      });
     });
 
     it.each([

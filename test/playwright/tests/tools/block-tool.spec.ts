@@ -168,8 +168,10 @@ const createApiStub = (): API => ({
   theme: {} as API['theme'],
   viewState: {} as API['viewState'],
   agent: {
+    selection: () => ({ text: '', blockIds: [], stateVector: [] }),
     tools: () => Promise.resolve([]),
     guidance: () => Promise.resolve(''),
+    mcpConfig: () => Promise.resolve({ manifest: { formatVersion: 1, blocks: [] }, overrides: {}, warnings: [] }),
     begin: () => {
       throw new Error('Agent turns are not used by this fixture.');
     },
@@ -448,7 +450,8 @@ test.describe('blockToolAdapter', () => {
        * Block tool without sanitize settings for verifying fallback behaviour.
        */
       class WithoutSanitize extends (baseOptions.constructable) {
-        public static override sanitize?: SanitizerConfig;
+        // Needs the initializer: a bare declaration emits nothing and inherits the base's sanitize.
+        public static override sanitize?: SanitizerConfig = undefined;
       }
 
       const options = createBlockToolOptions({

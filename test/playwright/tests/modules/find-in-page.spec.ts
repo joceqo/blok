@@ -68,8 +68,38 @@ const pickOption = async (page: Page, name: 'Match case' | 'Match whole word'): 
   await page.getByRole('menuitemcheckbox', { name }).click();
 };
 
-const readHighlights = (page: Page): Promise<{ matches: string[] | null; active: string[] | null; activeBlockId: string | null }> =>
-  page.evaluate(() => {
+/**
+ * How far the current match's drawn round ends sit from its fill, in px: the worst side.
+ * The ends snap to whole device pixels, as the fill's paint does, so up to half a pixel is right.
+ */
+const strokeOffset = (page: Page): Promise<number> => page.evaluate(() => {
+  const [range] = [...CSS.highlights.get('blok-find-match-active') ?? []];
+  const solid = (side: string): DOMRect | undefined => document
+    .querySelector(`[data-blok-testid="find-cap"][data-blok-find-cap-solid][data-blok-find-cap="${side}"]`)
+    ?.getBoundingClientRect();
+  const [start, end] = [solid('left'), solid('right')];
+
+  if (!(range instanceof Range) || start === undefined || end === undefined) {
+    return Number.POSITIVE_INFINITY;
+  }
+
+  const fill = range.getBoundingClientRect();
+
+  // An end reaches 2px past the fill; the rest of its box lies over the fill.
+  return Math.max(
+    Math.abs(start.left + 2 - fill.left),
+    Math.abs(end.right - 2 - fill.right),
+    Math.abs(start.top - fill.top),
+    Math.abs(start.bottom - fill.bottom)
+  );
+});
+
+/** The painted matches, once a stroke on its way between two of them has landed. */
+const readHighlights = async (page: Page): Promise<{ matches: string[] | null; active: string[] | null; activeBlockId: string | null }> => {
+  // Mid-pass the old match still holds part of the solid stroke.
+  await expect(page.getByTestId('find-cap-sweep')).toHaveCount(0);
+
+  return page.evaluate(() => {
     const texts = (name: string): string[] | null => {
       const highlight = CSS.highlights.get(name);
 
@@ -86,6 +116,7 @@ const readHighlights = (page: Page): Promise<{ matches: string[] | null; active:
       activeBlockId: element?.closest('[data-blok-id]')?.getAttribute('data-blok-id') ?? null,
     };
   });
+};
 
 /** Records whether the next F keydown ended up default-prevented, after every listener ran. */
 const recordNextFKeydown = async (page: Page): Promise<void> => {
@@ -383,7 +414,7 @@ test.describe('find in page', () => {
       await expect(page.getByTestId('find-counter')).toHaveText('2 of 2');
     });
 
-    test('Mod+F on a selection never flashes "No results" before the matches show', async ({ page }) => {
+    test('Mod+F on a selection never flashes "Not found" before the matches show', async ({ page }) => {
       await createEditor(page, paragraphs('foo one', 'foo two'));
       await page.evaluate(() => {
         window.__flashedNoResults = false;
@@ -434,7 +465,7 @@ test.describe('find in page', () => {
       await expect(page.getByTestId('find-replace-toggle')).toHaveAttribute('aria-expanded', 'true');
     });
 
-    test('the chevron toggles the replace row', async ({ page }) => {
+    test('the Replace button opens the replace row and puts the caret in its field', async ({ page }) => {
       await createEditor(page, paragraphs('alpha'));
       await focusParagraph(page, 'alpha');
       await page.keyboard.press(FIND_KEY);
@@ -444,6 +475,26 @@ test.describe('find in page', () => {
 
       await expect(page.getByTestId('find-replace-row')).toBeVisible();
       await expect(page.getByTestId('find-replace-toggle')).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByTestId('find-replace-input')).toBeFocused();
+
+      await page.getByTestId('find-replace-toggle').click();
+
+      await expect(page.getByTestId('find-replace-row')).toBeHidden();
+      await expect(page.getByTestId('find-input')).toBeFocused();
+    });
+
+    test('the Replace button sits between the arrows and the close', async ({ page }) => {
+      await createEditor(page, paragraphs('alpha'));
+      await focusParagraph(page, 'alpha');
+      await page.keyboard.press(FIND_KEY);
+      await page.waitForFunction(() =>
+        document.getAnimations().every((animation) => animation.playState !== 'running'));
+
+      const lefts = await Promise.all(['find-field', 'find-options', 'find-previous', 'find-next', 'find-replace-toggle', 'find-close']
+        .map(async (testId) => (await page.getByTestId(testId).boundingBox())?.x ?? NaN));
+
+      expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
+      expect(new Set(lefts).size).toBe(lefts.length);
     });
 
     test('the replace row lines up under the find row', async ({ page }) => {
@@ -465,17 +516,26 @@ test.describe('find in page', () => {
 
         return { left: rect.x, right: rect.x + rect.width, top: rect.y, bottom: rect.y + rect.height };
       };
-      const findField = await box('find-field');
-      const replaceField = await box('find-replace-field');
+      const bar = await box('find-bar');
+      const findInput = await box('find-input');
+      const replaceInput = await box('find-replace-input');
       const close = await box('find-close');
-      const replaceMenu = await box('find-replace-menu');
+      const replaceAll = await box('find-replace-all');
       const replace = await box('find-replace');
-      const options = await box('find-options');
+      const line = await page.locator('[data-blok-find-rule]').boundingBox();
 
-      expect(replaceField.left).toBeCloseTo(findField.left, 0);
-      expect(replaceField.right).toBeCloseTo(findField.right, 0);
-      expect(replaceMenu.right).toBeCloseTo(close.right, 0);
-      expect(replace.left).toBeCloseTo(options.left, 0);
+      // The defect first: the two texts start on one edge, 12px from the card.
+      expect(replaceInput.left).toBeCloseTo(findInput.left, 0);
+      expect(findInput.left - bar.left).toBeCloseTo(12, 0);
+      expect(replace.right).toBeCloseTo(close.right, 0);
+      expect(replaceAll.right).toBeLessThan(replace.left);
+      expect(replaceAll.top).toBeCloseTo(replace.top, 0);
+      expect(bar.bottom - replace.bottom).toBeCloseTo(4, 0);
+      // The line runs from edge to edge of the card, between the two fields.
+      expect(line?.x).toBeCloseTo(bar.left, 0);
+      expect(line?.width).toBeCloseTo(bar.right - bar.left, 0);
+      expect(line?.y ?? 0).toBeGreaterThan(findInput.bottom);
+      expect(line?.y ?? Infinity).toBeLessThan(replaceInput.top);
     });
 
     test('opening the replace row moves nothing in the find row', async ({ page }) => {
@@ -511,7 +571,7 @@ test.describe('find in page', () => {
       expect(await edge('find-options', 'left')).toBeCloseTo(closedOptions, 0);
       expect(await edge('find-field', 'right')).toBeCloseTo(closedField, 0);
       expect(await fieldToOptions()).toBeCloseTo(closedGap, 0);
-      expect(await edge('find-close', 'right')).toBeCloseTo(await edge('find-replace-menu', 'right'), 0);
+      expect(await edge('find-close', 'right')).toBeCloseTo(await edge('find-replace', 'right'), 0);
     });
   });
 
@@ -547,14 +607,24 @@ test.describe('find in page', () => {
       expect((await readHighlights(page)).activeBlockId).toBe('find-p2');
     });
 
-    test('the counter says "No results" when nothing matches', async ({ page }) => {
+    test('the counter says "Not found" when nothing matches', async ({ page }) => {
       await createEditor(page, paragraphs('foo one'));
       await focusParagraph(page, 'foo one');
 
       await openFind(page, 'zzz');
 
-      await expect(page.getByTestId('find-counter')).toHaveText('No results');
-      await expect(page.getByTestId('find-next')).toBeDisabled();
+      await expect(page.getByTestId('find-counter')).toHaveText('Not found');
+      await expect(page.getByTestId('find-close')).toBeVisible();
+
+      for (const id of ['find-options', 'find-previous', 'find-next', 'find-replace-toggle']) {
+        await expect(page.getByTestId(id)).toBeHidden();
+      }
+
+      await page.getByTestId('find-input').fill('foo');
+
+      for (const id of ['find-options', 'find-previous', 'find-next', 'find-replace-toggle']) {
+        await expect(page.getByTestId(id)).toBeVisible();
+      }
     });
 
     test('matches are painted with the Custom Highlight API, the active one apart', async ({ page }) => {
@@ -603,45 +673,23 @@ test.describe('find in page', () => {
       expect((await readHighlights(page)).activeBlockId).toBe('find-p0');
     });
 
-    test('the ring lands on the new match at once and hugs its fill', async ({ page }) => {
+    test('the solid stroke passes to the new match and its round ends hug the fill', async ({ page }) => {
       await createEditor(page, paragraphs('foo one', 'a long line before foo two', 'foo three'));
       await focusParagraph(page, 'foo one');
       await openFind(page, 'foo');
       await expect(page.getByTestId('find-counter')).toHaveText('1 of 3');
+      await expect.poll(() => strokeOffset(page)).toBeLessThanOrEqual(0.5);
 
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('find-counter')).toHaveText('2 of 3');
 
-      // A ring that glides would sit over unrelated text while the fill has already moved.
-      const travelling = await page.getByTestId('find-lens-box').evaluate((box) =>
-        box.getAnimations().filter((animation) => animation instanceof CSSTransition).length
-      );
-
-      expect(travelling).toBe(0);
-
-      const offset = await page.getByTestId('find-lens-box').evaluate(async (box) => {
-        await Promise.all(box.getAnimations().map((animation) => animation.finished));
-
-        const active = CSS.highlights.get('blok-find-match-active');
-        const [range] = active === undefined ? [] : [...active];
-
-        if (!(range instanceof Range)) {
-          return null;
-        }
-
-        const ring = box.getBoundingClientRect();
-        const fill = range.getBoundingClientRect();
-
-        return Math.max(
-          Math.abs(ring.left - fill.left),
-          Math.abs(ring.top - fill.top),
-          Math.abs(ring.right - fill.right),
-          Math.abs(ring.bottom - fill.bottom)
-        );
-      });
-
-      expect(offset).not.toBeNull();
-      expect(offset).toBeLessThan(0.5);
+      // The pass lasts 220ms. Then the moving ends are gone and the resting ones are on the new match.
+      await expect(page.getByTestId('find-cap-sweep')).toHaveCount(0);
+      expect((await readHighlights(page)).activeBlockId).toBe('find-p1');
+      await expect.poll(() => strokeOffset(page)).toBeLessThanOrEqual(0.5);
+      // Two solid ends: the current match's. The other two matches keep four soft ones.
+      await expect(page.locator('[data-blok-testid="find-cap"][data-blok-find-cap-solid]')).toHaveCount(2);
+      await expect(page.getByTestId('find-cap')).toHaveCount(6);
     });
 
     test('Enter wraps from the last match to the first', async ({ page }) => {
@@ -737,26 +785,27 @@ test.describe('find in page', () => {
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('find-counter')).toHaveText('2 of 2');
 
-      await expect.poll(() => page.getByTestId('find-lens-box').evaluate((box) => {
+      await expect.poll(() => page.evaluate(() => {
         const [range] = [...CSS.highlights.get('blok-find-match-active') ?? []];
         const area = range instanceof Range ? range.startContainer.parentElement?.closest('[data-blok-table-scroll]')?.getBoundingClientRect() : undefined;
         const fill = range instanceof Range ? range.getBoundingClientRect() : null;
-        const ring = box.getBoundingClientRect();
 
-        return fill !== null && area !== undefined
-          && fill.left >= area.left && fill.right <= area.right
-          && Math.abs(ring.left - fill.left) <= 1.5;
+        return fill !== null && area !== undefined && fill.left >= area.left && fill.right <= area.right;
       })).toBe(true);
+      await expect.poll(() => strokeOffset(page)).toBeLessThanOrEqual(0.5);
     });
 
-    // The browser scrolls the page off the main thread; a lens moved by a scroll listener trails the text.
-    test('the lens scrolls with the page itself, before any scroll handler runs', async ({ page }) => {
+    // The browser scrolls the page off the main thread; strokes moved by a scroll listener would trail the text.
+    test('the strokes scroll with the page itself, before any scroll handler runs', async ({ page }) => {
       await createEditor(page, paragraphs(...Array.from({ length: 40 }, (_, i) => (i === 20 ? 'the needle line' : `filler line ${i}`))));
       await focusParagraph(page, 'filler line 0');
       await openFind(page, 'needle');
-      await expect(page.getByTestId('find-lens-box')).toBeInViewport();
 
-      const offset = await page.getByTestId('find-lens-box').evaluate((box) => {
+      const cap = page.locator('[data-blok-testid="find-cap"][data-blok-find-cap-solid]').first();
+
+      await expect(cap).toBeInViewport();
+
+      const offset = await cap.evaluate((box) => {
         const [range] = [...CSS.highlights.get('blok-find-match-active') ?? []];
 
         if (!(range instanceof Range)) {
@@ -768,10 +817,10 @@ test.describe('find in page', () => {
       });
 
       expect(offset).not.toBeNull();
-      expect(offset).toBeLessThanOrEqual(1.5);
+      expect(offset).toBeLessThanOrEqual(0.5);
     });
 
-    test('stepping into a closed tab puts the lens on the match once the tab has animated in', async ({ page }) => {
+    test('stepping into a closed tab puts the strokes on the match once the tab has animated in', async ({ page }) => {
       await createEditor(page, [
         { id: 'tabs1', type: 'tabs', data: {}, content: ['t1', 't2'] },
         { id: 't1', type: 'tab', data: { title: 'Alpha' }, parent: 'tabs1', content: ['p1'] },
@@ -788,24 +837,10 @@ test.describe('find in page', () => {
       await expect.poll(() => page.evaluate(() => document.getAnimations().filter((animation) => {
         const target = (animation.effect as KeyframeEffect | null)?.target;
 
-        return target instanceof Element && target.closest('[data-blok-testid="find-lens"]') === null && animation.playState === 'running';
+        return target instanceof Element && target.closest('[data-blok-testid="find-marks"]') === null && animation.playState === 'running';
       }).length)).toBe(0);
 
-      const offset = await page.getByTestId('find-lens-box').evaluate((box) => {
-        const [range] = [...CSS.highlights.get('blok-find-match-active') ?? []];
-
-        if (!(range instanceof Range)) {
-          return null;
-        }
-
-        const ring = box.getBoundingClientRect();
-        const fill = range.getBoundingClientRect();
-
-        return Math.max(Math.abs(ring.top - fill.top), Math.abs(ring.bottom - fill.bottom), Math.abs(ring.left - fill.left));
-      });
-
-      expect(offset).not.toBeNull();
-      expect(offset).toBeLessThanOrEqual(1.5);
+      await expect.poll(() => strokeOffset(page)).toBeLessThanOrEqual(0.5);
     });
 
     test('a click back in the content closes the bar and edits where it landed', async ({ page }) => {
@@ -898,7 +933,7 @@ test.describe('find in page', () => {
       await createEditor(page, paragraphs('alpha', 'beta'));
       await focusParagraph(page, 'beta');
       await openFind(page, 'zzz');
-      await expect(page.getByTestId('find-counter')).toHaveText('No results');
+      await expect(page.getByTestId('find-counter')).toHaveText('Not found');
 
       await page.keyboard.press('Escape');
 
@@ -983,6 +1018,7 @@ test.describe('find in page', () => {
 
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('find-counter')).toHaveText('3 of 3');
+      await expect(page.getByTestId('find-cap-sweep')).toHaveCount(0);
       expect(await page.evaluate(() => {
         const active = CSS.highlights.get('blok-find-match-active');
         const [range] = active === undefined ? [] : [...active];
@@ -992,6 +1028,7 @@ test.describe('find in page', () => {
 
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('find-counter')).toHaveText('1 of 3');
+      await expect(page.getByTestId('find-cap-sweep')).toHaveCount(0);
       expect(await page.evaluate(() => {
         const active = CSS.highlights.get('blok-find-match-active');
         const [range] = active === undefined ? [] : [...active];
@@ -1122,7 +1159,7 @@ test.describe('find in page', () => {
         host.textContent = 'other words outside';
       });
 
-      await expect(page.getByTestId('find-counter')).toHaveText('No results');
+      await expect(page.getByTestId('find-counter')).toHaveText('Not found');
     });
 
     test('reveals a collapsed match in another editor', async ({ page }) => {
@@ -1174,8 +1211,7 @@ test.describe('find in page', () => {
       await expect(page.getByTestId('find-counter')).toHaveText('1 of 2');
       await page.getByTestId('find-replace-input').fill('changed');
 
-      await page.getByTestId('find-replace-menu').click();
-      await page.getByRole('menuitem', { name: /Replace all/ }).click();
+      await page.getByTestId('find-replace-all').click();
 
       await expect.poll(() => savedTexts(page)).toEqual(['changed in editor']);
       await expect(page.getByTestId('host-editable')).toHaveText('amberneedle outside');
@@ -1276,25 +1312,16 @@ test.describe('find in page', () => {
       await openFind(page, 'scrollneedle');
       await expect(page.getByTestId('find-counter')).toHaveText('1 of 1');
 
-      const ringOffset = (): Promise<number> => page.getByTestId('find-lens-box').evaluate((box) => {
-        const active = CSS.highlights.get('blok-find-match-active');
-        const [range] = active === undefined ? [] : [...active];
+      const ringOffset = (): Promise<number> => strokeOffset(page);
 
-        if (!(range instanceof Range)) {
-          return Number.POSITIVE_INFINITY;
-        }
-
-        return Math.abs(box.getBoundingClientRect().top - range.getBoundingClientRect().top);
-      });
-
-      await expect.poll(ringOffset).toBeLessThan(0.5);
+      await expect.poll(ringOffset).toBeLessThanOrEqual(0.5);
       await page.getByTestId('host-scroller').evaluate((element) => {
         const scroller = element;
 
         scroller.scrollTop += 40;
       });
       await expect.poll(() => page.getByTestId('host-scroller').evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-      await expect.poll(ringOffset).toBeLessThan(0.5);
+      await expect.poll(ringOffset).toBeLessThanOrEqual(0.5);
 
       const previousScrollY = await page.evaluate(() => window.scrollY);
 
@@ -1302,10 +1329,10 @@ test.describe('find in page', () => {
         window.scrollBy({ top: 50, behavior: 'instant' });
       });
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(previousScrollY);
-      await expect.poll(ringOffset).toBeLessThan(0.5);
+      await expect.poll(ringOffset).toBeLessThanOrEqual(0.5);
     });
 
-    test('keeps the active ring aligned when the host transforms the body', async ({ page }) => {
+    test('keeps the round ends aligned when the host transforms the body', async ({ page }) => {
       await createEditor(page, paragraphs('other words'));
       await focusParagraph(page, 'other words');
       await page.evaluate(() => {
@@ -1319,14 +1346,7 @@ test.describe('find in page', () => {
       try {
         await openFind(page, 'transformneedle');
         await expect(page.getByTestId('find-counter')).toHaveText('1 of 1');
-        await expect.poll(() => page.getByTestId('find-lens-box').evaluate((box) => {
-          const active = CSS.highlights.get('blok-find-match-active');
-          const [range] = active === undefined ? [] : [...active];
-
-          return range instanceof Range
-            ? Math.abs(box.getBoundingClientRect().left - range.getBoundingClientRect().left)
-            : Number.POSITIVE_INFINITY;
-        })).toBeLessThan(0.5);
+        await expect.poll(() => strokeOffset(page)).toBeLessThanOrEqual(0.5);
       } finally {
         await page.evaluate(() => {
           document.body.style.transform = '';
@@ -1354,21 +1374,25 @@ test.describe('find in page', () => {
       expect(fill).not.toBe('rgba(0, 0, 0, 0)');
     });
 
-    test('keeps the active ring color in sync with the editor theme', async ({ page }) => {
+    test('keeps the round ends in the editor theme\'s match colours', async ({ page }) => {
       await createEditor(page, paragraphs('themenoodle one', 'themenoodle two'));
       await focusParagraph(page, 'themenoodle one');
       await openFind(page, 'themenoodle');
       await expect(page.getByTestId('find-counter')).toHaveText('1 of 2');
 
       await page.getByTestId('blok-editor').evaluate((element) => {
-        (element as HTMLElement).style.setProperty('--blok-find-lens-ring', 'rgb(12, 34, 56)');
+        (element as HTMLElement).style.setProperty('--blok-find-match-active-bg', 'rgb(12, 34, 56)');
+        (element as HTMLElement).style.setProperty('--blok-find-match-bg', 'rgb(65, 43, 21)');
       });
       await page.keyboard.press('Enter');
+      await expect(page.getByTestId('find-cap-sweep')).toHaveCount(0);
 
-      await expect(page.getByTestId('find-lens-box')).toHaveCSS('box-shadow', /rgb\(12, 34, 56\)/);
+      // The ends live outside the editor, so they must be handed its colours.
+      await expect(page.locator('[data-blok-testid="find-cap"][data-blok-find-cap-solid]').first()).toHaveCSS('background-color', 'rgb(12, 34, 56)');
+      await expect(page.locator('[data-blok-testid="find-cap"]:not([data-blok-find-cap-solid])').first()).toHaveCSS('background-color', 'rgb(65, 43, 21)');
     });
 
-    test('shows the active ring outside a clipped editor', async ({ page }) => {
+    test('shows the round ends outside a clipped editor', async ({ page }) => {
       await createEditor(page, paragraphs('other words'));
       await page.getByTestId('blok').evaluate((element) => {
         const holder = element;
@@ -1387,28 +1411,8 @@ test.describe('find in page', () => {
       await openFind(page, 'indigoneedle');
       await expect(page.getByTestId('find-counter')).toHaveText('1 of 1');
 
-      await expect(page.getByTestId('find-lens-box')).toBeInViewport();
-      const offset = await page.getByTestId('find-lens-box').evaluate((box) => {
-        const active = CSS.highlights.get('blok-find-match-active');
-        const [range] = active === undefined ? [] : [...active];
-
-        if (!(range instanceof Range)) {
-          return null;
-        }
-
-        const ring = box.getBoundingClientRect();
-        const fill = range.getBoundingClientRect();
-
-        return Math.max(
-          Math.abs(ring.left - fill.left),
-          Math.abs(ring.top - fill.top),
-          Math.abs(ring.right - fill.right),
-          Math.abs(ring.bottom - fill.bottom)
-        );
-      });
-
-      expect(offset).not.toBeNull();
-      expect(offset).toBeLessThan(0.5);
+      await expect(page.locator('[data-blok-testid="find-cap"][data-blok-find-cap-solid]').first()).toBeInViewport();
+      await expect.poll(() => strokeOffset(page)).toBeLessThanOrEqual(0.5);
     });
   });
 
@@ -1495,33 +1499,41 @@ test.describe('find in page', () => {
       await openFind(page, 'apple');
       await pickOption(page, 'Match case');
 
-      const check = (name: string) => page.getByRole('menuitemcheckbox', { name }).getByTestId('popover-item-icon');
+      const check = (name: string) => page.getByRole('menuitemcheckbox', { name }).getByTestId('popover-item-trailing-icon');
 
       await expect(check('Match case')).toBeVisible();
       await expect(check('Match whole word')).toBeHidden();
     });
 
-    // The check has its own column, so the shortcut ends the row instead of floating before an empty slot.
-    test('puts the check before the label and the shortcut at the end of the row', async ({ page }) => {
+    // An empty check column would push every label 28px in from the edge.
+    test('starts each row with its label, and ends a checked row with the check', async ({ page }) => {
       await createEditor(page, paragraphs('Apple apple APPLE'));
       await focusParagraph(page, 'Apple apple APPLE');
       await openFind(page, 'apple');
       await pickOption(page, 'Match case');
 
-      const row = page.getByRole('menuitemcheckbox', { name: 'Match case' });
-      const [rowBox, checkBox, titleBox, shortcutBox] = await Promise.all([
-        row.boundingBox(),
-        row.getByTestId('popover-item-icon').boundingBox(),
-        row.getByTestId('popover-item-title').boundingBox(),
-        row.getByTestId('popover-item-secondary-title').boundingBox(),
+      const on = page.getByRole('menuitemcheckbox', { name: 'Match case' });
+      const off = page.getByRole('menuitemcheckbox', { name: 'Match whole word' });
+      const [rowBox, checkBox, titleBox, shortcutBox, offBox, offTitleBox, offShortcutBox] = await Promise.all([
+        on.boundingBox(),
+        on.getByTestId('popover-item-trailing-icon').boundingBox(),
+        on.getByTestId('popover-item-title').boundingBox(),
+        on.getByTestId('popover-item-secondary-title').boundingBox(),
+        off.boundingBox(),
+        off.getByTestId('popover-item-title').boundingBox(),
+        off.getByTestId('popover-item-secondary-title').boundingBox(),
       ]);
 
-      if (rowBox === null || checkBox === null || titleBox === null || shortcutBox === null) {
+      if (rowBox === null || checkBox === null || titleBox === null || shortcutBox === null || offBox === null || offTitleBox === null || offShortcutBox === null) {
         throw new Error('menu row parts missing');
       }
 
-      expect(checkBox.x + checkBox.width).toBeLessThanOrEqual(titleBox.x);
-      expect(rowBox.x + rowBox.width - (shortcutBox.x + shortcutBox.width)).toBeLessThanOrEqual(16);
+      // 8px inside the plate, which sits 4px inside the card: the label starts on 12.
+      expect(titleBox.x - rowBox.x).toBe(8);
+      expect(offTitleBox.x - offBox.x).toBe(8);
+      expect(rowBox.x + rowBox.width - (checkBox.x + checkBox.width)).toBe(8);
+      expect(shortcutBox.x + shortcutBox.width).toBeLessThanOrEqual(checkBox.x);
+      expect(offBox.x + offBox.width - (offShortcutBox.x + offShortcutBox.width)).toBe(8);
     });
 
     test('matching ignores accents', async ({ page }) => {
@@ -1608,9 +1620,9 @@ test.describe('find in page', () => {
       await page.keyboard.press(REPLACE_KEY);
       await page.getByTestId('find-input').fill('hostneedle');
       await expect(page.getByTestId('find-counter')).toHaveText('1 of 1');
-      await expect(page.getByTestId('find-replace-menu')).toBeDisabled();
+      await expect(page.getByTestId('find-replace-all')).toBeDisabled();
 
-      await page.getByTestId('find-replace-menu').hover();
+      await page.getByTestId('find-replace-all').hover();
 
       await expect(page.getByRole('tooltip')).toContainText('None of the matches can be edited');
     });
@@ -1639,7 +1651,7 @@ test.describe('find in page', () => {
       await page.getByTestId('find-replace-input').press('ControlOrMeta+Enter');
 
       await expect.poll(() => savedTexts(page)).toEqual(['bar one', 'two bar', 'bar three bar']);
-      await expect(page.getByTestId('find-counter')).toHaveText('No results');
+      await expect(page.getByTestId('find-counter')).toHaveText('Not found');
     });
 
     test('Replace all is one undo step', async ({ page }) => {
@@ -1670,8 +1682,7 @@ test.describe('find in page', () => {
       await page.getByTestId('find-input').fill('foo');
       await expect(page.getByTestId('find-counter')).toHaveText('1 of 2');
       await page.getByTestId('find-replace-input').fill('bar');
-      await page.getByTestId('find-replace-menu').click();
-      await page.getByRole('menuitem', { name: /Replace all/ }).click();
+      await page.getByTestId('find-replace-all').click();
       await expect.poll(() => savedTexts(page)).toEqual(['bar one', 'two bar']);
 
       await page.keyboard.press('Escape');
@@ -1752,6 +1763,46 @@ test.describe('find in page', () => {
       await expect(page.locator(`${PREVIEW} [data-blok-find-preview-old]`).first()).toHaveCSS('text-decoration-line', 'line-through');
       await expect(page.getByText('foo one', { exact: true })).toBeHidden();
       await expect(page.getByTestId('find-counter')).toHaveText('1 of 2');
+    });
+
+    test('the stroke is on the new word, solid on the current match\'s, and steps with the reader', async ({ page }) => {
+      await createEditor(page, paragraphs('foo one', 'two foo'));
+      await focusParagraph(page, 'foo one');
+      await typeReplacement(page, 'foo', 'bar');
+
+      const added = page.locator(`${PREVIEW} [data-blok-find-preview-new]`);
+      const old = page.locator(`${PREVIEW} [data-blok-find-preview-old]`);
+      const look = (index: number): Promise<{ soft: string; solid: string; ink: string; gap: number; corner: string }> =>
+        added.nth(index).evaluate((word) => {
+          const style = getComputedStyle(word);
+          const struck = word.previousElementSibling;
+
+          return {
+            soft: style.backgroundColor,
+            solid: style.backgroundSize,
+            ink: style.color,
+            gap: struck === null ? -1 : word.getBoundingClientRect().left - struck.getBoundingClientRect().right,
+            corner: style.borderRadius,
+          };
+        });
+
+      await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
+
+      // The old word has no fill of its own, and no ::highlight() under it.
+      await expect(old.first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+      expect(await page.evaluate(() => [...CSS.highlights.keys()].filter((name) => name.startsWith('blok-find')).reduce((count, name) => count + (CSS.highlights.get(name)?.size ?? 0), 0))).toBe(0);
+      await expect(page.getByTestId('find-cap')).toHaveCount(0);
+
+      expect(await look(0)).toEqual({ soft: 'rgba(255, 212, 0, 0.42)', solid: '100% 100%', ink: 'rgb(31, 26, 0)', gap: 3, corner: '4px' });
+      expect(await look(1)).toMatchObject({ soft: 'rgba(255, 212, 0, 0.42)', solid: '0px 0px', gap: 3 });
+
+      await page.getByTestId('find-input').press('Enter');
+      await expect(added.nth(1)).toHaveAttribute('data-blok-find-preview-current', '');
+      await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
+
+      expect((await look(1)).solid).toBe('100% 100%');
+      expect((await look(0)).solid).toBe('0px 0px');
+      await expect(page.getByTestId('find-counter')).toHaveText('2 of 2');
     });
 
     test('previews replacements only in the editor that opened the bar', async ({ page }) => {
@@ -2072,7 +2123,7 @@ test.describe('find in page', () => {
           skin.pause();
           skin.currentTime = 0;
           const style = getComputedStyle(dock, '::before');
-          const read = { dir: dock.getAttribute('dir'), left: style.left, width: style.width, barWidth: bar.offsetWidth };
+          const read = { dir: dock.getAttribute('dir'), left: style.left, width: style.width, barWidth: bar.offsetWidth, barHeight: bar.offsetHeight };
 
           skin.play();
 
@@ -2080,9 +2131,13 @@ test.describe('find in page', () => {
         }, undefined, { polling: 'raf' });
         const start = await opened.jsonValue();
 
+        // The dot is 40px (DOT in find-motion.ts), a little under the 42px one-row bar.
+        const dot = 40;
+
         expect(start?.dir).toBe(dir);
-        expect(start?.width).toBe('40px');
-        expect(start?.left).toBe(dir === 'rtl' ? '0px' : `${(start?.barWidth ?? 0) - 40}px`);
+        expect(start?.barHeight).toBe(42);
+        expect(start?.width).toBe(`${dot}px`);
+        expect(start?.left).toBe(dir === 'rtl' ? '0px' : `${(start?.barWidth ?? 0) - dot}px`);
       });
     }
 

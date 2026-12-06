@@ -6,11 +6,13 @@ import type {
   BlockOrigin,
   BlockTool,
   BlockToolConstructorOptions,
+  MenuConfig,
   ToolboxConfig,
 } from '../../../types';
 import { PopoverEvent } from '@/types/utils/popover/popover-event';
+import type { PopoverItemParams } from '@/types/utils/popover/popover-item';
 import { DATA_ATTR } from '../../components/constants/data-attributes';
-import { IconEmojiSmile20, IconPencil20, IconPlus16, IconTabs20, IconTrash20 } from '../../components/icons';
+import { IconCheck20, IconEmojiSmile20, IconPencil20, IconPlus16, IconTabs20, IconTabsSide20, IconTrash20 } from '../../components/icons';
 import { startInlineRename } from '../../components/utils/inline-rename';
 import { recordActionKey } from '../../components/utils/input-modality';
 import { PopoverDesktop } from '../../components/utils/popover';
@@ -20,12 +22,13 @@ import { EmojiPicker } from '../callout/emoji-picker';
 import { mountChildBlocks } from '../nested-blocks';
 import { TABS_ATTR, TAB_TOOL } from './constants';
 import { attachPillGestures } from './pill-gestures';
-import { foldPill, measurePill, moveIndicator, popInPill, type PillBox } from './motion';
+import { flyFrom, foldPill, measurePill, moveIndicator, popInPill, revealIndicator, type PillBox, type StripAxis } from './motion';
 import { renderTabsPreview } from './preview';
 import { tabRegistry, type TabsHandle } from './registry';
-import type { TabData, TabsData } from './types';
+import type { TabData, TabsData, TabsLayout } from './types';
 import { layoutDraftOf, type LayoutDraft } from './draft';
 import { overrideStatic } from '../../components/utils/override-static';
+import { menuWidthPx } from '../../components/utils/popover/menu-width';
 
 /** Origins that mean "the author just made this block". Only these seed tabs. */
 const CREATION_ORIGINS: ReadonlySet<BlockOrigin | undefined> = new Set<BlockOrigin | undefined>([
@@ -36,6 +39,11 @@ const CREATION_ORIGINS: ReadonlySet<BlockOrigin | undefined> = new Set<BlockOrig
 ]);
 
 const SEEDED_TABS = 3;
+// Narrower than this, a column of tabs leaves no room for the content.
+const SIDE_MIN_WIDTH = 480;
+
+const layoutOf = (data: unknown): TabsLayout =>
+  (data as TabsData | undefined)?.layout === 'side' ? 'side' : 'top';
 
 interface SeedData {
   noSeed?: boolean;
@@ -72,6 +80,9 @@ export class TabsTool implements BlockTool, TabsHandle {
   private readonly isCreation: boolean;
   private readonly noSeed: boolean;
   private draft: LayoutDraft | undefined;
+  private layout: TabsLayout;
+  /** The view on screen: a saved side view shows on top in a narrow block. */
+  private view: TabsLayout = 'top';
   private readOnly: boolean;
   private root: HTMLElement | null = null;
   private scroller: HTMLElement | null = null;
@@ -106,6 +117,7 @@ export class TabsTool implements BlockTool, TabsHandle {
     this.isCreation = CREATION_ORIGINS.has(origin);
     this.noSeed = (data as SeedData | undefined)?.noSeed === true;
     this.draft = layoutDraftOf(data);
+    this.layout = layoutOf(data);
     // A probe instance only reads data and is never destroyed: it must not listen.
     this.isProbe = origin === 'probe';
 
@@ -167,6 +179,8 @@ export class TabsTool implements BlockTool, TabsHandle {
     if (!this.isProbe && typeof ResizeObserver !== 'undefined') {
       this.stripResizeObserver = new ResizeObserver(this.onStripResize);
       this.stripResizeObserver.observe(scroller);
+      // The block's own width decides whether a side view fits.
+      this.stripResizeObserver.observe(root);
     }
 
     this.detachGestures = attachPillGestures({
@@ -176,12 +190,20 @@ export class TabsTool implements BlockTool, TabsHandle {
       isReadOnly: () => this.readOnly,
       onReorder: (id, before) => this.moveTab({ id, before }),
       onDwell: id => this.select(id, { animate: true, focus: false }),
+      axis: () => this.axis(),
+      dock: {
+        root,
+        view: () => this.view,
+        canLift: () => !this.readOnly && this.fitsColumn(),
+        onDock: layout => this.setLayout({ layout }),
+      },
     });
 
     this.root = root;
     this.scroller = scroller;
     this.indicator = indicator;
     this.panels = panels;
+    this.applyView();
 
     return root;
   }
@@ -223,14 +245,58 @@ export class TabsTool implements BlockTool, TabsHandle {
   }
 
   public save(): TabsData {
-    return this.draft === undefined ? {} : { draft: { ...this.draft } };
+    return {
+      ...(this.layout === 'side' ? { layout: 'side' as const } : {}),
+      ...(this.draft === undefined ? {} : { draft: { ...this.draft } }),
+    };
   }
 
-  /** Replaces the data in place: only a database's draft mark lives there, and the strip does not draw it. */
+  /** Replaces the data in place: undo and peers turn the strip without a re-render. */
   public setData(data: TabsData): boolean {
     this.draft = layoutDraftOf(data);
+    this.layout = layoutOf(data);
+
+    if (this.applyView()) {
+      this.sync();
+    }
 
     return true;
+  }
+
+  /** The block menu starts with the two views; the current one is checked. */
+  public renderSettings(): MenuConfig {
+    if (this.readOnly) {
+      return [];
+    }
+
+    const row = (layout: TabsLayout, icon: string, key: string): PopoverItemParams => ({
+      name: `tabs-layout-${layout}`,
+      icon,
+      title: this.api.i18n.t(key),
+      trailingIcon: this.layout === layout ? IconCheck20 : undefined,
+      closeOnActivate: true,
+      onActivate: (): void => this.setLayout({ layout }),
+    });
+
+    return [
+      row('top', IconTabs20, 'tools.tabs.layoutTop'),
+      row('side', IconTabsSide20, 'tools.tabs.layoutSide'),
+    ];
+  }
+
+  /**
+   * Put the tabs on top or on the side. Saved with the block, so every reader sees it.
+   * @param params - the view
+   * @param params.layout - 'top' or 'side'
+   */
+  public setLayout({ layout }: { layout: TabsLayout }): void {
+    if (this.readOnly || layout === this.layout || (layout !== 'top' && layout !== 'side')) {
+      return;
+    }
+
+    this.layout = layout;
+    this.turn();
+    this.block.dispatchChange();
   }
 
   /**
@@ -320,7 +386,7 @@ export class TabsTool implements BlockTool, TabsHandle {
       return;
     }
 
-    const signature = JSON.stringify([this.readOnly, ...tabs.map(tab => [tab.id, this.tabData(tab)])]);
+    const signature = JSON.stringify([this.readOnly, this.view, ...tabs.map(tab => [tab.id, this.tabData(tab)])]);
     const stored = this.activeId();
     const activeId = stored !== undefined && tabs.some(tab => tab.id === stored) ? stored : tabs[0].id;
     const rebuilt = signature !== this.stripSignature;
@@ -628,9 +694,21 @@ export class TabsTool implements BlockTool, TabsHandle {
     add.setAttribute(TABS_ATTR.add, '');
     add.setAttribute('aria-label', label);
     add.innerHTML = IconPlus16;
+
+    const name = document.createElement('span');
+
+    name.setAttribute(TABS_ATTR.addLabel, '');
+    name.textContent = label;
+    add.appendChild(name);
     add.addEventListener('click', (event) => {
       event.preventDefault();
       this.addTab();
+    });
+    // Must be added before onHover: on the side the row shows its name, so the hint is held back.
+    add.addEventListener('mouseenter', (event) => {
+      if (this.view === 'side') {
+        event.stopImmediatePropagation();
+      }
     });
     this.api.tooltip?.onHover?.(add, label, { placement: 'top' });
 
@@ -675,6 +753,7 @@ export class TabsTool implements BlockTool, TabsHandle {
           this.select(id, { animate: true, focus: false });
         }
       },
+      orientation: this.view === 'side' ? 'vertical' : 'horizontal',
     });
     this.updateOverflow();
 
@@ -711,9 +790,10 @@ export class TabsTool implements BlockTool, TabsHandle {
 
     const label = document.createElement('span');
 
-    label.setAttribute(TABS_ATTR.pillLabel, '');
-    label.setAttribute('dir', 'auto');
     label.textContent = data.title === '' ? this.api.i18n.t('tools.tabs.untitled') : data.title;
+    // The value feeds the CSS twin that holds the pill at its widest weight.
+    label.setAttribute(TABS_ATTR.pillLabel, label.textContent);
+    label.setAttribute('dir', 'auto');
     pill.appendChild(label);
     pill.setAttribute('aria-label', label.textContent);
 
@@ -807,9 +887,9 @@ export class TabsTool implements BlockTool, TabsHandle {
     const pill = this.pills.get(activeId);
 
     if (pill !== undefined && this.indicator !== null) {
-      const box = measurePill(pill);
+      const box = measurePill(pill, this.axis());
 
-      moveIndicator(this.indicator, options.animate ? this.indicatorBox : null, box, this.updateOverflow);
+      moveIndicator(this.indicator, options.animate ? this.indicatorBox : null, box, this.updateOverflow, this.axis());
       this.indicatorBox = box;
       this.indicator.toggleAttribute('data-placed', box.width > 0);
     }
@@ -821,9 +901,89 @@ export class TabsTool implements BlockTool, TabsHandle {
   }
 
   private readonly onStripResize = (): void => {
+    if (this.applyView()) {
+      this.sync();
+
+      return;
+    }
+
     this.updateOverflow();
     this.followIndicator(this.appliedActive);
   };
+
+  /** Zero = not laid out yet: trust the saved view. */
+  private fitsColumn(): boolean {
+    const width = this.root?.clientWidth ?? 0;
+
+    return width === 0 || width >= SIDE_MIN_WIDTH;
+  }
+
+  /** Where every moving part stands now: the tabs by id, the add button, the card. */
+  private partBoxes(): Map<string, { element: HTMLElement; box: DOMRect }> {
+    const add = this.root?.querySelector<HTMLElement>(`[${TABS_ATTR.add}]`);
+    const parts: [string, HTMLElement | null | undefined][] = [
+      ...Array.from(this.pills.entries()),
+      ['add', add],
+      ['panels', this.panels],
+    ];
+
+    return new Map(parts.flatMap(([key, element]) =>
+      element === null || element === undefined ? [] : [[key, { element, box: element.getBoundingClientRect() }] as const]));
+  }
+
+  /** Turn the strip to the saved view; every part flies from where it stood. */
+  private turn(): void {
+    const before = this.partBoxes();
+    const strip = this.scroller?.parentElement;
+
+    // A lifted strip is put down first: the new places are read without its offset.
+    this.scroller?.style.removeProperty('transform');
+    strip?.removeAttribute('data-lifted');
+
+    if (!this.applyView()) {
+      return;
+    }
+
+    this.sync();
+
+    const tabOrder = Array.from(this.pills.keys());
+
+    this.partBoxes().forEach(({ element }, key) => {
+      const from = before.get(key)?.box;
+
+      if (from !== undefined) {
+        flyFrom(element, from, Math.max(tabOrder.indexOf(key), 0));
+      }
+    });
+
+    if (this.indicator !== null) {
+      revealIndicator(this.indicator);
+    }
+  }
+
+  private axis(): StripAxis {
+    return this.view === 'side' ? 'block' : 'inline';
+  }
+
+  /**
+   * Turn the strip to the saved view, or to the top in a block too narrow for a column.
+   * The marks sit on the strip and the panels, both mutation-free: on the root
+   * they would count as a content edit.
+   * @returns true when the view on screen changed
+   */
+  private applyView(): boolean {
+    const strip = this.scroller?.parentElement;
+    const view: TabsLayout = this.layout === 'side' && this.fitsColumn() ? 'side' : 'top';
+    const changed = view !== this.view;
+
+    this.view = view;
+    strip?.toggleAttribute(TABS_ATTR.side, view === 'side');
+    strip?.toggleAttribute(TABS_ATTR.liftable, !this.readOnly && this.fitsColumn());
+    this.panels?.toggleAttribute(TABS_ATTR.side, view === 'side');
+    this.scroller?.setAttribute('aria-orientation', view === 'side' ? 'vertical' : 'horizontal');
+
+    return changed;
+  }
 
   private readonly updateOverflow = (): void => {
     const scroller = this.scroller;
@@ -832,7 +992,8 @@ export class TabsTool implements BlockTool, TabsHandle {
       return;
     }
 
-    const max = scroller.scrollWidth - scroller.clientWidth;
+    // A column shows every tab: nothing hides behind a fade.
+    const max = this.view === 'side' ? 0 : scroller.scrollWidth - scroller.clientWidth;
     const fromStart = Math.abs(scroller.scrollLeft);
 
     scroller.toggleAttribute('data-overflow-start', fromStart > 1);
@@ -877,8 +1038,7 @@ export class TabsTool implements BlockTool, TabsHandle {
 
     const menu = new PopoverDesktop({
       trigger: pill,
-      width: 'auto',
-      minWidth: '160px',
+      width: menuWidthPx('tabs-tab-menu', this.api.i18n.getLocale?.()),
       autoFocusFirstItem: false,
       messages: { actions: t('tools.tabs.tabOptions') },
       items,
@@ -951,9 +1111,9 @@ export class TabsTool implements BlockTool, TabsHandle {
       buildRestored: (value) => {
         const restored = document.createElement('span');
 
-        restored.setAttribute(TABS_ATTR.pillLabel, '');
-        restored.setAttribute('dir', 'auto');
         restored.textContent = value === '' ? untitled : value;
+        restored.setAttribute(TABS_ATTR.pillLabel, restored.textContent);
+        restored.setAttribute('dir', 'auto');
 
         return restored;
       },
@@ -980,9 +1140,9 @@ export class TabsTool implements BlockTool, TabsHandle {
       return;
     }
 
-    const box = measurePill(pill);
+    const box = measurePill(pill, this.axis());
 
-    moveIndicator(this.indicator, null, box);
+    moveIndicator(this.indicator, null, box, undefined, this.axis());
     this.indicatorBox = box;
     this.indicator.toggleAttribute('data-placed', box.width > 0);
   }
@@ -1018,4 +1178,4 @@ export class TabsTool implements BlockTool, TabsHandle {
   }
 }
 
-export type { TabsData };
+export type { TabsData, TabsLayout };

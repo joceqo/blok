@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/JackUait/blok/packages/server/go/v2/blokserver"
+	"github.com/JackUait/blok/packages/server/go/v3/blokserver"
 )
 
 // maxRequestBodyBytes is Kestrel's MaxRequestBodySize default. A var so a
@@ -47,8 +47,11 @@ var bodyDrainTimeout = func() *atomic.Int64 {
 // /upload, which sets the cap, answers both with its own text.
 type limitedBody struct {
 	io.ReadCloser
-	writer        *trackingWriter
-	setDeadline   func(time.Time) error
+	writer      *trackingWriter
+	setDeadline func(time.Time) error
+	// abort cancels the request context, as Kestrel aborts the request on
+	// a rate failure. The read deadline alone misses a byte already in flight.
+	abort         func()
 	limit, length int64
 	read          int64
 	waited        time.Duration
@@ -110,6 +113,9 @@ func (b *limitedBody) Read(p []byte) (int, error) {
 	timer.Stop()
 	b.waited += time.Since(started)
 	if b.slow.Load() {
+		if b.abort != nil {
+			b.abort()
+		}
 		return 0, b.refuse(408, blokserver.ErrRequestBodyTooSlow)
 	}
 	if err != nil && err != io.EOF && b.stream != nil {

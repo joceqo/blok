@@ -63,7 +63,7 @@ describe('assembled site audit', () => {
     write(
       'v/1.14/docs/table/index.html',
       page(
-        `<link rel="alternate" hreflang="ru" href="${SITE}/ru/docs/table/"/>` +
+        `<link rel="alternate" hreflang="en" href="${SITE}/docs/missing/"/>` +
           `<meta property="og:url" content="${SITE}/docs/gone/"/>` +
           `<link rel="alternate" type="text/markdown" href="${SITE}/docs/table.md"/>`,
         `<div>A Markdown version of this page is available at ${SITE}/v/1.14/docs/table.md.</div>`,
@@ -71,7 +71,7 @@ describe('assembled site audit', () => {
     );
 
     expect(await failing()).toEqual([
-      `/v/1.14/docs/table/ hreflang ${SITE}/ru/docs/table/`,
+      `/v/1.14/docs/table/ hreflang ${SITE}/docs/missing/`,
       `/v/1.14/docs/table/ markdown ${SITE}/docs/table.md`,
       `/v/1.14/docs/table/ og-url ${SITE}/docs/gone/`,
       `/v/1.14/docs/table/ markdown ${SITE}/v/1.14/docs/table.md`,
@@ -150,7 +150,7 @@ describe('assembled site audit — enforcement scope', () => {
     writeFileSync(
       file,
       page(
-        `<link rel="canonical" href="${SITE}/docs/gone/"/><link rel="alternate" hreflang="ru" href="${SITE}/ru/docs/gone/"/>` +
+        `<link rel="canonical" href="${SITE}/docs/gone/"/><link rel="alternate" hreflang="en" href="${SITE}/docs/gone/"/>` +
           `<meta property="og:url" content="${SITE}/docs/gone/"/>`,
       ),
     );
@@ -162,5 +162,37 @@ describe('assembled site audit — enforcement scope', () => {
       'hreflang',
       'og-url',
     ]);
+  });
+
+  // The root dropped its Russian tree on purpose in 3.0. Archives that still name it stay as they are.
+  it('reports an archive pointing into the removed /ru/ tree as a warning, not a failure', async () => {
+    const file = join(site, 'v/1.14/ru/docs/table/index.html');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(
+      file,
+      page(
+        `<link rel="canonical" href="${SITE}/ru/docs/table/"/><link rel="alternate" hreflang="ru" href="${SITE}/ru/docs/table/"/>` +
+          `<meta property="og:url" content="${SITE}/ru/docs/table/"/>`,
+      ),
+    );
+
+    const result = await auditSite({ siteDir: site, siteUrl: SITE, enforce: ['/next/'] });
+
+    expect(result.failures.filter(({ page: from }) => from === '/v/1.14/ru/docs/table/')).toEqual([]);
+    expect(result.warnings.filter(({ page: from }) => from === '/v/1.14/ru/docs/table/').map(({ check }) => check)).toEqual([
+      'canonical',
+      'hreflang',
+      'og-url',
+    ]);
+  });
+
+  it('still fails /next/ pointing into the removed /ru/ tree', async () => {
+    const file = join(site, 'next/docs/table/index.html');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, page(`<link rel="alternate" hreflang="ru" href="${SITE}/ru/docs/table/"/>`));
+
+    const result = await auditSite({ siteDir: site, siteUrl: SITE, enforce: ['/next/'] });
+
+    expect(result.failures.filter(({ page: from }) => from === '/next/docs/table/').map(({ check }) => check)).toEqual(['hreflang']);
   });
 });

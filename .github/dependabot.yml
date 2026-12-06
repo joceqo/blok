@@ -41,9 +41,6 @@ updates:
       # Move both together.
       - dependency-name: katex
         versions: [">=0.19.0"]
-      # rollup 4.64+ makes the override-entries tree-shaking probe ~1.6x slower.
-      - dependency-name: rollup
-        versions: [">=4.64.0"]
 
   - package-ecosystem: npm
     directory: /docs
@@ -114,6 +111,12 @@ updates:
     groups:
       docker-base-images:
         patterns: ["*"]
+    ignore:
+      # A .NET major changes runtime behaviour (Base64, Uri, Kestrel, proxy
+      # auth) that the Go and Rust servers copy from .NET 10. Move the host,
+      # all three servers and their fixtures together, by hand.
+      - dependency-name: "dotnet/*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

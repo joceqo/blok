@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/JackUait/blok/packages/server/go/v2/internal/collab/convert"
+	"github.com/JackUait/blok/packages/server/go/v3/internal/collab/convert"
 )
 
 // Twins of C# CollabHistoryManagerTests.Signals: change signals and audit
@@ -298,6 +298,13 @@ func TestAHungObserverCallTimesOutAndLaterSignalsStillFlow(t *testing.T) {
 	case <-observer.entered:
 	case <-time.After(30 * time.Second):
 		t.Fatal("the first signal never reached the observer")
+	}
+	// The minute also evicted the room, which may still be releasing its
+	// operation session. Moving the clock past CommitTimeout before that
+	// ends abandons the release, and the next edit finds the document
+	// "open in another process". Settle the rooms, not the hung pump.
+	for _, r := range b.manager.liveRooms() {
+		r.settle()
 	}
 	b.clock.Advance(30 * time.Second)
 	b.timers.Advance(30 * time.Second)

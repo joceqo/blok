@@ -54,6 +54,15 @@ describe('blocksToHtml', () => {
       expect(html).toBe('<p>Hello <b>world</b> and <a href="https://x.y" target="_blank">link</a></p>');
     });
 
+    // WHATWG "escaping a string": < and > in an attribute value come out as &lt; and &gt;.
+    it('escapes < and > inside attribute values', () => {
+      const html = blocksToHtml(doc([
+        { type: 'paragraph', data: { text: '<a href="https://x.test/?q=a>b">link</a>' } },
+      ]));
+
+      expect(html).toBe('<p><a href="https://x.test/?q=a&gt;b">link</a></p>');
+    });
+
     it('renders an empty <p> for empty text', () => {
       expect(blocksToHtml(doc([{ type: 'paragraph', data: {} }]))).toBe('<p></p>');
     });
@@ -874,6 +883,15 @@ describe('blocksToHtml', () => {
       ]));
 
       expect(html).toBe('<div data-blok-tabs><section data-blok-tab><h4 data-blok-tab-title><span data-blok-tab-icon>&lt;b&gt;</span> &lt;img src=x onerror=alert(1)&gt;</h4></section></div>');
+    });
+
+    it('marks a side view, so reading the page back keeps it', () => {
+      const html = blocksToHtml(doc([
+        { id: 'tabs', type: 'tabs', data: { layout: 'side' } },
+        { id: 't1', type: 'tab', parent: 'tabs', data: { title: 'One' } },
+      ]));
+
+      expect(html).toBe('<div data-blok-tabs data-blok-tabs-layout="side"><section data-blok-tab><h4 data-blok-tab-title>One</h4></section></div>');
     });
 
     it('writes no empty heading for an untitled tab without an icon', () => {

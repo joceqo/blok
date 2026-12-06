@@ -198,7 +198,7 @@ describe('preflightTasks', () => {
 
     expect(cmds).toContain('npx eslint . --concurrency=off');
     expect(cmds).toContain('npx tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/blok-preflight.tsbuildinfo');
-    expect(cmds).toContain('npx vitest run --project=unit --project=unit-angular --testTimeout=20000');
+    expect(cmds).toContain('npx vitest run --project=unit --project=unit-angular --testTimeout=20000 --reporter=default --reporter=json --outputFile.json=node_modules/.cache/blok-preflight-vitest.json');
     expect(cmds).toHaveLength(3);
   });
 

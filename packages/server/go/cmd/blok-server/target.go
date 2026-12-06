@@ -19,7 +19,7 @@ import (
 
 	"golang.org/x/net/http/httpguts"
 
-	"github.com/JackUait/blok/packages/server/go/v2/internal/route"
+	"github.com/JackUait/blok/packages/server/go/v3/internal/route"
 )
 
 // targetStream sits between the socket and net/http and makes each request
@@ -187,7 +187,9 @@ func (s *targetStream) armContinue(send func()) {
 
 // readSocket is the stream's only blocking read.
 func (s *targetStream) readSocket(p []byte) (int, error) {
-	if send := s.sendContinue.Swap(nil); send != nil {
+	// Only a read that waits on the body sends it: once the body is all
+	// handed on, this read is net/http reading ahead for the next request.
+	if send := s.sendContinue.Swap(nil); send != nil && (s.state == streamBody || s.state == streamChunked) {
 		(*send)()
 	}
 	return s.src.Read(p)

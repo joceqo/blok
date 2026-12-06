@@ -62,17 +62,17 @@ describe('core icon sizes in css', () => {
       expect(values(root, '[data-blok-find-icon-button] svg', 'height')).toEqual(['20px']);
     });
 
-    it('the replace menu chevron is 16px', () => {
-      expect(values(root, '[data-blok-find-split] > [data-blok-find-replace-menu] svg', 'width')).toEqual(['16px']);
-      expect(values(root, '[data-blok-find-split] > [data-blok-find-replace-menu] svg', 'height')).toEqual(['16px']);
+    it('the Enter sign in Replace is 16px', () => {
+      expect(values(root, '[data-blok-find-primary] svg', 'width')).toEqual(['16px']);
+      expect(values(root, '[data-blok-find-primary] svg', 'height')).toEqual(['16px']);
     });
   });
 
-  it('the assistant rose keeps a 1.25px line at 24px', () => {
+  it('Blok is 28px on the bar\'s edge, and the sheet leaves his line to him (character/drawing.ts sets 1.25px)', () => {
     const root = sheet('assistant.css');
 
-    expect(values(root, '[data-blok-assistant-icon] svg', 'width')).toEqual(['24px']);
-    expect(values(root, '[data-blok-assistant-icon] svg [stroke-width]', 'stroke-width')).toEqual([LINE_AT_24]);
+    expect(values(root, '[data-blok-assistant-icon] svg', 'width')).toEqual(['28px']);
+    expect(values(root, '[data-blok-assistant-icon] svg [stroke-width]', 'stroke-width')).toEqual([]);
   });
 
   it('the toast check is 24px with a 1.25px line', () => {

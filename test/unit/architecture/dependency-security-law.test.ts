@@ -202,6 +202,16 @@ const ADVISORY_RULES: AdvisoryRule[] = [
     advisories: 'GHSA-qxr8-q827-836c',
     isVulnerable: value => compareVersions(value, [13, 0, 5]) >= 0 && compareVersions(value, [14, 0, 5]) <= 0,
   },
+  {
+    packageName: 'ws',
+    advisories: 'GHSA-37g9-w4hg-h9qr',
+    isVulnerable: value => compareVersions(value, [8, 0, 0]) >= 0 && before(value, [8, 23, 0]),
+  },
+  {
+    packageName: 'minimatch',
+    advisories: 'GHSA-hqmv-qgp3-jx75, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4',
+    isVulnerable: value => compareVersions(value, [7, 4, 0]) >= 0 && compareVersions(value, [11, 0, 7]) <= 0,
+  },
 ];
 
 const ROOT_RULES = ADVISORY_RULES;
@@ -277,6 +287,16 @@ const ADVISORY_BOUNDARIES = [
     packageName: 'glob',
     vulnerable: ['13.0.5', '14.0.5'],
     patched: ['13.0.4', '14.0.6'],
+  },
+  {
+    packageName: 'ws',
+    vulnerable: ['8.0.0', '8.21.3', '8.22.0'],
+    patched: ['7.5.10', '8.23.0'],
+  },
+  {
+    packageName: 'minimatch',
+    vulnerable: ['7.4.0', '11.0.4', '11.0.7'],
+    patched: ['7.3.0', '11.0.8'],
   },
 ] as const;
 

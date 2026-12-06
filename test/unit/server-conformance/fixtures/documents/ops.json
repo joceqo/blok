@@ -3,19 +3,19 @@
     "name": "version",
     "op": "version",
     "input": "{}",
-    "output": "2.1.0"
+    "output": "3.0.0"
   },
   {
     "name": "schema",
     "op": "schema",
     "input": "{}",
-    "outputSha256": "25033978bfd4e8e1a6702484d81615678f12d5e44640a9deb33ade43a3ec108c"
+    "outputSha256": "b6f3ece0fe8ee10fd28783453b376900d10a0cab8bf1945cad5fd8bfb18e7925"
   },
   {
     "name": "manifest",
     "op": "manifest",
     "input": "{}",
-    "outputSha256": "4b3beb84628d6b80d60d100a20045fb3c69f9d1e7532b1ebcfb97083cdeecbc2"
+    "outputSha256": "240157813b69b3329a397759679f5c258046c5d333df7c5377ff4fd2b0a49c56"
   },
   {
     "name": "article.markdown",
@@ -485,7 +485,7 @@
     "name": "pageDoc.markdown",
     "op": "blocksToMarkdown",
     "input": "{\"time\":1759670000000,\"version\":\"1.15.2\",\"blocks\":[{\"id\":\"h1\",\"type\":\"header\",\"data\":{\"text\":\"Roadmap <a href=\\\"#p2\\\">jump</a>\",\"level\":2},\"tunes\":{\"anchor\":{\"id\":\"roadmap\"}}},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"See <a data-blok-page-id=\\\"pg-ref\\\" href=\\\"/p/pg-ref\\\">Specs</a> &amp; <b>more</b>\"}},{\"id\":\"own1\",\"type\":\"page\",\"data\":{\"pageId\":\"pg-child-a\",\"title\":\"Child A\"}},{\"id\":\"lnk\",\"type\":\"page-link\",\"data\":{\"pageId\":\"pg-elsewhere\"}},{\"id\":\"tg\",\"type\":\"toggle\",\"content\":[\"tgc\",\"own2\"],\"data\":{\"text\":\"Details\"}},{\"id\":\"tgc\",\"type\":\"paragraph\",\"parent\":\"tg\",\"data\":{\"text\":\"Nested <a data-blok-page-id=\\\"pg-ref\\\">again</a>\"}},{\"id\":\"own2\",\"type\":\"page\",\"parent\":\"tg\",\"data\":{\"pageId\":\"pg-child-b\"}},{\"id\":\"q\",\"type\":\"quote\",\"data\":{\"text\":\"Quoted\",\"caption\":\"by <a data-blok-page-id=\\\"pg-cap\\\">Author</a>\"}},{\"id\":\"tbl\",\"type\":\"table\",\"content\":[\"c1\",\"c2\"],\"data\":{\"withHeadings\":false,\"content\":[[{\"blocks\":[\"c1\"]},\"legacy <a data-blok-page-id=\\\"pg-cell-str\\\">cell</a>\"],[{\"blocks\":[\"c2\"],\"text\":\"x\"},{\"blocks\":[],\"text\":\"Text <a data-blok-page-id=\\\"pg-cell-txt\\\">t</a>\"}]]}},{\"id\":\"c1\",\"type\":\"paragraph\",\"parent\":\"tbl\",\"data\":{\"text\":\"Cell one <a data-blok-page-id=\\\"pg-in-cell\\\">c</a>\"}},{\"id\":\"c2\",\"type\":\"page\",\"parent\":\"tbl\",\"data\":{\"pageId\":\"pg-child-c\"}},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Tail ünïcödé 日本\"}},{\"type\":\"paragraph\",\"data\":{\"text\":\"idless legacy\"}}]}",
-    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n<details>\\n<summary>Details</summary>\\n\\nNested Page\\n\\nPage\\n\\n</details>\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
+    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n**Details**\\n\\nNested Page\\n\\nPage\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
   },
   {
     "name": "pageDoc.html",
@@ -539,7 +539,7 @@
     "name": "pageDoc.markdown.title",
     "op": "blocksToMarkdown",
     "input": "{\"document\":{\"time\":1759670000000,\"version\":\"1.15.2\",\"blocks\":[{\"id\":\"h1\",\"type\":\"header\",\"data\":{\"text\":\"Roadmap <a href=\\\"#p2\\\">jump</a>\",\"level\":2},\"tunes\":{\"anchor\":{\"id\":\"roadmap\"}}},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"See <a data-blok-page-id=\\\"pg-ref\\\" href=\\\"/p/pg-ref\\\">Specs</a> &amp; <b>more</b>\"}},{\"id\":\"own1\",\"type\":\"page\",\"data\":{\"pageId\":\"pg-child-a\",\"title\":\"Child A\"}},{\"id\":\"lnk\",\"type\":\"page-link\",\"data\":{\"pageId\":\"pg-elsewhere\"}},{\"id\":\"tg\",\"type\":\"toggle\",\"content\":[\"tgc\",\"own2\"],\"data\":{\"text\":\"Details\"}},{\"id\":\"tgc\",\"type\":\"paragraph\",\"parent\":\"tg\",\"data\":{\"text\":\"Nested <a data-blok-page-id=\\\"pg-ref\\\">again</a>\"}},{\"id\":\"own2\",\"type\":\"page\",\"parent\":\"tg\",\"data\":{\"pageId\":\"pg-child-b\"}},{\"id\":\"q\",\"type\":\"quote\",\"data\":{\"text\":\"Quoted\",\"caption\":\"by <a data-blok-page-id=\\\"pg-cap\\\">Author</a>\"}},{\"id\":\"tbl\",\"type\":\"table\",\"content\":[\"c1\",\"c2\"],\"data\":{\"withHeadings\":false,\"content\":[[{\"blocks\":[\"c1\"]},\"legacy <a data-blok-page-id=\\\"pg-cell-str\\\">cell</a>\"],[{\"blocks\":[\"c2\"],\"text\":\"x\"},{\"blocks\":[],\"text\":\"Text <a data-blok-page-id=\\\"pg-cell-txt\\\">t</a>\"}]]}},{\"id\":\"c1\",\"type\":\"paragraph\",\"parent\":\"tbl\",\"data\":{\"text\":\"Cell one <a data-blok-page-id=\\\"pg-in-cell\\\">c</a>\"}},{\"id\":\"c2\",\"type\":\"page\",\"parent\":\"tbl\",\"data\":{\"pageId\":\"pg-child-c\"}},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Tail ünïcödé 日本\"}},{\"type\":\"paragraph\",\"data\":{\"text\":\"idless legacy\"}}]},\"title\":true}",
-    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n<details>\\n<summary>Details</summary>\\n\\nNested Page\\n\\nPage\\n\\n</details>\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
+    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n**Details**\\n\\nNested Page\\n\\nPage\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
   },
   {
     "name": "pageDoc.html.title",
@@ -563,7 +563,7 @@
     "name": "pageDoc.markdown.pages.title",
     "op": "blocksToMarkdownWithPages",
     "input": "{\"document\":{\"time\":1759670000000,\"version\":\"1.15.2\",\"blocks\":[{\"id\":\"h1\",\"type\":\"header\",\"data\":{\"text\":\"Roadmap <a href=\\\"#p2\\\">jump</a>\",\"level\":2},\"tunes\":{\"anchor\":{\"id\":\"roadmap\"}}},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"See <a data-blok-page-id=\\\"pg-ref\\\" href=\\\"/p/pg-ref\\\">Specs</a> &amp; <b>more</b>\"}},{\"id\":\"own1\",\"type\":\"page\",\"data\":{\"pageId\":\"pg-child-a\",\"title\":\"Child A\"}},{\"id\":\"lnk\",\"type\":\"page-link\",\"data\":{\"pageId\":\"pg-elsewhere\"}},{\"id\":\"tg\",\"type\":\"toggle\",\"content\":[\"tgc\",\"own2\"],\"data\":{\"text\":\"Details\"}},{\"id\":\"tgc\",\"type\":\"paragraph\",\"parent\":\"tg\",\"data\":{\"text\":\"Nested <a data-blok-page-id=\\\"pg-ref\\\">again</a>\"}},{\"id\":\"own2\",\"type\":\"page\",\"parent\":\"tg\",\"data\":{\"pageId\":\"pg-child-b\"}},{\"id\":\"q\",\"type\":\"quote\",\"data\":{\"text\":\"Quoted\",\"caption\":\"by <a data-blok-page-id=\\\"pg-cap\\\">Author</a>\"}},{\"id\":\"tbl\",\"type\":\"table\",\"content\":[\"c1\",\"c2\"],\"data\":{\"withHeadings\":false,\"content\":[[{\"blocks\":[\"c1\"]},\"legacy <a data-blok-page-id=\\\"pg-cell-str\\\">cell</a>\"],[{\"blocks\":[\"c2\"],\"text\":\"x\"},{\"blocks\":[],\"text\":\"Text <a data-blok-page-id=\\\"pg-cell-txt\\\">t</a>\"}]]}},{\"id\":\"c1\",\"type\":\"paragraph\",\"parent\":\"tbl\",\"data\":{\"text\":\"Cell one <a data-blok-page-id=\\\"pg-in-cell\\\">c</a>\"}},{\"id\":\"c2\",\"type\":\"page\",\"parent\":\"tbl\",\"data\":{\"pageId\":\"pg-child-c\"}},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Tail ünïcödé 日本\"}},{\"type\":\"paragraph\",\"data\":{\"text\":\"idless legacy\"}}]},\"pages\":{\"pg-ref\":{\"title\":\"Specs\",\"icon\":{\"type\":\"emoji\",\"value\":\"📐\"},\"href\":\"/p/pg-ref\"},\"pg-elsewhere\":{\"access\":\"none\"},\"pg-child-a\":null,\"pg-cap\":{\"title\":\"Bad\",\"href\":\"javascript:alert(1)\"},\"pg-child-b\":{\"icon\":{\"type\":\"image\",\"url\":\"https://cdn/b.png\"},\"title\":\"\"},\"toString\":{\"title\":\"prototype key\"}},\"title\":true}",
-    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee [Specs](/p/pg-ref) & **more**\\n\\nPage not found\\n\\nNo access\\n\\n<details>\\n<summary>Details</summary>\\n\\nNested [Specs](/p/pg-ref)\\n\\nNew page\\n\\n</details>\\n\\n> Quoted\\n>\\n> — by Bad\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
+    "output": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee [Specs](/p/pg-ref) & **more**\\n\\nPage not found\\n\\nNo access\\n\\n**Details**\\n\\nNested [Specs](/p/pg-ref)\\n\\nNew page\\n\\n> Quoted\\n>\\n> — by Bad\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\",\"warnings\":[{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"page-link\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"quote\",\"action\":\"degraded\",\"detail\":\"quote caption is rendered as an attribution line inside the blockquote; it is no longer a separate field\"},{\"construct\":\"page\",\"action\":\"degraded\",\"detail\":\"page link is lost\"},{\"construct\":\"table\",\"action\":\"degraded\",\"detail\":\"a pipe-table cell holds only inline text, so its page blocks are flattened into the cell's text\"}]}"
   },
   {
     "name": "pageDoc.inject",
@@ -593,9 +593,9 @@
   {
     "name": "pageDoc.markdown.reimport",
     "op": "markdownToBlocks",
-    "input": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n<details>\\n<summary>Details</summary>\\n\\nNested Page\\n\\nPage\\n\\n</details>\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\"}",
+    "input": "{\"markdown\":\"## Roadmap [jump](#p2)\\n\\nSee Page & **more**\\n\\nPage\\n\\nPage\\n\\n**Details**\\n\\nNested Page\\n\\nPage\\n\\n> Quoted\\n>\\n> — by Page\\n\\n|  |  |\\n| --- | --- |\\n| Cell one Page | legacy Page |\\n| Page | Text Page |\\n\\nTail ünïcödé 日本\\n\\nidless legacy\"}",
     "normalizeIds": true,
-    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"header\",\"data\":{\"text\":[{\"text\":\"Roadmap \"},{\"text\":\"jump\",\"marks\":{\"link\":{\"href\":\"#p2\",\"target\":\"_self\",\"rel\":\"noopener noreferrer nofollow\"}}}],\"level\":2}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"See Page & \"},{\"text\":\"more\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-4\",\"type\":\"toggle\",\"data\":{\"text\":[{\"text\":\"Details\"}]},\"content\":[\"md-X-5\",\"md-X-6\"]},{\"id\":\"md-X-5\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Nested Page\"}]},\"parent\":\"md-X-4\"},{\"id\":\"md-X-6\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]},\"parent\":\"md-X-4\"},{\"id\":\"md-X-7\",\"type\":\"quote\",\"data\":{\"text\":[{\"text\":\"Quoted\\n— by Page\"}],\"size\":\"default\"}},{\"id\":\"md-X-8\",\"type\":\"table\",\"data\":{\"withHeadings\":false,\"withHeadingColumn\":false,\"content\":[[{\"blocks\":[\"md-X-9\"]},{\"blocks\":[\"md-X-a\"]}],[{\"blocks\":[\"md-X-b\"]},{\"blocks\":[\"md-X-c\"]}]]}},{\"id\":\"md-X-9\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Cell one Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-a\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"legacy Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-b\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-c\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Text Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-d\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Tail ünïcödé 日本\"}]}},{\"id\":\"md-X-e\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"idless legacy\"}]}}],\"warnings\":[]}"
+    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"header\",\"data\":{\"text\":[{\"text\":\"Roadmap \"},{\"text\":\"jump\",\"marks\":{\"link\":{\"href\":\"#p2\",\"target\":\"_self\",\"rel\":\"noopener noreferrer nofollow\"}}}],\"level\":2}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"See Page & \"},{\"text\":\"more\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-4\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Details\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-5\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Nested Page\"}]}},{\"id\":\"md-X-6\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-7\",\"type\":\"quote\",\"data\":{\"text\":[{\"text\":\"Quoted\\n— by Page\"}],\"size\":\"default\"}},{\"id\":\"md-X-8\",\"type\":\"table\",\"data\":{\"withHeadings\":false,\"withHeadingColumn\":false,\"content\":[[{\"blocks\":[\"md-X-9\"]},{\"blocks\":[\"md-X-a\"]}],[{\"blocks\":[\"md-X-b\"]},{\"blocks\":[\"md-X-c\"]}]]}},{\"id\":\"md-X-9\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Cell one Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-a\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"legacy Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-b\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-c\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Text Page\"}]},\"parent\":\"md-X-8\"},{\"id\":\"md-X-d\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Tail ünïcödé 日本\"}]}},{\"id\":\"md-X-e\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"idless legacy\"}]}}],\"warnings\":[]}"
   },
   {
     "name": "tabs.markdown",
@@ -714,10 +714,126 @@
     "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"🍎 Fruit & <Veg>\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Body \"},{\"text\":\"one\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Page\"}]}},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Body two\"}]}},{\"id\":\"md-X-4\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Empty\",\"marks\":{\"bold\":true}}]}}],\"warnings\":[]}"
   },
   {
+    "name": "sideTabs.markdown",
+    "op": "blocksToMarkdown",
+    "input": "{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]}",
+    "output": "{\"markdown\":\"**One**\\n\\nBody one\\n\\n**Two**\\n\\nBody two\\n\\n**Three**\",\"warnings\":[{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"},{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
+  },
+  {
+    "name": "sideTabs.html",
+    "op": "blocksToHtml",
+    "input": "{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]}",
+    "output": "<div data-blok-tabs data-blok-tabs-layout=\"side\"><section data-blok-tab><h4 data-blok-tab-title>One</h4><p>Body one</p></section><section data-blok-tab><h4 data-blok-tab-title>Two</h4><p>Body two</p></section></div><div data-blok-tabs><section data-blok-tab><h4 data-blok-tab-title>Three</h4></section></div>"
+  },
+  {
+    "name": "sideTabs.text",
+    "op": "blocksToPlainText",
+    "input": "{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]}",
+    "output": "One\n\nBody one\n\nTwo\n\nBody two\n\nThree"
+  },
+  {
+    "name": "sideTabs.text.hidden",
+    "op": "blocksToPlainText",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"includeHiddenText\":true}",
+    "output": "One\n\nBody one\n\nTwo\n\nBody two\n\nThree"
+  },
+  {
+    "name": "sideTabs.report",
+    "op": "blocksToPlainTextWithReport",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"includeHiddenText\":false}",
+    "output": "{\"text\":\"One\\n\\nBody one\\n\\nTwo\\n\\nBody two\\n\\nThree\",\"warnings\":[]}"
+  },
+  {
+    "name": "sideTabs.inspect",
+    "op": "inspect",
+    "input": "{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]}",
+    "output": "{\"blockCount\":7,\"malformedBlockCount\":0,\"isEmpty\":false,\"unrecognizedBlockTypes\":[]}"
+  },
+  {
+    "name": "sideTabs.extract",
+    "op": "extractTexts",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"includeCode\":false}",
+    "output": "[\"One\",\"Body one\",\"Two\",\"Body two\",\"Three\"]"
+  },
+  {
+    "name": "sideTabs.extract.code",
+    "op": "extractTexts",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"includeCode\":true}",
+    "output": "[\"One\",\"Body one\",\"Two\",\"Body two\",\"Three\"]"
+  },
+  {
+    "name": "sideTabs.pageIndex",
+    "op": "pageIndex",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]}}",
+    "output": "{\"owners\":[],\"text\":[{\"blockId\":\"tabs\",\"order\":0,\"text\":\"\"},{\"blockId\":\"t1\",\"order\":1,\"text\":\"One\"},{\"blockId\":\"p1\",\"order\":2,\"text\":\"Body one\"},{\"blockId\":\"t2\",\"order\":3,\"text\":\"Two\"},{\"blockId\":\"p2\",\"order\":4,\"text\":\"Body two\"},{\"blockId\":\"odd\",\"order\":5,\"text\":\"\"},{\"blockId\":\"t3\",\"order\":6,\"text\":\"Three\"}],\"references\":[]}"
+  },
+  {
+    "name": "sideTabs.markdown.title",
+    "op": "blocksToMarkdown",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"title\":true}",
+    "output": "{\"markdown\":\"**One**\\n\\nBody one\\n\\n**Two**\\n\\nBody two\\n\\n**Three**\",\"warnings\":[{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"},{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
+  },
+  {
+    "name": "sideTabs.html.title",
+    "op": "blocksToHtml",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"title\":true}",
+    "output": "<div data-blok-tabs data-blok-tabs-layout=\"side\"><section data-blok-tab><h4 data-blok-tab-title>One</h4><p>Body one</p></section><section data-blok-tab><h4 data-blok-tab-title>Two</h4><p>Body two</p></section></div><div data-blok-tabs><section data-blok-tab><h4 data-blok-tab-title>Three</h4></section></div>"
+  },
+  {
+    "name": "sideTabs.text.title",
+    "op": "blocksToPlainText",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"includeHiddenText\":false,\"title\":true}",
+    "output": "One\n\nBody one\n\nTwo\n\nBody two\n\nThree"
+  },
+  {
+    "name": "sideTabs.html.pages",
+    "op": "blocksToHtmlWithPages",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"pages\":{\"pg-ref\":{\"title\":\"Specs\",\"icon\":{\"type\":\"emoji\",\"value\":\"📐\"},\"href\":\"/p/pg-ref\"},\"pg-elsewhere\":{\"access\":\"none\"},\"pg-child-a\":null,\"pg-cap\":{\"title\":\"Bad\",\"href\":\"javascript:alert(1)\"},\"pg-child-b\":{\"icon\":{\"type\":\"image\",\"url\":\"https://cdn/b.png\"},\"title\":\"\"},\"toString\":{\"title\":\"prototype key\"}}}",
+    "output": "<div data-blok-tabs data-blok-tabs-layout=\"side\"><section data-blok-tab><h4 data-blok-tab-title>One</h4><p>Body one</p></section><section data-blok-tab><h4 data-blok-tab-title>Two</h4><p>Body two</p></section></div><div data-blok-tabs><section data-blok-tab><h4 data-blok-tab-title>Three</h4></section></div>"
+  },
+  {
+    "name": "sideTabs.markdown.pages.title",
+    "op": "blocksToMarkdownWithPages",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"pages\":{\"pg-ref\":{\"title\":\"Specs\",\"icon\":{\"type\":\"emoji\",\"value\":\"📐\"},\"href\":\"/p/pg-ref\"},\"pg-elsewhere\":{\"access\":\"none\"},\"pg-child-a\":null,\"pg-cap\":{\"title\":\"Bad\",\"href\":\"javascript:alert(1)\"},\"pg-child-b\":{\"icon\":{\"type\":\"image\",\"url\":\"https://cdn/b.png\"},\"title\":\"\"},\"toString\":{\"title\":\"prototype key\"}},\"title\":true}",
+    "output": "{\"markdown\":\"**One**\\n\\nBody one\\n\\n**Two**\\n\\nBody two\\n\\n**Three**\",\"warnings\":[{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"},{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
+  },
+  {
+    "name": "sideTabs.inject",
+    "op": "injectTexts",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"includeCode\":true,\"texts\":[\"«One»\",\"«Body one»\",\"«Two»\",\"«Body two»\",\"«Three»\"]}",
+    "output": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"«One»\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"«Body one»\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"«Two»\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"«Body two»\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"«Three»\"},\"parent\":\"odd\"}]}}"
+  },
+  {
+    "name": "sideTabs.inject.same",
+    "op": "injectTexts",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"includeCode\":false,\"texts\":[\"One\",\"Body one\",\"Two\",\"Body two\",\"Three\"]}",
+    "output": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]}}"
+  },
+  {
+    "name": "sideTabs.remap",
+    "op": "remapPageDocument",
+    "input": "{\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"t1\",\"t2\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"t3\"]},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"odd\"}]},\"blockIds\":{\"tabs\":\"N-tabs\",\"t1\":\"N-t1\",\"p1\":\"N-p1\",\"t2\":\"N-t2\",\"p2\":\"N-p2\",\"odd\":\"N-odd\",\"t3\":\"N-t3\"},\"pageIds\":{}}",
+    "output": "{\"document\":{\"blocks\":[{\"id\":\"N-tabs\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"},\"content\":[\"N-t1\",\"N-t2\"]},{\"id\":\"N-t1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"N-tabs\",\"content\":[\"N-p1\"]},{\"id\":\"N-p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body one\"},\"parent\":\"N-t1\"},{\"id\":\"N-t2\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"N-tabs\",\"content\":[\"N-p2\"]},{\"id\":\"N-p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"N-t2\"},{\"id\":\"N-odd\",\"type\":\"tabs\",\"data\":{\"layout\":\"diagonal\"},\"content\":[\"N-t3\"]},{\"id\":\"N-t3\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"N-odd\"}]}}"
+  },
+  {
+    "name": "sideTabs.html.reimport",
+    "op": "htmlToBlocks",
+    "input": "{\"html\":\"<div data-blok-tabs data-blok-tabs-layout=\\\"side\\\"><section data-blok-tab><h4 data-blok-tab-title>One</h4><p>Body one</p></section><section data-blok-tab><h4 data-blok-tab-title>Two</h4><p>Body two</p></section></div><div data-blok-tabs><section data-blok-tab><h4 data-blok-tab-title>Three</h4></section></div>\"}",
+    "normalizeIds": true,
+    "output": "{\"blocks\":[{\"id\":\"html-X-0\",\"type\":\"tabs\",\"data\":{\"layout\":\"side\"}},{\"id\":\"html-X-1\",\"type\":\"tab\",\"data\":{\"title\":\"One\"},\"parent\":\"html-X-0\"},{\"id\":\"html-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Body one\"}]},\"parent\":\"html-X-1\"},{\"id\":\"html-X-3\",\"type\":\"tab\",\"data\":{\"title\":\"Two\"},\"parent\":\"html-X-0\"},{\"id\":\"html-X-4\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Body two\"}]},\"parent\":\"html-X-3\"},{\"id\":\"html-X-5\",\"type\":\"tabs\",\"data\":{}},{\"id\":\"html-X-6\",\"type\":\"tab\",\"data\":{\"title\":\"Three\"},\"parent\":\"html-X-5\"}],\"warnings\":[]}"
+  },
+  {
+    "name": "sideTabs.markdown.reimport",
+    "op": "markdownToBlocks",
+    "input": "{\"markdown\":\"**One**\\n\\nBody one\\n\\n**Two**\\n\\nBody two\\n\\n**Three**\"}",
+    "normalizeIds": true,
+    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"One\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Body one\"}]}},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Two\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Body two\"}]}},{\"id\":\"md-X-4\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Three\",\"marks\":{\"bold\":true}}]}}],\"warnings\":[]}"
+  },
+  {
     "name": "strayInToggle.markdown",
     "op": "blocksToMarkdown",
     "input": "{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Tog\"},\"content\":[\"tabs\",\"after\"]},{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{},\"parent\":\"tg\",\"content\":[\"s1\",\"t1\"]},{\"id\":\"s1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Stray\"},\"parent\":\"tabs\"},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"Do\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"one\"},\"parent\":\"t1\"},{\"id\":\"after\",\"type\":\"paragraph\",\"data\":{\"text\":\"After\"},\"parent\":\"tg\"}]}",
-    "output": "{\"markdown\":\"<details>\\n<summary>Tog</summary>\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\\n\\n</details>\",\"warnings\":[{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
+    "output": "{\"markdown\":\"**Tog**\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
   },
   {
     "name": "strayInToggle.html",
@@ -771,7 +887,7 @@
     "name": "strayInToggle.markdown.title",
     "op": "blocksToMarkdown",
     "input": "{\"document\":{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Tog\"},\"content\":[\"tabs\",\"after\"]},{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{},\"parent\":\"tg\",\"content\":[\"s1\",\"t1\"]},{\"id\":\"s1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Stray\"},\"parent\":\"tabs\"},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"Do\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"one\"},\"parent\":\"t1\"},{\"id\":\"after\",\"type\":\"paragraph\",\"data\":{\"text\":\"After\"},\"parent\":\"tg\"}]},\"title\":true}",
-    "output": "{\"markdown\":\"<details>\\n<summary>Tog</summary>\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\\n\\n</details>\",\"warnings\":[{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
+    "output": "{\"markdown\":\"**Tog**\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
   },
   {
     "name": "strayInToggle.html.title",
@@ -795,7 +911,7 @@
     "name": "strayInToggle.markdown.pages.title",
     "op": "blocksToMarkdownWithPages",
     "input": "{\"document\":{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Tog\"},\"content\":[\"tabs\",\"after\"]},{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{},\"parent\":\"tg\",\"content\":[\"s1\",\"t1\"]},{\"id\":\"s1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Stray\"},\"parent\":\"tabs\"},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"Do\"},\"parent\":\"tabs\",\"content\":[\"p1\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"one\"},\"parent\":\"t1\"},{\"id\":\"after\",\"type\":\"paragraph\",\"data\":{\"text\":\"After\"},\"parent\":\"tg\"}]},\"pages\":{\"pg-ref\":{\"title\":\"Specs\",\"icon\":{\"type\":\"emoji\",\"value\":\"📐\"},\"href\":\"/p/pg-ref\"},\"pg-elsewhere\":{\"access\":\"none\"},\"pg-child-a\":null,\"pg-cap\":{\"title\":\"Bad\",\"href\":\"javascript:alert(1)\"},\"pg-child-b\":{\"icon\":{\"type\":\"image\",\"url\":\"https://cdn/b.png\"},\"title\":\"\"},\"toString\":{\"title\":\"prototype key\"}},\"title\":true}",
-    "output": "{\"markdown\":\"<details>\\n<summary>Tog</summary>\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\\n\\n</details>\",\"warnings\":[{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
+    "output": "{\"markdown\":\"**Tog**\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"},{\"construct\":\"tabs\",\"action\":\"degraded\",\"detail\":\"tabs are written one after another, each under its bold title; switching between them is lost\"}]}"
   },
   {
     "name": "strayInToggle.inject",
@@ -825,9 +941,9 @@
   {
     "name": "strayInToggle.markdown.reimport",
     "op": "markdownToBlocks",
-    "input": "{\"markdown\":\"<details>\\n<summary>Tog</summary>\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\\n\\n</details>\"}",
+    "input": "{\"markdown\":\"**Tog**\\n\\n**Do**\\n\\none\\n\\nStray\\n\\nAfter\"}",
     "normalizeIds": true,
-    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"toggle\",\"data\":{\"text\":[{\"text\":\"Tog\"}]},\"content\":[\"md-X-1\",\"md-X-2\",\"md-X-3\",\"md-X-4\"]},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Do\",\"marks\":{\"bold\":true}}]},\"parent\":\"md-X-0\"},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"one\"}]},\"parent\":\"md-X-0\"},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Stray\"}]},\"parent\":\"md-X-0\"},{\"id\":\"md-X-4\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"After\"}]},\"parent\":\"md-X-0\"}],\"warnings\":[]}"
+    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Tog\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Do\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"one\"}]}},{\"id\":\"md-X-3\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Stray\"}]}},{\"id\":\"md-X-4\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"After\"}]}}],\"warnings\":[]}"
   },
   {
     "name": "strayInCell.markdown",
@@ -1529,7 +1645,7 @@
     "name": "parentAlias.markdown",
     "op": "blocksToMarkdown",
     "input": "{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Parent\"}},{\"id\":\"c\",\"type\":\"paragraph\",\"parentId\":\"tg\",\"data\":{\"text\":\"Child through parentId\"}}]}",
-    "output": "{\"markdown\":\"<details>\\n<summary>Parent</summary>\\n\\nChild through parentId\\n\\n</details>\",\"warnings\":[]}"
+    "output": "{\"markdown\":\"**Parent**\\n\\nChild through parentId\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"}]}"
   },
   {
     "name": "parentAlias.html",
@@ -1583,7 +1699,7 @@
     "name": "parentAlias.markdown.title",
     "op": "blocksToMarkdown",
     "input": "{\"document\":{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Parent\"}},{\"id\":\"c\",\"type\":\"paragraph\",\"parentId\":\"tg\",\"data\":{\"text\":\"Child through parentId\"}}]},\"title\":true}",
-    "output": "{\"markdown\":\"<details>\\n<summary>Parent</summary>\\n\\nChild through parentId\\n\\n</details>\",\"warnings\":[]}"
+    "output": "{\"markdown\":\"**Parent**\\n\\nChild through parentId\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"}]}"
   },
   {
     "name": "parentAlias.html.title",
@@ -1607,7 +1723,7 @@
     "name": "parentAlias.markdown.pages.title",
     "op": "blocksToMarkdownWithPages",
     "input": "{\"document\":{\"blocks\":[{\"id\":\"tg\",\"type\":\"toggle\",\"data\":{\"text\":\"Parent\"}},{\"id\":\"c\",\"type\":\"paragraph\",\"parentId\":\"tg\",\"data\":{\"text\":\"Child through parentId\"}}]},\"pages\":{\"pg-ref\":{\"title\":\"Specs\",\"icon\":{\"type\":\"emoji\",\"value\":\"📐\"},\"href\":\"/p/pg-ref\"},\"pg-elsewhere\":{\"access\":\"none\"},\"pg-child-a\":null,\"pg-cap\":{\"title\":\"Bad\",\"href\":\"javascript:alert(1)\"},\"pg-child-b\":{\"icon\":{\"type\":\"image\",\"url\":\"https://cdn/b.png\"},\"title\":\"\"},\"toString\":{\"title\":\"prototype key\"}},\"title\":true}",
-    "output": "{\"markdown\":\"<details>\\n<summary>Parent</summary>\\n\\nChild through parentId\\n\\n</details>\",\"warnings\":[]}"
+    "output": "{\"markdown\":\"**Parent**\\n\\nChild through parentId\",\"warnings\":[{\"construct\":\"toggle\",\"action\":\"degraded\",\"detail\":\"toggle is rendered as a bold summary followed by its body; collapsibility is lost\"}]}"
   },
   {
     "name": "parentAlias.inject",
@@ -1637,9 +1753,9 @@
   {
     "name": "parentAlias.markdown.reimport",
     "op": "markdownToBlocks",
-    "input": "{\"markdown\":\"<details>\\n<summary>Parent</summary>\\n\\nChild through parentId\\n\\n</details>\"}",
+    "input": "{\"markdown\":\"**Parent**\\n\\nChild through parentId\"}",
     "normalizeIds": true,
-    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"toggle\",\"data\":{\"text\":[{\"text\":\"Parent\"}]},\"content\":[\"md-X-1\"]},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Child through parentId\"}]},\"parent\":\"md-X-0\"}],\"warnings\":[]}"
+    "output": "{\"blocks\":[{\"id\":\"md-X-0\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Parent\",\"marks\":{\"bold\":true}}]}},{\"id\":\"md-X-1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Child through parentId\"}]}}],\"warnings\":[]}"
   },
   {
     "name": "nested.markdown",
@@ -2295,13 +2411,13 @@
     "name": "mcp.surface.default",
     "op": "mcpSurface",
     "input": "{\"source\":true}",
-    "outputSha256": "1afc577f074eabced749f6653b854f9102632ac5f9995a76c86d57eaf35ec957"
+    "outputSha256": "ee5b60f0cffe6469b691b957813bbe8b656900effd030e504b2a36e03313a8f3"
   },
   {
     "name": "mcp.surface.pageMap.live",
     "op": "mcpSurface",
     "input": "{\"pageTitles\":\"page-map\",\"sync\":true,\"source\":true,\"uploads\":true,\"comments\":false,\"schema\":\"full\",\"handleIdleMs\":90500}",
-    "outputSha256": "edacbf0e6fa6e3264f334cc9d7e6c565f83e58bf9ccd27520135dff72bc8cf8e"
+    "outputSha256": "bb0719cc968786239a0873ca9117e2946534502bc482d96f555497f7cc392b1c"
   },
   {
     "name": "mcp.prompt",
@@ -2494,6 +2610,12 @@
     "op": "agentExecute",
     "input": "{\"services\":[],\"actor\":{\"id\":\"agent-x\",\"name\":\"Agent\",\"kind\":\"agent\"},\"document\":{\"blocks\":[{\"id\":\"db\",\"type\":\"database\",\"content\":[],\"data\":{\"title\":\"Tasks\",\"activeViewId\":\"v\",\"schema\":[{\"id\":\"t\",\"name\":\"Name\",\"type\":\"title\",\"position\":\"a0\"},{\"id\":\"uid\",\"name\":\"ID\",\"type\":\"uniqueId\",\"position\":\"a1\"},{\"id\":\"due\",\"name\":\"Due\",\"type\":\"date\",\"position\":\"a2\"},{\"id\":\"rel\",\"name\":\"Related\",\"type\":\"relation\",\"position\":\"a3\",\"relation\":{\"targetDatabaseId\":\"db\"}},{\"id\":\"names\",\"name\":\"Names\",\"type\":\"rollup\",\"position\":\"a4\",\"rollup\":{\"relationPropertyId\":\"rel\",\"targetPropertyId\":\"t\",\"function\":\"show_original\"}}],\"views\":[{\"id\":\"v\",\"name\":\"Table\",\"type\":\"table\",\"position\":\"a0\",\"sorts\":[],\"visibleProperties\":[],\"filters\":[{\"id\":\"f1\",\"propertyId\":\"uid\",\"operator\":\"is_empty\",\"value\":null},{\"id\":\"f2\",\"propertyId\":\"due\",\"operator\":\"end:before\",\"value\":\"2026-10-07\"}],\"filterTree\":{\"id\":\"g\",\"conjunction\":\"and\",\"filterRules\":[{\"id\":\"f3\",\"propertyId\":\"names\",\"operator\":\"none:starts_with\",\"value\":\"x\"}]}}]}}]},\"batch\":{\"commands\":[{\"name\":\"doc.read\",\"args\":{\"ids\":[\"db\"],\"detail\":\"full\"}}]}}",
     "output": "{\"result\":{\"ok\":true,\"revision\":\"h135fdb39d1f712\",\"results\":[{\"revision\":\"h135fdb39d1f712\",\"rootId\":null,\"blocks\":[{\"id\":\"db\",\"type\":\"database\",\"depth\":0,\"attrs\":{\"title\":\"Tasks\",\"activeViewId\":\"v\"},\"data\":{\"title\":\"Tasks\",\"activeViewId\":\"v\",\"schema\":[{\"id\":\"t\",\"name\":\"Name\",\"type\":\"title\",\"position\":\"a0\"},{\"id\":\"uid\",\"name\":\"ID\",\"type\":\"uniqueId\",\"position\":\"a1\"},{\"id\":\"due\",\"name\":\"Due\",\"type\":\"date\",\"position\":\"a2\"},{\"id\":\"rel\",\"name\":\"Related\",\"type\":\"relation\",\"position\":\"a3\",\"relation\":{\"targetDatabaseId\":\"db\"}},{\"id\":\"names\",\"name\":\"Names\",\"type\":\"rollup\",\"position\":\"a4\",\"rollup\":{\"relationPropertyId\":\"rel\",\"targetPropertyId\":\"t\",\"function\":\"show_original\"}}],\"views\":[{\"id\":\"v\",\"name\":\"Table\",\"type\":\"table\",\"position\":\"a0\",\"sorts\":[],\"visibleProperties\":[],\"filters\":[{\"id\":\"f1\",\"propertyId\":\"uid\",\"operator\":\"is_empty\",\"value\":null},{\"id\":\"f2\",\"propertyId\":\"due\",\"operator\":\"end:before\",\"value\":\"2026-10-07\"}],\"filterTree\":{\"id\":\"g\",\"conjunction\":\"and\",\"filterRules\":[{\"id\":\"f3\",\"propertyId\":\"names\",\"operator\":\"none:starts_with\",\"value\":\"x\"}]}}],\"automations\":{\"version\":1,\"definitions\":[]}}}]}],\"refs\":{},\"changed\":{\"created\":[],\"updated\":[],\"moved\":[],\"removed\":[]},\"warnings\":[]},\"document\":{\"blocks\":[{\"id\":\"db\",\"type\":\"database\",\"data\":{\"title\":\"Tasks\",\"activeViewId\":\"v\",\"schema\":[{\"id\":\"t\",\"name\":\"Name\",\"type\":\"title\",\"position\":\"a0\"},{\"id\":\"uid\",\"name\":\"ID\",\"type\":\"uniqueId\",\"position\":\"a1\"},{\"id\":\"due\",\"name\":\"Due\",\"type\":\"date\",\"position\":\"a2\"},{\"id\":\"rel\",\"name\":\"Related\",\"type\":\"relation\",\"position\":\"a3\",\"relation\":{\"targetDatabaseId\":\"db\"}},{\"id\":\"names\",\"name\":\"Names\",\"type\":\"rollup\",\"position\":\"a4\",\"rollup\":{\"relationPropertyId\":\"rel\",\"targetPropertyId\":\"t\",\"function\":\"show_original\"}}],\"views\":[{\"id\":\"v\",\"name\":\"Table\",\"type\":\"table\",\"position\":\"a0\",\"sorts\":[],\"visibleProperties\":[],\"filters\":[{\"id\":\"f1\",\"propertyId\":\"uid\",\"operator\":\"is_empty\",\"value\":null},{\"id\":\"f2\",\"propertyId\":\"due\",\"operator\":\"end:before\",\"value\":\"2026-10-07\"}],\"filterTree\":{\"id\":\"g\",\"conjunction\":\"and\",\"filterRules\":[{\"id\":\"f3\",\"propertyId\":\"names\",\"operator\":\"none:starts_with\",\"value\":\"x\"}]}}]}}]},\"edits\":[]}"
+  },
+  {
+    "name": "agent.tabs.layout.rejected",
+    "op": "agentExecute",
+    "input": "{\"services\":[],\"actor\":{\"id\":\"agent-x\",\"name\":\"Agent\",\"kind\":\"agent\"},\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{},\"content\":[\"t1\",\"t2\",\"t3\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"Fruit & <Veg>\",\"icon\":\"🍎\"},\"parent\":\"tabs\",\"content\":[\"p1\",\"pg\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body <b>one</b>\"},\"parent\":\"t1\"},{\"id\":\"pg\",\"type\":\"page\",\"data\":{\"pageId\":\"page-1\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":\"Body two\"},\"parent\":\"t2\"},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Empty\"},\"parent\":\"tabs\"}]},\"batch\":{\"commands\":[{\"name\":\"block.update\",\"args\":{\"id\":\"tabs\",\"data\":{\"layout\":\"diagonal\"}}}]}}",
+    "output": "{\"result\":{\"ok\":false,\"revision\":\"h16203c904eefad\",\"error\":{\"code\":\"DATA_REJECTED\",\"message\":\"Block \\\"tabs\\\": must be one of the allowed values. \\\"tabs\\\" takes: layout, draft. Full schema: describe({ tool: \\\"tabs\\\" }).\",\"commandIndex\":0,\"path\":\"/commands/0\",\"retryable\":false,\"details\":{\"blockId\":\"tabs\",\"problems\":[{\"path\":\"/layout\",\"message\":\"must be one of the allowed values\"}]}},\"warnings\":[]},\"document\":{\"blocks\":[{\"id\":\"tabs\",\"type\":\"tabs\",\"data\":{},\"content\":[\"t1\",\"t2\",\"t3\"]},{\"id\":\"t1\",\"type\":\"tab\",\"data\":{\"title\":\"Fruit & <Veg>\",\"icon\":\"🍎\"},\"parent\":\"tabs\",\"content\":[\"p1\",\"pg\"]},{\"id\":\"p1\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Body \"},{\"text\":\"one\",\"marks\":{\"bold\":true}}]},\"parent\":\"t1\"},{\"id\":\"pg\",\"type\":\"page\",\"data\":{\"pageId\":\"page-1\"},\"parent\":\"t1\"},{\"id\":\"t2\",\"type\":\"tab\",\"data\":{\"title\":\"\"},\"parent\":\"tabs\",\"content\":[\"p2\"]},{\"id\":\"p2\",\"type\":\"paragraph\",\"data\":{\"text\":[{\"text\":\"Body two\"}]},\"parent\":\"t2\"},{\"id\":\"t3\",\"type\":\"tab\",\"data\":{\"title\":\"Empty\"},\"parent\":\"tabs\"}]},\"edits\":[]}"
   },
   {
     "name": "mcp.execute.pageFailure",

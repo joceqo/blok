@@ -35,6 +35,9 @@ const SCHEMA = [
 
 const FILE_URL = 'https://example.com/a.pdf';
 
+// The date editor opens on this month, so its calendar (and the allow below) does not follow today's date.
+const DUE = '2026-12-04';
+
 const DATABASE: OutputBlockData[] = [
   {
     id: 'db-1',
@@ -55,7 +58,7 @@ const DATABASE: OutputBlockData[] = [
     type: 'database-row',
     parent: 'db-1',
     ...META,
-    data: { position: 'a0', title: 'Alpha', properties: { 'p-title': 'Alpha', 'p-amount': 3, 'p-file': [{ id: 'f1', name: FILE_URL, url: FILE_URL }] } },
+    data: { position: 'a0', title: 'Alpha', properties: { 'p-title': 'Alpha', 'p-amount': 3, 'p-due': DUE, 'p-file': [{ id: 'f1', name: FILE_URL, url: FILE_URL }] } },
   },
   { id: 'r2', type: 'database-row', parent: 'db-1', ...META, data: { position: 'a1', title: 'Beta', properties: { 'p-title': 'Beta' } } },
 ] as OutputBlockData[];
@@ -145,12 +148,20 @@ export const DATABASE_EDITORS: MenuSurface[] = [
   {
     id: 'db-view-settings',
     source: ['src/tools/database/database-panel.ts', 'src/tools/database/database-view-settings-panel.ts'],
+    gaps: { mode: 'panel' },
     open: openSettings,
     parts: PANEL,
   },
   {
     id: 'db-view-settings-properties',
     source: ['src/tools/database/database-view-settings-panel.ts'],
+    gaps: {
+      mode: 'panel',
+      // Notion's Property visibility page: field centre 64, "Shown in" centre 110 (database.css, from notion-live/vs-propvis.png): 24.5.
+      // The text box differs by font: 24.5 on macOS, just over 25.0 on CI's Linux (24.4 failed there: |25.0x - 24.4| > 0.6).
+      // 24.75 holds both inside the check's 0.6.
+      allow: [{ what: '"field" to "Shown in table"', want: 24.75, why: 'Notion property visibility page, search to "Shown in" label' }],
+    },
     open: (page) => settingsPage(page, 'Property visibility'),
     // A row leads with a drag handle, then the type glyph: Notion puts the name at 62, not 40.
     parts: {
@@ -162,6 +173,7 @@ export const DATABASE_EDITORS: MenuSurface[] = [
   {
     id: 'db-view-settings-manage-sources',
     source: ['src/tools/database/database-view-settings-panel.ts'],
+    gaps: { mode: 'panel' },
     open: (page) => settingsPage(page, 'Manage data sources'),
     // A source row's ⋯ sits over the row's end, outside it, so the view count is not the row's end.
     parts: { ...PANEL, trailing: ':scope > :last-child:is([data-blok-database-panel-chevron], [data-blok-database-panel-check])' },
@@ -169,30 +181,35 @@ export const DATABASE_EDITORS: MenuSurface[] = [
   {
     id: 'db-view-settings-edit-properties',
     source: ['src/tools/database/database-view-settings-panel.ts'],
+    gaps: { mode: 'panel' },
     open: (page) => settingsPage(page, 'Edit properties'),
     parts: PANEL,
   },
   {
     id: 'db-view-settings-group',
     source: ['src/tools/database/database-view-settings-panel.ts'],
+    gaps: { mode: 'panel' },
     open: (page) => settingsPage(page, 'Group'),
     parts: PANEL,
   },
   {
     id: 'db-view-settings-filter',
     source: ['src/tools/database/database-view-settings-panel.ts'],
+    gaps: { mode: 'panel' },
     open: (page) => settingsPage(page, 'Filter'),
     parts: PANEL,
   },
   {
     id: 'db-view-settings-sort',
     source: ['src/tools/database/database-view-settings-panel.ts'],
+    gaps: { mode: 'panel' },
     open: (page) => settingsPage(page, 'Sort'),
     parts: PANEL,
   },
   {
     id: 'db-view-settings-layout',
     source: ['src/tools/database/database-view-settings-panel.ts'],
+    gaps: { mode: 'panel' },
     open: (page) => settingsPage(page, 'Layout'),
     parts: PANEL,
   },
@@ -291,6 +308,8 @@ export const DATABASE_EDITORS: MenuSurface[] = [
   {
     id: 'db-date-editor',
     source: ['src/tools/database/cells/date-editor.ts'],
+    // Its field is a date input, not a search or a name: rules 6 and 7 do not read it.
+    gaps: { skipField: true, allow: [{ what: '"3" to line', want: 6, why: 'Notion date editor, calendar to line, measured 2026-12-04' }] },
     open: async (page) => {
       await mountDatabase(page);
       await openDate(page);

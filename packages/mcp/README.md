@@ -270,6 +270,22 @@ An agent unlocks a database a person locked only after a person says yes.
 - `--rich-text-fields` (or `BLOK_RICH_TEXT_FIELDS`) names rich text fields as JSON, like `{"callout":["title"]}`. It is used only for block types missing from the manifest.
 - Custom tool action handlers do not run here. Custom tools get structural commands and field writes.
 
+### Export both files from your editor
+
+Without these files, the server serves every built-in block, even ones your editor does not have. `editor.agent.mcpConfig()` writes both files from the editor's own tools:
+
+```js
+const { manifest, overrides, warnings } = await editor.agent.mcpConfig();
+// Save manifest as manifest.json and overrides as overrides.json.
+```
+
+- `manifest` lists your own block and inline tools.
+- `overrides` keeps your `agent.overrides` and hides each built-in tool the editor does not have.
+- `warnings` names what the server cannot serve the way the editor does:
+  - A built-in block registered under another name becomes a custom block. Its built-in actions do not run.
+  - An inline tool whose `sanitize` rules are functions is left out. The server erases its marks.
+- Run it again after you add or remove a tool.
+
 ## All flags
 
 A flag wins over its environment variable.
@@ -312,7 +328,7 @@ The same server is also written in C#, Go and Rust. They take the same flags and
 | Build | Install | In your app | README |
 |---|---|---|---|
 | C# | `dotnet tool install -g Blok.Mcp`, or `dnx Blok.Mcp` | `builder.Services.AddBlokMcp(...)` and `app.MapBlokMcp("/mcp")`, from the `Blok.Server.Mcp` NuGet package | `packages/server/dotnet/Blok.Mcp`, `packages/server/dotnet/Blok.Server.Mcp` |
-| Go | `go install github.com/JackUait/blok/packages/server/go/v2/cmd/blok-mcp@latest` | `blokmcp.New(blokmcp.Options{...})`, then `Handler()` or `ServeStdio` | `packages/server/go/blokmcp` |
+| Go | `go install github.com/JackUait/blok/packages/server/go/v3/cmd/blok-mcp@latest` | `blokmcp.New(blokmcp.Options{...})`, then `Handler()` or `ServeStdio` | `packages/server/go/blokmcp` |
 | Rust | `cargo install blok-mcp` (Rust 1.99 or later) | `cargo add blok-mcp`, then `blok_mcp::Embedded::new(...)` | `packages/server/rust/crates/mcp` |
 
 Each library's options change faster than this page. Its README lists them.

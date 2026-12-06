@@ -5,6 +5,7 @@ import { Paragraph } from '../../../../src/tools/paragraph';
 import { TabsTool } from '../../../../src/tools/tabs';
 import { TabTool } from '../../../../src/tools/tab';
 import type { API, OutputBlockData, OutputData } from '../../../../types';
+import { menuWidthPx } from '../../../../src/components/utils/popover/menu-width';
 
 interface TestEditor {
   isReady: Promise<unknown>;
@@ -34,10 +35,11 @@ const settle = async (): Promise<void> => {
 let editor: TestEditor | undefined;
 let holder: HTMLDivElement | undefined;
 
-const boot = async (blocks: OutputBlockData[], readOnly = false): Promise<TestEditor> => {
+const boot = async (blocks: OutputBlockData[], readOnly = false, locale?: string): Promise<TestEditor> => {
   const instance = new Blok({
     holder,
     readOnly,
+    ...(locale === undefined ? {} : { i18n: { locale } }),
     tools: {
       paragraph: Paragraph,
       tabs: TabsTool,
@@ -463,40 +465,6 @@ describe('tabs block', () => {
       delete (HTMLElement.prototype as Partial<{ getAnimations: unknown }>).getAnimations;
     });
 
-    // The folded tab copy keeps the old scroll width; once it goes, the edge fade must go too.
-    it('drops the strip\'s edge fade once the folded tab copy is gone', async () => {
-      await boot(doc());
-
-      const scroller = document.querySelector<HTMLElement>('[data-blok-tabs-scroller]');
-
-      if (scroller === null) {
-        throw new Error('no scroller');
-      }
-
-      const size = { scroll: 300, client: 200 };
-
-      Object.defineProperty(scroller, 'scrollWidth', { configurable: true, get: () => size.scroll });
-      Object.defineProperty(scroller, 'clientWidth', { configurable: true, get: () => size.client });
-      // jsdom lays nothing out; distinct boxes make the open tab move, which folds a copy.
-      pills().forEach((pill, index) => {
-        Object.defineProperty(pill, 'offsetLeft', { configurable: true, get: () => index * 100 });
-        Object.defineProperty(pill, 'offsetWidth', { configurable: true, get: () => 80 });
-      });
-
-      await pressOnPill(0, 'Delete');
-      scroller.dispatchEvent(new Event('scroll'));
-      expect(scroller.hasAttribute('data-overflow-end')).toBe(true);
-
-      size.scroll = 200;
-
-      const fold = animations.find(call => call.target !== scroller.querySelector('[data-blok-tabs-indicator]')
-        && call.target.hasAttribute('data-blok-tabs-indicator'));
-
-      fold?.animation.onfinish?.call(fold.animation, new Event('finish') as AnimationPlaybackEvent);
-
-      expect(scroller.hasAttribute('data-overflow-end')).toBe(false);
-    });
-
     it('hides the deleted tab\'s panel at once, so two panels never stack', async () => {
       await boot(doc());
       await pressOnPill(0, 'Delete');
@@ -627,6 +595,18 @@ describe('tabs block', () => {
 
     expect(input?.value).toBe('');
     expect(input?.placeholder).toBe('New tab');
+  });
+
+  it('opens the tab menu at its table width, in the editor locale', async () => {
+    await boot(doc(), false, 'el');
+
+    pills()[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    await settle();
+
+    const popover = document.querySelector('[data-blok-popover-dense]');
+
+    expect(popover instanceof HTMLElement ? popover.style.getPropertyValue('--width') : null).toBe(menuWidthPx('tabs-tab-menu', 'el'));
+    expect(menuWidthPx('tabs-tab-menu', 'el')).not.toBe(menuWidthPx('tabs-tab-menu', 'en'));
   });
 
   it('packs the tab menu rows as tightly as the block settings menu', async () => {

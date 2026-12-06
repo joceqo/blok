@@ -177,6 +177,7 @@ const MANUAL_POSITION_CLASSIFICATIONS: Record<string, string> = {
   'tools/table/table-resize.ts': 'Column-resize handles are placed from stored column widths; measured row rects only build a clip-path in the handle\'s own box so it ignores the pointer where a merged cell covers its border.',
   'tools/table/table-row-col-controls.ts': 'Row and column grips convert cell rects into offsets local to their table overlay; in full screen a column grip whose border scrolled under the header is held fixed at the header\'s measured bottom line.',
   'tools/table/table-row-col-drag.ts': 'Fixed ghost follows pointer coordinates while the local drop indicator uses table offsets.',
+  'tools/tabs/strip-dock.ts': 'The landing tray is absolute inside the tab strip it is appended to: its top, inline start and size come from the strip and block rects once, when the tabs lift. The lifted card follows the pointer by a transform. Nothing mounts on body.',
   'tools/video/controls.ts': 'Settings menu converts the gear rect into an offset local to the video figure, re-run on open and resize.',
   'components/modules/assistant/live-preview.ts': 'Ask AI preview boxes sit in the editor wrapper (position: relative) at the anchor holder\'s rect minus the wrapper rect; the assistant module calls relayout() on capture scroll, resize and each committed batch.',
   'shell/sidebar.ts': 'The page menu popover is placed once from its button rect when it opens and removed from hit testing when it closes; it does not follow scroll.',
@@ -190,7 +191,7 @@ const DYNAMIC_STYLE_ACCESS_CLASSIFICATIONS: Record<string, string> = {
   'components/marks/mark-engine.ts': 'Writes/strips the style properties a MarkSpec declares while applying, splitting and sanitizing marks.',
   'components/modules/blockManager/hierarchy.ts': 'Writes the block-depth multiplier custom property; the indent itself is resolved by the stylesheet, never as a coordinate.',
   'components/modules/find/find-bar.ts': 'Writes the host-configured --blok-find-offset-x/y custom properties, finite numbers only; which window edge they measure from is decided by find.css.',
-  'components/modules/find/find-lens.ts': 'Copies three named theme custom properties from the editor onto the body-mounted lens; none set coordinates.',
+  'components/modules/find/find-marks.ts': 'Copies five named theme custom properties from the editor onto the page-mounted stroke layer; none set coordinates.',
   'components/modules/paste/excel-class-styles-preprocessor.ts': 'Copies whitelisted class styles onto detached pasted HTML before sanitizing; it never positions live editor DOM.',
   'components/modules/paste/preset-mark-colors-preprocessor.ts': 'Swaps preset mark colours for their tokens on detached pasted HTML; it never positions live editor DOM.',
   'components/modules/collaboration/presence-avatars.ts': 'Writes one presence colour custom property per gutter face, validated hex-only; where the strip sits is decided entirely by presence.css.',
@@ -205,6 +206,7 @@ const DYNAMIC_STYLE_ACCESS_CLASSIFICATIONS: Record<string, string> = {
   'tools/file/docx/props.ts': 'Applies the Word preview\'s run and paragraph CSS maps; keys come from fixed property tables, never from the document, and no key is a position or offset.',
   'tools/file/docx/table.ts': 'Writes per-edge border and padding properties on Word preview table cells from a fixed side list; values are validated lengths and hex colours.',
   'tools/table/table-bleed.ts': 'Writes two named custom properties, how far the editor runs past the table on each side; tables.css turns them into the scroller\'s margins and padding, never a coordinate.',
+  'tools/tabs/motion.ts': 'Writes the open tab backdrop\'s start and size inside its strip, as inset-inline-start and width or inset-block-start and height, picked by the way the strip runs; values are the pill\'s own offsets, never viewport coordinates.',
   'tools/table/table-selection-tint.ts': 'Writes four named custom properties, the selection tint\'s insets inside its own block\'s content box; main.css reads them on the selection layer, which is not a floating element.',
   'tools/database/copy-ghost-radius.ts': 'Copies the board and column custom properties a drag ghost names (preview height, group tint/ring/accent) from its source onto the ghost; none set coordinates.',
 };
@@ -230,6 +232,7 @@ const CAPTURE_SCROLL_CLASSIFICATIONS: Record<string, string> = {
   'tools/database/database-filter-chip.ts': 'Capture-phase scroll listener dismisses the once-placed "Invalid date" message.',
   'tools/database/database-comment-mention-menu.ts': 'Capture-phase scroll listener closes the "@" menu unless the scroll is its own list.',
   'tools/table/table-row-col-controls.ts': 'Capture-phase listener catches the full-screen table modal\'s own scroll (scroll does not bubble) and re-places the grips in its overlay, including a column grip held fixed at the header line.',
+  'tools/table/table-add-controls.ts': 'Capture-phase listener catches any scroll that moves the table under a still pointer (page, full-screen modal) and, once it stops, shows or hides the + bars; it places no floating surface.',
 };
 
 type SurfaceContract = 'shared' | 'popover-core' | 'tracked-manual' | 'dismiss-on-scroll';

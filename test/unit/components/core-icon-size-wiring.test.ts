@@ -121,14 +121,14 @@ describe('core icon size wiring', () => {
     const text = source('modules/assistant/assistant-bar.ts');
 
     expect(text).toContain('this.send.innerHTML = IconArrowUp16;');
-    expect(text).toContain('this.labelledButton(ATTR.undo, IconUndo16,');
-    expect(text).toContain('this.labelledButton(ATTR.keep, IconCheck16,');
+    expect(text).toContain('this.iconButton(ATTR.undo, IconUndo16,');
+    expect(text).toContain('this.iconButton(ATTR.keep, IconCheck16 + ');
   });
 
-  it('the find bar draws its small menu chevron with the 16 drawing', () => {
+  it('the find bar draws the Enter sign in its Replace button with the 16 drawing', () => {
     const text = source('modules/find/find-bar.ts');
 
-    expect(text).toContain("this.makeIconButton('find.replaceAll', IconChevronDown16, 'find-replace-menu')");
-    expect(text).toContain("this.makeIconButton('find.next', IconChevronDown20, 'find-next')");
+    expect(text).toContain("this.replaceButton.insertAdjacentHTML('beforeend', IconReturn16.");
+    expect(text).toContain("this.makeIconButton('find.next', IconArrowUpSmall20, 'find-next')");
   });
 });

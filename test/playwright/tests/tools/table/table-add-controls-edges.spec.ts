@@ -519,6 +519,8 @@ test.describe('Add Controls Edge Cases', () => {
       const gridRect = grid.getBoundingClientRect();
       const colBtnRect = addColBtnEl.getBoundingClientRect();
       const rowBtnRect = addRowBtnEl.getBoundingClientRect();
+      // A table that overflows has its scroll thumb's rail under the add-row bar.
+      const rail = document.querySelector<HTMLElement>('[data-blok-table-thumb-rail]:not([hidden])');
 
       // The scroller spans the editor, so the grid's visible part is clipped on both sides.
       const visibleGridWidth = Math.min(gridRect.right, scrollRect.right) - Math.max(gridRect.left, scrollRect.left);
@@ -528,6 +530,7 @@ test.describe('Add Controls Edge Cases', () => {
         gridEndInView: gridRect.right <= scrollRect.right + 1,
         colHidden: getComputedStyle(addColBtnEl).visibility === 'hidden',
         rowGap: rowBtnRect.top - gridRect.bottom,
+        railShown: rail !== null,
         addRowWidth: addRowBtnEl.getBoundingClientRect().width,
         visibleGridWidth,
       };
@@ -537,12 +540,14 @@ test.describe('Add Controls Edge Cases', () => {
     const safeGaps = gaps as NonNullable<typeof gaps>;
 
     // The add-column bar sits past the grid while its end is in view, and hides while it is not.
+    expect(safeGaps.railShown).toBe(!safeGaps.gridEndInView);
     expect(safeGaps.colHidden).toBe(!safeGaps.gridEndInView);
     // A hidden bar has no gap to check, so it counts as the usual 6px.
     const shownColGap = safeGaps.gridEndInView ? safeGaps.colGap : 6;
 
     expect(shownColGap).toBeGreaterThanOrEqual(0);
     expect(shownColGap).toBeLessThanOrEqual(10);
+    // 6px under the grid, with or without the thumb's rail.
     expect(safeGaps.rowGap).toBeGreaterThanOrEqual(6);
     expect(safeGaps.rowGap).toBeLessThanOrEqual(10);
     // add-row button width must match the visible portion of the grid
@@ -667,6 +672,7 @@ test.describe('Add Controls Edge Cases', () => {
 
       const wrapperRect = wrapper.getBoundingClientRect();
       const gridRect = grid.getBoundingClientRect();
+      // 6px under the grid, also when the thumb's rail shows: the rail sits under the bar.
       const expectedTop = gridRect.bottom - wrapperRect.top + 6;
 
       return {

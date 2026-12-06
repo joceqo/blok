@@ -29,10 +29,6 @@
   40% { transform: translateY(-1px) }
 }
 
-@keyframes blok-ask-ai-light-in {
-  from { opacity: 0 }
-}
-
 @keyframes blok-ask-ai-pop {
   from { opacity: 0; transform: scale(0) }
   40% { opacity: 1; transform: scale(1.4) }
@@ -58,35 +54,17 @@
   to { stroke-dasharray: 1; stroke-dashoffset: -1; opacity: 0 }
 }
 
-@keyframes blok-assistant-bloom {
-  from { stroke-dashoffset: 100 }
-  45%, 55% { stroke-dashoffset: 0; opacity: 1 }
-  to { stroke-dashoffset: 0; opacity: 0 }
-}
-
-@keyframes blok-assistant-bloom-ink {
-  from, 60% { opacity: 0.25 }
-}
-
-@keyframes blok-assistant-bloom-pop {
-  from { transform: rotate(-90deg) scale(0.86) }
-  55% { transform: scale(1.14) }
-}
-
 @keyframes blok-assistant-dissolve {
   to { opacity: 0; transform: translateY(-4px) scale(0.94); filter: blur(3px) }
 }
 
-@keyframes blok-assistant-draw {
-  from { stroke-dashoffset: 19 }
+@keyframes blok-assistant-dot-wave {
+  0%, 36%, 100% { transform: translateY(0) }
+  18% { transform: translateY(-0.24em) }
 }
 
 @keyframes blok-assistant-in {
   from { opacity: 0; transform: translateY(-4px) scale(0.99) }
-}
-
-@keyframes blok-assistant-light {
-  to { stroke-dashoffset: -100 }
 }
 
 @keyframes blok-assistant-light-hue {
@@ -103,10 +81,6 @@
 
 @keyframes blok-assistant-rise {
   from { opacity: 0; transform: translateY(6px) scale(0.96); filter: blur(2px) }
-}
-
-@keyframes blok-assistant-rose {
-  to { transform: rotate(1turn) }
 }
 
 @keyframes blok-assistant-shine {
@@ -173,6 +147,13 @@
 @keyframes blok-callout-emoji-knock-out {
   0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1 }
   100% { transform: translateY(20px) rotate(calc(28deg * var(--_blok-inline-sign, 1))) scale(0.6); opacity: 0 }
+}
+
+@keyframes blok-character-hue {
+  0%, 100% { color: var(--blok-ai-hue-1) }
+  25% { color: var(--blok-ai-hue-2) }
+  50% { color: var(--blok-ai-hue-3) }
+  75% { color: var(--blok-ai-hue-4) }
 }
 
 @keyframes blok-checkbox-pop {
@@ -369,13 +350,18 @@
   62% { transform: translateY(-0.5px) }
 }
 
-@keyframes blok-find-arrive {
-  from { opacity: 0; box-shadow: 0 0 0 6px var(--blok-find-lens-ring) }
-}
-
 @keyframes blok-find-count {
   from { opacity: 0.4; transform: translateY(2px) }
   to { opacity: 1; transform: none }
+}
+
+@keyframes blok-find-pass-in {
+  from { background-size: 0% 100%; color: inherit }
+}
+
+@keyframes blok-find-pass-out {
+  from { background-size: 100% 100%; color: var(--blok-find-match-active-text) }
+  to { background-size: 0% 100% }
 }
 
 @keyframes blok-find-roll-in {
@@ -1102,8 +1088,7 @@
 
 @keyframes blok-video-burst {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(0.7) }
-  22% { opacity: 1; transform: translate(-50%, -50%) scale(1.04) }
-  38% { transform: translate(-50%, -50%) scale(1) }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1) }
   70% { opacity: 1; transform: translate(-50%, -50%) scale(1) }
   100% { opacity: 0; transform: translate(-50%, -50%) scale(0.9) }
 }
@@ -1156,9 +1141,8 @@
 }
 
 @keyframes blok-video-pop-glyph {
-  0% { transform: scale(0.5) }
-  55% { transform: scale(1.18) }
-  100% { transform: scale(1) }
+  from { transform: scale(0.5) }
+  to { transform: scale(1) }
 }
 
 @keyframes blok-video-rise {
@@ -1172,16 +1156,14 @@
 
 @keyframes blok-video-seek-flash-back {
   0% { opacity: 0; transform: translate(-16px, -50%) scale(0.9) }
-  18% { opacity: 1; transform: translate(3px, -50%) scale(1.03) }
-  32% { transform: translate(0, -50%) scale(1) }
+  18% { opacity: 1; transform: translate(0, -50%) scale(1) }
   64% { opacity: 1; transform: translate(0, -50%) scale(1) }
   100% { opacity: 0; transform: translate(-18px, -50%) scale(0.95) }
 }
 
 @keyframes blok-video-seek-flash-forward {
   0% { opacity: 0; transform: translate(16px, -50%) scale(0.9) }
-  18% { opacity: 1; transform: translate(-3px, -50%) scale(1.03) }
-  32% { transform: translate(0, -50%) scale(1) }
+  18% { opacity: 1; transform: translate(0, -50%) scale(1) }
   64% { opacity: 1; transform: translate(0, -50%) scale(1) }
   100% { opacity: 0; transform: translate(18px, -50%) scale(0.95) }
 }

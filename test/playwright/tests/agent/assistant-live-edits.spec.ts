@@ -141,7 +141,7 @@ const ask = async (page: Page, block: string, prompt = 'Write more'): Promise<vo
   await page.getByText(block).click();
   await page.keyboard.press(`${MOD}+j`);
 
-  const bar = page.getByRole('dialog', { name: 'Ask AI' });
+  const bar = page.getByRole('dialog', { name: 'Hand it to Blok' });
 
   await bar.getByRole('textbox').fill(prompt);
   await page.keyboard.press('Enter');
@@ -153,9 +153,9 @@ const waitInPage = (page: Page, ms: number): Promise<void> => page.evaluate((tim
 }), ms);
 
 // Subtree: typing folds the actions row, and the bar's height (so every gap under it) eases for ~400ms.
-// Endless animations (shine, rose) never finish; a cancelled one rejects.
+// Endless animations (the shine, Blok's ink) never finish; a cancelled one rejects.
 const settledBar = async (page: Page): Promise<void> => {
-  await page.getByRole('dialog', { name: 'Ask AI' }).evaluate((element) => Promise.all(element.getAnimations({ subtree: true })
+  await page.getByRole('dialog', { name: 'Hand it to Blok' }).evaluate((element) => Promise.all(element.getAnimations({ subtree: true })
     .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
     .map((animation) => animation.finished.catch(() => undefined))));
 };
@@ -317,7 +317,7 @@ test.describe('Ask AI live edits', () => {
     await waitForCall(page, 3);
     await finish(page, 2, endTurn('Added two lines.'));
 
-    const bar = page.getByRole('dialog', { name: 'Ask AI' });
+    const bar = page.getByRole('dialog', { name: 'Hand it to Blok' });
 
     await expect(bar.getByText('Added two lines.')).toBeVisible();
     expect(await savedTexts(page)).toEqual([...ORIGINAL, 'First streamed line', 'Second streamed line']);
@@ -336,7 +336,7 @@ test.describe('Ask AI live edits', () => {
     await page.getByText('The quick brown fox').click();
     await page.keyboard.press(`${MOD}+j`);
 
-    const bar = page.getByRole('dialog', { name: 'Ask AI' });
+    const bar = page.getByRole('dialog', { name: 'Hand it to Blok' });
 
     await expect(bar.getByRole('textbox')).toBeFocused();
     await settledBar(page);
@@ -362,7 +362,7 @@ test.describe('Ask AI live edits', () => {
     await waitForCall(page, 2);
     await finish(page, 1, endTurn('Added a line.'));
 
-    const bar = page.getByRole('dialog', { name: 'Ask AI' });
+    const bar = page.getByRole('dialog', { name: 'Hand it to Blok' });
 
     await expect(bar.getByText('Added a line.')).toBeVisible();
     await expect(bar.getByRole('button', { name: 'Discard' })).toBeVisible();
@@ -378,7 +378,7 @@ test.describe('Ask AI live edits', () => {
   test('stop mid-stream keeps applied batches and leaves no gap', async ({ page }) => {
     const applied = insertInput('Applied line');
     const cut = insertInput('Never finished words');
-    const bar = page.getByRole('dialog', { name: 'Ask AI' });
+    const bar = page.getByRole('dialog', { name: 'Hand it to Blok' });
     const anchor = page.locator('[data-blok-id="p1"]');
     /** The anchor's space beyond the bar's own height: the bar's margins around it. */
     const spareGap = async (): Promise<number> =>
@@ -552,7 +552,7 @@ test.describe('Ask AI live edits', () => {
 
     expect(await page.evaluate(() => window.scrollY)).toBe(before);
 
-    const bar = await page.getByRole('dialog', { name: 'Ask AI' }).boundingBox();
+    const bar = await page.getByRole('dialog', { name: 'Hand it to Blok' }).boundingBox();
     const viewport = page.viewportSize();
 
     expect(bar !== null && viewport !== null && bar.y >= 0 && bar.y + bar.height <= viewport.height).toBe(true);
@@ -627,7 +627,7 @@ test.describe('Ask AI live edits', () => {
     await emit(page, 0, { type: 'tool_start', index: 0, id: 'call-1', name: 'blok_execute' });
     await emit(page, 0, { type: 'tool_input', index: 0, json: prefix(input, text, 'Below the bar '.length) });
 
-    const bar = page.getByRole('dialog', { name: 'Ask AI' });
+    const bar = page.getByRole('dialog', { name: 'Hand it to Blok' });
     const preview = page.getByTestId('ai-preview');
 
     await expect(preview).toContainText('Below the bar');
@@ -765,8 +765,9 @@ test.describe('Ask AI live edits', () => {
 
     const previewImage = page.getByTestId('ai-preview').locator('[data-blok-tool="image"]');
 
-    await expect(previewImage).toContainText('Red planet');
     await expect(previewImage.locator('[data-blok-media-preview="image"]')).toBeVisible();
+    // The alt text is alt only, never a caption (as the importer reads it).
+    await expect(previewImage).not.toContainText('Red planet');
     expect(await previewImage.evaluate((element) => element.querySelector('img'))).toBeNull();
     expect(requests).toEqual([]);
 
@@ -775,7 +776,7 @@ test.describe('Ask AI live edits', () => {
 
     const real = page.locator(`#${HOLDER_ID} [data-blok-tool="image"]`);
 
-    await expect(real).toContainText('Red planet');
+    await expect(real.getByRole('img', { name: 'Red planet' })).toBeVisible();
     await expect.poll(() => real.evaluate((element) => element.querySelector('img')?.getAttribute('src'))).toBe(url);
     await expect.poll(() => requests.length).toBeGreaterThan(0);
   });
@@ -807,7 +808,7 @@ test.describe('Ask AI live edits', () => {
     const previewImage = preview.locator('[data-blok-tool="image"]');
 
     await expect(previewImage).toBeVisible();
-    await expect(previewImage).toContainText('Red planet');
+    await expect(previewImage).not.toContainText('Red planet');
     expect(await preview.textContent()).not.toMatch(/!\[|data:/);
 
     await emit(page, 0, { type: 'tool_input', index: 0, json });
@@ -827,6 +828,7 @@ test.describe('Ask AI live edits', () => {
 
       return {
         root: box(element), img: box(img), caption: box(caption),
+        captionText: caption?.textContent ?? 'none',
         captionSize: caption === null ? 'none' : getComputedStyle(caption).fontSize, radius: img === null ? 'none' : getComputedStyle(img).borderTopLeftRadius,
       };
     });
@@ -840,7 +842,7 @@ test.describe('Ask AI live edits', () => {
 
     const real = page.locator(`#${HOLDER_ID} [data-blok-tool="image"]`);
 
-    await expect(real).toContainText('Red planet');
+    await expect(real.getByRole('img', { name: 'Red planet' })).toBeVisible();
     expect(await look(real)).toEqual(before);
   });
 

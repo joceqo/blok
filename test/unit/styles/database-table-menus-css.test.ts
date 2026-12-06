@@ -41,9 +41,12 @@ describe('column header menu (T11)', () => {
 describe('column header menu dividers and name row', () => {
   const LIST = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-column-menu'] > [data-blok-popover-container] > [data-blok-popover-items]";
 
-  // Notion: the first row's cap top sits at box top + 55; with no divider Blok's sat at + 50.
-  it('keeps 4px under the name field before the first row', () => {
-    expect(declared(`${LIST} > [data-blok-item-name='name']`, 'margin-block-end')).toEqual(['var(--blok-space-1)']);
+  // Menu gap rule 7: the name field sits 8 over the first row, in every property menu.
+  it('keeps 8px under the name field before the first row', () => {
+    const NAME_ITEM = '[data-blok-popover] > [data-blok-popover-container] > [data-blok-popover-items] > [data-blok-popover-item-html]:not([data-blok-hidden]):has(> [data-blok-database-property-menu-name])';
+
+    expect(declared(NAME_ITEM, 'margin-block-end')).toEqual(['calc(var(--blok-menu-name-gap) - var(--blok-space-1))']);
+    expect(declared(`${LIST} > [data-blok-item-name='name']`, 'margin-block-end')).toEqual([]);
   });
 });
 
@@ -95,9 +98,11 @@ describe('view tab menu Display as row (Round 35)', () => {
 });
 
 describe('add property menu (T12)', () => {
-  // Notion 2026-10-25: 290 wide, one column of types.
-  it('is 290 wide with one column of types', () => {
-    expect(declared('[data-blok-database-property-type-popover]', 'width')).toEqual(['290px']);
+  // Notion 2026-10-25: one column of types. The width comes from the menu width table in
+  // database-property-type-popover.ts; database-property-type-popover.test.ts
+  // "sets the grid and the list to their table widths" checks it.
+  it('leaves its width to the menu width table and has one column of types', () => {
+    expect(declared('[data-blok-database-property-type-popover]', 'width')).toEqual([]);
     expect(declared('[data-blok-database-property-type-popover]', 'box-sizing')).toEqual(['border-box']);
     expect(declared('[data-blok-database-property-type-grid]', 'grid-template-columns')).toEqual(['minmax(0, 1fr)']);
   });
@@ -157,11 +162,12 @@ describe('add property menu (T12)', () => {
     expect(declared('[data-blok-database-property-autofill-tag]', 'padding')).toEqual(['var(--blok-space-0-5) var(--blok-space-1)']);
   });
 
-  // research/08 line 203, 267: the table header "+" menu is 400 wide, a two-column grid. Its items are 28 like every row.
-  it('draws the header "+" grid 400 wide in two columns of 28px items', () => {
+  // research/08 line 203, 267: the table header "+" menu is a two-column grid. Its items are 28 like every row.
+  // Its width comes from the menu width table (see "sets the grid and the list to their table widths").
+  it('draws the header "+" grid in two columns of 28px items, at the table width', () => {
     const GRID = "[data-blok-database-property-type-layout='grid']";
 
-    expect(declared(GRID, 'width')).toEqual(['400px']);
+    expect(declared(GRID, 'width')).toEqual([]);
     expect(declared(`${GRID} [data-blok-database-property-type-grid]`, 'grid-template-columns')).toEqual(['repeat(2, minmax(0, 1fr))']);
     expect(declared(`${GRID} [data-blok-database-property-type-option]`, 'min-height')).toEqual([]);
   });
@@ -172,10 +178,10 @@ describe('add property menu (T12)', () => {
     expect(declared("[data-blok-database-property-type-layout='grid']", 'max-height')).toEqual(['50dvh']);
   });
 
-  // notion-spec-2 §25.6 (editprop-select.txt): the line under Sort is 4px below it, at box x + 12, 276 wide; the first option 42 below it.
-  it('insets the Edit property line under Sort as Notion does', () => {
-    expect(declared('[data-blok-item-name="optionSort"] + [data-blok-popover-item-separator]', 'padding'))
-      .toEqual(['var(--blok-space-1) var(--blok-space-2) var(--blok-space-2-5)']);
+  // notion-spec-2 §25.6 (editprop-select.txt): the line under Sort is at box x + 12, 276 wide: core's separator
+  // already runs 12 to 12, so no rule adds an inset of its own.
+  it('leaves the Edit property line under Sort to the core separator', () => {
+    expect(declared('[data-blok-item-name="optionSort"] + [data-blok-popover-item-separator]', 'padding')).toEqual([]);
   });
 
   // Menu geometry: plates sit 1px apart.
@@ -240,24 +246,30 @@ describe('row menu (T15)', () => {
 
 // notion-motion.md Round 35 (r35-rowmenu.raw, r35-cardmenu.raw): the card menu's "Page" label and the row menu's footer.
 describe('row, card and peek ⋯ menus (Round 35)', () => {
-  // Notion: "Page" (12px/14.4) starts 18.2 under the field, and the first row 41.9 under it.
-  it('sets the "Page" label 18px under the field and its first row 41px under it', () => {
-    const heading = "[data-blok-popover][data-blok-popover-custom-class~='blok-database-card-menu'] [data-blok-database-row-menu-heading]";
+  // Menu gap rules 3, 4, 5 and 6: a section label's text sits 10 from the top, 12 under a line, 18 under a search
+  // field, and 9 over its first row. One rule serves every database label in a core menu.
+  it('puts every database section label on the gap rules, its box the text box', () => {
+    const LABELS = ":is([data-blok-database-view-popover-heading], [data-blok-database-row-menu-heading], [data-blok-database-group-menu-heading], [data-blok-database-rollup-setup-label])";
 
-    expect(declared(heading, 'padding-block')).toEqual(['var(--blok-space-1-5) var(--blok-space-2-25)']);
-    expect(declared(heading, 'line-height')).toEqual(['14.4px']);
+    expect(declared(LABELS, 'padding-block')).toEqual(['calc(var(--blok-menu-line-label) - var(--blok-menu-line-clear)) calc(var(--blok-menu-label-gap) - var(--blok-menu-row-gap))']);
+    expect(declared(LABELS, 'line-height')).toEqual(['normal']);
+    expect(declared(`[data-blok-popover-items] > :first-child > ${LABELS}`, 'padding-block-start')).toEqual(['calc(var(--blok-menu-label-top) - var(--blok-menu-plate-inset))']);
+    expect(declared(`[data-blok-popover-container]:has(> [data-blok-field='search']) > [data-blok-popover-items] > :first-child > ${LABELS}`, 'padding-block-start')).toEqual(['calc(var(--blok-menu-search-label) - var(--blok-menu-search-gap))']);
+    expect(declared("[data-blok-popover][data-blok-popover-custom-class~='blok-database-card-menu'] [data-blok-database-row-menu-heading]", 'padding-block')).toEqual([]);
   });
 
-  // Notion: "Last edited" in 500, then the 16px avatar and name 4 under it, then the time and the count 2 apart.
-  // The text starts on the menu's content edge.
-  it('lays out the footer as Notion: "Last edited", the person, the time, the count', () => {
-    expect(declared('[data-blok-database-row-menu-footer]', 'padding')).toEqual(['var(--blok-space-2) var(--blok-menu-plate-pad)']);
+  // Menu gap rule 8: "Last edited" in 500 13 under the line, the next note 6 under it, the rest 4 apart, the last
+  // 13 over the card's end. The text starts on the menu's content edge.
+  it('lays out the footer notes on the gap rules: "Last edited", the person, the time, the count', () => {
+    expect(declared('[data-blok-database-row-menu-footer]', 'padding')).toEqual(['calc(var(--blok-menu-note-line) - var(--blok-menu-line-clear)) var(--blok-menu-plate-pad) calc(var(--blok-menu-note-bottom) - var(--blok-menu-plate-inset))']);
+    expect(declared('[data-blok-database-row-menu-footer]', 'line-height')).toEqual(['normal']);
     expect(declared('[data-blok-database-row-menu-footer-label]', 'font-weight')).toEqual(['500']);
-    expect(declared('[data-blok-database-row-menu-footer-person]', 'margin-block-start')).toEqual(['var(--blok-space-1)']);
+    expect(declared('[data-blok-database-row-menu-footer] > [data-blok-database-row-menu-footer-label] + :is([data-blok-database-row-menu-footer-person], [data-blok-database-row-menu-footer-time], [data-blok-database-row-menu-footer-counts])', 'margin-block-start')).toEqual(['var(--blok-menu-note-title)']);
+    expect(declared('[data-blok-database-row-menu-footer] > * + :is([data-blok-database-row-menu-footer-person], [data-blok-database-row-menu-footer-time], [data-blok-database-row-menu-footer-counts])', 'margin-block-start')).toEqual(['var(--blok-menu-note-gap)']);
+    // A bare "* + *" subject is checked on every element and restyles the page on every insert.
+    expect(declared('[data-blok-database-row-menu-footer] > * + *', 'margin-block-start')).toEqual([]);
     expect(declared('[data-blok-database-row-menu-footer-person]', 'gap')).toEqual(['var(--blok-space-1)']);
     expect(declared('[data-blok-database-row-menu-footer-person] > :is([data-blok-database-person-avatar], [data-blok-database-person-initial])', 'width')).toEqual(['16px']);
-    expect(declared('[data-blok-database-row-menu-footer-time]', 'margin-block-start')).toEqual(['var(--blok-space-0-5)']);
-    expect(declared('[data-blok-database-row-menu-footer-counts]', 'margin-block-start')).toEqual(['var(--blok-space-0-5)']);
   });
 });
 
@@ -648,9 +660,14 @@ describe('header "+" type picker (Round 44)', () => {
     expect(declared('[data-blok-database-property-type-heading]', 'padding')).toEqual(['var(--blok-space-1-5) var(--blok-menu-plate-pad) var(--blok-space-1)']);
   });
 
-  // The 20px search button ends at 130.9 and the first cell starts at 138.9.
-  it('leaves 8 under the "Select type" line before the first type', () => {
-    expect(declared(`${GRID} [data-blok-database-property-type-list-heading]`, 'padding-bottom')).toEqual(['var(--blok-space-2)']);
+  // Menu gap rules 3 and 4: the "Select type" text 10 from the top and 9 over the first type; the 20px magnifier
+  // overhangs the line so it does not push the text down.
+  it('puts "Select type" 10 from the top and 9 over the first type', () => {
+    const heading = `${GRID} [data-blok-database-property-type-list-heading]`;
+
+    expect(declared(heading, 'padding-block')).toEqual(['calc(var(--blok-menu-label-top) - var(--blok-menu-plate-inset)) var(--blok-menu-label-gap)']);
+    expect(declared(heading, 'line-height')).toEqual(['normal']);
+    expect(declared(`${heading} > [data-blok-database-property-type-search]`, 'margin-block')).toEqual(['calc((1lh - var(--blok-menu-icon-box)) / 2)']);
   });
 
   // magnifyingGlassSmall fill rgb(142, 139, 134), not the label's ink.

@@ -253,6 +253,8 @@ export const DATA_ATTR = {
   scrollThumb: 'data-blok-scroll-thumb',
   /** A scroll area whose native scrollbar is hidden because a scroll thumb stands in for it */
   thumbScroller: 'data-blok-thumb-scroller',
+  /** The card a scroll thumb is drawn in: positioned for the thumb unless it is a top-layer popover */
+  thumbHost: 'data-blok-thumb-host',
   /** Stamped on a scroll container while it is actively scrolling (reveals the auto-hidden scrollbar thumb) */
   scrolling: 'data-blok-scrolling',
   /** Popover overlay element */
@@ -284,6 +286,12 @@ export const DATA_ATTR = {
   promotedItem: 'data-blok-promoted-item',
   /** Group label for top-level matches in search results */
   topLevelGroupLabel: 'data-blok-top-level-group-label',
+  /** A menu's section label. The menu stylesheet sets its gaps. Value "after-line": it sits right under a line. */
+  menuLabel: 'data-blok-menu-label',
+  /** A group's line drawn inside the section label it opens. */
+  menuLine: 'data-blok-menu-line',
+  /** On an Html item's element: it opens a labeled group, so the popover line before it sits 9 under the last row. */
+  menuGroupStart: 'data-blok-menu-group-start',
 
   // ============================================
   // Popover Header

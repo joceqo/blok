@@ -588,8 +588,10 @@ describe('main.css split — cascade-preserving equivalence', () => {
     // Find in page: find.css (window-fixed top-layer bar with host-set
     // placement, row grid, match map, rolling counter, replace row, in-text
     // replace preview, lens, reduced motion) plus its palette tokens in colors.css
-    // add 17,626 bytes; retain 200 bytes of headroom.
-    const FIND_IN_PAGE_BYTES = 17_826;
+    // add 17,626 bytes; retain 200 bytes of headroom. The replace panel
+    // (line, bare fields, Replace all, blue Replace) and the bar's own sizes
+    // and icon gray used that headroom and 274 bytes more.
+    const FIND_IN_PAGE_BYTES = 18_100;
     // assistant.css: the docked "Ask AI" prompt bar (reply, status, field, send, Keep/Discard) and its import line.
     const ASSISTANT_BAR_BYTES = 4_888;
     // assistant.css: the bar's thinking level button and its menu's checkmark-only selected row.
@@ -2137,6 +2139,11 @@ describe('main.css split — cascade-preserving equivalence', () => {
     const TABLE_REFERENCE_LOOK_BYTES = 4_414;
     // database.css + popover-animation.css + link-picker.css + video.css: menus line up on glyph ink (measured growth).
     const MENU_INK_ALIGNMENT_BYTES = 7_658;
+    // tabs.css + colors.css: the open top look, the side view, the lifted card and its landing tray.
+    // Measured growth 7,178 (tabs.css 11,722 -> 18,681, colors.css +219).
+    const TABS_OPEN_TOP_AND_SIDE_BYTES = 7_178;
+    // Menu gap rules (CLAUDE.md): gap tokens, the shared label and line rules, database label gaps. Measured growth.
+    const MENU_GAP_RULES_BYTES = 8_883;
     // file.css: the object on a file card — pages, editor tab, filmstrip, record, folder, punch card (measured file.css growth).
     const FILE_CARD_OBJECT_BYTES = 27_626;
     // Fork additions against ffe3c76d3: custom emojis, cover gallery, date mentions
@@ -2148,6 +2155,8 @@ describe('main.css split — cascade-preserving equivalence', () => {
     const EMOJI_FILTER_KEYS_HOVER_BYTES = 39;
     // Every stylesheet that sizes icons: icons sit on 16, 20 or 24px, and a 24px icon keeps a 1.25px line (measured growth).
     const ICON_SIZE_TRUE_BYTES = 4_169;
+    // assistant.css + ask-ai-menu.css: Blok on the bar's edge, filled in dark, icon-only Keep and Discard (measured growth).
+    const BLOK_ON_THE_EDGE_BYTES = 818;
     const CEILING = Math.floor(PRE_SPLIT_BYTES * 1.4805) + 1_162 + 2_854 + 9_383 + 3_437 + 952
       + CONVERSION_TYPOGRAPHY_PICKER_BYTES + REMOTE_SELECTION_SHADE_BYTES + EQUATION_EDITING_CHIP_BYTES + INLINE_MENU_MOTION_BYTES
       + SLASH_PILL_SPAN_BYTES
@@ -2815,6 +2824,7 @@ describe('main.css split — cascade-preserving equivalence', () => {
       + EMOJI_FILTER_KEYS_HIGHLIGHT_BYTES
       + EMOJI_FILTER_KEYS_HOVER_BYTES
       + ICON_SIZE_TRUE_BYTES
+      + BLOK_ON_THE_EDGE_BYTES
       + BLOCK_MENU_QUIET_BYTES
       + LINK_PICKER_SHELF_BYTES
       + FIELD_FOCUS_RING_BYTES
@@ -2839,7 +2849,9 @@ describe('main.css split — cascade-preserving equivalence', () => {
       + VIDEO_FRAME_CLIP_BYTES
       + WIDE_BLOCK_BLEED_BYTES
       + TABLE_REFERENCE_LOOK_BYTES
-      + MENU_INK_ALIGNMENT_BYTES;
+      + MENU_INK_ALIGNMENT_BYTES
+      + TABS_OPEN_TOP_AND_SIDE_BYTES
+      + MENU_GAP_RULES_BYTES;
     const counted = new Set<string>();
     // A lazy entry holds no rules of its own, only the import of the sheet it loads.
     const actual = lazyEntries().reduce(

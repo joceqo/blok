@@ -62,10 +62,6 @@
       border-radius: calc(var(--blok-radius-inline-card) - var(--blok-menu-plate-inset));
     }
   }
-
-  [data-blok-nested] [data-blok-popover-items]:not(:has(~ [data-blok-popover-scrollbar]:not([hidden]))) [data-link-field] {
-    width: 324px;
-  }
 }
 
 [data-link-field] > input[data-blok-field] {
@@ -239,5 +235,25 @@
   [data-link-options],
   [data-link-page-icon] {
     transition: none;
+  }
+}
+
+/* A labeled group after a visible one opens with a line (menu gap rule 5): 9 under the last row, 12 to the label's text.
+   The rows above end without a gap (the list's flex gap), so the 9 is all padding. */
+@media (min-width: 651px) {
+  [data-link-group]:not([hidden]) ~ [data-link-group]:has(> [data-blok-menu-label]) {
+    padding-top: var(--blok-menu-group-line);
+
+    &::before {
+      content: '';
+      display: block;
+      height: 1px;
+      margin: 0 var(--blok-menu-plate-pad) var(--blok-menu-line-clear);
+      background-color: color-mix(in srgb, var(--blok-popover-border) 60%, transparent);
+    }
+
+    > [data-blok-menu-label] {
+      padding-top: calc(var(--blok-menu-line-label) - var(--blok-menu-line-clear));
+    }
   }
 }

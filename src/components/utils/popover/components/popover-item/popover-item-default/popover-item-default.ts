@@ -342,7 +342,7 @@ export class PopoverItemDefault extends PopoverItem {
 
       // plaintext: the title takes its direction from its text, so "C++" keeps
       // its order in an RTL menu. Only safe while the box is as wide as the text.
-      titleEl.className = 'me-auto whitespace-nowrap text-[13px] font-medium leading-5 [unicode-bidi:plaintext]';
+      titleEl.className = 'me-auto min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap text-[13px] font-medium leading-5 [unicode-bidi:plaintext]';
       titleEl.setAttribute(DATA_ATTR.popoverItemTitle, '');
       titleEl.setAttribute('data-blok-testid', 'popover-item-title');
       PopoverItemDefault.setTitleContent(titleEl, titleHost ?? title ?? '');
@@ -447,7 +447,9 @@ export class PopoverItemDefault extends PopoverItem {
       const moreEl = document.createElement('div');
 
       // Hidden: a button inside a menuitem would nest controls. ArrowRight opens the submenu.
-      moreEl.className = twMerge('flex items-center justify-center ms-auto shrink-0 w-6 h-6 rounded-(--blok-radius-inner,var(--blok-radius-control)) text-text-secondary can-hover:hover:bg-item-hover-bg [&_svg]:w-4 [&_svg]:h-4');
+      // -my-0.5: the 24px button overhangs the 20px icon box, so the row stays 28 with the "…" 2px from its top.
+      // It nests 2px inside the row's 6 corner, so it takes the 4 floor, not the card's inner radius.
+      moreEl.className = twMerge('flex items-center justify-center ms-auto shrink-0 w-6 h-6 -my-0.5 rounded-(--blok-radius-control-sm) text-text-secondary can-hover:hover:bg-item-hover-bg [&_svg]:w-4 [&_svg]:h-4');
       moreEl.setAttribute(DATA_ATTR.popoverItemMore, '');
       moreEl.setAttribute('data-blok-testid', 'popover-item-more');
       moreEl.setAttribute('aria-hidden', 'true');
@@ -479,7 +481,7 @@ export class PopoverItemDefault extends PopoverItem {
       // No role or tabindex: a control inside a menuitem would nest controls.
       const button = document.createElement('div');
 
-      button.className = 'ms-auto shrink-0 flex items-center';
+      button.className = 'ms-auto shrink-0 flex items-center ps-3';
       button.setAttribute(DATA_ATTR.popoverItemDropdownButton, '');
       valueEl.classList.remove('ms-auto', 'ps-3');
       root.insertBefore(button, valueEl);

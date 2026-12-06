@@ -69,6 +69,7 @@ import type { TableHost } from './table-subsystems';
 import type { LegacyCellContent, TableData, TableConfig, TableTextSize } from './types';
 import { isCellWithBlocks } from './types';
 import { overrideStatic } from '../../components/utils/override-static';
+import { menuWidthPx } from '../../components/utils/popover/menu-width';
 
 const DEFAULT_ROWS = 3;
 const DEFAULT_COLS = 3;
@@ -630,6 +631,9 @@ export class Table implements BlockTool {
     sc.setAttribute('data-blok-table-scroll', '');
     // The + and drag handles ride this scroll (main.css).
     sc.setAttribute(DATA_ATTR.toolbarScroller, '');
+    // The thumb under the table is the scrollbar (table-scroll-thumb.ts). Set here:
+    // a write on the scroller after the block is watched counts as an edit.
+    sc.setAttribute(DATA_ATTR.thumbScroller, '');
     sc.tabIndex = 0;
 
     const grid = this.gridElement;
@@ -691,6 +695,9 @@ export class Table implements BlockTool {
 
     sc.setAttribute('data-blok-table-scroll', '');
     sc.setAttribute(DATA_ATTR.toolbarScroller, '');
+    // The thumb under the table is the scrollbar (table-scroll-thumb.ts). Set here:
+    // a write on the scroller after the block is watched counts as an edit.
+    sc.setAttribute(DATA_ATTR.thumbScroller, '');
     sc.tabIndex = 0;
     sc.classList.add(...SCROLL_OVERFLOW_CLASSES);
     sc.appendChild(gridEl);
@@ -817,6 +824,7 @@ export class Table implements BlockTool {
         title: i18n.t('tools.table.textSize'),
         name: 'table-text-size',
         children: {
+          width: menuWidthPx('table-text-size', i18n.getLocale?.()),
           items: [
             {
               icon: IconTextSizeSmall20,

@@ -28,6 +28,7 @@ const IMAGE_URL = '/test/playwright/fixtures/image/shot.png';
 const IMAGE_FILE = join(ROOT, 'test/playwright/fixtures/image/shot.png');
 const AUDIO_FILE = join(ROOT, 'test/playwright/fixtures/audio/sample.mp3');
 const VIDEO_FILE = join(ROOT, 'public/samples/big-buck-bunny.mp4');
+
 const TEXT_FILE = join(ROOT, 'public/samples/release-notes.txt');
 const MEDIA_HOST = 'https://media.test/**';
 const FILES_HOST = 'https://files.blok.test/**';
@@ -338,7 +339,9 @@ export const surfaces: { id: string; title: string; group: string; source: strin
       const served = { ok: false };
 
       await page.route(MEDIA_HOST, (route) => (served.ok ? route.fulfill({ status: 200, path: IMAGE_FILE }) : route.fulfill({ status: 404, body: '' })));
-      await mount(page, [{ type: 'image', data: { url: 'https://media.test/a.png' } }], { toolConfig: { image: { reloadAttempts: 0 } } });
+      // Not a.png: image-reloading runs first on the same page and leaves a.png's reload hanging,
+      // and an <img> with that URL joins the hanging load instead of fetching, so it never errors.
+      await mount(page, [{ type: 'image', data: { url: 'https://media.test/developing.png' } }], { toolConfig: { image: { reloadAttempts: 0 } } });
       const image = block(page, 'image');
 
       await image.locator('[data-role="error-state"]').waitFor();
@@ -485,13 +488,15 @@ export const surfaces: { id: string; title: string; group: string; source: strin
     open: async (page) => {
       const dialog = await openDarkroom(page, { crop: { x: 10, y: 10, w: 60, h: 60 } });
 
-      // The flight lives until its spring settles; a paused clock holds it mid-air.
+      // The flight is removed when its spring settles, so pause before Done: pausing after it
+      // races the spring. The flight starts in a rAF, which one fake frame then runs.
       await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now() + 60000));
       await dialog.getByRole('button', { name: 'Done' }).click();
+      await page.clock.runFor(32);
       const flight = page.locator('[data-role="darkroom-flight"]');
 
       await flight.waitFor();
-      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1));
       await still(page);
 
       return flight;
