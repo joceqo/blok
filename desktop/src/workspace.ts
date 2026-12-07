@@ -12,7 +12,7 @@ import { calendarUrl, editorUrl, isCalendarUrl, routeFor } from './calendar-rout
 import { whiteboardElementTool } from './whiteboard-element';
 import { mountPageWhiteboard, whiteboardPlacementTune } from './page-whiteboard';
 import { clearPageRoute, pageIdForWorkspaceLink, pageUrlForView, pageView, resolveWorkspacePageLink, webPageLink, workspacePageLink, type PageView } from './page-link';
-import { navigationEdits, navigationFavorites, navigationRecents } from './navigation-preferences';
+import { isOwnBlockChange, navigationEdits, navigationFavorites, navigationRecents } from './navigation-preferences';
 import { moveDestinations, PageMoveConflict } from './page-move';
 import { openPageHistory } from './page-history';
 import { openMovePicker, openPageSearch } from './navigation-dialogs';
@@ -910,7 +910,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       },
       theme: readAppearance(),
       i18n: {locale: shellLocale()},
-      onChange: () => { if (ws.generation === turn) { markEdit(id); toolbar.refreshActivity(); } },
+      onChange: (_api, changes) => { if (ws.generation === turn) { if (isOwnBlockChange(changes)) markEdit(id); toolbar.refreshActivity(); } },
       placeholder: shellText('Appuyez sur / pour insérer des blocs'),
       pageTitle: {
         customEmojis: () => emojis.list(),

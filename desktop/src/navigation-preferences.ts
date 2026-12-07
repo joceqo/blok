@@ -48,6 +48,16 @@ export function navigationFavorites(ref: WorkspaceRef): { has(id: string): boole
   };
 }
 
+type BlockChange = { detail: { origin?: 'local' | 'tab' | 'remote' } };
+/**
+ * Vrai si ce lot de changements contient une modification faite ici. La
+ * synchro d'un pair ou d'un autre onglet, rejouée à l'ouverture, n'en est pas
+ * une : elle ferait remonter la page en tête du tri par modification.
+ */
+export function isOwnBlockChange(changes: BlockChange | BlockChange[]): boolean {
+  return (Array.isArray(changes) ? changes : [changes]).some((change) => (change.detail.origin ?? 'local') === 'local');
+}
+
 /** Date des modifications observées sur cet appareil, isolée par espace et par page. */
 export function navigationEdits(ref: WorkspaceRef) {
   const prefix = `blok:navigation:edited:${workspaceKey(ref)}:`;
