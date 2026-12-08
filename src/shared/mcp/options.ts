@@ -24,6 +24,13 @@ export interface BlokMcpOptions {
   principal?: string;
   uploads?: McpUploads;
   /**
+   * The link preview endpoint the editors use (`<server>/unfurl`): `bookmark.create` fills the
+   * card's title, description and image from it, as a paste does in the editor. Called with
+   * `?url=` and the document's ticket as a Bearer token, so it needs `sync` and `tickets`. Live
+   * handles only. Absent: a bookmark an agent makes keeps only its url.
+   */
+  linkPreviews?: { url: string };
+  /**
    * The host makes each new page document (src/mcp/create-page.ts). Runs only with pageTitles
    * 'page-map' and a stored source. Answers the new page id, or null to refuse (FORBIDDEN).
    */

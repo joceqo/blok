@@ -120,6 +120,22 @@ describe.skipIf(!database || !process.env.SHELL_MEDIA_TEST)(
       expect((await call(resource.pathname + resource.search, '')).status).toBe(403);
       expect((await call('/api/blok/upload', ticket, { method: 'POST', body: form })).status).toBe(403);
     });
+    it('previews a link for an MCP agent with its document ticket, as for a person, and refuses a lapsed agent', async () => {
+      // The test before this one takes the page away from the member.
+      await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES ('page','member','edit','member') ON CONFLICT DO NOTHING");
+      await db.query("INSERT INTO mcp_tokens(id,user_id,label,expires_at) VALUES($1,'member','agent',now()+interval '1 hour')", [hashSecret('robot')]);
+      const agent = blokTicket(secret, { user: 'mcp:' + hashSecret('robot'), doc: 'page', write: true, ttlSeconds: 60 });
+      const preview = '/api/blok/unfurl?url=' + encodeURIComponent('https://example.invalid/article');
+
+      const answered = await call(preview, agent);
+      // The media server answered the preview itself: no host refused the agent on the way.
+      expect(answered.status, await answered.clone().text()).toBe(200);
+      expect(await answered.json()).toMatchObject({ success: 0 });
+
+      await db.query("UPDATE mcp_tokens SET expires_at=now()-interval '1 minute' WHERE id=$1", [hashSecret('robot')]);
+      expect((await call(preview, agent)).status).toBe(403);
+    });
+
     it('stores workspace images and scopes emoji creation and deletion to current permissions', async () => {
       const dataUrl = 'data:image/png;base64,iVBORw0KGgo=';
       const post = {

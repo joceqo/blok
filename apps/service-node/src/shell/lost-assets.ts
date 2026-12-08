@@ -94,7 +94,8 @@ export async function lostAssets(
   for (const row of texts) byPage.set(row.page_id, [...(byPage.get(row.page_id) ?? []), row]);
 
   const lost = kept.map((row) => {
-    const words = byPage.get(row.page_id) ?? [];
+    // A neighbouring image speaks only its file name: the words around come from the text.
+    const words = (byPage.get(row.page_id) ?? []).filter((w) => !MEDIA_TYPES.includes(w.block_type));
     const at = Number(row.ord);
     const above = words.filter((w) => Number(w.ord) < at);
     const asset: LostAsset = {

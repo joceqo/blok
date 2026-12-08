@@ -36,6 +36,8 @@ export function hostedMcp(options: HostedMcpOptions) {
   const blok = createBlok({
     sync: {url:options.syncUrl,origin:options.origin},
     tickets:{kind:'secret',secret:options.ticketSecret,subject:'principal'},
+    // The editors' preview route: an agent's bookmark gets its card, under the same access check.
+    linkPreviews:{url:`${options.origin}/api/blok/unfurl`},
     authorize:options.authorize,
     agentActor(principal,name) {
       const caller = account.getStore();

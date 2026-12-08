@@ -67,6 +67,22 @@ it.skipIf(!url)('names a server file this workspace never stored, and the toggle
   ]);
 });
 
+it.skipIf(!url)('takes the words around a run of pasted images from the text, not from the next image\'s file name', async () => {
+  await db.query('DELETE FROM pages');
+  await page('staffbase', 'staffbase', [
+    { id: 'p', type: 'paragraph', data: { text: 'Consulté le 23 novembre 2026.' } },
+    { id: 'a', type: 'image', data: { url: 'blob:tauri://localhost/a', fileName: 'image.png' } },
+    { id: 'b', type: 'image', data: { url: 'blob:tauri://localhost/b', fileName: 'image.png' } },
+  ]);
+
+  const { lost } = await lostAssets(db, scope);
+
+  expect(lost.map(({ blockId, before, after }) => ({ blockId, before, after }))).toEqual([
+    { blockId: 'a', before: 'Consulté le 23 novembre 2026.', after: undefined },
+    { blockId: 'b', before: 'Consulté le 23 novembre 2026.', after: undefined },
+  ]);
+});
+
 it.skipIf(!url)('leaves alone external images, the trash and another workspace', async () => {
   await db.query('DELETE FROM pages');
   await page('links', 'Liens', [

@@ -120,6 +120,7 @@ export const assembleMcp = (options: BlokMcpOptions, deps: AssembleDeps = {}): A
     syncTimeoutMs: deps.liveSyncTimeoutMs,
     portsFor,
     ...(uploader !== undefined && { uploader }),
+    ...(options.linkPreviews !== undefined && { linkPreviews: options.linkPreviews }),
     presenceName: (caller, actor) =>
       agentPresenceName({ customActor: options.agentActor !== undefined, clientName: caller.clientName, actor }),
     ...(tickets !== undefined && {
