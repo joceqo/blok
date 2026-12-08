@@ -1,5 +1,6 @@
 import {readWorkspaceDatabases} from './workspace-databases.ts';
 import {citedSources, searchWorkspacePages} from './workspace-search.ts';
+import {lostAssets} from './lost-assets.ts';
 import {DatabaseInputError} from './database-reader.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
@@ -55,7 +56,7 @@ export function mcpBackend(pool: PgPool, origin: string) {
     try {
       const databaseTool = name === 'blok_list_databases' || name === 'blok_query_database';
       // A reader walks many pages: one snapshot, so a concurrent edit cannot split the answer.
-      await db.query(databaseTool || name === 'blok_search' ? 'BEGIN ISOLATION LEVEL REPEATABLE READ':'BEGIN');
+      await db.query(databaseTool || name === 'blok_search' || name === 'blok_find_lost_assets' ? 'BEGIN ISOLATION LEVEL REPEATABLE READ':'BEGIN');
       const {rows:[account]} = await db.query<{user_id:string}>('SELECT user_id FROM mcp_tokens WHERE id=$1 AND expires_at>now() FOR SHARE',[principal.slice(4)]);
       if (!account) return denied('Invalid or expired token');
       if (name === 'blok_list_workspaces') {
@@ -82,6 +83,11 @@ export function mcpBackend(pool: PgPool, origin: string) {
         const found = await searchWorkspacePages(db,{workspaceId:ws.id,userId:account.user_id,role:ws.role,
           question:query,palette:false,limit:10});
         return text({sources:citedSources(found.sources)});
+      }
+      if (name === 'blok_find_lost_assets') {
+        await db.query("SET LOCAL statement_timeout = '5s'");
+        const found = await lostAssets(db,{workspaceId:ws.id,userId:account.user_id,role:ws.role});
+        return text({...found,lost:found.lost.map(asset => ({...asset,pageUrl:pageUrl(origin,ws.id,asset.pageId)}))});
       }
       if (name === 'blok_list_pages') {
         const index = workspaceIndex(await loadIndexPages(db,ws.id,account.user_id),ws.role,Number(ws.revision));

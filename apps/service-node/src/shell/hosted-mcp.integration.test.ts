@@ -169,6 +169,21 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
     expect((await callTool('blok_search',{workspace:'demo',query:'   '})).isError).toBe(true);
   });
 
+  it('lists the media a page can no longer show, with what surrounded them and the link to the page',async()=>{
+    const created=await payload('blok_create_page',{workspace:'demo',title:'workvivo'});
+    await pool.query(`UPDATE pages SET content=jsonb_set(content,'{blocks}',$2::jsonb) WHERE id=$1`,
+      [created.id,JSON.stringify([
+        {id:'h',type:'header',data:{level:3,text:'Pulse Surveys'}},
+        {id:'lost',type:'image',data:{url:'blob:tauri://localhost/2c60',fileName:'image.png',naturalWidth:2950,naturalHeight:1570}},
+      ])]);
+    const tools=(await rpc('tools/list',{})).tools.map((t:{name:string})=>t.name);
+    expect(tools).toContain('blok_find_lost_assets');
+    const found=await payload('blok_find_lost_assets',{workspace:'demo'});
+    expect(found.lost).toEqual([{pageId:created.id,pageTitle:'workvivo',blockId:'lost',type:'image',reason:'temporary',
+      url:'blob:tauri://localhost/2c60',fileName:'image.png',size:'2950×1570',section:'Pulse Surveys',
+      pageUrl:`http://127.0.0.1:17777/?page=${created.id}&workspace=w`}]);
+  });
+
   it('names the Origin header as the reason it refused, instead of blaming the token',async()=>{
     const refused=await app.request('/mcp',{method:'POST',headers:{authorization:'Bearer robot','content-type':'application/json',
       accept:'application/json, text/event-stream',origin:'https://example.test'},
