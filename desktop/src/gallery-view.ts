@@ -9,6 +9,11 @@ export interface GalleryOptions {
   load(signal: AbortSignal): Promise<GalleryAsset[]>;
   /** Ouvre la page qui porte l'asset, sur son bloc. */
   open(pageId: string, blockId: string): void;
+  /**
+   * L'adresse lisible d'un fichier de l'espace. Un fichier privé (`/files/…`)
+   * demande une adresse signée : sans elle, le serveur répond 401.
+   */
+  resolve?(url: string): Promise<string>;
 }
 
 const FILTERS: readonly { value: GalleryFilter; label: string }[] = [
@@ -51,7 +56,8 @@ function nameOf(asset: GalleryAsset): string | undefined {
   return asset.caption ?? asset.title ?? asset.domain ?? fileName;
 }
 
-function tile(asset: GalleryAsset, open: GalleryOptions['open']): HTMLButtonElement {
+function tile(asset: GalleryAsset, options: GalleryOptions): HTMLButtonElement {
+  const { open } = options;
   const button = element('button', 'data-desktop-gallery-tile');
   button.type = 'button';
   button.dataset.type = asset.type;
@@ -61,29 +67,42 @@ function tile(asset: GalleryAsset, open: GalleryOptions['open']): HTMLButtonElem
 
   const preview = previewOf(asset);
   const media = element('span', 'data-desktop-gallery-media');
+  const showIcon = (): void => {
+    media.setAttribute('data-empty', '');
+    media.innerHTML = TYPE_ICONS[asset.type];
+  };
+  // Une adresse signée vit une minute ; une image paresseuse peut se charger
+  // bien après. Un premier échec redemande donc une adresse, un second laisse
+  // la carte, pas un média cassé.
+  const show = (target: HTMLImageElement | HTMLVideoElement, url: string, suffix = ''): void => {
+    const sign = (): Promise<void> => (options.resolve ? options.resolve(url) : Promise.resolve(url))
+      .then((src) => { target.src = src + suffix; });
+    let retried = options.resolve === undefined;
+    target.addEventListener('error', () => {
+      if (retried) { target.remove(); showIcon(); return; }
+      retried = true;
+      sign().catch(showIcon);
+    });
+    sign().catch(showIcon);
+  };
   if (asset.type === 'video') {
     const video = document.createElement('video');
     // Ses métadonnées seules : la première image, sans télécharger le film.
     video.preload = 'metadata';
     video.muted = true;
-    video.src = asset.url;
+    // Avec ses seules métadonnées, WebKit ne peint aucune image : demander
+    // l'instant 0,1 s lui fait décoder la première.
+    show(video, asset.url, '#t=0.1');
     media.append(video);
   } else if (preview !== undefined) {
     const image = document.createElement('img');
     image.loading = 'lazy';
     image.decoding = 'async';
     image.alt = '';
-    image.src = preview;
-    // Un aperçu qui ne vient pas laisse la carte, pas une image cassée.
-    image.addEventListener('error', () => {
-      image.remove();
-      media.setAttribute('data-empty', '');
-      media.innerHTML = TYPE_ICONS[asset.type];
-    });
+    show(image, preview);
     media.append(image);
   } else {
-    media.setAttribute('data-empty', '');
-    media.innerHTML = TYPE_ICONS[asset.type];
+    showIcon();
   }
 
   const caption = element('span', 'data-desktop-gallery-caption');
@@ -164,7 +183,7 @@ export function mountGallery(host: HTMLElement, options: GalleryOptions): { dest
       return;
     }
     const grid = element('div', 'data-desktop-gallery-grid');
-    grid.append(...shown.map((asset) => tile(asset, options.open)));
+    grid.append(...shown.map((asset) => tile(asset, options)));
     body.replaceChildren(grid);
   }
 

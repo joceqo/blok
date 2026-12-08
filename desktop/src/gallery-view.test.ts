@@ -81,6 +81,49 @@ describe('mountGallery', () => {
     gallery.destroy();
   });
 
+  it('asks the workspace for a readable address before showing a private file', async () => {
+    const resolve = vi.fn(async (url: string) => `https://espace.test${url}?grant=ok`);
+    const gallery = mountGallery(host, { load: async () => assets, open: vi.fn(), resolve });
+    await settle();
+    await settle();
+
+    expect(resolve).toHaveBeenCalledWith('/files/hero.png');
+    expect(host.querySelector('img[src="https://espace.test/files/hero.png?grant=ok"]')).not.toBeNull();
+    expect(host.querySelector('img[src="/files/hero.png"]')).toBeNull();
+    gallery.destroy();
+  });
+
+  it('signs a file again when its address expired before the image scrolled into view', async () => {
+    let n = 0;
+    const resolve = vi.fn(async (url: string) => `https://espace.test${url}?grant=${++n}`);
+    const gallery = mountGallery(host, { load: async () => [assets[1]].filter((a) => a !== undefined), open: vi.fn(), resolve });
+    await settle();
+    await settle();
+
+    host.querySelector('img')?.dispatchEvent(new Event('error'));
+    await settle();
+
+    expect(host.querySelector('img')?.getAttribute('src')).toBe('https://espace.test/files/hero.png?grant=2');
+    host.querySelector('img')?.dispatchEvent(new Event('error'));
+    await settle();
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.querySelector('[data-desktop-gallery-media][data-empty] svg')).not.toBeNull();
+    gallery.destroy();
+  });
+
+  it('shows the first frame of a video, which WebKit leaves blank with metadata alone', async () => {
+    const gallery = mountGallery(host, {
+      load: async () => [{ pageId: 'p', pageTitle: 'Démo', blockId: 'v', type: 'video', url: '/files/demo.mp4' }],
+      open: vi.fn(),
+      resolve: async (url) => `https://espace.test${url}?grant=ok`,
+    });
+    await settle();
+    await settle();
+
+    expect(host.querySelector('video')?.getAttribute('src')).toBe('https://espace.test/files/demo.mp4?grant=ok#t=0.1');
+    gallery.destroy();
+  });
+
   it('says so when the workspace holds no asset yet', async () => {
     const gallery = mountGallery(host, { load: async () => [], open: vi.fn() });
     await settle();
