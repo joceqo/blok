@@ -1,5 +1,7 @@
+import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
+import { BlockList, isIP, type LookupFunction } from 'node:net';
 import { URL } from 'node:url';
 
 import { sharedOutboundPermits } from './permits.ts';
@@ -50,7 +52,11 @@ export interface FetchResponse {
 }
 
 export interface OutboundPolicy {
+  /** The conformance build's policy: fetch over the raw loopback client. */
+  readonly exactOrigin?: boolean;
   validate(raw: string, base?: URL): URL;
+  /** Judges every address a host name resolves to. Absent: no DNS guard. */
+  addressAllowed?(address: string): boolean;
 }
 
 export class ExactOriginPolicy implements OutboundPolicy {
@@ -85,6 +91,100 @@ export class ExactOriginPolicy implements OutboundPolicy {
     }
     return url;
   }
+}
+
+/** Go's `forbidden` list (C#'s ForbiddenNetworks), in the same order. */
+const FORBIDDEN_NETWORKS = [
+  '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '0.0.0.0/8',
+  '169.254.0.0/16', '192.0.0.0/24', '192.0.2.0/24', '198.51.100.0/24', '203.0.113.0/24',
+  '192.88.99.0/24', '198.18.0.0/15', '224.0.0.0/4', '240.0.0.0/4', '255.255.255.255/32',
+  '100.64.0.0/10', '168.63.129.16/32', '::/96', '::ffff:0:0:0/96', '100::/64', '2001::/23', '2001:2::/48', '2001:db8::/32',
+  '2001::/32', 'fc00::/7', 'fec0::/10', 'fe80::/10', 'ff00::/8', '2002::/16',
+  '64:ff9b::/96', '64:ff9b:1::/48', '5f00::/16', '2001:10::/28', '2001:20::/28',
+  '3fff::/20', '100:0:0:1::/64',
+];
+
+const forbidden = new BlockList();
+for (const network of FORBIDDEN_NETWORKS) {
+  const [prefix = '', bits = ''] = network.split('/');
+  forbidden.addSubnet(prefix, Number(bits), isIP(prefix) === 6 ? 'ipv6' : 'ipv4');
+}
+
+/** An IPv4-mapped IPv6 address is judged as the IPv4 address it carries, as Go's `Unmap` does. */
+function unmapped(address: string): { address: string; family: 'ipv4' | 'ipv6' } {
+  const bare = address.replace(/^\[|\]$/g, '').replace(/%.*$/, '').toLowerCase();
+  if (isIP(bare) === 4) return { address: bare, family: 'ipv4' };
+  const mapped = /^(?:0{0,4}:){0,4}:?(?:0{0,4}:)?ffff:(.+)$/.exec(bare)?.[1];
+  if (mapped !== undefined) {
+    if (isIP(mapped) === 4) return { address: mapped, family: 'ipv4' };
+    const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(mapped);
+    if (hex) {
+      const high = Number.parseInt(hex[1] ?? '0', 16);
+      const low = Number.parseInt(hex[2] ?? '0', 16);
+      return { address: `${high >> 8}.${high & 255}.${low >> 8}.${low & 255}`, family: 'ipv4' };
+    }
+  }
+  return { address: bare, family: 'ipv6' };
+}
+
+/**
+ * Go's DefaultPolicy (C#'s GuardedOutboundPolicy): http or https on 80 or 443,
+ * a host, no userinfo, and never an address in a forbidden range — checked on
+ * an IP literal here, and on every address a name resolves to at connect time.
+ */
+export class GuardedOutboundPolicy implements OutboundPolicy {
+  readonly exactOrigin = false;
+
+  validate(raw: string, base?: URL): URL {
+    let url: URL;
+    try {
+      url = base === undefined ? new URL(raw) : new URL(raw, base);
+    } catch {
+      throw new OutboundError(OutboundFailure.Blocked);
+    }
+    const host = url.hostname.replace(/^\[|\]$/g, '');
+    if (
+      raw.trim() === ''
+      || /[\u0000-\u001f\u007f]/.test(raw)
+      || (url.protocol !== 'http:' && url.protocol !== 'https:')
+      || host === ''
+      || url.username !== ''
+      || url.password !== ''
+      || (url.port !== '' && url.port !== '80' && url.port !== '443')
+      || (isIP(host) !== 0 && !this.addressAllowed(host))
+    ) {
+      throw new OutboundError(OutboundFailure.Blocked);
+    }
+    return url;
+  }
+
+  addressAllowed(address: string): boolean {
+    const judged = unmapped(address);
+    if (isIP(judged.address) === 0) return false;
+    return !forbidden.check(judged.address, judged.family);
+  }
+}
+
+/** A DNS lookup that refuses the whole host when any address it resolves to is forbidden. */
+function guardedLookup(allowed: (address: string) => boolean): LookupFunction {
+  return (hostname, options, callback) => {
+    dnsLookup(hostname, { all: true, family: options.family }, (error, addresses) => {
+      if (error) {
+        callback(error, '', 0);
+        return;
+      }
+      if (addresses.length === 0 || addresses.some((entry) => !allowed(entry.address))) {
+        callback(new OutboundError(OutboundFailure.Blocked) as NodeJS.ErrnoException, '', 0);
+        return;
+      }
+      if (options.all === true) {
+        (callback as unknown as (err: null, all: LookupAddress[]) => void)(null, addresses);
+        return;
+      }
+      const first = addresses[0];
+      callback(null, first?.address ?? '', first?.family ?? 4);
+    });
+  };
 }
 
 export class DefaultBlockedPolicy implements OutboundPolicy {
@@ -273,6 +373,7 @@ export class OutboundFetcher {
     let redirects = 0;
     let current = raw;
     let base: URL | undefined;
+    const addressAllowed = this.policy.addressAllowed?.bind(this.policy);
     for (;;) {
       if (signal?.aborted) {
         throw signal.reason ?? new OutboundError(OutboundFailure.TimedOut);
@@ -305,6 +406,7 @@ export class OutboundFetcher {
             headers,
             family: 4,
             agent: false,
+            ...(addressAllowed === undefined ? {} : { lookup: guardedLookup(addressAllowed) }),
           },
           resolve,
         );

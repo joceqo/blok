@@ -13,7 +13,7 @@ import { defaultMaxUpload } from './host/upload.ts';
 import { hostNames } from './host/host-check.ts';
 import { RateLimiter } from './host/rate-limit.ts';
 import { defaultConfig, listen, parseIp, Server, shutdownSignal } from './http/index.ts';
-import { DefaultBlockedPolicy, ExactOriginPolicy, OutboundFetcher } from './outbound/fetcher.ts';
+import { ExactOriginPolicy, GuardedOutboundPolicy, OutboundFetcher } from './outbound/fetcher.ts';
 import { sharedOutboundPermits } from './outbound/permits.ts';
 // Bundled as a string by esbuild (--loader:.txt=text); must not be read from disk
 // after the binary is copied into the conformance temp directory.
@@ -128,7 +128,7 @@ async function run(): Promise<number> {
   const fetcher = new OutboundFetcher(
     conformance.port > 0
       ? new ExactOriginPolicy(conformance.origin, conformance.port)
-      : new DefaultBlockedPolicy(),
+      : new GuardedOutboundPolicy(),
   );
   const collabLog = collabLogger(process.stderr);
   // The pool is one per process, so its observer is set here, once, beside it.
