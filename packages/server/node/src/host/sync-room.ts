@@ -32,6 +32,7 @@ import {
   selectSubprotocol,
   upgradeRefusal,
 } from './sync-door.ts';
+import { MemberSockets } from './member-sockets.ts';
 import { toUpgradeMessage } from './ws-upgrade.ts';
 
 /** Section 2's close table: the room is reachable but cannot serve this document. */
@@ -50,13 +51,6 @@ const UNAUTHORIZED_CLOSE = 4401;
 const MAX_ADMISSIONS = 256;
 /** An open past this is worth a line of its own; most land far below it. */
 const OPEN_SLOW_MS = 5_000;
-
-/**
- * Sockets one member may hold on one document. Eight covers a person with the
- * page open in several tabs and a reconnect in flight; past that, a client in
- * a reconnect loop is spending the room's memory, not using it.
- */
-const MAX_MEMBER_SOCKETS = 8;
 
 /**
  * How long a refused socket is given to answer the close before the host drops
@@ -313,47 +307,9 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
   // A reset holds the document against admission while it runs; a drain has to
   // wait for the ones still in flight before it closes the registry.
   const transitions = new Set<Promise<void>>();
-  // One entry per socket a named member holds, keyed by member and document.
-  // A slot is taken before the handshake and still empty while it runs, so a
-  // burst of upgrades cannot all pass the count before any of them is counted.
-  const memberSockets = new Map<string, Set<{ ws?: WebSocket }>>();
+  const memberSockets = new MemberSockets();
   let admissions = 0;
   let stopping = false;
-
-  /** Takes one of the member's slots on this document, or nothing when all eight are live. */
-  function claimSocket(key: string): { ws?: WebSocket } | undefined {
-    let held = memberSockets.get(key);
-    if (held === undefined) {
-      held = new Set();
-      memberSockets.set(key, held);
-    }
-    let live = 0;
-    for (const slot of held) {
-      // A socket answering a close is already leaving: `ws` moves it out of
-      // OPEN the moment the peer's close frame is read, which is before the
-      // answering close is written. The slot is free from that moment.
-      if (slot.ws === undefined || slot.ws.readyState === WebSocket.OPEN) {
-        live += 1;
-      }
-    }
-    if (live >= MAX_MEMBER_SOCKETS) {
-      return undefined;
-    }
-    const slot: { ws?: WebSocket } = {};
-    held.add(slot);
-    return slot;
-  }
-
-  function releaseSocket(key: string, slot: { ws?: WebSocket }): void {
-    const held = memberSockets.get(key);
-    if (held === undefined) {
-      return;
-    }
-    held.delete(slot);
-    if (held.size === 0) {
-      memberSockets.delete(key);
-    }
-  }
 
   /**
    * Tells a client on the socket why it was not served. The handshake has
@@ -567,16 +523,16 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
     }
     // A host without authentication has no member to count against, so the
     // per-member cap applies only where a pass named one.
-    const slotKey = identity.id === '' ? undefined : `${identity.id}\0${doc}`;
-    const slot = slotKey === undefined ? undefined : claimSocket(slotKey);
-    if (slotKey !== undefined && slot === undefined) {
+    const named = identity.id !== '';
+    const slot = named ? memberSockets.claim(identity.id, doc) : undefined;
+    if (named && slot === undefined) {
       options.collabLog(`collab: room "${doc}" refused a socket: too many connections for this member`, 'warning');
       await writePlain(request, response, 429, 'too many connections\n');
       return;
     }
     if (stopping || admissions >= MAX_ADMISSIONS) {
-      if (slotKey !== undefined && slot !== undefined) {
-        releaseSocket(slotKey, slot);
+      if (slot !== undefined) {
+        memberSockets.release(slot);
       }
       // A refusal here never reaches openRoom, so nothing else would record it:
       // the caller sees a bare 503 and the room's log stays empty.
@@ -598,8 +554,8 @@ export function createSyncRooms(options: HostAppOptions): SyncRooms {
         entry = await admit(ws, doc, admission.ticket, identity);
       });
     } finally {
-      if (slotKey !== undefined && slot !== undefined) {
-        releaseSocket(slotKey, slot);
+      if (slot !== undefined) {
+        memberSockets.release(slot);
       }
       if (entry !== undefined) {
         rooms.release(doc, entry);
