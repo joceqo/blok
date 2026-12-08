@@ -27,8 +27,12 @@ export async function startAgentService(options: {
     rpc: agent.rpc,
     ...(options.baseInstructions === undefined ? {} : { baseInstructions: options.baseInstructions }),
   });
+  // Known once the server listens; the routes only read it per request.
+  let port = 0;
+  const loopbackHost = options.host ?? '127.0.0.1';
   const routes = createAgentRoutes({
     sessions,
+    isOwnHost: (host) => host === `${loopbackHost}:${port}` || host === `localhost:${port}`,
     ...(options.allowedOrigins === undefined ? {} : { allowedOrigins: options.allowedOrigins }),
     readClaude: async () => {
       const account = await readClaudeAccount(claudeStatusReader());
@@ -43,7 +47,14 @@ export async function startAgentService(options: {
     incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
     incoming.on('end', () => {
       void (async () => {
-        const url = `http://local${incoming.url ?? '/'}`;
+        // The Host the caller addressed, so the routes can refuse a rebound name.
+        let url: string;
+        try {
+          url = new URL(incoming.url ?? '/', `http://${incoming.headers.host ?? ''}`).href;
+        } catch {
+          outgoing.writeHead(400).end();
+          return;
+        }
         const request = new Request(url, {
           method: incoming.method ?? 'GET',
           headers: Object.entries(incoming.headers).flatMap(([key, value]) =>
@@ -62,7 +73,7 @@ export async function startAgentService(options: {
 
   await new Promise<void>((resolve) => server.listen(options.port ?? 0, options.host ?? '127.0.0.1', resolve));
   const address = server.address();
-  const port = typeof address === 'object' && address !== null ? address.port : 0;
+  port = typeof address === 'object' && address !== null ? address.port : 0;
   console.log(`blok agent service listening on ${options.host ?? '127.0.0.1'}:${port}`);
 
   return {

@@ -18,6 +18,12 @@ export interface AgentRouteOptions {
    * already confined to the loopback the service listens on.
    */
   allowedOrigins?: readonly string[];
+  /**
+   * Whether the Host a request was sent to is this service's own. The service
+   * has no secret, and a page that rebinds its name to the loopback sends no
+   * Origin on a GET; its Host is still its own name. Absent: every host.
+   */
+  isOwnHost?(host: string): boolean;
   /** Claude Code's account, when its CLI is installed and signed in. */
   readClaude?(): Promise<AgentLimits | undefined>;
 }
@@ -39,6 +45,9 @@ export function createAgentRoutes(options: AgentRouteOptions): AgentRoutes {
   return {
     async handle(request) {
       const url = new URL(request.url);
+      if (options.isOwnHost !== undefined && !options.isOwnHost(url.host)) {
+        return Response.json({ error: 'Hôte refusé' }, { status: 403 });
+      }
       const origin = request.headers.get('origin');
       // Only a browser sends one, and a browser from anywhere else has no
       // business spending this machine's subscription.

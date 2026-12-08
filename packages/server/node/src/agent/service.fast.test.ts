@@ -135,3 +135,18 @@ it('refuses a request that names no conversation, instead of inventing one', asy
 
   expect(response.status).toBe(400);
 });
+
+/**
+ * The service has no secret: what keeps a web page out is the origin check,
+ * and a page that rebinds its own name to 127.0.0.1 sends no Origin on a GET.
+ * The Host it sends is still its own name, so that is what turns it away.
+ */
+it('refuses a request addressed to any host but its own loopback, as a DNS rebinding sends', async () => {
+  const routes = createAgentRoutes({ sessions: sessions(), isOwnHost: (host) => host === '127.0.0.1:4000' });
+
+  const rebound = await routes.handle(new Request('http://attacker.example:4000/account'));
+  const own = await routes.handle(new Request('http://127.0.0.1:4000/account'));
+
+  expect(rebound.status).toBe(403);
+  expect(own.status).toBe(200);
+});
