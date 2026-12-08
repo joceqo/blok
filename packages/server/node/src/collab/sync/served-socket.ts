@@ -13,6 +13,13 @@ import { FrameReader, OP_CLOSE, OP_CONTINUATION, OP_PING, OP_PONG, OP_TEXT } fro
  */
 const RECEIVE_BYTES = 16 * 1024;
 
+/**
+ * What a peer may leave unread before its pings stop being answered. A pong is
+ * owed to every ping, but one queued for a peer that never reads is memory the
+ * host gives away: the room closes a stalled member's sends the same way.
+ */
+export const MAX_UNREAD_BYTES = 1024 * 1024;
+
 /** RFC 6455's close handshake, bounded: a peer owes its answer within this. */
 export const CLOSE_GRACE_MS = 5_000;
 
@@ -148,6 +155,10 @@ export function serveSocket(options: ServedSocketOptions): void {
         return;
       }
       if (event.opcode === OP_PING) {
+        if (ws.bufferedAmount > MAX_UNREAD_BYTES) {
+          abort(1008, 'outbound queue overflow');
+          return;
+        }
         if (ws.readyState === WebSocket.OPEN) {
           ws.pong(event.payload);
         }

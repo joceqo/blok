@@ -17,11 +17,18 @@ const GRACE_MS = 30;
 class FakeWire extends Duplex {
   readonly sent: Buffer[] = [];
 
+  /** A stalled wire is a peer that never reads: no write ever completes. */
+  constructor(private readonly stalled = false) {
+    super();
+  }
+
   override _read(): void {}
 
   override _write(chunk: Buffer, _encoding: BufferEncoding, callback: () => void): void {
     this.sent.push(Buffer.from(chunk));
-    callback();
+    if (!this.stalled) {
+      callback();
+    }
   }
 
   feed(bytes: Buffer): void {
@@ -106,9 +113,9 @@ interface Served {
 }
 
 /** One upgraded socket, served the way the host serves it. */
-async function serve(buffered: Uint8Array = new Uint8Array()): Promise<Served> {
+async function serve(buffered: Uint8Array = new Uint8Array(), stalled = false): Promise<Served> {
   const sockets = new WebSocketServer({ noServer: true, perMessageDeflate: false });
-  const wire = new FakeWire();
+  const wire = new FakeWire(stalled);
   const bridge = new SocketBridge(wire);
   const request = {
     method: 'GET',
@@ -188,6 +195,19 @@ describe('serveSocket', () => {
     expect(serverFrames(wire.sent).map((frame) => [frame.opcode, frame.payload.toString()]))
       .toEqual([[OP_PONG, 'are you there']]);
     expect(pongs.map((pong) => pong.toString())).toEqual(['mine']);
+  });
+
+  it('closes 1008 instead of queuing pongs for a peer that never reads them', async () => {
+    const { ws, wire, closes } = await serve(new Uint8Array(), true);
+    const ping = client(FIN | OP_PING, randomBytes(125));
+
+    for (let i = 0; i < 20_000; i++) {
+      wire.feed(ping);
+    }
+    await settled();
+
+    expect(closes[0]?.code).toBe(1008);
+    expect(ws.bufferedAmount).toBeLessThan(2 * 1024 * 1024);
   });
 
   it('answers the peer close with 1000 and no reason, then ends the wire', async () => {
