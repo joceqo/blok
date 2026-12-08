@@ -1,8 +1,3 @@
-import { createWriteStream } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { randomBytes } from 'node:crypto';
 
 import type { Body } from '../http/body.ts';
 import { BodyError } from '../http/body.ts';
@@ -18,27 +13,9 @@ import { writePlain } from '../route/respond.ts';
 const DEFAULT_MAX_UPLOAD = 33_554_432;
 const MAX_MULTIPART_SECTIONS = 1000;
 
-async function writeChunk(write: ReturnType<typeof createWriteStream>, slice: Uint8Array): Promise<void> {
-  await new Promise<void>((resolve, reject) => {
-    const ok = write.write(slice, (err) => (err ? reject(err) : undefined));
-    if (ok) {
-      resolve();
-    } else {
-      write.once('drain', resolve);
-    }
-  });
-}
-
-async function spoolBody(body: Body): Promise<{ path: string; data: Uint8Array }> {
-  const path = join(tmpdir(), `.blok-upload-${randomBytes(16).toString('hex')}`);
-  const write = createWriteStream(path, { flags: 'wx', mode: 0o600 });
-  // The failure path below destroys this stream while writes may still be in
-  // flight, and those come back as stream errors. An 'error' nobody listens for
-  // is an uncaught exception, which kills the process and leaves every later
-  // upload answering 503. Failures still reach callers through the write
-  // callbacks and end() below; this listener only keeps them non-fatal.
-  write.on('error', () => undefined);
-  const chunks: Uint8Array[] = [];
+/** The whole body, in one buffer: the chunks are joined once and dropped. */
+async function readWholeBody(body: Body): Promise<Uint8Array> {
+  const chunks: Buffer[] = [];
   const chunk = new Uint8Array(16 << 10);
   try {
     for (;;) {
@@ -46,30 +23,20 @@ async function spoolBody(body: Body): Promise<{ path: string; data: Uint8Array }
       if (n === 0) {
         break;
       }
-      const slice = chunk.slice(0, n);
-      chunks.push(slice);
-      await writeChunk(write, slice);
+      chunks.push(Buffer.from(chunk.subarray(0, n)));
     }
-    await new Promise<void>((resolve, reject) => {
-      write.end(() => resolve());
-      write.on('error', reject);
-    });
-    const total = chunks.reduce((sum, part) => sum + part.length, 0);
-    const data = new Uint8Array(total);
-    let at = 0;
-    for (const part of chunks) {
-      data.set(part, at);
-      at += part.length;
-    }
-    return { path, data };
   } catch (error) {
-    write.destroy();
-    await rm(path, { force: true }).catch(() => undefined);
     if (error === BodyError.TooLarge) {
       throw error;
     }
     throw BodyError.Malformed;
   }
+  return Buffer.concat(chunks);
+}
+
+/** A Buffer over the same bytes: no copy. */
+function view(data: Uint8Array): Buffer {
+  return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
 }
 
 function uploadEnvelope(url: string, fileName: string, size: number, mimeType: string): string {
@@ -100,7 +67,10 @@ function hexDigit(c: number): number | undefined {
 }
 
 function decodeQuotedPrintable(data: Uint8Array): Uint8Array | undefined {
-  const decoded: number[] = [];
+  // Every byte out stands for at least one byte in, so the input's length bounds it.
+  const out = Buffer.allocUnsafe(data.length);
+  let written = 0;
+  const decoded = { push(byte: number): void { out[written++] = byte; } };
   const pushLine = (raw: Buffer, hasLf: boolean, hasCr: boolean): boolean => {
     if (raw.length > 4096) {
       return false;
@@ -148,7 +118,7 @@ function decodeQuotedPrintable(data: Uint8Array): Uint8Array | undefined {
     }
     return true;
   };
-  const input = Buffer.from(data);
+  const input = view(data);
   let start = 0;
   for (let i = 0; i <= input.length; i += 1) {
     if (i < input.length && input[i] !== 0x0a) {
@@ -163,7 +133,7 @@ function decodeQuotedPrintable(data: Uint8Array): Uint8Array | undefined {
     }
     start = i + 1;
   }
-  return Uint8Array.from(decoded);
+  return out.subarray(0, written);
 }
 
 function headerValue(headers: string, name: string): string {
@@ -184,7 +154,7 @@ function parseMultipart(
   data: Uint8Array,
   boundary: string,
 ): { fileName: string; content: Uint8Array; mimeType: string } | 'malformed' | undefined {
-  const text = Buffer.from(data);
+  const text = view(data);
   const delimiter = `--${boundary}`;
   const end = `--${boundary}--`;
   const start = text.indexOf(delimiter);
@@ -221,7 +191,7 @@ function parseMultipart(
     const isClose = text[afterDelimiter] === 0x2d && text[afterDelimiter + 1] === 0x2d;
     const part = text.subarray(bodyStart, next);
     const encoding = headerValue(headers, 'content-transfer-encoding').toLowerCase();
-    let content = new Uint8Array(part);
+    let content: Uint8Array = part;
     if (encoding === 'quoted-printable') {
       const decoded = decodeQuotedPrintable(content);
       if (decoded === undefined) {
@@ -264,9 +234,9 @@ export async function uploadHandler(
     await writePlain(request, response, 400, 'malformed upload\n');
     return;
   }
-  let spool: { path: string; data: Uint8Array };
+  let data: Uint8Array;
   try {
-    spool = await spoolBody(body);
+    data = await readWholeBody(body);
   } catch (error) {
     if (request.isCancelled()) {
       return;
@@ -278,31 +248,27 @@ export async function uploadHandler(
     await writePlain(request, response, 400, 'malformed upload\n');
     return;
   }
+  const parsed = parseMultipart(data, boundary);
+  if (parsed === 'malformed') {
+    await writePlain(request, response, 400, 'malformed upload\n');
+    return;
+  }
+  if (!parsed) {
+    await writePlain(request, response, 400, 'missing file field\n');
+    return;
+  }
+  let url: string;
   try {
-    const parsed = parseMultipart(spool.data, boundary);
-    if (parsed === 'malformed') {
-      await writePlain(request, response, 400, 'malformed upload\n');
-      return;
-    }
-    if (!parsed) {
-      await writePlain(request, response, 400, 'missing file field\n');
-      return;
-    }
-    let url: string;
-    try {
-      url = await store.put(extension(parsed.fileName), Buffer.from(parsed.content), parsed.mimeType);
-    } catch {
-      await writePlain(request, response, 502, 'upload failed\n');
-      return;
-    }
-    const payload = uploadEnvelope(url, parsed.fileName, parsed.content.length, parsed.mimeType);
-    response.headersMut().set('Content-Type', 'application/json');
-    await response.start(200);
-    if (request.method() !== 'HEAD') {
-      await response.write(new TextEncoder().encode(payload));
-    }
-  } finally {
-    await rm(spool.path, { force: true }).catch(() => undefined);
+    url = await store.put(extension(parsed.fileName), view(parsed.content), parsed.mimeType);
+  } catch {
+    await writePlain(request, response, 502, 'upload failed\n');
+    return;
+  }
+  const payload = uploadEnvelope(url, parsed.fileName, parsed.content.length, parsed.mimeType);
+  response.headersMut().set('Content-Type', 'application/json');
+  await response.start(200);
+  if (request.method() !== 'HEAD') {
+    await response.write(new TextEncoder().encode(payload));
   }
 }
 
