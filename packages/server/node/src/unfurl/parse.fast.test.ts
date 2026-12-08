@@ -41,6 +41,22 @@ describe('parseUnfurlMetadata decodes what the page escaped, once, as a browser 
   });
 });
 
+describe('parseUnfurlMetadata reads a hostile page in linear time', () => {
+  // /unfurl reads up to 2 MB of a page anyone can host. A backtracking regex
+  // over it froze the whole single-threaded server for minutes.
+  it.each([
+    ['unclosed meta tags', '<meta property="og:title" '],
+    ['unclosed title tags', '<title'],
+    ['unclosed link tags', '<link rel="icon" '],
+    ['quotes that never close', '<meta content="'],
+  ])('parses 2 MB of %s in well under a second', (_label, unit) => {
+    const html = unit.repeat(Math.ceil((2 << 20) / unit.length));
+    const started = performance.now();
+    parseUnfurlMetadata(new TextEncoder().encode(html), 'https://example.com/');
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
 describe('parseUnfurlMetadata reads a quoted value to its own closing quote', () => {
   it('keeps an apostrophe inside a double-quoted content', () => {
     expect(parse('<meta property="og:title" content="L\'Équipe — l\'actualité du sport">').title).toBe('L\'Équipe — l\'actualité du sport');
@@ -48,6 +64,10 @@ describe('parseUnfurlMetadata reads a quoted value to its own closing quote', ()
 
   it('keeps a double quote inside a single-quoted content', () => {
     expect(parse('<meta property=\'og:description\' content=\'Il a dit "bonjour"\'>').description).toBe('Il a dit "bonjour"');
+  });
+
+  it('reads past an inline script whose `<` and stray quote are not markup', () => {
+    expect(parse('<script>if (a<b && c == "x) { d = \'</script><meta property="og:title" content="After">').title).toBe('After');
   });
 
   it('still reads content written before property', () => {
