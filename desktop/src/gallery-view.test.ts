@@ -124,6 +124,39 @@ describe('mountGallery', () => {
     gallery.destroy();
   });
 
+  it('asks for the card of a link that has none yet, and shows its image', async () => {
+    const preview = vi.fn(async () => ({ image: 'https://github.com/og.png', domain: 'github.com' }));
+    const gallery = mountGallery(host, {
+      load: async () => [{ pageId: 'p', pageTitle: 'Eagle', blockId: 'a', type: 'link', url: 'https://github.com/Seaony/Momento', title: 'Dépôt Momento' }],
+      open: vi.fn(),
+      preview,
+    });
+    await settle();
+    await settle();
+    await settle();
+
+    expect(preview).toHaveBeenCalledWith({ url: 'https://github.com/Seaony/Momento', pageId: 'p' });
+    expect(host.querySelector('img[src="https://github.com/og.png"]')).not.toBeNull();
+    expect(labels(host)).toEqual(['Dépôt Momento, dans Eagle']);
+    gallery.destroy();
+  });
+
+  it('asks for at most four cards at a time', async () => {
+    const pending: (() => void)[] = [];
+    const preview = vi.fn(() => new Promise<{ image?: string }>((done) => { pending.push(() => done({})); }));
+    const links = Array.from({ length: 6 }, (_, i) => ({
+      pageId: 'p', pageTitle: 'Liens', blockId: `b${i}`, type: 'link' as const, url: `https://site${i}.test/`,
+    }));
+    const gallery = mountGallery(host, { load: async () => links, open: vi.fn(), preview });
+    await settle();
+
+    expect(preview).toHaveBeenCalledTimes(4);
+    pending.shift()?.();
+    await settle();
+    expect(preview).toHaveBeenCalledTimes(5);
+    gallery.destroy();
+  });
+
   it('says so when the workspace holds no asset yet', async () => {
     const gallery = mountGallery(host, { load: async () => [], open: vi.fn() });
     await settle();

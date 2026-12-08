@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
-import { readableAssets } from './workspace-assets.ts';
+import { linkPreview, readableAssets } from './workspace-assets.ts';
 
 const url = process.env.SHELL_TEST_DATABASE_URL;
 const schema = 'test_assets_' + randomUUID().replaceAll('-', '');
@@ -69,4 +69,43 @@ it.skipIf(!url)('leaves out the trash, another workspace, a block with no URL an
   const assets = await readableAssets(db, { workspaceId: 'w', userId: 'u', role: 'admin' });
 
   expect(assets.map((asset) => asset.blockId)).toEqual(['ok']);
+});
+
+it.skipIf(!url)('lists each link written in the text once, named by its words, with the preview already fetched for it', async () => {
+  await db.query('DELETE FROM pages');
+  await db.query('DELETE FROM link_previews');
+  const link = (text: string, href: string) => ({ text, marks: { link: { href, target: '_blank' } } });
+  await page('eagle', 'Eagle', [
+    { id: 'p1', type: 'paragraph', data: { text: [{ text: 'Voir le ' }, link('Dépôt Momento', 'https://github.com/Seaony/Momento'), { text: '.' }] } },
+    { id: 'l1', type: 'list', data: { text: [link('Site d’Eagle', 'https://en.eagle.cool/'), { text: ', ' }, link('mail', 'mailto:a@b.c')] } },
+  ], { edited: '2026-12-08T10:00:00Z' });
+  await page('older', 'Older', [
+    { id: 'p2', type: 'paragraph', data: { text: [link('Momento encore', 'https://github.com/Seaony/Momento')] } },
+  ], { edited: '2026-12-01T10:00:00Z' });
+  await db.query(`INSERT INTO link_previews(url,ok,title,image,domain,fetched_at)
+    VALUES('https://en.eagle.cool/',true,'Eagle — organize','https://en.eagle.cool/og.png','en.eagle.cool',now())`);
+
+  const assets = await readableAssets(db, { workspaceId: 'w', userId: 'u', role: 'admin' });
+
+  expect(assets).toEqual([
+    { pageId: 'eagle', pageTitle: 'Eagle', blockId: 'p1', type: 'link', url: 'https://github.com/Seaony/Momento', title: 'Dépôt Momento', domain: 'github.com' },
+    {
+      pageId: 'eagle', pageTitle: 'Eagle', blockId: 'l1', type: 'link', url: 'https://en.eagle.cool/',
+      title: 'Site d’Eagle', description: undefined, image: 'https://en.eagle.cool/og.png', domain: 'en.eagle.cool',
+    },
+  ].map((asset) => Object.fromEntries(Object.entries(asset).filter(([, value]) => value !== undefined))));
+});
+
+it.skipIf(!url)('fetches a link preview once, then serves it from the cache, and remembers a site that gave none', async () => {
+  await db.query('DELETE FROM link_previews');
+  const fetchPreview = vi.fn(async (link: string) => link.includes('eagle')
+    ? { title: 'Eagle', image: 'https://en.eagle.cool/og.png', domain: 'en.eagle.cool' }
+    : null);
+
+  expect(await linkPreview(db, 'https://en.eagle.cool/', fetchPreview)).toEqual({ title: 'Eagle', image: 'https://en.eagle.cool/og.png', domain: 'en.eagle.cool' });
+  expect(await linkPreview(db, 'https://en.eagle.cool/', fetchPreview)).toEqual({ title: 'Eagle', image: 'https://en.eagle.cool/og.png', domain: 'en.eagle.cool' });
+  expect(await linkPreview(db, 'https://blocked.example/', fetchPreview)).toEqual({});
+  expect(await linkPreview(db, 'https://blocked.example/', fetchPreview)).toEqual({});
+
+  expect(fetchPreview).toHaveBeenCalledTimes(2);
 });

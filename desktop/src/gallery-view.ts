@@ -14,6 +14,11 @@ export interface GalleryOptions {
    * demande une adresse signée : sans elle, le serveur répond 401.
    */
   resolve?(url: string): Promise<string>;
+  /**
+   * La carte d'un lien qui n'a pas encore d'image : titre, image, site. Demandée
+   * quand sa tuile paraît, une fois par lien ; le serveur la garde pour tous.
+   */
+  preview?(link: { url: string; pageId: string }): Promise<{ title?: string; image?: string; favicon?: string; domain?: string }>;
 }
 
 const FILTERS: readonly { value: GalleryFilter; label: string }[] = [
@@ -28,6 +33,7 @@ const TYPE_ICONS = {
   image: IconImage20,
   video: IconVideo20,
   bookmark: IconLink20,
+  link: IconLink20,
   file: IconFile20,
 } satisfies Record<GalleryType, string>;
 
@@ -42,6 +48,7 @@ const TYPE_NAMES = {
   image: 'Image',
   video: 'Vidéo',
   bookmark: 'Lien',
+  link: 'Lien',
   file: 'Fichier',
 } satisfies Record<GalleryType, string>;
 
@@ -56,7 +63,7 @@ function nameOf(asset: GalleryAsset): string | undefined {
   return asset.caption ?? asset.title ?? asset.domain ?? fileName;
 }
 
-function tile(asset: GalleryAsset, options: GalleryOptions): HTMLButtonElement {
+function tile(asset: GalleryAsset, options: GalleryOptions, whenShown: (tile: HTMLElement, run: () => Promise<void>) => void): HTMLButtonElement {
   const { open } = options;
   const button = element('button', 'data-desktop-gallery-tile');
   button.type = 'button';
@@ -103,6 +110,18 @@ function tile(asset: GalleryAsset, options: GalleryOptions): HTMLButtonElement {
     media.append(image);
   } else {
     showIcon();
+    const { preview: card } = options;
+    if ((asset.type === 'bookmark' || asset.type === 'link') && card !== undefined) {
+      whenShown(button, () => card({ url: asset.url, pageId: asset.pageId }).then((found) => {
+          if (found.image === undefined) return;
+          const image = document.createElement('img');
+          image.decoding = 'async';
+          image.alt = '';
+          media.removeAttribute('data-empty');
+          media.replaceChildren(image);
+          show(image, found.image);
+        }, () => undefined));
+    }
   }
 
   const caption = element('span', 'data-desktop-gallery-caption');
@@ -113,7 +132,7 @@ function tile(asset: GalleryAsset, options: GalleryOptions): HTMLButtonElement {
     return button;
   }
   const title = element('span', 'data-desktop-gallery-name', name);
-  if (asset.type === 'bookmark' && asset.favicon) {
+  if ((asset.type === 'bookmark' || asset.type === 'link') && asset.favicon) {
     const favicon = document.createElement('img');
     favicon.setAttribute('data-desktop-gallery-favicon', '');
     favicon.alt = '';
@@ -133,6 +152,37 @@ function tile(asset: GalleryAsset, options: GalleryOptions): HTMLButtonElement {
  */
 export function mountGallery(host: HTMLElement, options: GalleryOptions): { destroy(): void } {
   const controller = new AbortController();
+  // Au plus quatre cartes demandées à la fois : une page de liens en ferait des centaines.
+  const waiting: (() => Promise<void>)[] = [];
+  let running = 0;
+  const pump = (): void => {
+    while (running < 4 && waiting.length > 0 && !controller.signal.aborted) {
+      const next = waiting.shift();
+      if (next === undefined) return;
+      running++;
+      void next().finally(() => { running--; pump(); });
+    }
+  };
+  const observed = new Map<Element, () => void>();
+  const observer = typeof IntersectionObserver === 'undefined' ? undefined : new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      const run = observed.get(entry.target);
+      if (!entry.isIntersecting || run === undefined) continue;
+      observed.delete(entry.target);
+      observer?.unobserve(entry.target);
+      run();
+    }
+  }, { rootMargin: '400px' });
+  /** Lance `run` quand la tuile approche de l'écran, dans la file. */
+  const whenShown = (element: HTMLElement, run: () => Promise<void>): void => {
+    const queued = (): void => {
+      waiting.push(run);
+      pump();
+    };
+    if (observer === undefined) { queued(); return; }
+    observed.set(element, queued);
+    observer.observe(element);
+  };
   const state = { assets: [] as GalleryAsset[], filter: 'all' as GalleryFilter, query: '' };
 
   const root = element('div', 'data-desktop-gallery');
@@ -183,7 +233,7 @@ export function mountGallery(host: HTMLElement, options: GalleryOptions): { dest
       return;
     }
     const grid = element('div', 'data-desktop-gallery-grid');
-    grid.append(...shown.map((asset) => tile(asset, options)));
+    grid.append(...shown.map((asset) => tile(asset, options, whenShown)));
     body.replaceChildren(grid);
   }
 
@@ -205,6 +255,7 @@ export function mountGallery(host: HTMLElement, options: GalleryOptions): { dest
   return {
     destroy() {
       controller.abort();
+      observer?.disconnect();
       host.replaceChildren();
     },
   };

@@ -1872,6 +1872,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         if (ws.index?.pages.some(page => page.id === pageId)) citations.open(pageId, blockId);
       },
       resolve: repository.assetUrl,
+      ...(ref.kind === 'remote' && { preview: repository.linkPreview }),
     });
     galleryHost.hidden = false;
     ws.frame.element.setAttribute('data-gallery-mode', '');

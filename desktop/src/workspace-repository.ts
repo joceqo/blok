@@ -284,6 +284,11 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       }
       return assets;
     },
+    /** La carte d'un lien de la galerie ; le serveur la demande une fois pour tous. */
+    async linkPreview(link: { url: string; pageId: string }): Promise<{ title?: string; image?: string; favicon?: string; domain?: string }> {
+      if (ref.kind !== 'remote') return {};
+      return request(`${base}/gallery/preview?url=${encodeURIComponent(link.url)}&page=${encodeURIComponent(link.pageId)}`);
+    },
     async readMindMapSource(id: string, blockId: string, signal: AbortSignal): Promise<string | null> {
       type Document = { blocks?: { id?: string; type?: string; data?: { code?: unknown; language?: unknown } }[] };
       const document = ref.kind === 'remote'

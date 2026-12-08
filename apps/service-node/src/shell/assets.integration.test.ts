@@ -11,6 +11,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { hashSecret } from '../auth/codes.ts';
 import { blokTicket } from '../tickets/hmac.ts';
 import { createShellAssets } from './assets.ts';
+import { createWorkspaceAssets } from './workspace-assets.ts';
+import { Hono } from 'hono';
 
 const database = process.env.SHELL_TEST_DATABASE_URL;
 describe.skipIf(!database || !process.env.SHELL_MEDIA_TEST)(
@@ -21,7 +23,7 @@ describe.skipIf(!database || !process.env.SHELL_MEDIA_TEST)(
     const admin = new pg.Pool({ connectionString: database });
     const secret = 'media'.repeat(10);
     const origin = 'http://localhost:8080';
-    let dir: string, child: ChildProcess, app: ReturnType<typeof createShellAssets>;
+    let dir: string, child: ChildProcess, app: ReturnType<typeof createShellAssets>, mediaListen = '';
     function call(url: string, user = 'member', init: RequestInit = {}) {
       const headers = new Headers(init.headers);
       if (user) headers.set('Authorization', 'Bearer ' + user);
@@ -77,6 +79,7 @@ describe.skipIf(!database || !process.env.SHELL_MEDIA_TEST)(
       await vi.waitFor(async () => expect((await fetch('http://' + listen + '/health')).ok).toBe(true), {
         timeout: 5000,
       });
+      mediaListen = 'http://' + listen;
       app = createShellAssets(db, secret, 'http://' + listen);
     });
     afterAll(async () => {
@@ -134,6 +137,24 @@ describe.skipIf(!database || !process.env.SHELL_MEDIA_TEST)(
 
       await db.query("UPDATE mcp_tokens SET expires_at=now()-interval '1 minute' WHERE id=$1", [hashSecret('robot')]);
       expect((await call(preview, agent)).status).toBe(403);
+    });
+
+    it('previews a link of a page the member can read, through the media server, once', async () => {
+      await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES ('page','member','edit','member') ON CONFLICT DO NOTHING");
+      const gallery = createWorkspaceAssets(db, secret, mediaListen);
+      const wrapped = new Hono().route('/api/workspaces/:slug/gallery', gallery);
+      const call = (user: string, page = 'page') => wrapped.request(
+        '/api/workspaces/demo/gallery/preview?page=' + page + '&url=' + encodeURIComponent('https://example.invalid/a'),
+        { headers: { Authorization: 'Bearer ' + user } },
+      );
+
+      const answered = await call('member');
+      expect(answered.status, await answered.clone().text()).toBe(200);
+      // The media server refused the unknown host: an empty card, remembered.
+      expect(await answered.json()).toEqual({});
+      expect((await db.query("SELECT ok FROM link_previews WHERE url='https://example.invalid/a'")).rows).toEqual([{ ok: false }]);
+      // A member who cannot read the page cannot use it to fetch the web.
+      expect((await call('viewer')).status).toBe(403);
     });
 
     it('stores workspace images and scopes emoji creation and deletion to current permissions', async () => {

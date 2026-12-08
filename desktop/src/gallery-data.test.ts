@@ -37,7 +37,28 @@ describe('assetsOfPage', () => {
   });
 });
 
+describe('assetsOfPage — links in the text', () => {
+  it('keeps each link written in a page once, named by its words, and leaves mail links out', () => {
+    const link = (text: string, href: string) => ({ text, marks: { link: { href } } });
+    const assets = assetsOfPage({ id: 'p', title: 'Eagle' }, [
+      { id: 'a', type: 'paragraph', data: { text: [{ text: 'Voir ' }, link('Dépôt Momento', 'https://github.com/Seaony/Momento')] } },
+      { id: 'b', type: 'list', data: { text: [link('Momento', 'https://github.com/Seaony/Momento'), link('écrire', 'mailto:a@b.c')] } },
+    ]);
+
+    expect(assets).toEqual([{
+      pageId: 'p', pageTitle: 'Eagle', blockId: 'a', type: 'link', url: 'https://github.com/Seaony/Momento',
+      title: 'Dépôt Momento', domain: 'github.com',
+    }]);
+  });
+});
+
 describe('filterAssets', () => {
+  it('counts a link in the text among the links', () => {
+    const momento: GalleryAsset = { pageId: 'p', pageTitle: 'Eagle', blockId: 'a', type: 'link', url: 'https://github.com/Seaony/Momento', title: 'Dépôt Momento' };
+
+    expect(filterAssets([olly, momento, hero], 'bookmark', '')).toEqual([olly, momento]);
+  });
+
   const all = [olly, hero, clip, brief];
 
   it('keeps one kind', () => {

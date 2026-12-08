@@ -821,3 +821,23 @@ BEGIN
     INSERT INTO schema_migrations(version) VALUES(36);
   END IF;
 END $$;
+
+-- Migration 37 : l'apercu d'un lien, demande une fois pour tout le monde.
+--
+-- La galerie montre chaque lien ecrit dans les pages ; demander son titre et
+-- son image au site a chaque affichage referait des centaines de requetes
+-- sortantes. Un apercu ne depend que de l'URL, pas de qui la regarde : une
+-- ligne par URL. ok=false retient un site qui n'en donne pas, pour ne pas le
+-- redemander a chaque passage.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version=37) THEN
+    CREATE TABLE IF NOT EXISTS link_previews(
+      url text PRIMARY KEY,
+      ok boolean NOT NULL,
+      title text, description text, image text, favicon text, domain text,
+      fetched_at timestamptz NOT NULL DEFAULT now()
+    );
+    INSERT INTO schema_migrations(version) VALUES(37);
+  END IF;
+END $$;
