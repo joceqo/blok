@@ -97,6 +97,11 @@ export async function frameCheckHandler(
         }
       }
       const redirects = fetched.redirects;
+      // The page is read: its permit goes back before the oEmbed asks for one.
+      // Held, two checks from one caller each kept one of its two permits and
+      // waited on the other's until the deadline.
+      fetched.release();
+      fetchedReleased = true;
       const remaining = FRAME_LIMITS.timeoutMs - (Date.now() - started);
       const oembed = await fetchOEmbed(
         options.fetcher,

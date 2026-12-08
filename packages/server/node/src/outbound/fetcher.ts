@@ -374,78 +374,101 @@ export class OutboundFetcher {
     let current = raw;
     let base: URL | undefined;
     const addressAllowed = this.policy.addressAllowed?.bind(this.policy);
-    for (;;) {
-      if (signal?.aborted) {
-        throw signal.reason ?? new OutboundError(OutboundFailure.TimedOut);
+    // One deadline for the whole fetch, body included, as Go's context has.
+    // req.setTimeout is only an idle timer: a byte every few seconds resets it,
+    // and one slow origin would hold an outbound permit indefinitely.
+    let active: http.ClientRequest | undefined;
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      active?.destroy(new OutboundError(OutboundFailure.TimedOut));
+    }, Math.max(0, deadline - Date.now()));
+    const follow = async (): Promise<FetchResponse> => {
+      for (;;) {
+        if (signal?.aborted) {
+          throw signal.reason ?? new OutboundError(OutboundFailure.TimedOut);
+        }
+        if (Date.now() > deadline) {
+          throw new OutboundError(OutboundFailure.TimedOut);
+        }
+        const target = this.policy.validate(current, base);
+        const rangeHeader = limits.range === undefined
+          ? undefined
+          : limits.range.end < 0
+            ? `bytes=${limits.range.start}-`
+            : `bytes=${limits.range.start}-${limits.range.end}`;
+        const headers: Record<string, string> = {
+          Host: target.host,
+          'User-Agent': USER_AGENT,
+        };
+        if (rangeHeader !== undefined) {
+          headers.Range = rangeHeader;
+        }
+        const requester = target.protocol === 'https:' ? https : http;
+        const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
+          const req = requester.request(
+            {
+              protocol: target.protocol,
+              hostname: target.hostname,
+              port: target.port,
+              path: `${target.pathname}${target.search}`,
+              method: 'GET',
+              headers,
+              family: 4,
+              agent: false,
+              ...(addressAllowed === undefined ? {} : { lookup: guardedLookup(addressAllowed) }),
+            },
+            resolve,
+          );
+          active = req;
+          req.on('error', reject);
+          req.setTimeout(Math.max(0, deadline - Date.now()), () => {
+            req.destroy();
+            reject(new OutboundError(OutboundFailure.TimedOut));
+          });
+          req.end();
+        });
+        const headerMap = headerLines(response.headers);
+        const location = headerText(response.headers.location ?? '');
+        if (isRedirect(response.statusCode ?? 0) && location !== '') {
+          // Closed, not drained: a redirect's body can be endless, and nothing reads it.
+          response.destroy();
+          if (redirects >= limits.maxRedirects) {
+            throw new OutboundError(OutboundFailure.TooManyRedirects);
+          }
+          if (limits.hop !== undefined && !limits.hop()) {
+            throw new OutboundError(OutboundFailure.RateLimited);
+          }
+          base = target;
+          try {
+            current = new URL(location, target).href;
+          } catch {
+            throw new OutboundError(OutboundFailure.Blocked);
+          }
+          redirects += 1;
+          continue;
+        }
+        const body = await readResponseBody(response, limits.maxBytes, limits.truncate === true);
+        return {
+          statusCode: response.statusCode ?? 0,
+          body,
+          contentType: String(response.headers['content-type'] ?? '').split(';')[0]?.trim() ?? '',
+          finalUrl: target.href,
+          headers: headerMap,
+          redirects,
+          release,
+        };
       }
-      if (Date.now() > deadline) {
+    };
+    try {
+      return await follow();
+    } catch (error) {
+      if (timedOut) {
         throw new OutboundError(OutboundFailure.TimedOut);
       }
-      const target = this.policy.validate(current, base);
-      const rangeHeader = limits.range === undefined
-        ? undefined
-        : limits.range.end < 0
-          ? `bytes=${limits.range.start}-`
-          : `bytes=${limits.range.start}-${limits.range.end}`;
-      const headers: Record<string, string> = {
-        Host: target.host,
-        'User-Agent': USER_AGENT,
-      };
-      if (rangeHeader !== undefined) {
-        headers.Range = rangeHeader;
-      }
-      const requester = target.protocol === 'https:' ? https : http;
-      const response = await new Promise<http.IncomingMessage>((resolve, reject) => {
-        const req = requester.request(
-          {
-            protocol: target.protocol,
-            hostname: target.hostname,
-            port: target.port,
-            path: `${target.pathname}${target.search}`,
-            method: 'GET',
-            headers,
-            family: 4,
-            agent: false,
-            ...(addressAllowed === undefined ? {} : { lookup: guardedLookup(addressAllowed) }),
-          },
-          resolve,
-        );
-        req.on('error', reject);
-        req.setTimeout(Math.max(0, deadline - Date.now()), () => {
-          req.destroy();
-          reject(new OutboundError(OutboundFailure.TimedOut));
-        });
-        req.end();
-      });
-      const headerMap = headerLines(response.headers);
-      const location = headerText(response.headers.location ?? '');
-      if (isRedirect(response.statusCode ?? 0) && location !== '') {
-        response.resume();
-        if (redirects >= limits.maxRedirects) {
-          throw new OutboundError(OutboundFailure.TooManyRedirects);
-        }
-        if (limits.hop !== undefined && !limits.hop()) {
-          throw new OutboundError(OutboundFailure.RateLimited);
-        }
-        base = target;
-        try {
-          current = new URL(location, target).href;
-        } catch {
-          throw new OutboundError(OutboundFailure.Blocked);
-        }
-        redirects += 1;
-        continue;
-      }
-      const body = await readResponseBody(response, limits.maxBytes, limits.truncate === true);
-      return {
-        statusCode: response.statusCode ?? 0,
-        body,
-        contentType: String(response.headers['content-type'] ?? '').split(';')[0]?.trim() ?? '',
-        finalUrl: target.href,
-        headers: headerMap,
-        redirects,
-        release,
-      };
+      throw error;
+    } finally {
+      clearTimeout(timer);
     }
   }
 }
