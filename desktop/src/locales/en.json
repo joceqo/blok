@@ -1534,5 +1534,21 @@
   "Accès au microphone…": "Accessing microphone…",
   "Transcription indisponible": "Transcription unavailable",
   "Transcription interrompue": "Transcription interrupted",
-  "Enregistrement": "Recording"
+  "Enregistrement": "Recording",
+  "Assets": "Assets",
+  "dans": "in",
+  "Type d’asset": "Asset type",
+  "Images": "Images",
+  "Vidéos": "Videos",
+  "Liens": "Links",
+  "Rechercher une page, un titre, un site…": "Search a page, a title, a site…",
+  "Rechercher dans les assets": "Search assets",
+  "Chargement des assets…": "Loading assets…",
+  "Aucun asset pour l’instant": "No assets yet",
+  "Les images, vidéos, fichiers et liens de vos pages apparaîtront ici.": "The images, videos, files and links on your pages will show up here.",
+  "Aucun asset ne correspond": "No matching assets",
+  "Impossible de charger les assets": "Couldn’t load assets",
+  "Le serveur de l’espace n’a pas répondu. Réessayez dans un instant.": "The workspace server didn’t answer. Try again in a moment.",
+  "Vidéo": "Video",
+  "Fichier": "File"
 }

@@ -532,7 +532,7 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
   scrollbar-width: none;
 }
 [data-desktop-workspace] [data-blok-agent-editor]::-webkit-scrollbar { display: none; }
-[data-blok-agent-body][data-blok-agent-full] > :is([data-desktop-library-host], [data-desktop-calendar-app]) {
+[data-blok-agent-body][data-blok-agent-full] > :is([data-desktop-library-host], [data-desktop-calendar-app], [data-desktop-gallery-app]) {
   display: none;
 }
 /* Les rangees prennent leur surface de survol au focus clavier, sans trait
@@ -765,6 +765,9 @@ html:not([data-desktop-high-contrast]) body[data-blok-theme="dark"] [data-deskto
 [data-calendar-mode] [data-blok-agent-body] > [data-blok-agent-editor] { display: none; }
 [data-desktop-calendar-app] { flex: 1; min-width: 0; min-height: 0; }
 [data-desktop-calendar-app][hidden] { display: none; }
+[data-gallery-mode] [data-blok-agent-body] > [data-blok-agent-editor] { display: none; }
+[data-desktop-gallery-app] { flex: 1; min-width: 0; min-height: 0; }
+[data-desktop-gallery-app][hidden] { display: none; }
 
 [data-desktop-footer-action] {
   display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0;

@@ -9,6 +9,7 @@ import {shellText} from './shell-i18n';
 import {rememberShellLanguage, shellLocale} from './shell-i18n';
 import { libraryPageId, libraryPageUrl, librarySkillId, librarySkillUrl, libraryUrl, libraryView, type LibraryView } from './library-route';
 import { calendarUrl, editorUrl, isCalendarUrl, routeFor } from './calendar-route';
+import { galleryUrl, isGalleryUrl } from './gallery-route';
 import { whiteboardElementTool } from './whiteboard-element';
 import { mountPageWhiteboard, whiteboardPlacementTune } from './page-whiteboard';
 import { clearPageRoute, pageIdForWorkspaceLink, pageUrlForView, pageView, resolveWorkspacePageLink, webPageLink, workspacePageLink, type PageView } from './page-link';
@@ -296,6 +297,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     closeSearch: undefined,
   };
   let calendar: { destroy(): void } | undefined;
+  let gallery: { destroy(): void } | undefined;
   let board: ReturnType<typeof mountPageWhiteboard> | undefined;
   let openingCalendar: number | undefined;
   let library: ReturnType<typeof import('./workspace-library').mountWorkspaceLibrary> | undefined;
@@ -321,6 +323,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   }
   const isCalendarRoute = (): boolean =>
     capabilities.getSnapshot().calendar && isCalendarUrl(new URL(location.href));
+  const isGalleryRoute = (): boolean => isGalleryUrl(new URL(location.href));
   const ai = createAiClient(ref);
   let selectionChannel: AbortController | undefined;
   let editAssistant: ReturnType<typeof pageEditorAssistant> | undefined;
@@ -1268,7 +1271,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
 
   function openHome(): void {
     ws.assistant.close();
-    if (!currentLibrary() && !isCalendarRoute()) return;
+    if (!currentLibrary() && !isCalendarRoute() && !isGalleryRoute()) return;
     if (ws.index?.activeId) navigate(ws.index.activeId);
     else {
       history.pushState(null, '', editorUrl(new URL(location.href)));
@@ -1340,6 +1343,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     onOpen: (id) => navigate(id),
     onCreate: (parentId) => createPage(parentId),
     calendarHref: '__TAURI_INTERNALS__' in window ? undefined : calendarUrl(new URL(location.href)).href,
+    galleryHref: '__TAURI_INTERNALS__' in window ? undefined : galleryUrl(new URL(location.href)).href,
+    onGallery: openGallery,
     onOpenLibrarySection: openLibrary,
     onDownloadDesktop: !('__TAURI_INTERNALS__' in window) && typeof desktopDownloadUrl === 'string' && desktopDownloadUrl.trim()
       ? () => window.location.assign(desktopDownloadUrl) : undefined,
@@ -1486,6 +1491,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   calendarHost.setAttribute('data-desktop-calendar-app', '');
   calendarHost.hidden = true;
   libraryHost.before(calendarHost);
+  const galleryHost = document.createElement('section');
+  galleryHost.setAttribute('data-desktop-gallery-app', '');
+  galleryHost.hidden = true;
+  libraryHost.before(galleryHost);
   const sidebar = ws.frame.element.querySelector('[data-blok-sidebar]') as HTMLElement;
   const panel = ws.assistant.element.querySelector<HTMLElement>('[data-blok-agent-panel]');
   const assistantButton = createAssistantButton(() => {
@@ -1837,6 +1846,48 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     }
   }
 
+  function openGallery(): void {
+    ws.assistant.close();
+    if (isGalleryRoute()) return;
+    history.pushState({fromBlokPage:true}, '', galleryUrl(new URL(location.href)));
+    onRoute();
+  }
+
+  async function showGallery(): Promise<void> {
+    if (!ws.index || gallery) return;
+    const request = ++ws.selection;
+    await flushDocument();
+    if (ws.selection !== request || !isGalleryRoute() || gallery) return;
+    ws.generation++;
+    clearDocument();
+    editAssistant = undefined;
+    ws.assistant.refreshPageActions();
+    ws.pageCanvas.removeAttribute('data-full-width');
+    ws.pageCanvas.replaceChildren();
+    const { mountGallery } = await import('./gallery-view');
+    if (ws.selection !== request || !isGalleryRoute() || gallery) return;
+    gallery = mountGallery(galleryHost, {
+      load: (signal) => repository.gallery(ws.index?.pages ?? [], signal),
+      open: (pageId, blockId) => {
+        if (ws.index?.pages.some(page => page.id === pageId)) citations.open(pageId, blockId);
+      },
+    });
+    galleryHost.hidden = false;
+    ws.frame.element.setAttribute('data-gallery-mode', '');
+    ws.frame.setGalleryActive(true);
+    applyFavicon(undefined);
+    document.title = brandedTitle('Assets');
+  }
+
+  function closeGallery(): void {
+    if (!gallery) return;
+    gallery.destroy();
+    gallery = undefined;
+    galleryHost.hidden = true;
+    ws.frame.element.removeAttribute('data-gallery-mode');
+    ws.frame.setGalleryActive(false);
+  }
+
   async function showEmptyWorkspace(): Promise<void> {
     editAssistant?.cancel();
     editAssistant = undefined;
@@ -1845,7 +1896,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       await ws.editor.isReady;
       if (ref.kind === 'remote') await ws.editor.saver.flush();
     }
-    if (ws.index?.pages.length || isCalendarRoute() || currentLibrary()) { onRoute(); return; }
+    if (ws.index?.pages.length || isCalendarRoute() || isGalleryRoute() || currentLibrary()) { onRoute(); return; }
     const key = workspaceKey(ref);
     if (shouldSeedWelcome({
       empty: true,
@@ -1854,7 +1905,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       remote: ref.kind === 'remote',
     })) {
       const seededId = await seedWelcomeWorkspace();
-      if (isCalendarRoute() || currentLibrary()) return;
+      if (isCalendarRoute() || isGalleryRoute() || currentLibrary()) return;
       if (seededId) {
         navigate(seededId);
         return;
@@ -1882,7 +1933,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
 
   function onRoute(): void {
     stopWaitingForTitle?.();
-    if (isCalendarRoute() || currentLibrary() || pageFromUrl() !== newPageToFocus) newPageToFocus = undefined;
+    if (isCalendarRoute() || isGalleryRoute() || currentLibrary() || pageFromUrl() !== newPageToFocus) newPageToFocus = undefined;
     closeTrash?.();
     closeTrash = undefined;
     if (!ws.index) return;
@@ -1896,6 +1947,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         ws.frame.element.querySelector('[data-blok-sidebar-library]')?.removeAttribute('aria-current');
       }
     }
+    if (!isGalleryRoute()) closeGallery();
     if (isCalendarRoute()) { void showCalendar(); return; }
     if (openingCalendar !== undefined) {
       ws.selection++;
@@ -1909,6 +1961,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       calendar = undefined;
       ws.frame.setCalendarActive(false);
     }
+    if (isGalleryRoute()) { void showGallery().catch(showError); return; }
     if (currentLibrary()) { void showLibrary(); return; }
     if (!ws.index.pages.length) { void showEmptyWorkspace().catch(showError); return; }
     const id = pageFromUrl();

@@ -1534,5 +1534,21 @@
   "Accès au microphone…": "Accès au microphone…",
   "Transcription indisponible": "Transcription indisponible",
   "Transcription interrompue": "Transcription interrompue",
-  "Enregistrement": "Enregistrement"
+  "Enregistrement": "Enregistrement",
+  "Assets": "Assets",
+  "dans": "dans",
+  "Type d’asset": "Type d’asset",
+  "Images": "Images",
+  "Vidéos": "Vidéos",
+  "Liens": "Liens",
+  "Rechercher une page, un titre, un site…": "Rechercher une page, un titre, un site…",
+  "Rechercher dans les assets": "Rechercher dans les assets",
+  "Chargement des assets…": "Chargement des assets…",
+  "Aucun asset pour l’instant": "Aucun asset pour l’instant",
+  "Les images, vidéos, fichiers et liens de vos pages apparaîtront ici.": "Les images, vidéos, fichiers et liens de vos pages apparaîtront ici.",
+  "Aucun asset ne correspond": "Aucun asset ne correspond",
+  "Impossible de charger les assets": "Impossible de charger les assets",
+  "Le serveur de l’espace n’a pas répondu. Réessayez dans un instant.": "Le serveur de l’espace n’a pas répondu. Réessayez dans un instant.",
+  "Vidéo": "Vidéo",
+  "Fichier": "Fichier"
 }

@@ -1,3 +1,4 @@
+import { isGalleryUrl } from './gallery-route';
 import { libraryPageUrl, libraryView } from './library-route';
 
 /** The query route was used by earlier builds and can still occur in saved tabs. */
@@ -29,7 +30,7 @@ export function routeFor(requested: URL, hasCalendar: boolean): URL {
 
 export function editorUrl(from: URL): URL {
   const url = libraryView(from) ? libraryPageUrl(from, null) : new URL(from);
-  if (isCalendarUrl(url) || libraryView(url)) url.pathname = '/';
+  if (isCalendarUrl(url) || isGalleryUrl(url) || libraryView(url)) url.pathname = '/';
   url.searchParams.delete('view');
   return url;
 }

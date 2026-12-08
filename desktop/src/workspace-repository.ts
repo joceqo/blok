@@ -8,6 +8,7 @@ import { nativeSessionAdapter } from './native-session';
 import type { WorkspaceRef } from './workspace-registry';
 import { resolveAssetReference, storeAsset, type AssetBridge } from './workspace-assets';
 import { pageToMarkdown, markdownToPage } from './vault-format';
+import { assetsOfPage, type GalleryAsset } from './gallery-data';
 import type { OutputBlockData } from '../../types';
 
 /** Tauri quand il est là. Dans un navigateur, il n'y a pas de disque. */
@@ -267,6 +268,21 @@ export function workspaceRepository(workspace: WorkspaceRef) {
         if (written !== null) return JSON.stringify(markdownToPage(written));
         return await readFile(id, ref);
       });
+    },
+    /**
+     * Chaque image, vidéo, fichier et lien de l'espace, avec sa page. Un espace
+     * distant les liste côté serveur en une requête ; un espace local n'a que ses
+     * fichiers, et la galerie les lit un par un, avec les mêmes règles.
+     */
+    async gallery(pages: readonly { id: string; title: string }[], signal: AbortSignal): Promise<GalleryAsset[]> {
+      if (ref.kind === 'remote') return (await request<{ assets: GalleryAsset[] }>(`${base}/gallery`, { signal, cache: 'no-store' })).assets;
+      const assets: GalleryAsset[] = [];
+      for (const page of pages) {
+        signal.throwIfAborted();
+        const document = JSON.parse((await this.readPage(page.id)) ?? 'null') as { blocks?: { id?: string; type: string; data?: Record<string, unknown> }[] } | null;
+        assets.push(...assetsOfPage(page, document?.blocks ?? []));
+      }
+      return assets;
     },
     async readMindMapSource(id: string, blockId: string, signal: AbortSignal): Promise<string | null> {
       type Document = { blocks?: { id?: string; type?: string; data?: { code?: unknown; language?: unknown } }[] };

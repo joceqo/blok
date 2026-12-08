@@ -148,7 +148,7 @@ export const Sidebar = ({
         ) : (
           <SidebarTree
             {...tree}
-            activeId={mode === 'calendar' ? '' : tree.activeId}
+            activeId={mode === 'calendar' || mode === 'gallery' ? '' : tree.activeId}
             options={options}
             query={query}
             visibility={visibility}

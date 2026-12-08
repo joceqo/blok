@@ -85,6 +85,8 @@ export const SidebarShortcuts = ({
           onChat={options.onChat}
           onCalendar={options.onCalendar}
           calendarHref={options.calendarHref}
+          onGallery={options.onGallery}
+          galleryHref={options.galleryHref}
         />
       )}
       <NavigationGroup items={items} />

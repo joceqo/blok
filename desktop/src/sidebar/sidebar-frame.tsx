@@ -176,7 +176,7 @@ export function createReactPageFrame(
       if (revealActive) reveal();
       const available = new Set(state.pages.map((page) => page.id));
       state.recents = state.recents.filter((id) => available.has(id));
-      if (state.mode !== 'calendar') remember();
+      if (state.mode !== 'calendar' && state.mode !== 'gallery') remember();
       render();
     },
     setCalendarActive(active) {
@@ -185,8 +185,14 @@ export function createReactPageFrame(
       state.mode = active ? 'calendar' : 'home';
       render();
     },
+    setGalleryActive(active) {
+      if (active === (state.mode === 'gallery')) return;
+      state.menuRevision += 1;
+      state.mode = active ? 'gallery' : 'home';
+      render();
+    },
     setChatActive(active) {
-      if (state.mode === 'calendar' || active === (state.mode === 'chat')) return;
+      if (state.mode === 'calendar' || state.mode === 'gallery' || active === (state.mode === 'chat')) return;
       state.mode = active ? 'chat' : 'home';
       render();
     },

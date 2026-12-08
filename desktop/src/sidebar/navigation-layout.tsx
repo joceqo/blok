@@ -18,7 +18,7 @@ export const navigationLabels = {
   Privé: shellText("Privé"),
 };
 export type NavigationId = keyof typeof navigationLabels;
-export const tabLabels = { home: shellText("Accueil"), chat: shellText("Discussions"), calendar: shellText("Calendrier") };
+export const tabLabels = { home: shellText("Accueil"), chat: shellText("Discussions"), calendar: shellText("Calendrier"), gallery: shellText("Assets") } satisfies Record<SidebarMode, string>;
 export type NavigationItem = { id: string; content: ReactNode };
 export const pageSortLabels = {
   edited: shellText("Dernière modification"),
@@ -35,7 +35,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 function isTab(value: unknown): value is SidebarMode {
-  return value === 'home' || value === 'chat' || value === 'calendar';
+  return value === 'home' || value === 'chat' || value === 'calendar' || value === 'gallery';
 }
 function read(key: string | undefined, fallback = defaults): Layout {
   if (!key) return fallback;

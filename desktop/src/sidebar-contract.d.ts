@@ -19,6 +19,7 @@ export interface PageFrame {
   headerActions: HTMLElement;
   setPages(pages: ShellPage[], activeId: string): void;
   setCalendarActive(active: boolean): void;
+  setGalleryActive(active: boolean): void;
   setChatActive(active: boolean): void;
   toggleSidebar(): void;
 }
@@ -49,6 +50,8 @@ export function createPageFrame(options: {
   onLibrary?(recentIds: string[]): void;
   onCalendar?(): void;
   calendarHref?: string;
+  onGallery?(): void;
+  galleryHref?: string;
   onTeamspaces?(): void;
   onTeamspaceMenu?(anchor: HTMLButtonElement): void;
   pageUrl?(id: string): string;

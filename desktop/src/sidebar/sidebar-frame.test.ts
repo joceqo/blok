@@ -158,3 +158,24 @@ it('leaves the chat tab when Home is picked, instead of staying put', () => {
   expect(current()).toBe('Accueil');
   expect(onHome).toHaveBeenCalledTimes(1);
 });
+
+it('offers the Assets tab on Control+4, and marks it while the gallery is open', () => {
+  const onGallery = vi.fn();
+  const frame = createReactPageFrame({
+    pages: [{ id: 'a', parentId: null, title: 'a' }],
+    activeId: 'a',
+    onOpen: vi.fn(), onCreate: vi.fn(), onHome: vi.fn(), onCalendar: vi.fn(), onGallery,
+  });
+  document.body.append(frame.element);
+  const current = () =>
+    frame.element.querySelector('[data-blok-sidebar-modes] [aria-current]')?.textContent;
+
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '4', code: 'Digit4', ctrlKey: true, bubbles: true }));
+  expect(onGallery).toHaveBeenCalledTimes(1);
+
+  flushSync(() => frame.setGalleryActive(true));
+  expect(current()).toBe('Assets');
+  flushSync(() => frame.setGalleryActive(false));
+  expect(current()).toBe('Accueil');
+  frame.element.remove();
+});

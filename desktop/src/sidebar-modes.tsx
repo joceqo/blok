@@ -3,13 +3,15 @@ import { useEffect, useRef } from 'react';
 import { SidebarModeItem } from './sidebar-mode-item';
 import './sidebar-modes.css';
 
-export type SidebarMode = 'home' | 'chat' | 'calendar';
+export type SidebarMode = 'home' | 'chat' | 'calendar' | 'gallery';
 
 interface SidebarModesProps {
   onHome(): void;
   onChat?(): void;
   onCalendar?(): void;
   calendarHref?: string;
+  onGallery?(): void;
+  galleryHref?: string;
   active: SidebarMode;
 }
 
@@ -19,6 +21,8 @@ export const SidebarModes = ({
   onChat,
   onCalendar,
   calendarHref,
+  onGallery,
+  galleryHref,
 }: SidebarModesProps) => {
   const navigation = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -38,8 +42,8 @@ export const SidebarModes = ({
       )
         return;
       // Sur un clavier AZERTY, la touche physique Digit2 peut produire « é ».
-      const digit = /^Digit([123])$/.exec(event.code)?.[1] ?? event.key;
-      if (!['1', '2', '3'].includes(digit) || !(event.target instanceof Element)) return;
+      const digit = /^Digit([1234])$/.exec(event.code)?.[1] ?? event.key;
+      if (!['1', '2', '3', '4'].includes(digit) || !(event.target instanceof Element)) return;
       const target = event.target;
       if (
         target.closest(
@@ -97,6 +101,17 @@ export const SidebarModes = ({
           onSelect={onCalendar}
           href={calendarHref}
           data-blok-sidebar-calendar=""
+        />
+      )}
+      {onGallery && (
+        <SidebarModeItem
+          label={shellText("Assets")}
+          icon="gallery"
+          shortcut={4}
+          active={active === 'gallery'}
+          onSelect={onGallery}
+          href={galleryHref}
+          data-blok-sidebar-gallery=""
         />
       )}
     </nav>
