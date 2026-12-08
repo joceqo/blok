@@ -35,6 +35,7 @@ import { createPageSharing } from './page-sharing.ts';
 import { createAccessRecheck, recheckLiveSessions } from './recheck-access.ts';
 import { type ProjectionHead, readProjectionHeaders, saveProjection } from './projection.ts';
 import type { createEmbeddings } from './embeddings.ts';
+import { createWorkspaceAssets } from './workspace-assets.ts';
 import { createWorkspaceSearch } from './workspace-search.ts';
 import { createShellTeamspaces } from './teamspaces.ts';
 import { loadWorkspaceIndex } from './workspace-index.ts';
@@ -102,6 +103,7 @@ export function createShellApp(pool: PgPool, secret: string, allowedOrigins: Rea
   app.route('/api/workspaces/:slug/email-preferences', emailPreferences(pool));
   app.route('/api/workspaces/:slug/notifications', workspaceNotifications(pool));
   app.route('/api/workspaces/:slug/search', createWorkspaceSearch(pool,embed));
+  app.route('/api/workspaces/:slug/gallery', createWorkspaceAssets(pool));
   app.route('/api/workspaces/:slug/teamspaces', createShellTeamspaces(pool));
   app.route('/api/workspaces/:slug/chats', createWorkspaceChats(pool));
 
