@@ -167,9 +167,12 @@ export function mcpBackend(pool: PgPool, origin: string) {
       if (name !== 'blok_create_page') return denied('Unknown workspace tool');
       if (typeof args.title !== 'string' || !args.title || Buffer.byteLength(args.title)>4096) return denied('Invalid page title');
       const parentId = args.parentId || null;
+      let parentTitle = '';
       if (parentId !== null) {
         if (typeof parentId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(parentId) ||
             !(await documentAccess(db,principal,parentId,ws.slug)).write) return denied('Parent page unavailable');
+        const {rows:[parent]} = await db.query(`SELECT metadata->>'title' AS title FROM pages WHERE id=$1 AND workspace_id=$2`,[parentId,ws.id]);
+        parentTitle = parent?.title ?? '';
       }
       const position = await db.query('SELECT count(*)::int AS n FROM pages WHERE workspace_id=$1 AND NOT deleted AND NOT trashed',[ws.id]);
       const id = randomUUID();
@@ -181,8 +184,15 @@ export function mcpBackend(pool: PgPool, origin: string) {
       const {rows:[revision]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
       await db.query('COMMIT');
       committed = true;
+      // A child page shows folded under its parent: say so, or the agent tells the user it is
+      // "in the sidebar" and the user looks for it among the top-level pages.
+      const placement = parentId === null
+        ? {parent:null,inParentBody:false,sidebar:'At the top level of the sidebar, with no parent page.'}
+        : {parent:{id:parentId,title:parentTitle,url:pageUrl(origin,ws.id,parentId)},inParentBody:false,
+          sidebar:`Folded under its parent page "${parentTitle}": the user must expand "${parentTitle}" in the sidebar to see it. `+
+            'Nothing links to it from the parent page body; insert a page-link block there if it should show in the page.'};
       return text({id,title:args.title,workspace:ws.slug,url:pageUrl(origin,ws.id,id),
-        revision:Number(revision.revision)});
+        revision:Number(revision.revision),placement});
     } catch (error) {
       if (error instanceof WorkspaceError || error instanceof DatabaseInputError) return denied(error.message);
       throw error;

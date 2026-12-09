@@ -96,6 +96,19 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
     expect(spaces.workspaces.find((w:{slug:string})=>w.slug==='demo').url).toBe('http://127.0.0.1:17777/?workspace=w');
   });
 
+  it('says where a new page shows in the sidebar, so the agent can tell the user where to look',async()=>{
+    // A child page sits folded under its parent in the sidebar. An agent that only says
+    // "filed under X" sends the user looking for it among the top-level pages, where it is not.
+    const root=await payload('blok_create_page',{workspace:'demo',title:'Racine'});
+    expect(root.placement).toEqual({parent:null,inParentBody:false,
+      sidebar:'At the top level of the sidebar, with no parent page.'});
+
+    const child=await payload('blok_create_page',{workspace:'demo',title:'Enfant',parentId:root.id});
+    expect(child.placement).toEqual({parent:{id:root.id,title:'Racine',url:root.url},inParentBody:false,
+      sidebar:'Folded under its parent page "Racine": the user must expand "Racine" in the sidebar to see it. '+
+        'Nothing links to it from the parent page body; insert a page-link block there if it should show in the page.'});
+  });
+
   it('writes the title into the stored document, not only into the index metadata',async()=>{
     const created=await payload('blok_create_page',{workspace:'demo',title:'Spec API'});
     const {rows:[page]}=await pool.query('SELECT metadata,content FROM pages WHERE id=$1',[created.id]);
