@@ -12,6 +12,7 @@ import { UpcomingEvents } from './upcoming-events';
 import type { LibraryView } from '../library-route';
 import { sectionNames } from '../page-section';
 import { Section, WorkspaceSection } from './tree-section';
+import { ShowAllPages } from './show-all-pages';
 
 const pageGroupViews = new Map<string, LibraryView>([
   [sectionNames.private, 'private'],
@@ -32,14 +33,16 @@ const usePageSections = () => {
     if (options.onCreatePrivate && !groups.has('Privé')) groups.set('Privé', []);
   }
   const order = ['workspace', 'Partagé', 'Privé'];
-  function visiblePages(section: string, items: ShellPage[]) {
-    if (query || !layout || !section) return items;
+  function orderedPages(section: string, items: ShellPage[]) {
+    if (query || !layout || !section) return { shown: items, hidden: [] };
     const sort = layout.sort(section);
     const ordered = [...items];
     if (sort === 'title') ordered.sort((a, b) => a.title.localeCompare(b.title, shellLocale()));
     if (sort === 'edited') ordered.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
-    return ordered.slice(0, layout.limit(section) || undefined);
+    const limit = layout.limit(section) || ordered.length;
+    return { shown: ordered.slice(0, limit), hidden: ordered.slice(limit) };
   }
+  const visiblePages = (section: string, items: ShellPage[]) => orderedPages(section, items).shown;
   const favorites = visiblePages(
     'favorites',
     pages.filter((p) => p.favorite),
@@ -99,12 +102,22 @@ const usePageSections = () => {
       ),
     });
   for (const [key, group] of [...groups].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
-    const rows = visiblePages(key, group).map((page) => (
-      <PageRow
-        key={page.id}
-        page={page}
-      />
-    ));
+    const { shown, hidden } = orderedPages(key, group);
+    const rows = [
+      ...shown.map((page) => (
+        <PageRow
+          key={page.id}
+          page={page}
+        />
+      )),
+      hidden.length > 0 && (
+        <ShowAllPages
+          key="show-all"
+          pages={hidden}
+          libraryView={pageGroupViews.get(key)}
+        />
+      ),
+    ];
     if (!key) {
       entries.push({ id: 'pages', content: rows });
       continue;
@@ -159,7 +172,7 @@ const usePageSections = () => {
               {shellText("Inviter des membres")}
             </Button>
           )}
-          {key === 'Privé' && !query && createPrivate && (
+          {key === 'Privé' && !query && createPrivate && !group.length && (
             <Button
               variant="plain"
               type="button"

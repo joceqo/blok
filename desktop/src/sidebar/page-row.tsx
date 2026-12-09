@@ -7,7 +7,7 @@ import { SidebarIcon } from './sidebar-icon';
 import { SidebarPageMenu } from './sidebar-page-menu';
 import { useTree } from './tree-context';
 
-const PageIcon = ({ icon }: { icon?: string }) => {
+export const PageIcon = ({ icon }: { icon?: string }) => {
   if (!icon) return <SidebarIcon name="page" />;
   if (!isImageIcon(icon)) return <>{icon}</>;
   return (

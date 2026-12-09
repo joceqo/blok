@@ -84,7 +84,7 @@ try {
     await route.continue();
   });
   try {
-    await sidebar.locator('[data-blok-sidebar-private-add-row]').first().click();
+    await sidebar.getByRole('button', { name: 'Créer une page privée' }).first().click();
     await first.waitForURL(url => Boolean(url.searchParams.get('page')) && !existing.has(url.searchParams.get('page')), { timeout });
     if (oldTitle.length) await oldTitle[0].waitForElementState('hidden', { timeout });
     await expect(first.locator('[data-blok-page-title]').first()).toHaveAttribute('contenteditable', 'false', { timeout });

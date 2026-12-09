@@ -8,6 +8,7 @@ import { createSidebarPreferences } from '../../../../src/shell/sidebar-preferen
 import type { SidebarOptions } from '../sidebar-frame';
 import { SidebarTree } from '../sidebar-tree';
 import { SidebarPageMenu } from '../sidebar-page-menu';
+import type { ShellPage } from '@blok/sidebar';
 import { examplePages, isolated, themeControl, type PreviewArgs } from './preview';
 
 type Args = PreviewArgs & { readOnly: boolean };
@@ -21,8 +22,8 @@ const meta = {
 export default meta;
 type Story = StoryObj<Args>;
 
-const TreePreview = ({ readOnly }: { readOnly: boolean }) => {
-  const [pages, setPages] = useState(examplePages);
+const TreePreview = ({ readOnly, initial = examplePages }: { readOnly: boolean; initial?: () => ShellPage[] }) => {
+  const [pages, setPages] = useState(initial);
   const [expanded, setExpanded] = useState(new Map<string, boolean>());
   const [activeId, setActiveId] = useState('design');
   const [prefs] = useState(() => createSidebarPreferences(undefined, false));
@@ -119,6 +120,25 @@ const MenuPreview = ({ readOnly }: { readOnly: boolean }) => {
       />
     </div>
   );
+};
+
+const manyPrivatePages = (): ShellPage[] => [
+  ...examplePages(),
+  ...['Coentreprendre', 'ideapop', '@2 janvier 2026', 'Mes réunions', 'Lectures', 'Voyage', 'Budget', 'Recettes', 'Notes de cours', 'Brouillons', 'Archives', 'Santé']
+    .map((title, i) => ({ id: `private-${i}`, parentId: null, title, section: 'Privé' })),
+];
+
+/** Au-delà de la limite (10), la section finit par « Tout afficher », comme Notion. */
+export const ManyPrivatePages: Story = {
+  name: 'Beaucoup de pages privées',
+  render: ({ theme, readOnly }, { abortSignal }) =>
+    isolated(theme, abortSignal, <TreePreview readOnly={readOnly} initial={manyPrivatePages} />),
+  play: async ({ canvasElement }) => {
+    const showAll = await within(canvasElement).findByRole('button', { name: 'Tout afficher' });
+    await userEvent.click(showAll);
+    const panel = await within(document.body).findByRole('menu', { name: 'Tout afficher' });
+    await expect(within(panel).getAllByRole('menuitem').map((item) => item.textContent)).toContain('Archives');
+  },
 };
 
 export const PageMenu: Story = {

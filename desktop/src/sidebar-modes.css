@@ -132,3 +132,37 @@ fieldset[data-desktop-menu-group] {
 .sidebar-upcoming-list li > button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .sidebar-upcoming-list li > button:hover { color: var(--desktop-ink); }
 .sidebar-upcoming-list li > button > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* « Tout afficher » : la recherche, les pages qui ne tiennent pas, la bibliothèque. Mantra 4 · 12 · 40 · 28. */
+[data-blok-sidebar-show-all-panel][data-blok-dropdown-menu] {
+  position: relative;
+  width: 280px;
+  padding: 0 var(--blok-menu-plate-inset) var(--blok-menu-plate-inset);
+  background: var(--blok-popover-bg);
+  border: 0;
+  border-radius: var(--blok-radius-surface);
+  box-shadow: var(--blok-popover-box-shadow);
+}
+[data-blok-sidebar-show-all-panel] [data-blok-field="search"] {
+  margin: var(--blok-menu-edge) var(--blok-menu-plate-pad) var(--blok-menu-search-gap);
+  min-height: var(--blok-menu-field);
+}
+[data-blok-sidebar-show-all-list] { max-height: 290px; overflow-y: auto; }
+[data-blok-sidebar-show-all-panel] [role="menuitem"] {
+  display: flex; align-items: center; gap: var(--blok-menu-icon-gap);
+  min-height: var(--blok-menu-row); margin-bottom: var(--blok-menu-row-gap);
+  padding-inline: var(--blok-menu-plate-pad);
+  border-radius: var(--blok-radius-inner, 6px);
+  color: var(--blok-text-primary); font-size: 14px; cursor: pointer;
+}
+[data-blok-sidebar-show-all-panel] [role="menuitem"]:last-child { margin-bottom: 0; }
+[data-blok-sidebar-show-all-panel] [role="menuitem"][data-highlighted] { background: var(--blok-item-hover-bg); }
+[data-blok-sidebar-show-all-panel] [data-blok-sidebar-glyph] {
+  display: inline-grid; place-items: center; width: var(--blok-menu-icon-box); flex: none;
+}
+[data-blok-sidebar-show-all-panel] [data-blok-sidebar-label] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-blok-sidebar-show-all-library] {
+  justify-content: center;
+  margin-top: var(--blok-menu-line-clear);
+  border-top: 1px solid var(--blok-popover-border);
+}
