@@ -389,7 +389,7 @@ export class PlanState {
         });
 
       input[field] = rich;
-      if (looksLikeMarkdown(this.ctx.richText.plainText(rich))) {
+      if (looksLikeMarkdown(this.ctx.richText.plainText(rich), type)) {
         this.warn('LOOKS_LIKE_MARKDOWN', `"${field}" looks like Markdown. It was saved as literal text. Use marks for formatting, or markdown.insert to convert Markdown.`, { blockId, field });
       }
     }

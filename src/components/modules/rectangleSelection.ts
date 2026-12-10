@@ -270,6 +270,8 @@ export class RectangleSelection extends Module {
       createSelector(DATA_ATTR.elementContent),
       createSelector(DATA_ATTR.settingsToggler),
       createSelector(DATA_ATTR.popover),
+      // Host chrome that shares the editor's band: a drag there is its text.
+      createSelector(DATA_ATTR.lassoFree),
       INLINE_TOOLBAR_INTERFACE_SELECTOR,
     ];
 

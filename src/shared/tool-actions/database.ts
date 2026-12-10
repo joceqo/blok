@@ -145,7 +145,7 @@ export const positionAround = <T extends { id: string; position: string }>(ctx: 
     : positionBetween(sorted[index - 1]?.position ?? null, item.position);
 };
 
-// newView keeps `groupBy: undefined` as the editor model does; saved JSON drops it, so a write must too.
+// Use the same JSON representation as a saved editor view.
 const savedView = (view: DatabaseViewConfig): DatabaseViewConfig => jsonCopy(view);
 
 const exactlyOnePlacement = (ctx: ToolActionContext, ref: Placement): void => {
@@ -185,8 +185,10 @@ interface CreateArgs {
 const create: ToolActionImpl<CreateArgs, undefined, { id: string; childIds: string[] }> = {
   run: (ctx, args) => {
     const mint = (): string => ctx.newId();
-    const schema = createDefaultSchema(mint);
     const kind = args.view ?? 'board';
+    // Status is the column a board groups by. A table or a list groups by
+    // nothing, so it would land there as a column nobody asked for.
+    const schema = createDefaultSchema(mint, { status: kind === 'board' });
     const base = savedView(createDefaultView(kind, schema, mint));
     const view = kind === 'list' ? { ...base, name: DATABASE_DEFAULT_TEXT.viewTypeList } : base;
     const id = ctx.insert({
@@ -877,9 +879,9 @@ const VALUE_SHAPES: Partial<Record<PropertyType, { fits: (value: unknown, templa
   phone: { fits: isText, shape: 'a string' },
   number: { fits: value => typeof value === 'number' && Number.isFinite(value), shape: 'a number, or null' },
   checkbox: { fits: value => typeof value === 'boolean', shape: 'true or false' },
-  select: { fits: isText, shape: 'one option id, or null' },
-  status: { fits: isText, shape: 'one option id, or null' },
-  multiSelect: { fits: value => Array.isArray(value) && value.every(isText), shape: 'an array of option ids, or null' },
+  select: { fits: isText, shape: 'one option id or label, or null' },
+  status: { fits: isText, shape: 'one option id or label, or null' },
+  multiSelect: { fits: value => Array.isArray(value) && value.every(isText), shape: 'an array of option ids or labels, or null' },
   // A template's @today and @now fill in when a row is made from it.
   date: {
     fits: (value, template) => typeof value === 'string' && (parseDateValue(value) !== null || (template && (value === '@today' || value === '@now'))),
@@ -892,15 +894,52 @@ const VALUE_SHAPES: Partial<Record<PropertyType, { fits: (value: unknown, templa
   verification: { fits: value => isVerificationValue(value as PropertyValue), shape: '{ state: "verified" | "unverified" }, or null' },
 };
 
-/** The ids a value names that its property does not offer: options, or rows of the related database. */
-const missingIds = (ctx: ToolActionContext, databaseId: string, property: PropertyDefinition, value: unknown): { id: string; where: string } | undefined => {
-  if (OPTION_TYPES.has(property.type)) {
-    const known = new Set((property.config?.options ?? []).map(option => option.id));
-    // The shape check before this one made every entry a string.
-    const id = (Array.isArray(value) ? value as unknown[] : [value]).filter((each): each is string => typeof each === 'string').find(each => !known.has(each));
+/** Option labels as a person reads them, folded so case and stray spaces do not decide. */
+const foldLabel = (text: string): string => text.trim().toLocaleLowerCase();
 
-    return id === undefined ? undefined : { id, where: `Property ${property.id} has no option ${id}. Add it with database.addOption first.` };
+/** The options a message names back, so the next call needs no schema read. Long lists stop at ten. */
+const optionList = (property: PropertyDefinition): string => {
+  const options = property.config?.options ?? [];
+  const named = options.slice(0, 10).map(option => `"${option.label}" (${option.id})`).join(', ');
+
+  return options.length > 10 ? `${named}, and ${options.length - 10} more` : named;
+};
+
+/**
+ * The id of the option a value names: its id, or its label, which is what a
+ * person reading the table sees and what a bulk write has at hand. Without
+ * this, every write of a select cell needs a schema read to map label to id.
+ */
+const optionIdFor = (ctx: ToolActionContext, property: PropertyDefinition, named: string): string => {
+  const options = property.config?.options ?? [];
+
+  if (options.some(option => option.id === named)) {
+    return named;
   }
+  const exact = options.filter(option => option.label === named);
+  const matches = exact.length > 0 ? exact : options.filter(option => foldLabel(option.label) === foldLabel(named));
+  const first = matches[0];
+
+  if (matches.length > 1) {
+    return ctx.fail('PRECONDITION_FAILED', `Property ${property.id} has ${matches.length} options labelled "${named}": name the one you mean by its id.`);
+  }
+  if (first === undefined) {
+    return ctx.fail('PRECONDITION_FAILED', options.length === 0
+      ? `Property ${property.id} has no option "${named}": it has none at all. Add one with database.addOption.`
+      : `Property ${property.id} has no option "${named}". Its options are ${optionList(property)}. Add one with database.addOption.`);
+  }
+
+  return first.id;
+};
+
+/** Option values with every label turned into its id. The shape check before this made every entry a string. */
+const resolvedOptions = (ctx: ToolActionContext, property: PropertyDefinition, value: unknown): unknown =>
+  Array.isArray(value)
+    ? (value as unknown[]).map(each => (typeof each === 'string' ? optionIdFor(ctx, property, each) : each))
+    : optionIdFor(ctx, property, value as string);
+
+/** The ids a value names that its property does not offer: rows of the related database. */
+const missingIds = (ctx: ToolActionContext, databaseId: string, property: PropertyDefinition, value: unknown): { id: string; where: string } | undefined => {
   const target = property.relation?.targetDatabaseId ?? databaseId;
 
   if (property.type !== 'relation' || property.relation?.targetDocumentId !== undefined || schemaOf(ctx, target) === undefined) {
@@ -925,6 +964,9 @@ const checkedValue = (ctx: ToolActionContext, databaseId: string, property: Prop
   // A type from a newer Blok has no rule here: its value passes as given.
   if (rule !== undefined && !rule.fits(value, template)) {
     return ctx.fail('INVALID_ARGS', `Property ${property.id} is a ${property.type} property: its value is ${rule.shape}.`);
+  }
+  if (OPTION_TYPES.has(property.type)) {
+    return resolvedOptions(ctx, property, value);
   }
   const missing = missingIds(ctx, databaseId, property, value);
 
@@ -955,11 +997,9 @@ const groupValue = (ctx: ToolActionContext, state: DatabaseState, group: string 
   if (property === undefined || !OPTION_TYPES.has(property.type)) {
     return ctx.fail('PRECONDITION_FAILED', 'group needs the open view to be grouped by a select or status property. Set the value with values instead.');
   }
-  if (!(property.config?.options ?? []).some(option => option.id === group)) {
-    return ctx.fail('PRECONDITION_FAILED', `Property ${property.id} has no option ${group}.`);
-  }
+  const optionId = optionIdFor(ctx, property, group);
 
-  return { [property.id]: property.type === 'multiSelect' ? [group] : group };
+  return { [property.id]: property.type === 'multiSelect' ? [optionId] : optionId };
 };
 
 /** As the editor's createRowData (withEmptyLists): `[]` for every list property the row holds no value for. */
@@ -1062,7 +1102,32 @@ interface AddRowArgs extends Placement {
   group?: string;
   template?: string | null;
   page?: string;
+  at?: number;
 }
+
+/**
+ * `at` as a before/after: the row lands at that index among the rows already
+ * there. Without it, putting a row sixth costs a read of the whole table to
+ * learn the fifth row's id.
+ */
+const placementAt = (ctx: ToolActionContext, dataId: string, at: number | undefined, given: Placement): Placement => {
+  if (at === undefined) {
+    return given;
+  }
+  if (given.before !== undefined || given.after !== undefined) {
+    return ctx.fail('INVALID_ARGS', 'Pass at, before or after, not two of them.');
+  }
+  if (!Number.isInteger(at) || at < 0) {
+    return ctx.fail('INVALID_ARGS', 'at is the index the row lands on: a whole number, 0 or more.');
+  }
+  const rows = sortedByPosition(rowsOf(ctx, dataId));
+
+  if (at >= rows.length) {
+    return {};
+  }
+
+  return at === 0 ? { before: rows[0]?.id } : { after: rows[at - 1]?.id };
+};
 
 /**
  * The database whose row pages show `blockId`, as the editor's attachLayoutTab
@@ -1143,6 +1208,7 @@ const addRow: ToolActionImpl<AddRowArgs, undefined, { rowId: string }> = {
       ctx.fail('INVALID_ARGS', 'Pass before or after, not both.');
     }
     const { block, dataId, state } = rowHome(ctx);
+    const placed = placementAt(ctx, dataId, args.at, { before: args.before, after: args.after });
     const titleId = state.schema.find(property => property.type === 'title')?.id;
     const defaultId = state.schema.find(property => property.type === 'title')?.defaultTemplateId;
     const pick = args.template === undefined ? templatesOf(ctx, dataId).find(template => template.id === defaultId) : undefined;
@@ -1160,8 +1226,8 @@ const addRow: ToolActionImpl<AddRowArgs, undefined, { rowId: string }> = {
     const page = template === undefined ? {} : rawData(ctx, template.id);
     const reminders = template === undefined ? undefined : copiedReminders(isRecord(page.reminders) ? page.reminders as Record<string, DateReminder> : undefined, properties, context.now);
     const rows = rowsOf(ctx, dataId);
-    const placement = { before: args.before, after: args.after };
-    const anchored = args.before !== undefined || args.after !== undefined;
+    const placement = placed;
+    const anchored = placed.before !== undefined || placed.after !== undefined;
     // As createRowData: past every own order's keys too, so the row goes last in every view.
     const position = anchored ? positionAround(ctx, rows, placement) : positionBetween(lastRowKey(rows, state.views.map(view => view.rowOrder)), null);
     const { view, order } = openOrder(state);
@@ -1193,6 +1259,88 @@ const addRow: ToolActionImpl<AddRowArgs, undefined, { rowId: string }> = {
     }
 
     return { rowId };
+  },
+};
+
+interface AddRowsEntry {
+  values: unknown[] | Record<string, unknown>;
+  body?: InsertSpec[];
+}
+
+interface AddRowsArgs extends Placement {
+  columns?: string[];
+  rows: Array<unknown[] | AddRowsEntry>;
+  at?: number;
+  template?: string | null;
+}
+
+/** A property named by its id, or by its name as the table's header shows it. */
+const propertyIdNamed = (ctx: ToolActionContext, state: DatabaseState, named: string): string => {
+  const byId = state.schema.find(property => property.id === named);
+
+  if (byId !== undefined) {
+    return byId.id;
+  }
+  const byName = state.schema.filter(property => property.name === named);
+
+  if (byName.length > 1) {
+    return ctx.fail('PRECONDITION_FAILED', `This database has ${byName.length} properties named "${named}": name the one you mean by its id.`);
+  }
+
+  return byName[0]?.id ?? ctx.fail('PRECONDITION_FAILED',
+    `This database has no property "${named}". Its properties are ${state.schema.map(property => `"${property.name}" (${property.id})`).join(', ')}.`);
+};
+
+/** One entry's values, keyed by property id: a list follows `columns`, an object names its own. */
+const entryValues = (ctx: ToolActionContext, columns: string[], values: unknown[] | Record<string, unknown>, state: DatabaseState): Record<string, unknown> => {
+  if (!Array.isArray(values)) {
+    return Object.fromEntries(Object.entries(values).map(([named, value]) => [propertyIdNamed(ctx, state, named), value]));
+  }
+  if (columns.length === 0) {
+    return ctx.fail('INVALID_ARGS', 'A row given as a list needs columns, which say what each place holds.');
+  }
+  if (values.length > columns.length) {
+    return ctx.fail('INVALID_ARGS', `A row holds ${values.length} values where columns names ${columns.length}.`);
+  }
+
+  return Object.fromEntries(values.flatMap((value, index) => {
+    const id = columns[index];
+
+    return value === undefined || id === undefined ? [] : [[id, value] as const];
+  }));
+};
+
+/**
+ * Many rows, and the body of each page, in one command. Row by row it is what
+ * database.addRow does — templates, view prefill, status defaults — so a
+ * hundred rows cost one command instead of a hundred, and their bodies need no
+ * second batch carrying a hundred ids.
+ */
+const addRows: ToolActionImpl<AddRowsArgs, undefined, { rowIds: string[] }> = {
+  run: (ctx, args) => {
+    const { dataId, state } = rowHome(ctx);
+    const columns = (args.columns ?? []).map(named => propertyIdNamed(ctx, state, named));
+    const start = placementAt(ctx, dataId, args.at, { before: args.before, after: args.after });
+    const rowIds: string[] = [];
+
+    args.rows.forEach((entry, index) => {
+      const given: AddRowsEntry = Array.isArray(entry) ? { values: entry } : entry;
+      // The first row lands where the caller asked; each next one follows it, so the batch keeps its order.
+      const previous = rowIds[index - 1];
+      const placement: Placement = index === 0 ? start : { after: previous };
+      const { rowId } = addRow.run(ctx, {
+        values: entryValues(ctx, columns, given.values, state),
+        ...(args.template === undefined ? {} : { template: args.template }),
+        ...placement,
+      }, undefined);
+
+      rowIds.push(rowId);
+      (given.body ?? []).forEach(spec => {
+        ctx.insert({ ...spec, parentId: rowId, position: 'end', checked: true });
+      });
+    });
+
+    return { rowIds };
   },
 };
 
@@ -2294,7 +2442,7 @@ const changePropertyType: ToolActionImpl<{ propertyId: string; type: PropertyTyp
 export const DATABASE_ACTION_HANDLERS: Readonly<Record<string, ToolActionImpl>> = {
   create, addView, renameView, duplicateView, deleteView, moveView, updateView, setLayout, setLock,
   addProperty, addOption, renameOption, moveOption, deleteOption,
-  addRow, moveRow, setRowValues, deleteRow, applyTemplate, duplicateRow, moveRowTo,
+  addRow, addRows, moveRow, setRowValues, deleteRow, applyTemplate, duplicateRow, moveRowTo,
   updateProperty, duplicateProperty, deleteProperty, restoreProperty, deletePropertyPermanently, recolorOption,
   addTemplate, setDefaultTemplate, setTemplateRepeat, changePropertyType, submitForm, pressButton,
 };

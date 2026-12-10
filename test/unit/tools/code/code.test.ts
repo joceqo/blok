@@ -900,7 +900,8 @@ describe('CodeTool', () => {
 
       // Wait for async renderPreview to complete
       await vi.waitFor(() => {
-        expect(renderMermaid).toHaveBeenCalledWith('graph TD; A-->B;');
+        // The second argument is the theme the diagram is drawn with.
+        expect(renderMermaid).toHaveBeenCalledWith('graph TD; A-->B;', expect.any(String));
       });
       expect(renderLatex).not.toHaveBeenCalled();
     });

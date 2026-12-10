@@ -338,6 +338,7 @@ export class PageLink implements BlockTool {
     link.setAttribute(DATA_ATTR.testid, 'page-link');
     link.setAttribute(DATA_ATTR.blockContextMenu, '');
     link.setAttribute('data-blok-page-state', state);
+    if (state === 'normal') link.setAttribute('data-blok-page-link-source', this.data.pageId);
     link.tabIndex = -1;
     link.draggable = false;
 

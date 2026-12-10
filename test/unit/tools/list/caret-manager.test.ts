@@ -43,6 +43,7 @@ const createMockAPI = (): API => ({
   theme: {} as API["theme"],
   viewState: {} as API["viewState"],
   agent: {
+    selection: () => ({ text: '', blockIds: [], stateVector: [] }),
     tools: () => Promise.resolve([]),
     guidance: () => Promise.resolve(""),
     mcpConfig: () => Promise.resolve({ manifest: { formatVersion: 1, blocks: [] }, overrides: {}, warnings: [] }),

@@ -1,5 +1,10 @@
 {
   "compilerOptions" : {
+    // Without these every tsc rebuilds the whole 14k-file program: 81s cold against 12s warm,
+    // measured 2026-12-02. The cache sits beside ESLint's in node_modules/.cache, so git ignores
+    // it already and `rm -rf node_modules/.cache` resets both.
+    "incremental": true,
+    "tsBuildInfoFile": "node_modules/.cache/blok-tsc/tsconfig.tsbuildinfo",
     "strict": true,
     "sourceMap": true,
     "target": "es2017",
@@ -27,6 +32,7 @@
       "@bloklabs/core/locales": [ "./types/locales.d.ts" ],
       "@bloklabs/core/adapters": [ "./src/adapters.ts" ],
       "@/types/*": [ "./types/*", "./docs/src/types/*" ],
+      "@src/*": [ "./src/*" ],
       "@/*": [ "./docs/src/*" ],
       "@editorjs/editorjs": [ "./types" ],
       "@editorjs/editorjs/*": [ "./types/*" ]
@@ -48,6 +54,8 @@
     "dist",
     "node_modules",
     "storybook-static",
+    "desktop/dist",
+    "desktop/src-tauri/target",
     // The docs/ React app is a fully separate application with its own
     // toolchain and tsconfig. It is type-checked by its own `tsc --noEmit`
     // gate (docs build / Deploy Docs CI). Compiling it here pulled in a second

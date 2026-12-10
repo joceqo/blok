@@ -6,7 +6,8 @@ export interface BlokMcpOptions {
   transport: { kind: 'stdio' } | { kind: 'http'; listen: string; public?: boolean };
   auth: { kind: 'none' } | { kind: 'oauth'; issuer: string; audience: string; jwksUrl: string };
   sync?: { url: string; origin?: string };
-  tickets?: { kind: 'secret'; secret: string } | { kind: 'url'; url: string; hostToken: string };
+  /** A hosted room may authorize the private principal separately from the public actor ID. */
+  tickets?: { kind: 'secret'; secret: string; subject?: 'actor' | 'principal' } | { kind: 'url'; url: string; hostToken: string };
   authorize?: (principal: string, documentId: string, write: boolean) => Promise<boolean>;
   agentActor?: (principal: string, clientName: string) => AgentActor;
   source?:
@@ -22,6 +23,13 @@ export interface BlokMcpOptions {
   maxHandlesPerPrincipal?: number;
   principal?: string;
   uploads?: McpUploads;
+  /**
+   * The link preview endpoint the editors use (`<server>/unfurl`): `bookmark.create` fills the
+   * card's title, description and image from it, as a paste does in the editor. Called with
+   * `?url=` and the document's ticket as a Bearer token, so it needs `sync` and `tickets`. Live
+   * handles only. Absent: a bookmark an agent makes keeps only its url.
+   */
+  linkPreviews?: { url: string };
   /**
    * The host makes each new page document (src/mcp/create-page.ts). Runs only with pageTitles
    * 'page-map' and a stored source. Answers the new page id, or null to refuse (FORBIDDEN).

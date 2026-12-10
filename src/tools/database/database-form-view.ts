@@ -282,6 +282,15 @@ export class DatabaseFormView implements DatabaseViewRenderer {
     const header = this.header(builder);
 
     if (header !== null) root.appendChild(header);
+    /*
+     * The mark the stylesheet reads, instead of
+     * `[data-blok-database-form]:has(> [data-blok-database-form-access])`.
+     * A `:has()` rule is re-evaluated on every DOM mutation in the document,
+     * whether or not it matches anything: the 325 of them turn a plain line
+     * break on a 190-block page into 122 ms instead of 4.6 ms. `builder` is
+     * already the answer here, so the CSS never has to go looking.
+     */
+    root.toggleAttribute('data-blok-database-form-builder', builder);
     if (builder) root.appendChild(this.accessBar());
     if (view.form?.closed === true) {
       // Detached fields keep draft transfer's schema checks while closed.
@@ -633,6 +642,12 @@ export class DatabaseFormView implements DatabaseViewRenderer {
     const required = setting.required === true;
 
     wrapper.setAttribute('data-blok-database-form-question', property.id);
+    // The mark the stylesheet reads, instead of `:has(> [...question-header])`
+    // — see the note on `data-blok-database-form-builder` above.
+    wrapper.toggleAttribute(
+      'data-blok-database-form-question-editable',
+      !this.options.readOnly && this.options.setQuestionSetting !== undefined
+    );
     label.setAttribute('data-blok-database-form-label', '');
     label.htmlFor = id;
     label.textContent = setting.questionName ?? property.name;

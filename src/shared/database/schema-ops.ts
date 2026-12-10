@@ -25,26 +25,37 @@ export const freePropertyName = (names: readonly string[], wanted: string): stri
   return free ?? wanted;
 };
 
-export const createDefaultSchema = (mintId: (name: string) => string): PropertyDefinition[] => [
+/** The Status column a board groups by. Its ids are minted only where it is built. */
+const defaultStatusProperty = (mintId: (name: string) => string): PropertyDefinition => ({
+  id: mintId('status'),
+  name: DATABASE_DEFAULT_TEXT.statusProperty,
+  type: 'select',
+  position: 'a1',
+  config: {
+    options: [
+      { id: mintId('not-started'), label: DATABASE_DEFAULT_TEXT.statusNotStarted, color: 'gray', position: 'a0' },
+      { id: mintId('in-progress'), label: DATABASE_DEFAULT_TEXT.statusInProgress, color: 'blue', position: 'a1' },
+      { id: mintId('done'), label: DATABASE_DEFAULT_TEXT.statusDone, color: 'green', position: 'a2' },
+    ],
+  },
+});
+
+/**
+ * The schema a new database starts from: a Title column, and the Status column
+ * a board groups by. `status: false` leaves Status out, for a layout that
+ * groups by nothing and would show it as an empty column.
+ */
+export const createDefaultSchema = (
+  mintId: (name: string) => string,
+  options: { status?: boolean } = {}
+): PropertyDefinition[] => [
   {
     id: mintId('title'),
     name: DATABASE_DEFAULT_TEXT.titleProperty,
     type: 'title',
     position: 'a0',
   },
-  {
-    id: mintId('status'),
-    name: DATABASE_DEFAULT_TEXT.statusProperty,
-    type: 'select',
-    position: 'a1',
-    config: {
-      options: [
-        { id: mintId('not-started'), label: DATABASE_DEFAULT_TEXT.statusNotStarted, color: 'gray', position: 'a0' },
-        { id: mintId('in-progress'), label: DATABASE_DEFAULT_TEXT.statusInProgress, color: 'blue', position: 'a1' },
-        { id: mintId('done'), label: DATABASE_DEFAULT_TEXT.statusDone, color: 'green', position: 'a2' },
-      ],
-    },
-  },
+  ...(options.status === false ? [] : [defaultStatusProperty(mintId)]),
 ];
 
 /**
@@ -56,12 +67,13 @@ export const createDefaultSchema = (mintId: (name: string) => string): PropertyD
  * The tree id derives from the view id, so seeded clients write the same one.
  */
 export const newView = (
-  seed: Pick<DatabaseViewConfig, 'id' | 'name' | 'type' | 'position'> & ViewCreateConfig,
+  { groupBy, subGroupBy, ...seed }: Pick<DatabaseViewConfig, 'id' | 'name' | 'type' | 'position'> & ViewCreateConfig,
   schema: PropertyDefinition[]
 ): DatabaseViewConfig => {
   const base: DatabaseViewConfig = {
     ...seed,
-    groupBy: seed.groupBy,
+    ...(groupBy === undefined ? {} : { groupBy }),
+    ...(subGroupBy === undefined ? {} : { subGroupBy }),
     sorts: seed.sorts ?? [],
     filters: seed.filters ?? [],
     visibleProperties: seed.visibleProperties ?? [],

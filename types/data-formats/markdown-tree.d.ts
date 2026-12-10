@@ -32,6 +32,12 @@ export interface Blockquote {
   children: RootContent[];
 }
 
+/** A recognized details element. The first paragraph carries its summary. */
+export interface Details {
+  type: 'details';
+  children: [Paragraph, ...RootContent[]];
+}
+
 export interface List {
   type: 'list';
   ordered: boolean;
@@ -175,7 +181,7 @@ export type PhrasingContent =
   | LinkReference | ImageReference | FootnoteReference | Html;
 
 export type BlockContent =
-  | Paragraph | Heading | ThematicBreak | Blockquote | List | Code | Math | Html | Table;
+  | Paragraph | Heading | ThematicBreak | Blockquote | Details | List | Code | Math | Html | Table;
 
 export type RootContent =
   | BlockContent | Definition | FootnoteDefinition | ListItem | TableRow | TableCell | PhrasingContent;

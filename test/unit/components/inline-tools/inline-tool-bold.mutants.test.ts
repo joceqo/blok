@@ -906,6 +906,51 @@ describe('BoldInlineTool mutants', () => {
       expect(await visitsFor(500)).toBe(await visitsFor(5));
     });
 
+    it('costs nothing for a batch that cannot hold a legacy bold', async () => {
+      const editor = editorWith('');
+      const { Bold, cleanup } = await loadFreshBold();
+      // Imported after loadFreshBold's reset, so this is the very class the
+      // fresh tool holds.
+      const { BoldNormalizationPass } = await import('../../../../src/components/inline-tools/services/bold-normalization-pass');
+      const run = vi.spyOn(BoldNormalizationPass.prototype, 'run');
+      const getSelection = vi.spyOn(window, 'getSelection');
+
+      try {
+        new Bold();
+
+        // What opening a page looks like: block after block of markup Blok wrote
+        // itself, so never a <b>. Most batches have nothing to convert, and a
+        // batch with nothing to convert must touch neither the walk nor — far
+        // more expensive — the selection: reading it forces a synchronous
+        // layout, 44 ms a batch on a page of 184 blocks, 9.8 s across one load.
+        const added = document.createElement('p');
+
+        added.innerHTML = '<span>word</span>'.repeat(50);
+        editor.appendChild(added);
+        getSelection.mockClear();
+        observerCallbacks[0]([childListRecord(editor, [added])], liveObservers[0]);
+
+        expect(getSelection).not.toHaveBeenCalled();
+        expect(run).not.toHaveBeenCalled();
+
+        // And both still happen where a <b> genuinely is, so the guard cannot
+        // just be "never".
+        const legacy = document.createElement('b');
+
+        legacy.textContent = 'legacy';
+        editor.appendChild(legacy);
+        observerCallbacks[0]([childListRecord(editor, [legacy])], liveObservers[0]);
+
+        expect(getSelection).toHaveBeenCalled();
+        expect(run).toHaveBeenCalledTimes(1);
+        expect(editor.querySelector('b')).toBeNull();
+      } finally {
+        getSelection.mockRestore();
+        run.mockRestore();
+        cleanup();
+      }
+    });
+
     it('converts the b around a node added inside it', async () => {
       const editor = editorWith('<b>old</b>');
       const legacy = mustFind(editor, 'b');

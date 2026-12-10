@@ -82,6 +82,8 @@ export interface ToolActionContext {
   /** The registry key this action runs under. A create action inserts this type. */
   tool: string;
   block?: { id: string; type: string; data: Readonly<Record<string, unknown>>; children: readonly string[] };
+  /** Immediate child ids in document order. Pass null for the page roots. */
+  childrenOf(parentId: string | null): readonly string[];
   read(id: string): { id: string; type: string; data: unknown; parentId: string | null; children: readonly string[] } | null;
   /** `copy`: the data is a copy of stored blocks, kept as stored instead of read as agent input. Only pass data you got from `read`, never model args: it skips the mark checks. */
   /** `checked`: the blocks are the agent's own, so block.insert's checks apply (insertable, no host-prepared block, the tools' write checks). */

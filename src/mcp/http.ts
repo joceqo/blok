@@ -97,6 +97,17 @@ const send = async (res: ServerResponse, response: Response): Promise<void> => {
   res.end();
 };
 
+/**
+ * A refusal a client can read. An empty body makes every failure look alike — a
+ * bad Origin, an unknown path and a too-large body all arrive as a bare status,
+ * so the caller cannot tell what to change.
+ */
+const refuse = (res: ServerResponse, status: number, message: string): void => {
+  const body = JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32_000, message } });
+
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) }).end(body);
+};
+
 /** The address cannot be listened on. The CLI prints it and exits with code 1, as a failed bind always did. */
 export class McpListenError extends Error {
   /** The bind error's code, such as EADDRINUSE; absent for a malformed address. */
@@ -166,7 +177,9 @@ export const startHttpServer = async (input: HttpServerInput): Promise<{ url: st
     const origin = req.headers.origin;
 
     if ((origin !== undefined && !LOOPBACK_ORIGIN.test(origin)) || (input.public !== true && !isLoopbackHost(req.headers.host))) {
-      res.writeHead(403).end();
+      refuse(res, 403, origin === undefined
+        ? `This server only answers a loopback Host naming its own port (localhost, 127.0.0.1 or [::1]); got "${req.headers.host ?? ''}".`
+        : `Only a loopback Origin may call this server; got "${origin}".`);
 
       return;
     }
@@ -181,7 +194,7 @@ export const startHttpServer = async (input: HttpServerInput): Promise<{ url: st
       return;
     }
     if (url.pathname !== path) {
-      res.writeHead(404).end();
+      refuse(res, 404, `No MCP endpoint at "${url.pathname}". This server serves "${path}".`);
 
       return;
     }
@@ -222,12 +235,12 @@ export const startHttpServer = async (input: HttpServerInput): Promise<{ url: st
         return;
       }
       if (error instanceof BodyTooLargeError) {
-        res.writeHead(413).end();
+        refuse(res, 413, `The request body is larger than ${MAX_BODY_BYTES} bytes. Send fewer or smaller commands.`);
 
         return;
       }
       console.error('blok-mcp: HTTP request failed', error);
-      res.writeHead(500).end();
+      refuse(res, 500, 'The server could not handle the request. Its log has the cause.');
     });
   });
   const { host, port } = splitListen(input.listen);

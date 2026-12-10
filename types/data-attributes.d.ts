@@ -223,6 +223,9 @@ export const DATA_ATTR: {
   readonly popover: 'data-blok-popover';
   /** Popover container wrapper */
   readonly popoverContainer: 'data-blok-popover-container';
+  readonly conversionMenu: 'data-blok-conversion-menu';
+  /** On a popover card holding the link field, so link-picker.css reads a mark instead of `:has()`. */
+  readonly linkCard: 'data-blok-link-card';
   /** Popover items list */
   readonly popoverItems: 'data-blok-popover-items';
   /** An item's own scroll area inside the popover items: the popover scrollbar tracks it, and what sits above it stays put */
@@ -472,6 +475,15 @@ export const DATA_ATTR: {
    *  `detail.rect` is null once the band grows past the block again.
    *  Public authoring hook. */
   readonly selectionOwner: 'data-blok-selection-owner';
+  /** Marks a subtree the block lasso never starts in. For host chrome that
+   *  shares the editor's vertical band — an assistant panel beside the
+   *  document, a card floating over it — where a drag selects that panel's
+   *  own text. Without it the lasso only knows the band, so the drag
+   *  rubber-banded the document underneath and wiped the text selection.
+   *  Unlike `selectionOwner`, this is not inside a block: nothing here is
+   *  content, so a band that merely reaches it selects nothing.
+   *  Public authoring hook. */
+  readonly lassoFree: 'data-blok-lasso-free';
   /** On a tool's own element while it holds a selection of its own with no
    *  caret (a table cell range). The value is that selection as JSON; undo
    *  and redo hand it back to the tool's `restoreHistorySelection`. */

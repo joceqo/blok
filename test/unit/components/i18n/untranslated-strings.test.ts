@@ -117,6 +117,24 @@ const UNIVERSAL_EXACT_VALUES: Readonly<Record<string, string>> = {
  * Docs in that language. Any identical value NOT on this list is a real
  * translation gap and fails the test.
  */
+/**
+ * Keys of the quiz block and the diagram-theme menu whose translation IS the
+ * English spelling in these locales. Listed per locale so a future English
+ * change has to be reviewed rather than silently inherited.
+ */
+const QUIZ_COGNATE_RETENTIONS: Record<string, Set<string>> = {
+  da: new Set(['toolNames.quiz']),
+  de: new Set(['toolNames.quiz', 'tools.code.diagramTheme.neutral']),
+  fil: new Set(['tools.code.diagramTheme.default', 'tools.code.diagramTheme.neutral']),
+  fr: new Set(['toolNames.quiz', 'tools.quiz.explanation', 'tools.quiz.question']),
+  it: new Set(['toolNames.quiz']),
+  ms: new Set(['tools.code.diagramTheme.neutral']),
+  nl: new Set(['toolNames.quiz']),
+  no: new Set(['toolNames.quiz']),
+  pl: new Set(['toolNames.quiz']),
+  sv: new Set(['toolNames.quiz']),
+};
+
 const COGNATE_RETENTIONS: Record<string, Set<string>> = {
   // Swatch labels are placeholder-only ("{default} {mode}") and read naturally
   // in the English source order, so an identical value is correct here.
@@ -472,6 +490,18 @@ const COGNATE_RETENTIONS: Record<string, Set<string>> = {
   // "OK" is the conventional compact confirmation label in Vietnamese UIs.
   vi: new Set(['notifier.ok']),
 };
+
+// Merged rather than spread into the literal above: a later explicit entry for
+// the same locale would replace the whole Set and silently drop these.
+for (const [locale, keys] of Object.entries(QUIZ_COGNATE_RETENTIONS)) {
+  const existing = COGNATE_RETENTIONS[locale];
+
+  if (existing === undefined) {
+    COGNATE_RETENTIONS[locale] = keys;
+  } else {
+    keys.forEach(key => existing.add(key));
+  }
+}
 
 /**
  * Video tool cognates. "Video", "Upload", "Link" and "URL" are the standard

@@ -301,6 +301,12 @@ function toBytes(data: unknown): Uint8Array | null {
 export function createCollabProvider(options: CollabProviderOptions): CollabProvider {
   const { url, docId, yjs, ticketSource, onStatus } = options;
   const socketFactory = options.socketFactory ?? defaultSocketFactory;
+  const reportTransport = (signal: Parameters<NonNullable<CollabProviderOptions['onTransportSignal']>>[0]): void => {
+    try { options.onTransportSignal?.(signal); } catch { /* Telemetry cannot interrupt sync. */ }
+  };
+  const markOpenPhase = (phase: Parameters<NonNullable<CollabProviderOptions['onOpenPhase']>>[0]): void => {
+    try { options.onOpenPhase?.(phase); } catch { /* Telemetry cannot interrupt sync. */ }
+  };
   const handshakeTimeoutMs = options.handshakeTimeoutMs ?? DEFAULT_HANDSHAKE_TIMEOUT_MS;
   const awarenessThrottleMs = options.awarenessThrottleMs ?? DEFAULT_AWARENESS_THROTTLE_MS;
   const random = options.random ?? ((): number => Math.random());
@@ -1120,6 +1126,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
     // The ANNOUNCED cap is never cleared: it is the server's stated fact.
     state.synced = true;
     state.firstSyncTimer = clearTimer(state.firstSyncTimer);
+    if (state.attempt > 0) reportTransport({ kind: 'sync_recovered', stage: 'connected' });
     state.attempt = 0;
     state.unauthorizedSinceSync = 0;
     state.handshakeTimeoutsSinceSync = 0;
@@ -1234,6 +1241,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
   const handleFrame = (socket: WebSocketLike, origin: ProviderOrigin, frame: SyncWireFrame): void => {
     switch (frame.type) {
       case 'syncStep2':
+        if (!state.synced) markOpenPhase('first_sync_received');
         if (state.wholeRoomOwed) {
           rebuildFromRoom(origin);
         }
@@ -1376,6 +1384,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
     if (!state.synced) {
       state.firstSyncTimer = setTimeout(() => {
         state.firstSyncTimer = null;
+        reportTransport({ kind: 'sync_timeout', stage: 'synchronizing' });
         teardownGeneration(true);
 
         // Offline, not terminal: the control frame PROVED this is a Blok sync
@@ -1510,6 +1519,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
     // guards against in the first place.
     const attempt = ((): { socket: WebSocketLike } | { failure: string } => {
       try {
+        markOpenPhase('socket_start');
         return { socket: socketFactory(url, protocols) };
       } catch (thrown) {
         return { failure: thrown instanceof Error ? thrown.message : `${url} could not be opened` };
@@ -1521,6 +1531,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
       // FAILED CONNECTION, not a dead provider — same recovery as a ticket that
       // could not be minted. Without this the reconnect timer's callback throws,
       // the phase stays 'connecting', and `connect()` refuses forever.
+      reportTransport({ kind: 'socket_start_failed', stage: 'opening' });
       state.phase = 'offline';
       scheduleReconnect(undefined, attempt.failure);
 
@@ -1528,6 +1539,9 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
     }
 
     const socket = attempt.socket;
+    const transport = { opened: false };
+    const stage = (): 'opening' | 'synchronizing' | 'connected' =>
+      state.synced ? 'connected' : transport.opened ? 'synchronizing' : 'opening';
     const origin: ProviderOrigin = { provider: 'blok-collab' };
 
     socket.binaryType = 'arraybuffer';
@@ -1547,6 +1561,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
     // for good.
     state.handshakeTimer = setTimeout(() => {
       state.handshakeTimer = null;
+      reportTransport({ kind: transport.opened ? 'control_timeout' : 'socket_open_timeout', stage: stage() });
       handleHandshakeTimeout();
     }, handshakeTimeoutMs);
 
@@ -1554,6 +1569,8 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
       if (isStale(generation)) {
         return;
       }
+      transport.opened = true;
+      markOpenPhase('socket_open');
 
       // A state vector carries no history, so it is safe before validation.
       // An empty one after a refusal: the answer is then the whole room.
@@ -1620,6 +1637,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
         // missing — so the document wedges either way. End the session
         // instead: an editor whose document never loaded must not look live.
         logLabeled(`collaboration could not apply a frame for ${docId}`, 'error', thrown);
+        reportTransport({ kind: 'sync_apply_failed', stage: stage() });
         terminate('apply-failed', {
           reason: thrown instanceof Error ? thrown.message : `${docId} could not apply a frame`,
         });
@@ -1631,6 +1649,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
         return;
       }
 
+      reportTransport({ kind: 'socket_closed', stage: stage(), closeCode: event.code });
       handleClose(event.code, event.reason);
     };
 
@@ -1676,6 +1695,7 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
           return;
         }
 
+        reportTransport({ kind: 'ticket_failed', stage: 'opening' });
         state.phase = 'offline';
         scheduleReconnect(undefined, error instanceof Error ? error.message : 'the ticket could not be minted');
       }

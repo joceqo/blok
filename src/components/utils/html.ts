@@ -67,7 +67,7 @@ const statefulMove = (parent: StatefulMoveParent, node: Node, reference: Node | 
 
   // Neither move keeps a caret inside the node: insertBefore detaches it, and
   // Chrome's moveBefore moves the caret too (a move redo lost U113's caret).
-  const keep = selectionInside(node);
+  const keep = parent.closest('[inert]') !== null ? null : selectionInside(node);
 
   moveNode(parent, node, reference);
 
@@ -98,7 +98,8 @@ const moveNode = (parent: StatefulMoveParent, node: Node, reference: Node | null
 const selectionInside = (node: Node): { anchorNode: Node; anchorOffset: number; focusNode: Node; focusOffset: number } | null => {
   // A detached node cannot hold the selection. Checked first because Chrome
   // forces a whole-page layout on each selection read while nothing is selected.
-  if (!node.isConnected) {
+  // The loading redactor is inert: it cannot carry a user caret either.
+  if (!node.isConnected || (node instanceof Element && node.closest('[inert]') !== null)) {
     return null;
   }
 

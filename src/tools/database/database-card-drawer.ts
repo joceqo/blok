@@ -1,8 +1,9 @@
+import { createCoverDownloadButton } from '../../components/utils/cover-download';
 import type { I18n, OutputData } from '../../../types';
 import type { Events } from '../../../types/api/events';
 import type { ToolsConfig } from '../../../types/api/tools';
 import { databaseEnglish } from './database-english';
-import type { DatabaseRow, DatabaseRowPages, DateReminderOffset, OpenPagesIn, PageVisibility, PropertyDefinition, PropertyType, PropertyValue, SelectOption } from './types';
+import type { DatabaseConfig, DatabaseRow, DatabaseRowPages, DateReminderOffset, OpenPagesIn, PageVisibility, PropertyDefinition, PropertyType, PropertyValue, SelectOption } from './types';
 import { bindFileNameHint, openCellEditor, renderCellValue } from './cells';
 import type { CellContext , CellEditorHandle } from './cells';
 import type { DateDisplayChange } from './cells/date-format';
@@ -11,6 +12,8 @@ import { cellText } from './database-table-clipboard';
 import { rowCellContext } from './reminders';
 import { IconArrowDiagonal20, IconCheck20, IconChevronDown20, IconChevronLeft20, IconChevronRight20, IconDotsHorizontal20, IconEmojiStar20, IconStarFilled20, IconLink20, IconPageLayout20, IconPlayerTheater20, IconSidebarRight20, IconChevronDoubleRight20, IconExpandDiagonal20, IconPeekCenter20, IconPeekFull20, IconPeekSide20, IconSliders20, IconChevronDown16, IconChevronRight16, IconDownload16, IconEmojiSmile16, IconImage16, IconMenu16, IconPlus16, IconSplitView16, IconPageLayout16, IconArrowDiagonal16, IconPageEmpty16, IconCopy16, IconMessage16 } from '../../components/icons';
 import { PopoverDesktop } from '../../components/utils/popover';
+import { PopoverRegistry } from '../../components/utils/popover/popover-registry';
+import { getTabbables } from '../../components/utils/modal-dialog';
 import { PopoverItemType } from '../../components/utils/popover/components/popover-item';
 import { PopoverEvent } from '@/types/utils/popover/popover-event';
 import { getUserOS } from '../../components/utils/browser';
@@ -24,6 +27,7 @@ import { createHeadingToggle } from '../table/table-heading-toggle';
 import type { PopoverItemParams } from '@/types/utils/popover/popover-item';
 import { EmojiPicker } from '../callout/emoji-picker';
 import { loadEmojiGrid } from '../../components/utils/emoji/emoji-data';
+import { renderPageIcon } from '../../shell/page-icon';
 import { fileChipIcon } from './page-icon';
 import { openCoverPicker, validateCoverFile } from '../audio/cover-picker';
 import { downloadImage } from '../image/download';
@@ -66,7 +70,6 @@ import { NoEditorConstructorError, loadEditorConstructor } from '../../component
 import { logLabeled } from '../../components/utils/logger';
 import { prefersReducedMotion } from '../../components/utils/reduced-motion';
 import type { BuilderTabs, PageLayoutModuleEntry } from './page-layout-builder';
-import { PeekPagePan, pageColumnStart } from './peek-page-pan';
 import { dbMenuWidth, dbMenuWidthPx } from './database-menu-width';
 
 /** Where a property made from a builder menu goes. */
@@ -98,8 +101,28 @@ const PEEK_MODE_ICONS: Record<OpenPagesIn, string> = { side: IconPeekSide20, cen
 const openPeek: { drawer: DatabaseCardDrawer | null } = { drawer: null };
 /** The drawer whose marks a page shows; a peek still sliding out must not undo a newer one's. */
 const peekHostOwners = new WeakMap<HTMLElement, DatabaseCardDrawer>();
-/** How far a pan runs past the page's end, so the page can rest clear of the peek: the 96px Blok keeps at a window edge. */
-const PEEK_PAN_ROOM = 96;
+
+/**
+ * Whether the panel actually travels on open — the window a late fill hides in.
+ *
+ * Reads the computed transition only, which costs a style resolve and never a
+ * layout. False under reduced motion, in a host that loaded no stylesheet, and
+ * in a test environment: all cases where there is no slide to hide behind and
+ * nothing is painted anyway.
+ * @param drawer - the panel
+ */
+const slidesIn = (): boolean => {
+  if (typeof window.matchMedia !== 'function') {
+    return false;
+  }
+
+  // Never `getComputedStyle` on the panel: resolving a style right after
+  // inserting it costs the very recalculation this deferral exists to avoid —
+  // measured, the guard gave back every millisecond it saved. These two are
+  // free: a media query and a lookup by id.
+  return !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    && document.getElementById('blok-styles') !== null;
+};
 
 /**
  * Runs `done` once, when the drawer's slide ends. Reduced motion turns that
@@ -286,12 +309,20 @@ class PageLayoutTabEdits {
 }
 
 export interface CardDrawerOptions {
+  /** The host's live page owns its title, properties, actions and body editing. */
+  hostedPage?: {
+    label: string;
+    initialFocus(): HTMLElement | null;
+    canStep(direction: 1 | -1): boolean;
+    step(direction: 1 | -1): void;
+  };
   wrapper: HTMLElement;
   readOnly: boolean;
   i18n?: I18n;
   /** The outer editor's events, so the page body follows its direction flips. */
   events?: Pick<Events, 'on' | 'off'>;
   toolsConfig?: ToolsConfig;
+  loadEditor?: typeof loadEditorConstructor;
   rowPages?: DatabaseRowPages;
   titlePropertyId: string;
   descriptionPropertyId?: string;
@@ -301,6 +332,7 @@ export interface CardDrawerOptions {
   onClose: () => void;
   /** The peek now shows a row, another row, or the same row in another mode. */
   onShown?: () => void;
+  onRowPageShown?: (duration: number, mode: OpenPagesIn) => void;
   /** "+ Add a property": the chosen type and the name typed above it ('' when left empty). */
   onAddProperty?: (type: PropertyType, name: string) => void;
   /**
@@ -321,6 +353,8 @@ export interface CardDrawerOptions {
   cellContext?: () => Partial<CellContext>;
   /** A property value edited in the drawer. Without it, values stay read-only. */
   onPropertyValueChange?: (rowId: string, propertyId: string, value: PropertyValue) => void;
+  /** Editable values in a projected row with read-only page content. */
+  editableProperty?: (property: PropertyDefinition) => boolean;
   /** A date's Remind choice, null for None. Without it the date picker has no Remind row. */
   onReminderChange?: (rowId: string, propertyId: string, reminder: DateReminderOffset | null) => void;
   /** The date picker's format rows. Returns undefined where the property may not change: no rows then. */
@@ -345,6 +379,8 @@ export interface CardDrawerOptions {
     start(rowId: string): void;
     /** ↑/↓ on the title move through the empty page's template picker. False when there is none. */
     move?(rowId: string, step: 1 | -1): boolean;
+    /** The row's body already lives in its child blocks, so a host that keeps row pages elsewhere must still show them. */
+    inBlocks?(rowId: string): boolean;
   };
   /** A page cover set (an image URL) or removed (null). */
   onCoverChange?: (rowId: string, cover: string | null) => void;
@@ -352,12 +388,14 @@ export interface CardDrawerOptions {
   onCoverPositionChange?: (rowId: string, position: number) => void;
   /** Uploads a picked cover file and gives its URL. Without it, a cover comes from a link only. */
   uploadCover?: (file: File) => Promise<string>;
+  coverGallery?: OpenCoverPickerOptions['gallery'];
   /** Escape closed the page of this row. */
   onEscapeClose?: (rowId: string) => void;
   /** "Copy link to view" on a row page's view tab. Without it, the tab menu has no such item. */
   onCopyViewLink?: (rowId: string, tabId: string) => void;
   /** A page icon picked (an emoji) or removed (null). */
   onIconChange?: (rowId: string, icon: string | null) => void;
+  customEmojis?: DatabaseConfig['customEmojis'];
   /**
    * The row actions of the page's "•••" menu (research/09 §1b). Undefined for a
    * page they cannot act on, such as a template.
@@ -384,8 +422,6 @@ export interface CardDrawerOptions {
    * the drawer leaves uncovered, as Notion's page does.
    */
   peekHost?: () => HTMLElement | null;
-  /** How far the page beside the side peek may slide aside, in px; the rest pans. Absent: as far as it can. */
-  peekPush?: () => number;
   /**
    * "Apply to all pages" or a reset. The tool applies the edit to the model's
    * own layout, so a peer's change the drawer has not seen yet survives.
@@ -525,10 +561,10 @@ const PAGE_ACTIONS_MENU_WINDOW_GAP = 12;
  */
 
 export class DatabaseCardDrawer {
+  private readonly hostedPage: CardDrawerOptions['hostedPage'];
+  private parentSheet: DatabaseCardDrawer | null = null;
   private readonly wrapper: HTMLElement;
   private readonly findPeekHost: (() => HTMLElement | null) | undefined;
-  private readonly findPeekPush: (() => number) | undefined;
-  private readonly pagePan = new PeekPagePan();
   /** The page the open drawer moved, so close and destroy undo that one. */
   private peekHost: HTMLElement | null = null;
   private readonly takeover: RowPageTakeover;
@@ -544,6 +580,7 @@ export class DatabaseCardDrawer {
   private readonly onTitleChange: (rowId: string, title: string) => void;
   private readonly onDescriptionChange: (rowId: string, description: OutputData) => void;
   private readonly onClose: () => void;
+  private readonly onRowPageShown: CardDrawerOptions['onRowPageShown'];
   private readonly onShown: (() => void) | undefined;
   private readonly onCopyViewLink: CardDrawerOptions['onCopyViewLink'];
   private readonly onAddProperty: CardDrawerOptions['onAddProperty'];
@@ -553,6 +590,8 @@ export class DatabaseCardDrawer {
   private readonly hasPeople: boolean;
   private readonly cellContext: () => Partial<CellContext>;
   private readonly onPropertyValueChange: CardDrawerOptions['onPropertyValueChange'];
+  private readonly editableProperty: CardDrawerOptions['editableProperty'];
+  private readonly loadEditor: typeof loadEditorConstructor;
   private readonly onOptionsChange: CardDrawerOptions['onOptionsChange'];
   private readonly onReminderChange: CardDrawerOptions['onReminderChange'];
   private readonly dateDisplayChanger: CardDrawerOptions['dateDisplayChanger'];
@@ -571,6 +610,7 @@ export class DatabaseCardDrawer {
   private readonly rowLink: CardDrawerOptions['rowLink'];
   private readonly onExpand: CardDrawerOptions['onExpand'];
   private readonly onIconChange: CardDrawerOptions['onIconChange'];
+  private readonly customEmojis: CardDrawerOptions['customEmojis'];
   private readonly backlinks: CardDrawerOptions['backlinks'];
   private readonly comments: CardDrawerOptions['comments'];
   private readonly onCommentProperty: CardDrawerOptions['onCommentProperty'];
@@ -587,6 +627,7 @@ export class DatabaseCardDrawer {
   private readonly onCoverChange: CardDrawerOptions['onCoverChange'];
   private readonly onCoverPositionChange: CardDrawerOptions['onCoverPositionChange'];
   private readonly uploadCover: CardDrawerOptions['uploadCover'];
+  private readonly coverGallery: CardDrawerOptions['coverGallery'];
   private readonly onPageLayoutChange: CardDrawerOptions['onPageLayoutChange'];
   private readonly onPageLayoutBirth: CardDrawerOptions['onPageLayoutBirth'];
   private readonly layoutTabs: CardDrawerOptions['layoutTabs'];
@@ -629,6 +670,55 @@ export class DatabaseCardDrawer {
   private showHiddenProps = false;
   private mode: OpenPagesIn = 'side';
   private backdrop: HTMLElement | null = null;
+  private inertBackground: HTMLElement[] = [];
+  private backgroundObserver: MutationObserver | null = null;
+  private peekOpener: HTMLElement | null = null;
+
+  /** Keep the drawer in its editor's DOM/token scope, but suspend every sibling on its path. */
+  private isolatePeek(): void {
+    this.releasePeekBackground();
+    if (this.drawer === null || this.mode === 'full') return;
+    const suspend = (element: Element): void => {
+      if (!(element instanceof HTMLElement) || element === this.backdrop || element.contains(this.drawer) || element.hasAttribute('inert')) return;
+      element.setAttribute('inert', '');
+      this.inertBackground.push(element);
+    };
+    this.backgroundObserver = new MutationObserver(records => {
+      records.flatMap(record => Array.from(record.addedNodes)).forEach(node => {
+        if (node instanceof Element) suspend(node);
+      });
+    });
+    const suspendSiblings = (branch: HTMLElement): void => {
+      const parent = branch.parentElement;
+
+      if (parent === null) return;
+      Array.from(parent.children).filter(sibling => sibling !== branch).forEach(suspend);
+      if (parent === document.body) return;
+      this.backgroundObserver?.observe(parent, { childList: true });
+      suspendSiblings(parent);
+    };
+
+    suspendSiblings(this.drawer);
+  }
+
+  private releasePeekBackground(): void {
+    this.backgroundObserver?.disconnect();
+    this.backgroundObserver = null;
+    for (const element of this.inertBackground) element.removeAttribute('inert');
+    this.inertBackground = [];
+  }
+
+  private readonly trapPeekTab = (event: KeyboardEvent): void => {
+    if (event.key !== 'Tab' || openPeek.drawer !== this || this.mode === 'full' || this.drawer === null) return;
+    const items = getTabbables(this.drawer).filter(element => element.closest('[inert]') === null);
+    const first = items[0];
+    const last = items[items.length - 1];
+
+    if (first && last && ((event.shiftKey && document.activeElement === first) || (!event.shiftKey && document.activeElement === last))) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  };
   private modeMenu: PopoverDesktop | null = null;
   /** The row whose holder is the shown page body. */
   private attachedBodyRowId: string | null = null;
@@ -640,6 +730,7 @@ export class DatabaseCardDrawer {
   private readonly events: Pick<Events, 'on' | 'off'> | undefined;
 
   private drawer: HTMLDivElement | null = null;
+  private exitingDrawer: HTMLDivElement | null = null;
   private currentRowId: string | null = null;
   private templateRepeatOpen: ((anchor: HTMLElement) => void) | null = null;
   private currentRow: DatabaseRow | null = null;
@@ -663,10 +754,10 @@ export class DatabaseCardDrawer {
   private nextAddedPlace: AddedPlace | null = null;
 
   constructor(options: CardDrawerOptions) {
+    this.hostedPage = options.hostedPage;
     this.wrapper = options.wrapper;
     this.takeover = new RowPageTakeover(options.wrapper);
     this.findPeekHost = options.peekHost;
-    this.findPeekPush = options.peekPush;
     this.readOnly = options.readOnly;
     this.i18n = options.i18n;
     this.toolsConfig = options.toolsConfig;
@@ -678,6 +769,7 @@ export class DatabaseCardDrawer {
     this.onDescriptionChange = options.onDescriptionChange;
     this.onClose = options.onClose;
     this.onShown = options.onShown;
+    this.onRowPageShown = options.onRowPageShown;
     this.onCopyViewLink = options.onCopyViewLink;
     this.onAddProperty = options.onAddProperty;
     this.onOpenPropertyMenu = options.onOpenPropertyMenu;
@@ -686,6 +778,8 @@ export class DatabaseCardDrawer {
     this.hasPeople = options.hasPeople === true;
     this.cellContext = options.cellContext ?? ((): Partial<CellContext> => ({}));
     this.onPropertyValueChange = options.onPropertyValueChange;
+    this.editableProperty = options.editableProperty;
+    this.loadEditor = options.loadEditor ?? loadEditorConstructor;
     this.onOptionsChange = options.onOptionsChange;
     this.onReminderChange = options.onReminderChange;
     this.dateDisplayChanger = options.dateDisplayChanger;
@@ -697,6 +791,7 @@ export class DatabaseCardDrawer {
     this.rowLink = options.rowLink;
     this.onExpand = options.onExpand;
     this.onIconChange = options.onIconChange;
+    this.customEmojis = options.customEmojis;
     this.backlinks = options.backlinks;
     this.comments = options.comments;
     this.onCommentProperty = options.onCommentProperty;
@@ -709,6 +804,7 @@ export class DatabaseCardDrawer {
     this.onCoverChange = options.onCoverChange;
     this.onCoverPositionChange = options.onCoverPositionChange;
     this.uploadCover = options.uploadCover;
+    this.coverGallery = options.coverGallery;
     this.onPageLayoutChange = options.onPageLayoutChange;
     this.onPageLayoutBirth = options.onPageLayoutBirth;
     this.layoutTabs = options.layoutTabs;
@@ -753,14 +849,30 @@ export class DatabaseCardDrawer {
     return rowDescription(row, this.schema, this.descriptionPropertyId);
   }
 
+  /** Whether the linked view that issued an open lives inside this row's own body. */
+  containsPresenter(element: HTMLElement): boolean {
+    return this.drawer?.contains(element) === true;
+  }
+
   /** How the open page shows: side peek, center peek or full page. */
   get openMode(): OpenPagesIn {
     return this.mode;
   }
 
   open(row: DatabaseRow, mode: OpenPagesIn = this.drawer === null ? 'side' : this.mode): void {
+    const report = this.onRowPageShown;
+    const started = report && this.currentRowId !== row.id ? performance.now() : undefined;
+
     this.show(row, mode);
     this.onShown?.();
+    if (started === undefined || report === undefined) return;
+    const drawer = this.drawer;
+
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (drawer?.isConnected && this.drawer === drawer && this.currentRowId === row.id && this.mode === mode) {
+        report(performance.now() - started, mode);
+      }
+    }));
   }
 
   private show(row: DatabaseRow, mode: OpenPagesIn): void {
@@ -778,16 +890,20 @@ export class DatabaseCardDrawer {
       return;
     }
 
-    if (openPeek.drawer !== null && openPeek.drawer !== this) {
-      openPeek.drawer.close();
+    while (openPeek.drawer !== null && openPeek.drawer !== this) {
+      const current = openPeek.drawer;
+      if (current.drawer?.contains(this.wrapper)) {
+        this.parentSheet = current;
+        break;
+      }
+      current.close();
     }
     openPeek.drawer = this;
+    this.peekOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    while (PopoverRegistry.instance.closeTopmost()) { /* Close menus owned by the background editor. */ }
+    hideTooltip();
 
-    // Remove any drawer still animating out from a previous close
-    const exiting = this.wrapper.querySelector('[data-blok-database-drawer]');
-
-    this.releaseLeavingBody();
-    exiting?.remove();
+    this.finishExit();
 
     this.detailsOpen = false;
     this.peekWidth = storedPeekWidth();
@@ -796,13 +912,13 @@ export class DatabaseCardDrawer {
     this.currentRow = row;
     this.updateActiveCard(row.id);
 
-    const title = (row.properties[this.titlePropertyId] as string) ?? '';
-
     const drawer = document.createElement('div');
 
     drawer.setAttribute('data-blok-database-drawer', '');
-    drawer.setAttribute('role', 'complementary');
-    drawer.setAttribute('aria-label', this.i18n?.t('tools.database.cardDetails') ?? 'tools.database.cardDetails');
+    drawer.addEventListener('keydown', this.trapPeekTab);
+    drawer.setAttribute('role', 'dialog');
+    drawer.setAttribute('aria-label', this.hostedPage?.label || this.label('tools.database.cardDetails'));
+    drawer.toggleAttribute('data-blok-database-hosted-page', !!this.hostedPage);
 
     // --- Top toolbar ---
     const toolbar = document.createElement('div');
@@ -818,7 +934,9 @@ export class DatabaseCardDrawer {
     closeBtn.addEventListener('click', () => {
       this.close();
     });
-    toolbar.append(closeBtn, ...this.createHeaderControls());
+    const controls = this.createHeaderControls();
+    toolbar.append(closeBtn, ...controls.filter(control => !this.hostedPage ||
+      control.matches('[data-blok-database-peek-expand],[data-blok-database-peek-mode],[data-blok-database-peek-prev],[data-blok-database-peek-next],[data-blok-database-peek-separator]')));
 
     drawer.appendChild(toolbar);
 
@@ -827,6 +945,137 @@ export class DatabaseCardDrawer {
 
     content.setAttribute('data-blok-database-drawer-content', '');
 
+    const titleInput = this.hostedPage ? null : this.appendRowFields(content, row);
+
+    // --- Editor holder ---
+    const editorHolder = document.createElement('div');
+
+    editorHolder.setAttribute('data-blok-database-drawer-editor', '');
+    // The page body saves through onDescriptionChange. Its own DOM churn
+    // (a direction flip, toolbox rebuilds) is not a change to this block.
+    editorHolder.setAttribute('data-blok-mutation-free', 'true');
+    content.appendChild(editorHolder);
+
+    drawer.appendChild(this.buildPeekResizeHandle(drawer));
+    this.wrapper.appendChild(drawer);
+    this.drawer = drawer;
+    this.setPeekWidth(this.peekWidth);
+    this.fillUnderTheSlide(drawer, content, editorHolder, row);
+    this.applyMode(mode);
+
+    this.openFrame = requestAnimationFrame(() => {
+      this.openFrame = null;
+      if (this.drawer !== drawer) return;
+      drawer.setAttribute('data-open', '');
+      if (this.drawer === drawer && this.mode === 'side') {
+        this.narrowPeekHost();
+      }
+      this.afterSlide(drawer, () => {
+        if (titleInput) {
+          this.autoResizeTitle(titleInput);
+          if (!titleInput.value && this.drawer === drawer) titleInput.focus();
+        }
+      });
+    });
+
+    this.escapeHandler = (e: KeyboardEvent): void => {
+      if (openPeek.drawer !== this || drawer.closest('[inert]') || (this.hostedPage && (e.isComposing || e.defaultPrevented))) return;
+      const step = stepOf(e);
+
+      if (step !== null) {
+        e.preventDefault();
+        this.step(step);
+
+        return;
+      }
+      // Escape cancels Reposition and then closes the page as usual: one press (notion-motion.md Round 61 §3).
+      // A page this press does not close still claims it; the database holder would make it a block selection.
+      if (e.key === 'Escape' && this.coverReposition !== null && !isEscapeConsumed(e)) {
+        e.preventDefault();
+        this.coverReposition.cancel();
+        if (this.mode === 'full' || this.draft !== null) {
+          markEscapeConsumed(e);
+
+          return;
+        }
+      }
+      // A full page is left with its back button, not Escape. Customize layout is left with Cancel or Apply (research/10 §2).
+      if (e.key !== 'Escape' || this.mode === 'full' || this.draft !== null) {
+        return;
+      }
+
+      // A popover closed on this press already. One Escape = one layer.
+      if (isEscapeConsumed(e)) {
+        return;
+      }
+
+      const target = e.target as Node | null;
+      const activeHolder = this.drawer?.querySelector('[data-blok-database-drawer-editor]');
+
+      if (!this.hostedPage && target && activeHolder?.contains(target)) {
+        return;
+      }
+      const rowId = this.currentRowId;
+
+      markEscapeConsumed(e);
+      this.close();
+      if (rowId !== null) {
+        this.onEscapeClose?.(rowId);
+      }
+    };
+    document.addEventListener('keydown', this.escapeHandler);
+    // The peek sits inside the database's block holder, whose keydown turns an unclaimed Escape into a block selection.
+    drawer.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') this.escapeHandler?.(e);
+    });
+    this.resizeHandler = (): void => this.syncDetailsDock();
+    window.addEventListener('resize', this.resizeHandler);
+
+    this.outsideClickHandler = (e: MouseEvent): void => {
+      if (openPeek.drawer !== this || drawer.closest('[inert]')) return;
+      const target = e.target as Node | null;
+
+      if (
+        (target && drawer.contains(target))
+        || this.mode === 'full'
+        || (target !== null && this.builder?.contains(target) === true)
+      ) {
+        return;
+      }
+
+      /**
+       * Toolbox and other popovers are portaled to document.body,
+       * so they sit outside the drawer DOM tree. Without this check,
+       * clicking a popover item would be treated as an "outside click"
+       * and close the drawer. Database dialogs mark their backdrop with
+       * data-blok-popover too.
+       */
+      if (target instanceof Element && target.closest('[data-blok-popover], [data-blok-popover-opened], [data-blok-emoji-picker], [data-blok-emoji-picker-backdrop], [data-role="audio-cover-picker"]') !== null) {
+        return;
+      }
+
+      /**
+       * The tab bar lives outside the drawer DOM tree, so clicking a
+       * tab to switch views would be treated as an outside click and
+       * close the drawer before switchView() runs.
+       */
+      if (target instanceof Element && target.closest('[data-blok-database-tab-bar]') !== null) {
+        return;
+      }
+
+      // The tab bar's "N more…" list mounts on body too.
+      if (target !== null && this.tabsOverflow?.contains(target) === true) {
+        return;
+      }
+
+      this.close();
+    };
+    document.addEventListener('mousedown', this.outsideClickHandler);
+
+    (titleInput ?? this.hostedPage?.initialFocus() ?? closeBtn).focus({preventScroll:true});
+  }
+
+  private appendRowFields(content: HTMLElement, row: DatabaseRow): HTMLTextAreaElement {
     content.appendChild(this.buildPageHead(row));
 
     // --- Title input ---
@@ -836,7 +1085,7 @@ export class DatabaseCardDrawer {
     titleInput.setAttribute('aria-label', this.i18n?.t('tools.database.cardTitle') ?? 'tools.database.cardTitle');
     // R25: Notion's empty row page title reads "New page".
     titleInput.placeholder = this.i18n?.t('tools.database.layoutNewPage') ?? 'New page';
-    titleInput.value = title;
+    titleInput.value = (row.properties[this.titlePropertyId] as string) ?? '';
     titleInput.rows = 1;
     titleInput.readOnly = this.readOnly;
     titleInput.addEventListener('input', () => {
@@ -889,137 +1138,7 @@ export class DatabaseCardDrawer {
 
     content.appendChild(divider);
 
-    // --- Editor holder ---
-    const editorHolder = document.createElement('div');
-
-    editorHolder.setAttribute('data-blok-database-drawer-editor', '');
-    // The page body saves through onDescriptionChange. Its own DOM churn
-    // (a direction flip, toolbox rebuilds) is not a change to this block.
-    editorHolder.setAttribute('data-blok-mutation-free', 'true');
-    content.appendChild(editorHolder);
-
-    drawer.appendChild(content);
-    drawer.appendChild(this.buildPeekResizeHandle(drawer));
-    this.wrapper.appendChild(drawer);
-    this.drawer = drawer;
-    this.setPeekWidth(this.peekWidth);
-    this.renderRegions(row);
-    this.applyMode(mode);
-
-    this.openFrame = requestAnimationFrame(() => {
-      this.openFrame = null;
-      drawer.setAttribute('data-open', '');
-      if (this.drawer === drawer && this.mode === 'side') {
-        this.narrowPeekHost();
-      }
-      this.afterSlide(drawer, () => {
-        this.autoResizeTitle(titleInput);
-
-        if (!title) {
-          titleInput.focus();
-        }
-      });
-    });
-
-    this.initNestedEditor(editorHolder, row);
-
-    this.escapeHandler = (e: KeyboardEvent): void => {
-      const step = stepOf(e);
-
-      if (step !== null) {
-        e.preventDefault();
-        this.step(step);
-
-        return;
-      }
-      // Escape cancels Reposition and then closes the page as usual: one press (notion-motion.md Round 61 §3).
-      // A page this press does not close still claims it; the database holder would make it a block selection.
-      if (e.key === 'Escape' && this.coverReposition !== null && !isEscapeConsumed(e)) {
-        e.preventDefault();
-        this.coverReposition.cancel();
-        if (this.mode === 'full' || this.draft !== null) {
-          markEscapeConsumed(e);
-
-          return;
-        }
-      }
-      // A full page is left with its back button, not Escape. Customize layout is left with Cancel or Apply (research/10 §2).
-      if (e.key !== 'Escape' || this.mode === 'full' || this.draft !== null) {
-        return;
-      }
-
-      // A popover closed on this press already. One Escape = one layer.
-      if (isEscapeConsumed(e)) {
-        return;
-      }
-
-      const target = e.target as Node | null;
-      const activeHolder = this.drawer?.querySelector('[data-blok-database-drawer-editor]');
-
-      if (target && activeHolder?.contains(target)) {
-        return;
-      }
-      const rowId = this.currentRowId;
-
-      markEscapeConsumed(e);
-      this.close();
-      if (rowId !== null) {
-        this.onEscapeClose?.(rowId);
-      }
-    };
-    document.addEventListener('keydown', this.escapeHandler);
-    // The peek sits inside the database's block holder, whose keydown turns an unclaimed Escape into a block selection.
-    drawer.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') this.escapeHandler?.(e);
-    });
-    this.resizeHandler = (): void => this.syncDetailsDock();
-    window.addEventListener('resize', this.resizeHandler);
-
-    this.outsideClickHandler = (e: MouseEvent): void => {
-      const target = e.target as Node | null;
-
-      // A side peek stays open for clicks in its database, so the view beside it stays usable; it closes for the page outside.
-      const keptBy = this.mode === 'side' ? this.wrapper : null;
-
-      if (
-        (target && drawer.contains(target))
-        || this.mode === 'full'
-        || (target !== null && keptBy?.contains(target) === true)
-        || (target !== null && this.builder?.contains(target) === true)
-      ) {
-        return;
-      }
-
-      /**
-       * Toolbox and other popovers are portaled to document.body,
-       * so they sit outside the drawer DOM tree. Without this check,
-       * clicking a popover item would be treated as an "outside click"
-       * and close the drawer. Database dialogs mark their backdrop with
-       * data-blok-popover too.
-       */
-      if (target instanceof Element && target.closest('[data-blok-popover], [data-blok-popover-opened], [data-blok-emoji-picker], [data-blok-emoji-picker-backdrop], [data-role="audio-cover-picker"]') !== null) {
-        return;
-      }
-
-      /**
-       * The tab bar lives outside the drawer DOM tree, so clicking a
-       * tab to switch views would be treated as an outside click and
-       * close the drawer before switchView() runs.
-       */
-      if (target instanceof Element && target.closest('[data-blok-database-tab-bar]') !== null) {
-        return;
-      }
-
-      // The tab bar's "N more…" list mounts on body too.
-      if (target !== null && this.tabsOverflow?.contains(target) === true) {
-        return;
-      }
-
-      this.close();
-    };
-    document.addEventListener('mousedown', this.outsideClickHandler);
-
-    titleInput.focus();
+    return titleInput;
   }
 
   /**
@@ -1072,8 +1191,25 @@ export class DatabaseCardDrawer {
     this.renderRegions(row);
   }
 
+  private closeNestedSheet(): void {
+    while (openPeek.drawer && openPeek.drawer !== this && this.drawer?.contains(openPeek.drawer.wrapper)) {
+      openPeek.drawer.close();
+    }
+  }
+
   close(): void {
+    this.closeNestedSheet();
     this.dropShell();
+    // A dock measurement owed to a drawer that is going away would measure a
+    // detached element on the next frame.
+    if (this.pendingDockSync !== null) {
+      cancelAnimationFrame(this.pendingDockSync);
+      this.pendingDockSync = null;
+    }
+    if (this.pendingFill !== null) {
+      cancelAnimationFrame(this.pendingFill);
+      this.pendingFill = null;
+    }
     // A reopen arms a new frame; the old one, left armed, would slide a destroyed drawer.
     if (this.openFrame !== null) cancelAnimationFrame(this.openFrame);
     this.openFrame = null;
@@ -1106,7 +1242,8 @@ export class DatabaseCardDrawer {
     // An unsaved Reposition is dropped; its press listener lives on the document.
     this.coverReposition?.cancel();
     this.removeBackdrop();
-    this.wrapper.removeAttribute('data-blok-database-full-page');
+    this.releasePeekBackground();
+    if (this.drawer && this.mode === 'full') this.wrapper.removeAttribute('data-blok-database-full-page');
     this.takeover.leave();
 
     // Only the side peek slides out; center and full page leave at once.
@@ -1119,11 +1256,13 @@ export class DatabaseCardDrawer {
       const drawer = this.drawer;
 
       this.drawer = null;
+      this.exitingDrawer = drawer;
+      drawer.removeAttribute('aria-modal');
+      drawer.setAttribute('inert', '');
       drawer.removeAttribute('data-open');
-      this.pagePan.release();
       this.afterSlide(drawer, () => {
-        this.releaseLeavingBody();
-        drawer.remove();
+        if (this.exitingDrawer !== drawer) return;
+        this.finishExit();
 
         // A drawer opened meanwhile owns the page now.
         if (this.drawer === null) {
@@ -1134,16 +1273,18 @@ export class DatabaseCardDrawer {
 
     this.currentRowId = null;
     this.currentRow = null;
-    if (openPeek.drawer === this) {
-      openPeek.drawer = null;
-    }
+    if (openPeek.drawer === this) openPeek.drawer = this.parentSheet?.isOpen ? this.parentSheet : null;
+    this.parentSheet = null;
 
     if (wasOpen) {
+      if (this.peekOpener?.isConnected && !this.peekOpener.closest('[inert]')) this.peekOpener.focus({ preventScroll: true });
+      this.peekOpener = null;
       this.onClose();
     }
   }
 
   destroy(): void {
+    this.closeNestedSheet();
     // destroy() below does every slide's cleanup itself.
     this.slides.forEach((cancel) => cancel());
     this.slides.clear();
@@ -1169,7 +1310,8 @@ export class DatabaseCardDrawer {
     // An unsaved Reposition is dropped; its press listener lives on the document.
     this.coverReposition?.cancel();
     this.removeBackdrop();
-    this.wrapper.removeAttribute('data-blok-database-full-page');
+    this.releasePeekBackground();
+    if (this.drawer && this.mode === 'full') this.wrapper.removeAttribute('data-blok-database-full-page');
     this.takeover.release();
     this.cancelCellEditor();
     this.cleanupListeners();
@@ -1182,15 +1324,14 @@ export class DatabaseCardDrawer {
       this.drawer = null;
     }
 
+    this.finishExit();
     // Drawers still sliding out: a quick close, open, close leaves more than one.
-    this.releaseLeavingBody();
     this.wrapper.querySelectorAll('[data-blok-database-drawer]').forEach((exiting) => exiting.remove());
 
     this.currentRowId = null;
     this.currentRow = null;
-    if (openPeek.drawer === this) {
-      openPeek.drawer = null;
-    }
+    if (openPeek.drawer === this) openPeek.drawer = this.parentSheet?.isOpen ? this.parentSheet : null;
+    this.parentSheet = null;
   }
 
   /** The 12px col-resize handle on the side peek's inner edge (research/22 §10). */
@@ -1337,30 +1478,67 @@ export class DatabaseCardDrawer {
     this.setPeekWidth(this.peekWidth + (widen ? PEEK_DETAILS_WIDTH : -PEEK_DETAILS_WIDTH), !widen);
   }
 
-  /**
-   * Slides the page beside the side peek aside, keeping its width: by what the peek covers,
-   * at most the database's push and never past the 96px margin at the window's start.
-   * What the peek still covers pans (peek-page-pan.ts).
-   */
+  /** Mark the host while the side peek overlays it, without changing the document width. */
   private narrowPeekHost(): void {
     const host = this.findPeekHost?.() ?? null;
 
     if (host === null) {
       return;
     }
+    // Notion narrows the page into the room left beside the peek; it never
+    // slides the page, which would carry the text off the window's edge. The
+    // inset is what the peek covers of this host, so a host that starts after
+    // a sidebar is already accounted for.
     const width = Math.min(this.peekWidth, peekMaxWidth());
     const rtl = getElementDirection(this.wrapper) === 'rtl';
-    // A resize drag calls this on every move: measure the page as if it sat unmoved.
-    const offset = this.peekHost === host ? this.pagePan.offset : 0;
     const rect = host.getBoundingClientRect();
-    const covered = Math.max(0, Math.round(rtl ? width - (rect.left - offset) : rect.right + offset - (window.innerWidth - width)));
-    const free = Math.max(0, Math.round(pageColumnStart(host, rtl) + offset - PEEK_PAN_ROOM));
-    const shift = Math.min(covered, free, Math.max(0, this.findPeekPush?.() ?? Infinity));
+    const covered = Math.max(0, Math.round(rtl ? width - rect.left : rect.right - (window.innerWidth - width)));
 
     this.peekHost = host;
     peekHostOwners.set(host, this);
     host.setAttribute('data-blok-database-peek', '');
-    this.pagePan.fit(host, this.wrapper, width, rtl, shift, covered > shift ? covered - shift + PEEK_PAN_ROOM : 0);
+    // Inline, not a CSS variable a rule reads: the editor's own `padding:
+    // initial` sits in a layer that beats any selector we could write here.
+    host.style.setProperty('--_blok-peek-inset', `${covered}px`);
+    host.style.paddingInlineEnd = `${covered}px`;
+  }
+
+  /**
+   * notion-motion.md Round 56 §6: switched to a center peek, the page widens over the
+   * host's 200ms padding transition (database.css), so its marks stay until that ends.
+   */
+  private widenPeekHost(): void {
+    const host = this.peekHost;
+
+    if (host === null || peekHostOwners.get(host) !== this) {
+      this.releasePeekHost();
+
+      return;
+    }
+    this.cancelHostWiden();
+    // It turns the transition off.
+    host.removeAttribute('data-blok-database-peek-resizing');
+    host.style.setProperty('--_blok-peek-inset', '0px');
+    host.style.paddingInlineEnd = '0px';
+    host.style.setProperty('--_blok-peek-gap', '0px');
+    const done = (): void => this.releasePeekHost();
+    const onEnd = (event: TransitionEvent): void => {
+      // Chromium reports the logical padding by its physical side.
+      if (event.target === host && /^padding-(inline-end|right|left)$/.test(event.propertyName)) done();
+    };
+    // No transitionend comes when the inset was already 0 or motion is reduced.
+    const timer = window.setTimeout(done, DRAWER_TRANSITION_FALLBACK_MS);
+
+    host.addEventListener('transitionend', onEnd);
+    this.hostWiden = () => {
+      host.removeEventListener('transitionend', onEnd);
+      window.clearTimeout(timer);
+    };
+  }
+
+  private cancelHostWiden(): void {
+    this.hostWiden?.();
+    this.hostWiden = null;
   }
 
   private afterSlide(el: HTMLElement, done: () => void): void {
@@ -1379,7 +1557,7 @@ export class DatabaseCardDrawer {
       return;
     }
     this.peekHost?.removeAttribute('data-blok-database-peek');
-    this.pagePan.release();
+    this.peekHost?.removeAttribute('data-blok-database-peek-resizing');
     this.peekHost = null;
   }
 
@@ -1413,6 +1591,8 @@ export class DatabaseCardDrawer {
         img.style.objectPosition = `50% ${row.coverPosition}%`;
       }
       cover.appendChild(img);
+      const coverControls = document.createElement('div');
+      coverControls.setAttribute('data-blok-database-drawer-cover-controls', '');
       if (!this.readOnly && this.onCoverChange !== undefined) {
         const controls = document.createElement('div');
         const change = document.createElement('button');
@@ -1435,6 +1615,10 @@ export class DatabaseCardDrawer {
         controls.append(change, ...(this.onCoverPositionChange === undefined ? [] : [this.repositionButton(row, cover, img, controls)]), download);
         cover.appendChild(controls);
       }
+      coverControls.append(createCoverDownloadButton(() => ({url: src}),
+        this.i18n?.t('tools.image.download') ?? 'Download',
+        this.i18n?.t('tools.image.downloadFailed') ?? 'Unable to download this image.'));
+      cover.append(coverControls);
       head.appendChild(cover);
     }
     if (backlinks !== null) {
@@ -1447,7 +1631,7 @@ export class DatabaseCardDrawer {
       icon.type = 'button';
       icon.setAttribute('data-blok-database-drawer-icon', '');
       icon.setAttribute('aria-label', this.label('tools.database.changeIcon'));
-      icon.textContent = row.icon;
+      renderPageIcon(icon, row.icon);
       icon.disabled = this.readOnly;
       icon.addEventListener('click', () => this.openIconPicker(row.id, icon));
       head.appendChild(icon);
@@ -1655,7 +1839,7 @@ export class DatabaseCardDrawer {
     if (item.icon === undefined) {
       page.append(iconNode(IconPageEmpty16));
     } else {
-      page.textContent = item.icon;
+      renderPageIcon(page, item.icon);
     }
     icon.append(arrow, page);
 
@@ -1864,7 +2048,7 @@ export class DatabaseCardDrawer {
 
     if (this.emojiPicker === null) {
       // notion-motion.md Round 68 §3: 408x390 centred under the icon; focus stays in Filter.
-      this.emojiPicker = new EmojiPicker({ ...handlers, i18n, locale: i18n.getLocale(), centred: true, filterKeys: true, size: { width: 408, height: 390 } });
+      this.emojiPicker = new EmojiPicker({ ...handlers, i18n, locale: i18n.getLocale(), curated: false, customEmojis: this.customEmojis, onCustomSelect: url => { if (this.currentRowId) this.onIconChange?.(this.currentRowId, url); }, centred: true, filterKeys: true, size: { width: 408, height: 390 } });
     }
     const element = this.emojiPicker.getElement();
 
@@ -2044,6 +2228,10 @@ export class DatabaseCardDrawer {
 
   /** Shows the row before or after the open one, keeping the mode. */
   private step(direction: 1 | -1): void {
+    if (this.hostedPage) {
+      if (this.hostedPage.canStep(direction)) this.hostedPage.step(direction);
+      return;
+    }
     const rowId = this.currentRowId;
     const next = rowId === null ? undefined : this.adjacentRow?.(rowId, direction);
 
@@ -2052,14 +2240,15 @@ export class DatabaseCardDrawer {
     }
   }
 
-  private syncStepButtons(): void {
+  syncStepButtons(): void {
     const rowId = this.currentRowId;
 
     (['prev', 'next'] as const).forEach((which) => {
       const el = this.drawer?.querySelector<HTMLButtonElement>(`[data-blok-database-peek-${which}]`);
 
       if (el !== null && el !== undefined) {
-        el.disabled = rowId === null || this.adjacentRow?.(rowId, which === 'next' ? 1 : -1) === undefined;
+        const direction = which === 'next' ? 1 : -1;
+        el.disabled = this.hostedPage ? !this.hostedPage.canStep(direction) : rowId === null || this.adjacentRow?.(rowId, direction) === undefined;
       }
     });
   }
@@ -2363,7 +2552,7 @@ export class DatabaseCardDrawer {
   }
 
   /**
-   * Side: a complementary panel at the inline end, the page beside it inset.
+   * Side: a modal panel over the inline end, with a transparent click-away backdrop.
    * Center: a modal over a backdrop, with no open animation (research/08).
    * Full: the page takes the database's place; its close button reads "Back".
    */
@@ -2375,17 +2564,18 @@ export class DatabaseCardDrawer {
       return;
     }
     drawer.setAttribute('data-peek-mode', mode);
-    this.orderPageHead();
-    drawer.setAttribute('role', ({ side: 'complementary', center: 'dialog', full: 'region' } as const)[mode]);
+    if (!this.hostedPage) this.orderPageHead();
+    drawer.setAttribute('role', ({ side: 'dialog', center: 'dialog', full: 'region' } as const)[mode]);
     drawer.toggleAttribute('aria-modal', false);
-    if (mode === 'center') {
+    if (mode !== 'full') {
       drawer.setAttribute('aria-modal', 'true');
     }
     this.wrapper.toggleAttribute('data-blok-database-full-page', mode === 'full');
     this.syncTakeover();
 
-    if (mode === 'center') {
+    if (mode !== 'full') {
       this.ensureBackdrop(drawer);
+      this.backdrop?.setAttribute('data-peek-mode', mode);
     } else {
       this.removeBackdrop();
     }
@@ -2395,11 +2585,12 @@ export class DatabaseCardDrawer {
     } else if (!isPromotedToTopLayer(drawer)) {
       promoteToTopLayer(drawer);
     }
-    // Notion's page keeps scrolling beside a side peek; only the center peek's backdrop holds it.
-    if (mode === 'center') {
-      this.pageScroll.lock();
-    } else {
+    this.isolatePeek();
+    // Before narrowPeekHost: it measures the page without its scrollbar.
+    if (mode === 'full') {
       this.pageScroll.unlock();
+    } else {
+      this.pageScroll.lock();
     }
     if (mode === 'side' && drawer.hasAttribute('data-open')) {
       this.narrowPeekHost();
@@ -2454,6 +2645,9 @@ export class DatabaseCardDrawer {
       const backdrop = document.createElement('div');
 
       backdrop.setAttribute('data-blok-database-peek-backdrop', '');
+      // Dismiss on the completed click, so its press cannot activate a control underneath.
+      backdrop.addEventListener('mousedown', event => { event.preventDefault(); event.stopPropagation(); });
+      backdrop.addEventListener('click', event => { event.preventDefault(); event.stopPropagation(); this.close(); });
       this.backdrop = backdrop;
     }
     drawer.before(this.backdrop);
@@ -2466,6 +2660,7 @@ export class DatabaseCardDrawer {
   }
 
   private removeBackdrop(): void {
+    if (this.backdrop !== null) removeFromTopLayer(this.backdrop);
     this.backdrop?.remove();
     this.backdrop = null;
   }
@@ -3116,13 +3311,104 @@ export class DatabaseCardDrawer {
    * center peek's modal (research/09 §9). The full page narrows so the panel
    * does not cover it; the center panel starts below the peek's toolbar.
    */
+  /**
+   * Measures the dock on the next frame, once however many callers asked.
+   *
+   * The measurement below reads the toolbar's height after writing two of the
+   * drawer's own styles, so it forces a synchronous layout of the WHOLE page:
+   * 74 ms with a 179-row table behind the sheet. Opening a card asked for it
+   * twice — renderRegions and applyMode — which cost 144 ms of a 281 ms click,
+   * and the browser cannot paint the sheet until that click returns.
+   *
+   * Nothing in JS reads what it writes; only the stylesheet does. So the frame
+   * it lands on is the one that paints it either way.
+   */
   private syncDetailsDock(): void {
     const drawer = this.drawer;
 
     if (drawer === null) {
       return;
     }
+    // Pure writes, and the width they set is what the next layout step and
+    // the host marking read back, so they stay on this task.
     this.syncPeekWidening(drawer);
+
+    if (this.pendingDockSync !== null) {
+      return;
+    }
+
+    this.pendingDockSync = requestAnimationFrame(() => {
+      this.pendingDockSync = null;
+      this.applyDetailsDock();
+    });
+  }
+
+  private pendingDockSync: number | null = null;
+
+  /** Frame owed to a body going in under the slide; see `fillUnderTheSlide`. */
+  private pendingFill: number | null = null;
+
+  /**
+   * Puts the sheet's body in under cover of the panel's slide.
+   *
+   * The shell — toolbar and panel — is 39 elements. The body is 243 more, and
+   * the browser cannot paint ANYTHING until the click handler returns, so
+   * building them inline meant 205 ms of blocking work before the sheet showed
+   * at all. Measured on a page of 190 blocks: the sheet appears at 261 ms
+   * instead of 335 ms, and blocking JS drops from 205 ms to 140 ms.
+   *
+   * It is safe to be late only because the panel slides in: the body lands
+   * while it is still travelling, so nothing is ever seen half-built. Where
+   * there is no slide — reduced motion, a host that loads no stylesheet, a
+   * test — there is no cover and no paint to beat, so the body goes in now and
+   * `open()` stays synchronous for its callers.
+   *
+   * Two frames, not one: a `requestAnimationFrame` callback runs BEFORE the
+   * paint of its own frame, so filling there would still delay what is seen.
+   * @param drawer - the panel this fill belongs to; a reopen cancels it
+   * @param content - the scrollable body, built but not yet inserted
+   * @param editorHolder - where the page body mounts
+   * @param row - the row being opened
+   */
+  private fillUnderTheSlide(drawer: HTMLElement, content: HTMLElement, editorHolder: HTMLElement, row: DatabaseRow): void {
+    const fill = (): void => {
+      this.pendingFill = null;
+      const current = this.currentRow;
+
+      if (this.drawer !== drawer || current === null) {
+        return;
+      }
+      drawer.insertBefore(content, drawer.lastElementChild);
+      if (current.id !== row.id) {
+        this.loadCard(current);
+
+        return;
+      }
+      if (!this.hostedPage) this.renderRegions(current);
+      // The row-page lookup can finish while the slide still holds content off DOM.
+      this.initNestedEditor(editorHolder, current);
+    };
+
+    if (!slidesIn() || typeof requestAnimationFrame !== 'function') {
+      fill();
+
+      return;
+    }
+    this.pendingFill = requestAnimationFrame(() => {
+      this.pendingFill = requestAnimationFrame(fill);
+    });
+  }
+
+  /**
+   * The dock measurement itself. Never call it from a path the browser is
+   * waiting on to paint — go through `syncDetailsDock`.
+   */
+  private applyDetailsDock(): void {
+    const drawer = this.drawer;
+
+    if (drawer === null) {
+      return;
+    }
     drawer.style.removeProperty('padding-inline-end');
     drawer.style.removeProperty('--_blok-peek-details-covered');
     const toolbar = drawer.querySelector<HTMLElement>('[data-blok-database-drawer-toolbar]');
@@ -3947,11 +4233,16 @@ export class DatabaseCardDrawer {
     });
   }
 
+  private canEditValue(def: PropertyDefinition): boolean {
+    return this.onPropertyValueChange !== undefined && !isReadOnlyType(def.type)
+      && (!this.readOnly || this.editableProperty?.(def) === true);
+  }
+
   private openValueEditor(slot: HTMLElement, propertyId: string): void {
     const def = this.schema.find((p) => p.id === propertyId);
     const row = this.currentRow;
 
-    if (def === undefined || row === null || this.onPropertyValueChange === undefined) {
+    if (def === undefined || row === null || !this.canEditValue(def)) {
       return;
     }
     this.closeCellEditor();
@@ -4161,7 +4452,7 @@ export class DatabaseCardDrawer {
     this.paintValue(valueEl, def, value);
 
     // The placeholder page is no row, so it has no value to edit.
-    if (!this.readOnly && this.onPropertyValueChange !== undefined && !isReadOnlyType(def.type) && this.placeholder === null) {
+    if (this.canEditValue(def) && this.placeholder === null) {
       valueEl.setAttribute('role', 'button');
       valueEl.tabIndex = 0;
       valueEl.setAttribute('aria-label', def.name);
@@ -4269,6 +4560,7 @@ export class DatabaseCardDrawer {
   }
 
   private updateActiveCard(rowId: string | null): void {
+    if (this.hostedPage) return;
     const prev = this.wrapper.querySelector('[data-blok-database-card-active]');
 
     prev?.removeAttribute('data-blok-database-card-active');
@@ -4332,6 +4624,12 @@ export class DatabaseCardDrawer {
   }
 
   /** Puts back a body left in a side peek that slid out. */
+  private finishExit(): void {
+    this.releaseLeavingBody();
+    this.exitingDrawer?.remove();
+    this.exitingDrawer = null;
+  }
+
   private releaseLeavingBody(): void {
     const rowId = this.leavingBodyRowId;
 
@@ -4352,6 +4650,15 @@ export class DatabaseCardDrawer {
   }
 
   private autoResizeTitle(textarea: HTMLTextAreaElement): void {
+    // Where the browser sizes the field itself (`field-sizing: content` in
+    // database.css), leave it alone. The lines below are write → read → write,
+    // and that read forces a synchronous layout of the WHOLE document: 73 ms
+    // of the 378 ms it took to open a card on a page holding a 179-row table,
+    // for a height the browser already knew.
+    if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && CSS.supports('field-sizing', 'content')) {
+      return;
+    }
+
     const { style } = textarea;
 
     style.height = 'auto';
@@ -4383,7 +4690,10 @@ export class DatabaseCardDrawer {
       editorHolder.toggleAttribute('inert', true);
       return;
     }
-    if (this.rowPages === undefined && this.rowBody !== undefined) {
+    // A host that keeps row pages in its own documents still has rows the page
+    // migration never reached. Their body is their child blocks, where an agent
+    // writes it; the legacy editor below would hide it.
+    if (this.rowBody !== undefined && (this.rowPages === undefined || this.rowBody.inBlocks?.(row.id) === true)) {
       this.attachedBodyRowId = row.id;
       if (this.rowBody.attach(row.id, editorHolder)) {
         return;
@@ -4391,7 +4701,7 @@ export class DatabaseCardDrawer {
       this.attachedBodyRowId = null;
     }
 
-    loadEditorConstructor().then((Blok) => {
+    this.loadEditor().then((Blok) => {
       const rowId = row.id;
 
       if (this.currentRowId !== rowId || this.editorInitVersion !== initVersion) {

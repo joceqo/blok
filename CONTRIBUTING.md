@@ -66,6 +66,32 @@ Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`
 
 Say why, what you changed, and any trade-offs. Link the issue or discussion.
 
+## Product tests
+
+Use the Node version in `.nvmrc`. Install the root editor dependencies and the three product packages once per checkout, or again when their lockfiles change.
+
+```bash
+yarn install --immutable
+npm ci --prefix desktop
+npm ci --prefix apps/service-node
+npm ci --prefix packages/server/node
+npm test
+```
+
+`npm test` runs the desktop shell, Node service and collaboration room tests in parallel with up to four Vitest workers in total. They cover page permissions, validation, workspace merging, persistence and UI behaviour. The command uses installed dependencies. Tests named `*.integration.test.ts` belong to the opt-in tier. To select one area, run `npm run test:desktop`, `npm run test:service` or `npm run test:room`. All three accept Vitest file filters after `--`.
+
+| On-demand checks | Command |
+| --- | --- |
+| Full editor and Angular unit suite | `yarn test:unit:all` |
+| One editor unit file | `yarn test test/unit/tools/code/code-header.test.ts` |
+| Node service tests including in-process integration | `npm --prefix apps/service-node test` |
+| Product API conformance | `node scripts/test-service-conformance.mjs --target node` |
+| Browser suites and Storybook | `yarn e2e` / `yarn storybook:test` |
+| Full CI including cross-runtime and browser tests | GitHub Actions → **CI** → **Run workflow** |
+| Mutation runs and long sweeps | GitHub Actions → **Mutation** → **Run workflow** |
+
+Pull requests and pushes to `main` run the product unit suite, lint, translations and security scans. The full build, coverage, database integration and browser matrix run on demand. The release command requests full CI on the exact main revisions used for publication.
+
 ## Conduct
 
 Be constructive. Assume good intent. Respect other people's time.

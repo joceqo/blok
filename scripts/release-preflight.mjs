@@ -20,8 +20,6 @@ import { existsSync, readFileSync, rmSync } from 'fs';
 import { isAbsolute, relative } from 'path';
 import { fileURLToPath } from 'url';
 
-import { runTaskGraph } from './task-runner.mjs';
-
 const VITEST_CMD = 'npx vitest run --project=unit --project=unit-angular --testTimeout=20000';
 // Under node_modules so it stays out of `git status`: release.mjs refuses an untracked file.
 export const VITEST_REPORT = 'node_modules/.cache/blok-preflight-vitest.json';
@@ -72,24 +70,43 @@ export function vitestRetryCommand(files) {
 }
 
 /**
- * @returns {Array<{name: string, cmd: string, deps: string[]}>}
+ * @returns {Array<{name: string, cmd: string}>}
  */
 export function preflightTasks() {
   return [
-    // Same rule set and file coverage as `eslint .`, split across 4 worker
-    // threads (single-threaded it is the slowest check at ~3m16s; 4 threads
-    // bring it to ~1m40s without starving vitest's forks).
-    { name: 'eslint', cmd: 'npx eslint . --concurrency=4', deps: [] },
+    // Single-threaded: the checks run one at a time to bound peak memory, so
+    // eslint has the machine to itself and worker threads only add overhead.
+    { name: 'eslint', cmd: 'npx eslint . --concurrency=off' },
     // --incremental via CLI (tsconfig.json is off-limits): tsc self-invalidates
     // the buildinfo cache, so repeat preflights type-check in seconds.
-    { name: 'tsc', cmd: 'npx tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/blok-preflight.tsbuildinfo', deps: [] },
-    // Preflight-only 20s per-test timeout: under the deliberate eslint/tsc
-    // contention (and generally under load) heavy-but-healthy tests spike past
-    // the default 5s and flaked whole releases (see release-mechanics memory).
-    // Every test still runs and must pass; a genuinely hung test still fails.
-    // The JSON report names the failed files for the one rerun below.
-    { name: 'vitest', cmd: `${VITEST_CMD} --reporter=default --reporter=json --outputFile.json=${VITEST_REPORT}`, deps: [] },
+    { name: 'tsc', cmd: 'npx tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/blok-preflight.tsbuildinfo' },
+    // Preflight-only 20s per-test timeout: under load heavy-but-healthy tests
+    // spike past the default 5s and flaked whole releases (see the
+    // release-mechanics memory). Every test still runs and must pass; a
+    // genuinely hung test still fails. The JSON report names the failed files
+    // for the one rerun below.
+    { name: 'vitest', cmd: `${VITEST_CMD} --reporter=default --reporter=json --outputFile.json=${VITEST_REPORT}` },
   ];
+}
+
+/**
+ * Runs the checks one at a time, to the end: a lint failure still leaves a
+ * type-check and a test report. Returns the names that failed.
+ * @param {(task: {name: string, cmd: string}) => Promise<unknown>} runCheck
+ * @returns {Promise<string[]>}
+ */
+export async function runPreflight(runCheck) {
+  const failed = [];
+
+  for (const task of preflightTasks()) {
+    try {
+      await runCheck(task);
+    } catch {
+      failed.push(task.name);
+    }
+  }
+
+  return failed;
 }
 
 const isDirectRun = process.argv[1] === fileURLToPath(import.meta.url);
@@ -171,11 +188,11 @@ if (isDirectRun) {
   };
 
   const startedAt = Date.now();
-  const result = await runTaskGraph(preflightTasks(), runCheck);
+  const failed = await runPreflight(runCheck);
   const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
 
-  if (!result.ok) {
-    console.error(`\nPreflight failed after ${seconds}s — failed: ${result.failed.join(', ')}`);
+  if (failed.length > 0) {
+    console.error(`\nPreflight failed after ${seconds}s — failed: ${failed.join(', ')}`);
     process.exit(1);
   }
 

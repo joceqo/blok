@@ -40,6 +40,12 @@ import { join, relative, sep } from 'node:path';
  * - src/tools/image/darkroom/shape-glyph.ts → the crop shape tiles: the Free
  *                                              tile is redrawn from the live
  *                                              crop, so none is a fixed export
+ * - src/components/utils/cover-download.ts → not an icon: a 1600x600 gradient
+ *                                              image serialized from the colours
+ *                                              of the cover actually on screen
+ * - src/shell/agent-chat/icon.tsx         → holds no drawing: it mounts a lucide
+ *                                              IconNode the chat is given, and only
+ *                                              supplies the <svg> root around it
  * - src/components/modules/assistant/bar-glyphs.ts → Stop's filled 10px
  *                                              square and Keep's eyes, part
  *                                              of Blok's face on a 30-unit box;
@@ -60,6 +66,8 @@ const ALLOWED_FILES = new Set([
   'playground/presence-glyph-icons.ts',
   'tools/image/darkroom/markup-tray-art.ts',
   'tools/image/darkroom/shape-glyph.ts',
+  'components/utils/cover-download.ts',
+  'shell/agent-chat/icon.tsx',
   'components/modules/assistant/bar-glyphs.ts',
 ]);
 

@@ -1,5 +1,7 @@
 const ROW = '[data-blok-table-row]';
 const ATTR = 'data-blok-table-row-half';
+/** On the row BEFORE a half-pixel one, so tables.css reads a mark instead of `:has(+ …)`. */
+const BEFORE_ATTR = 'data-blok-table-row-before-half';
 
 /**
  * Chromium paints a table row whose top sits on half a CSS pixel half a pixel low,
@@ -34,14 +36,17 @@ export class TableRowSnap {
   private sync(): void {
     const engineRounds = 'userAgentData' in navigator && window.devicePixelRatio % 2 === 0;
 
-    for (const row of this.grid.querySelectorAll<HTMLElement>(ROW)) {
-      if (row.closest('table') !== this.grid) {
-        continue;
-      }
-
+    const rows = [...this.grid.querySelectorAll<HTMLElement>(ROW)].filter((row) => row.closest('table') === this.grid);
+    const half = rows.map((row) => {
       const offset = row.getBoundingClientRect().top % 1;
+      const low = engineRounds && Math.abs(Math.abs(offset) - 0.5) < 0.01;
 
-      row.toggleAttribute(ATTR, engineRounds && Math.abs(Math.abs(offset) - 0.5) < 0.01);
-    }
+      row.toggleAttribute(ATTR, low);
+
+      return low;
+    });
+
+    // The row above a half-pixel one owns the line they share, so it is marked too.
+    rows.forEach((row, index) => row.toggleAttribute(BEFORE_ATTR, half[index + 1] === true));
   }
 }

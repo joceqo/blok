@@ -6,6 +6,7 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 import angular from '@analogjs/vite-plugin-angular';
 import { enableJsdomWebStorageGuard } from './scripts/jsdom-webstorage-guard.mjs';
+import { vitestServiceNodeAlias } from './scripts/vitest-service-node-alias.mjs';
 const dirname = typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
 const cliPkg = JSON.parse(readFileSync(path.resolve(dirname, 'packages/cli/package.json'), 'utf-8')) as { version: string };
 
@@ -27,6 +28,7 @@ const DIST_TESTS = [
 
 // More info at: https://storybook.js.org/docs/next/writing-tests/integrations/vitest-addon
 export default defineConfig({
+  plugins: [vitestServiceNodeAlias()],
   define: {
     __CLI_VERSION__: JSON.stringify(cliPkg.version),
     // Vue runtime feature flags. The Vue adapter is authored as render functions
@@ -38,6 +40,9 @@ export default defineConfig({
     __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
   },
   test: {
+    // 4, not 8: fsModuleCache below records a leak, and more workers multiply a leak before
+    // they divide the wall clock. Raise it once a full local suite holds at 4.
+    maxWorkers: process.env.CI ? undefined : 4,
     // Off: Vitest never prunes this cache, so it grows without bound.
     fsModuleCache: false,
     coverage: {
@@ -119,6 +124,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@/types': path.resolve(__dirname, './types'),
+      '@src': path.resolve(__dirname, './src'),
       // The Angular adapter imports the Blok runtime via the package's own public
       // specifier (so ng-packagr externalizes it as a peer for consumers). In-repo
       // tests resolve it to the core source; unit tests mock it via vi.mock.

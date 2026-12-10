@@ -52,6 +52,7 @@ export interface AgentHost {
 
 /** One assistant prompt, checked and placed by the facade when ask() was called. */
 export interface AskInput {
+  scope?: AbortSignal;
   prompt: string;
   options: AgentAskOptions;
   place: UserPlace;
@@ -155,6 +156,7 @@ export class AgentCore extends Module {
   }
 
   public ask(input: AskInput): AgentRun {
+    input.scope?.throwIfAborted();
     const { prompt, options, place, base, picked = () => undefined, hooks = {}, internal } = input;
     const assistant = this.config.agent?.assistant;
 
@@ -172,8 +174,9 @@ export class AgentCore extends Module {
     this.turnPageWritten = hooks.onPageWritten;
     const session = this.turnSession;
 
-    return createAgentRun(composeFirstMessage(prompt, place.text, turn.read, place.blockIds), {
+    return createAgentRun(composeFirstMessage(prompt, place.text, turn.read, place.blockIds, place.kind === 'caret' ? false : place.kind), {
       turn,
+      scope: input.scope,
       model: assistant.model,
       maxSteps: assistant.maxSteps ?? DEFAULT_MAX_STEPS,
       thinking,
@@ -494,6 +497,7 @@ export class AgentCore extends Module {
     this.turnLog = { agentName: identity.name, changed: new Set<string>() };
 
     const turn = createAgentTurn(session, {
+      confirmWrite: internal.confirmWrite,
       onExecuted: (result) => {
         const { created, updated, moved, removed } = result.changed;
 

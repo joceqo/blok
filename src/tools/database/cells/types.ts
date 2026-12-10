@@ -30,6 +30,8 @@ export interface CellContext {
    * Without it, the select editor cannot create or edit options.
    */
   onOptionsChange?: (options: SelectOption[]) => void;
+  /** Builds a selectable option for a host that stores the selected value directly. The editor also calls this to preview the option. */
+  selectOptionToCreate?: (label: string) => SelectOption | null;
   /** BCP 47 tag for date text and the calendar. Defaults to `navigator.language`. */
   locale?: string;
   /** First day of the week, 0 = Sunday … 6 = Saturday. Defaults to the locale's. */
