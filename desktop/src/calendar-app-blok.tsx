@@ -14,6 +14,7 @@ import { addDays, startOfDay, startOfMonth } from 'date-fns';
 import { ArrowLeft, PanelLeftOpen, Plus, Upload, X } from 'lucide-react';
 import { CalendarGrid } from './calendar-grid-cn';
 import { CalendarEventInspector } from './calendar-event-inspector';
+import { CalendarDayPages } from './calendar-day-pages';
 import { MiniCalendar } from './calendarcn/components/mini-calendar';
 import googleCalendarIcon from './assets/google-calendar.png';
 import { connectGoogleCalendar } from './calendar-sources';
@@ -70,6 +71,7 @@ function slot(node: HTMLElement) {
 
 export function BlokCalendar({ options, container }: { options: CalendarOptions; container: HTMLElement }) {
   const [date, setDate] = useState(() => startOfDay(new Date()));
+  const [pickedDay, setPickedDay] = useState(() => startOfDay(new Date()));
   const [view, setView] = useState<ViewType>(() =>
     window.matchMedia?.('(max-width:650px)').matches ? 'day' : 'week',
   );
@@ -328,9 +330,13 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
       <CalendarDatePicker
         onDateSelect={(next) => {
           setDate(view === 'month' ? startOfMonth(next) : next);
+          setPickedDay(startOfDay(next));
           setSheetOpen(false);
         }}
       />
+      {options.loadDay && options.openPageAt && (
+        <CalendarDayPages day={pickedDay} load={options.loadDay} open={options.openPageAt} />
+      )}
       {spaces.length > 0 && (
         <SidebarProvider className="min-h-0 flex-col" keyboardShortcut={false}>
           <CalendarList

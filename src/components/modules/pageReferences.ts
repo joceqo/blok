@@ -410,7 +410,16 @@ export class PageReferences extends Module {
     }
 
     const date = this.dateOf(event.target);
+    const day = date === null ? null : readDateMentionValue(date)?.slice(0, 10) ?? null;
+    const openDay = this.page?.openDay;
 
+    if (date !== null && day !== null && openDay !== undefined && event.button === 0 &&
+      (event.metaKey || event.ctrlKey || this.Blok.ReadOnly.isEnabled)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      openDay(day);
+      return;
+    }
     if (date !== null && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       event.stopImmediatePropagation();

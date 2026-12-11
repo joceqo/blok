@@ -86,6 +86,12 @@ export interface PageConfig {
   createFromMention?: boolean;
   /** Offers @today as a saved calendar day with a relative display label. */
   todayMention?: { label: string; heading: string; locale?: string };
+  /**
+   * Opens a calendar day (`YYYY-MM-DD`) from an @date mention: on Cmd or Ctrl
+   * click, and on a plain click when the editor is read-only. A plain click in
+   * an editable page still opens the date editor.
+   */
+  openDay?(day: string): void;
   /** Searches visible pages for an inline reference. `''` asks for recent pages. */
   search?(query: string): Promise<readonly PageSearchResult[]>;
   /** The pages directly under a page; `null` asks for the top-level pages. Gives Move to its Workspace tree. */

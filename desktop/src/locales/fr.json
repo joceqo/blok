@@ -1567,5 +1567,17 @@
   "Verrouiller les pages privées": "Verrouiller les pages privées",
   "Les pages privées demandent l’app Blok pour Mac.": "Les pages privées demandent l’app Blok pour Mac.",
   "Les pages privées demandent un espace sur ce Mac.": "Les pages privées demandent un espace sur ce Mac.",
-  "Déverrouillage annulé.": "Déverrouillage annulé."
+  "Déverrouillage annulé.": "Déverrouillage annulé.",
+  "Aucune page ce jour-là.": "Aucune page ce jour-là.",
+  "Créer la page de ce jour": "Créer la page de ce jour",
+  "Pages du jour": "Pages du jour",
+  "Mentionne ce jour": "Mentionne ce jour",
+  "Page du jour": "Page du jour",
+  "Les pages de ce jour sont indisponibles.": "Les pages de ce jour sont indisponibles.",
+  "Journal": "Journal",
+  "Créée": "Créée",
+  "Modifiée": "Modifiée",
+  "Pages privées": "Pages privées",
+  "Chiffrer une page dans l’app, l’ouvrir avec Touch ID ou un mot de passe.": "Chiffrer une page dans l’app, l’ouvrir avec Touch ID ou un mot de passe.",
+  "Un @date ouvre sa journée : les pages créées, modifiées ou qui citent ce jour.": "Un @date ouvre sa journée : les pages créées, modifiées ou qui citent ce jour."
 }

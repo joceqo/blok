@@ -623,6 +623,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const pageConfig: PageConfig = {
     createFromMention: true,
     todayMention: { label: shellText("Aujourd’hui"), heading: shellText("Date"), locale: shellLocale() },
+    ...(capabilities.getSnapshot()['day-pages'] ? { openDay: (day: string) => openDay(day) } : {}),
     databasePages: true,
     search: async (query) => {
       if (!ws.index) return [];
@@ -817,7 +818,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       onRename: focusTitle,
       onDuplicate: () => { void action({ id, type: 'duplicate' }).catch(showError); },
       onDelete: () => { void action({ id, type: 'delete' }).catch(showError); },
-      onMakePrivate: privatePages && !page.sealed && !readOnly(id) ? () => { void makePagePrivate(id).catch(showError); } : undefined,
+      // Couper la capacité retire « Rendre privée » ; les pages déjà chiffrées s'ouvrent encore.
+      onMakePrivate: privatePages && capabilities.getSnapshot()['private-pages'] && !page.sealed && !readOnly(id) ? () => { void makePagePrivate(id).catch(showError); } : undefined,
       onLockPrivate: privatePages && ws.index.pages.some((item) => item.sealed) ? () => {
         void privatePages.lock().then(() => { ws.currentId = ''; return select(id); }).catch(showError);
       } : undefined,
@@ -1878,6 +1880,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         get pages() { return ws.index?.pages ?? []; },
         canEdit: !ws.access.readOnlyWorkspace,
         openPage: (id) => { if (ws.index?.pages.some(page => page.id === id)) navigate(id); },
+        ...(capabilities.getSnapshot()['day-pages'] ? { loadDay: dayLoader, openPageAt: dayOpener } : {}),
         onClose: () => {
           if (!window.dispatchEvent(new Event('blok:return-from-calendar', {cancelable:true}))) return;
           if (history.state?.fromBlokPage) { history.back(); return; }
@@ -2063,9 +2066,25 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     if (event.key === ',') { event.preventDefault(); openPreferences(); }
     else if (['p', 'k'].includes(event.key.toLowerCase())) { event.preventDefault(); openWorkspaceSearch(); }
   });
-  function createPage(parentId: string | null = null, privatePage = false, database = false): void {
+  /** Les pages d'un jour, dans le fuseau de la personne. Stable : le calendrier s'en sert de dépendance. */
+  function dayLoader(day: string) {
+    return import('./day-pages').then(({ loadDayPages }) =>
+      loadDayPages((method, path) => repository.privateRequest(method, path), day, Intl.DateTimeFormat().resolvedOptions().timeZone));
+  }
+  function dayOpener(pageId: string, blockId?: string): void {
+    if (ws.index?.pages.some((page) => page.id === pageId)) citations.open(pageId, blockId);
+  }
+  /** Un @date ouvre sa journée : les pages de ce jour, ou de quoi créer la sienne. */
+  function openDay(day: string): void {
+    void import('./day-pages').then(({ openDayDialog }) => {
+      openDayDialog(day, dayLoader, dayOpener,
+        ws.access.readOnlyWorkspace ? undefined : (value) => createPage(null, false, false, value));
+    }).catch(showError);
+  }
+
+  function createPage(parentId: string | null = null, privatePage = false, database = false, titleDate?: string): void {
     if (!ws.index || ws.metadataAction || !canCreateUnder(parentId)) return;
-    const page: DesktopPage = { ...localCreation(), id: crypto.randomUUID(), title: database ? shellText("Nouvelle base de données") : shellText("Nouvelle page"), parentId, ...(privatePage ? { initialVisibility: 'private' as const } : {}) };
+    const page: DesktopPage = { ...localCreation(), id: crypto.randomUUID(), title: database ? shellText("Nouvelle base de données") : shellText("Nouvelle page"), parentId, ...(privatePage ? { initialVisibility: 'private' as const } : {}), ...(titleDate ? { titleDate } : {}) };
     markEdit(page.id);
     ws.index.pages.push(page);
     saveManifest();

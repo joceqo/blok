@@ -127,6 +127,41 @@ describe('live inline page references', () => {
     expect(htmlOf((await instance.save()).blocks[0]?.data.text)).toContain('datetime="2026-11-08"');
   });
 
+  it('opens the mentioned day on Cmd or Ctrl click, without the date editor', async () => {
+    const openDay = vi.fn();
+    const instance = createEditor({ todayMention: { label: 'Aujourd’hui', heading: 'Date', locale: 'fr' }, openDay },
+      '<time datetime="2026-11-08" data-blok-date-mention="">old label</time>');
+
+    await instance.isReady;
+    await settleFrame();
+    const mention = holder?.querySelector<HTMLTimeElement>('time[data-blok-date-mention]');
+
+    mention?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }));
+    mention?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    await settleFrame();
+
+    expect(openDay.mock.calls).toEqual([['2026-11-08'], ['2026-11-08']]);
+    expect(document.querySelector('[data-blok-database-date-editor]')).toBeNull();
+  });
+
+  it('opens the mentioned day on a plain click when the page is read-only', async () => {
+    const openDay = vi.fn();
+    const instance = new Blok({
+      holder,
+      readOnly: true,
+      tools: { paragraph: Paragraph, page: { class: PageTool, config: { todayMention: { label: 'Aujourd’hui', heading: 'Date' }, openDay } } },
+      data: { blocks: [{ id: 'paragraph-1', type: 'paragraph', data: { text: '<time datetime="2026-11-08" data-blok-date-mention="">x</time>' } }] },
+    }) as unknown as Runtime;
+
+    editor = instance;
+    await instance.isReady;
+    await settleFrame();
+    holder?.querySelector<HTMLTimeElement>('time[data-blok-date-mention]')?.click();
+    await settleFrame();
+
+    expect(openDay).toHaveBeenCalledWith('2026-11-08');
+  });
+
   it('stores the existing date editor’s range and format on the mention', async () => {
     const instance = createEditor({ todayMention: { label: 'Aujourd’hui', heading: 'Date', locale: 'fr' } },
       '<time datetime="2026-11-08" data-blok-date-mention="">Date</time>');

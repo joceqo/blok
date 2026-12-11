@@ -177,3 +177,14 @@ describe('createCapabilityPreferences', () => {
     expect(prefs.getSnapshot()).not.toBe(before);
   });
 });
+
+describe('opt-in features', () => {
+  it('lets a person switch off private pages and the pages of a day', async () => {
+    const { userCapabilities, wiredCapabilities } = await import('@src/shell/capabilities');
+
+    for (const name of ['private-pages', 'day-pages'] as const) {
+      expect(wiredCapabilities).toContain(name);
+      expect(userCapabilities).toContain(name);
+    }
+  });
+});
