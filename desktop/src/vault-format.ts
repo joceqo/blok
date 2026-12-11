@@ -13,6 +13,7 @@
  * Markdown ne suffit plus.
  */
 import type { OutputBlockData } from '../../types';
+import { isSealedContent, type SealedPage } from './private-page-crypto';
 
 export interface VaultPage {
   id: string;
@@ -180,13 +181,30 @@ export interface StoredPage {
  * vides sans la moindre erreur.
  */
 export function backupPageFiles(rows: StoredPage[]): { name: string; text: string }[] {
-  return vaultPageFiles(
-    rows.map((row) => ({
+  const sealed = rows.filter((row) => isSealedContent(row.content));
+  const readable = rows.filter((row) => !isSealedContent(row.content));
+
+  return [...sealed.map(sealedPageFile), ...vaultPageFiles(
+    readable.map((row) => ({
       id: row.id,
       title: String(row.metadata?.title ?? ''),
       blocks: ((row.content as { blocks?: OutputBlockData[] } | null)?.blocks ?? []) as OutputBlockData[],
     })),
-  );
+  )];
+}
+
+/**
+ * Une page privée part dans git telle que le serveur la garde : l'enveloppe
+ * chiffrée, sous un nom qui ne dit rien de son titre.
+ */
+function sealedPageFile(row: StoredPage): { name: string; text: string } {
+  const id = row.id.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const { sealed } = row.content as { sealed: SealedPage };
+
+  return {
+    name: `prive-${id}.md`,
+    text: `---\nid: ${row.id}\nchiffrement: ${sealed.alg}\n---\n\n${JSON.stringify(sealed)}\n`,
+  };
 }
 
 /**
