@@ -4,7 +4,9 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pageSearchText } from './page-search-text.ts';
 import { saveProjection } from './projection.ts';
-import { sealPageContent, UnlockedPages } from './sealed-pages.ts';
+import { Hono } from 'hono';
+import { HTTPException } from 'hono/http-exception';
+import { sealPageContent, sealedPageRoutes, UnlockedPages } from './sealed-pages.ts';
 import { mcpBackend } from './hosted-mcp.ts';
 import { hashSecret } from '../auth/codes.ts';
 
@@ -127,5 +129,66 @@ describe.skipIf(!url)('Sealed pages through MCP', () => {
     unlocked.put('elsewhere', { title: 'Autre espace', blocks: [] }, 60_000);
 
     expect((await read('elsewhere')).isError).toBe(true);
+  });
+});
+
+describe.skipIf(!url)('Sealed page routes for the app', () => {
+  const schema = 'sealedhttp_' + randomUUID().replaceAll('-', '');
+  const admin = new pg.Pool({ connectionString: url });
+  const db = new pg.Pool({ connectionString: url, options: '-csearch_path=' + schema + ',public -c jit=off' });
+  const purged: string[] = [];
+  const unlocked = new UnlockedPages();
+  const app = new Hono();
+  app.onError((error, c) => c.json({}, error instanceof HTTPException ? error.status : 500));
+  app.route('/', sealedPageRoutes(db, async (id) => { purged.push(id); }, unlocked));
+  const call = (user: string, method: string, path: string, body?: unknown) =>
+    app.request('/api/workspaces/ws/pages/' + path, {
+      method,
+      headers: { Authorization: 'Bearer ' + user, 'Content-Type': 'application/json' },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+
+  beforeAll(async () => {
+    await admin.query('CREATE SCHEMA ' + schema);
+    await db.query(await readFile(new URL('../../../service/schema.sql', import.meta.url), 'utf8'));
+    await db.query("INSERT INTO workspaces(id,slug,name) VALUES ('w','ws','Workspace')");
+    for (const [id, role] of [['author', 'member'], ['reader', 'viewer']] as const) {
+      await db.query("INSERT INTO users(id,email) VALUES($1,$1||'@test')", [id]);
+      await db.query("INSERT INTO sessions(id,user_id,expires_at) VALUES($1,$2,now()+interval '1 hour')", [hashSecret(id), id]);
+      await db.query("INSERT INTO memberships VALUES('w',$1,$2)", [id, role]);
+    }
+    await db.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES ('h','w','{}',$1,'workspace')", [plain]);
+  });
+  afterAll(async () => {
+    await db.end();
+    await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
+    await admin.end();
+  });
+
+  it('lets only a writer seal a page, and purges its plain history', async () => {
+    expect((await call('reader', 'PUT', 'h/sealed', { sealed: envelope })).status).toBe(403);
+    expect((await call('author', 'PUT', 'h/sealed', { sealed: envelope })).status).toBe(204);
+    expect(purged).toEqual(['h']);
+  });
+
+  it('hands the envelope back to a reader', async () => {
+    const res = await call('reader', 'GET', 'h/sealed');
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ sealed: envelope });
+  });
+
+  it('records an unlock for the assistant, and forgets it on lock', async () => {
+    expect((await call('author', 'PUT', 'h/unlocked', { title: 'Santé', blocks: [] })).status).toBe(204);
+    expect(unlocked.get('h')).toEqual({ title: 'Santé', blocks: [] });
+
+    expect((await call('author', 'DELETE', 'h/unlocked')).status).toBe(204);
+    expect(unlocked.get('h')).toBeUndefined();
+  });
+
+  it('refuses an unlock for a page that is not sealed', async () => {
+    await db.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES ('plain','w','{}',$1,'workspace')", [plain]);
+
+    expect((await call('author', 'PUT', 'plain/unlocked', { title: 'x', blocks: [] })).status).toBe(409);
   });
 });

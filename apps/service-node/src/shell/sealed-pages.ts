@@ -1,4 +1,8 @@
+import { Hono, type Context } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import type { PgPool } from '../db/pool.ts';
+import { documentAccess } from './room-tickets.ts';
+import { sessionDigest } from './session.ts';
 
 /**
  * Une page privée telle que le serveur la garde : l'enveloppe chiffrée par
@@ -69,3 +73,54 @@ export class UnlockedPages {
 }
 
 export const unlockedPages = new UnlockedPages();
+
+type Purger = (id: string) => Promise<void>;
+
+/**
+ * Les routes de l'app pour ses pages privées. Le serveur ne fait que garder et
+ * rendre l'enveloppe : chiffrer et déchiffrer se passe dans l'app.
+ */
+export function sealedPageRoutes(pool: PgPool, purgeRoom: Purger, unlocked: UnlockedPages = unlockedPages) {
+  const app = new Hono();
+  const access = async (c: Context, write: boolean) => {
+    const digest = sessionDigest(c);
+    if (!digest) throw new HTTPException(401, { message: 'Sign in required' });
+    const { slug, id } = c.req.param() as { slug: string; id: string };
+    const allowed = await documentAccess(pool, digest, id, slug);
+    if (write ? !allowed.write : !allowed.read) throw new HTTPException(403, { message: 'Page unavailable' });
+    return id;
+  };
+  const sealedContent = async (id: string) =>
+    (await pool.query<{ content: { sealed: SealedEnvelope } }>(
+      "SELECT content FROM pages WHERE id=$1 AND NOT deleted AND jsonb_typeof(content)='object' AND content ? 'sealed'", [id],
+    )).rows[0]?.content;
+
+  app.put('/api/workspaces/:slug/pages/:id/sealed', async (c) => {
+    const id = await access(c, true);
+    const body = await c.req.json<{ sealed?: unknown }>().catch(() => ({}) as { sealed?: unknown });
+    if (!isEnvelope(body.sealed)) throw new HTTPException(400, { message: 'Envelope required' });
+    if (!(await sealPageContent(pool, id, body.sealed))) throw new HTTPException(404, { message: 'Page not found' });
+    // The room journal still holds the plain history: it goes too.
+    await purgeRoom(id);
+    unlocked.drop(id);
+    return c.body(null, 204);
+  });
+  app.get('/api/workspaces/:slug/pages/:id/sealed', async (c) => {
+    const content = await sealedContent(await access(c, false));
+    if (!content) throw new HTTPException(404, { message: 'Not a private page' });
+    return c.json(content);
+  });
+  app.put('/api/workspaces/:slug/pages/:id/unlocked', async (c) => {
+    const id = await access(c, false);
+    if (!(await sealedContent(id))) throw new HTTPException(409, { message: 'Not a private page' });
+    const body = await c.req.json<Partial<UnlockedPage>>().catch(() => ({}) as Partial<UnlockedPage>);
+    if (typeof body.title !== 'string' || !Array.isArray(body.blocks)) throw new HTTPException(400, { message: 'Title and blocks required' });
+    unlocked.put(id, { title: body.title, blocks: body.blocks });
+    return c.body(null, 204);
+  });
+  app.delete('/api/workspaces/:slug/pages/:id/unlocked', async (c) => {
+    unlocked.drop(await access(c, false));
+    return c.body(null, 204);
+  });
+  return app;
+}

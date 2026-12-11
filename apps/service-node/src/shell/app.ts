@@ -20,6 +20,7 @@ import { markdownImportRoutes } from './markdown-import.ts';
 import { workspaceDirectory } from './workspace-directory.ts';
 import { registerTrashRestore } from './page-restore.ts';
 import { pagePurgeRoutes, roomPurger } from './page-purge.ts';
+import { sealedPageRoutes } from './sealed-pages.ts';
 import { roomTickets } from './room-tickets.ts';
 import { createMcpTokens } from './mcp-tokens.ts';
 import { createLoginMail, createRequestCode } from './request-code.ts';
@@ -128,6 +129,7 @@ export function createShellApp(pool: PgPool, secret: string, allowedOrigins: Rea
   app.route('/',workspaceDirectory(pool));
   app.route('/',markdownImportRoutes(pool));
   app.route('/',pagePurgeRoutes(pool,roomPurger(secret)));
+  app.route('/',sealedPageRoutes(pool,roomPurger(secret)));
   registerIndexWrite(app, pool, recheckAccess);
   registerTrashRestore(app, pool);
   app.on('GET', ['/api/workspaces/:slug/index', '/api/workspaces/:slug/export/index'], async (c) => {
