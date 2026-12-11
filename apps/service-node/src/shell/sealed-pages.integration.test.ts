@@ -183,6 +183,15 @@ describe.skipIf(!url)('Sealed page routes for the app', () => {
     expect(purged).toEqual(['h']);
   });
 
+  it('keeps the password-wrapped key beside the page, for a recovery elsewhere', async () => {
+    const recovery = { v: 1, kdf: { alg: 'PBKDF2-SHA256', salt: 'c2Fs', iterations: 600000 }, iv: 'aXY=', ct: 'Y3Q=' };
+    expect((await call('author', 'PUT', 'h/sealed', { sealed: envelope, recovery })).status).toBe(204);
+
+    expect(await (await call('reader', 'GET', 'h/sealed')).json()).toEqual({ sealed: envelope, recovery });
+    expect((await call('author', 'PUT', 'h/sealed', { sealed: envelope, recovery: { v: 1 } })).status).toBe(400);
+    await call('author', 'PUT', 'h/sealed', { sealed: envelope });
+  });
+
   it('hands the envelope back to a reader', async () => {
     const res = await call('reader', 'GET', 'h/sealed');
 

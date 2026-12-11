@@ -199,11 +199,12 @@ export function backupPageFiles(rows: StoredPage[]): { name: string; text: strin
  */
 function sealedPageFile(row: StoredPage): { name: string; text: string } {
   const id = row.id.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const { sealed } = row.content as { sealed: SealedPage };
+  const { sealed, recovery } = row.content as { sealed: SealedPage; recovery?: unknown };
+  const body = recovery === undefined ? { sealed } : { sealed, recovery };
 
   return {
     name: `prive-${id}.md`,
-    text: `---\nid: ${row.id}\nchiffrement: ${sealed.alg}\n---\n\n${JSON.stringify(sealed)}\n`,
+    text: `---\nid: ${row.id}\nchiffrement: ${sealed.alg}\n---\n\n${JSON.stringify(body)}\n`,
   };
 }
 

@@ -19,6 +19,21 @@ export interface SealedEnvelope {
 
 export const SEALED_TITLE = 'Page privée';
 
+/** La clé de l'espace chiffrée par le mot de passe de secours : illisible sans lui. */
+export interface RecoveryKey {
+  v: 1;
+  kdf: { alg: 'PBKDF2-SHA256'; salt: string; iterations: number };
+  iv: string;
+  ct: string;
+}
+
+export function isRecoveryKey(value: unknown): value is RecoveryKey {
+  const key = value as Partial<RecoveryKey> | null;
+
+  return key?.v === 1 && key.kdf?.alg === 'PBKDF2-SHA256' && typeof key.kdf.salt === 'string'
+    && Number.isInteger(key.kdf.iterations) && typeof key.iv === 'string' && typeof key.ct === 'string';
+}
+
 export function isEnvelope(value: unknown): value is SealedEnvelope {
   const sealed = value as Partial<SealedEnvelope> | null;
 
@@ -27,15 +42,16 @@ export function isEnvelope(value: unknown): value is SealedEnvelope {
 }
 
 /** Remplace le contenu par l'enveloppe. Rend false si la page n'existe pas. */
-export async function sealPageContent(pool: PgPool, id: string, sealed: unknown): Promise<boolean> {
+export async function sealPageContent(pool: PgPool, id: string, sealed: unknown, recovery?: unknown): Promise<boolean> {
   if (!isEnvelope(sealed)) throw new Error('A sealed page takes only an AES-256-GCM envelope');
+  if (recovery !== undefined && !isRecoveryKey(recovery)) throw new Error('Invalid recovery key');
   return inTransaction(pool, async (db) => {
     const { rowCount } = await db.query(
-      `UPDATE pages SET content=jsonb_build_object('sealed',$2::jsonb),
+      `UPDATE pages SET content=jsonb_strip_nulls(jsonb_build_object('sealed',$2::jsonb,'recovery',$4::jsonb)),
          metadata=(metadata - 'icon') || jsonb_build_object('title',$3::text,'sealed',true),
          version=version+1
        WHERE id=$1 AND NOT deleted`,
-      [id, JSON.stringify(sealed), SEALED_TITLE],
+      [id, JSON.stringify(sealed), SEALED_TITLE, recovery === undefined ? null : JSON.stringify(recovery)],
     );
     // The workers would reindex later; the plain text must not wait for them.
     await db.query('DELETE FROM page_lexical_blocks WHERE page_id=$1', [id]);
@@ -100,15 +116,16 @@ export function sealedPageRoutes(pool: PgPool, purgeRoom: Purger, unlocked: Unlo
     return id;
   };
   const sealedContent = async (id: string) =>
-    (await pool.query<{ content: { sealed: SealedEnvelope } }>(
+    (await pool.query<{ content: { sealed: SealedEnvelope; recovery?: RecoveryKey } }>(
       "SELECT content FROM pages WHERE id=$1 AND NOT deleted AND jsonb_typeof(content)='object' AND content ? 'sealed'", [id],
     )).rows[0]?.content;
 
   app.put('/api/workspaces/:slug/pages/:id/sealed', async (c) => {
     const id = await access(c, true);
-    const body = await c.req.json<{ sealed?: unknown }>().catch(() => ({}) as { sealed?: unknown });
+    const body = await c.req.json<{ sealed?: unknown; recovery?: unknown }>().catch(() => ({}) as { sealed?: unknown; recovery?: unknown });
     if (!isEnvelope(body.sealed)) throw new HTTPException(400, { message: 'Envelope required' });
-    if (!(await sealPageContent(pool, id, body.sealed))) throw new HTTPException(404, { message: 'Page not found' });
+    if (body.recovery !== undefined && !isRecoveryKey(body.recovery)) throw new HTTPException(400, { message: 'Invalid recovery key' });
+    if (!(await sealPageContent(pool, id, body.sealed, body.recovery))) throw new HTTPException(404, { message: 'Page not found' });
     // The room journal still holds the plain history: it goes too.
     await purgeRoom(id);
     unlocked.drop(id);

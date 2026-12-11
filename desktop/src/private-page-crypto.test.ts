@@ -81,4 +81,12 @@ describe('git backup of a private page', () => {
     expect(secret?.text).toContain(sealed.ct);
     expect(files.find((file) => file.name.includes('e5f6a7b8'))?.name).toMatch(/courses/i);
   });
+
+  it('carries the recovery key, so the backup alone can be opened with the password', async () => {
+    const sealed = await sealPage(page, await deriveKey('mot de passe', newSalt(), FAST));
+    const recovery = { v: 1, kdf: { alg: 'PBKDF2-SHA256', salt: 'c2Fs', iterations: 600000 }, iv: 'aXY=', ct: 'a2V5' };
+    const [file] = backupPageFiles([{ id: 'a1b2c3d4', metadata: {}, content: { sealed, recovery } }]);
+
+    expect(JSON.parse(file!.text.split('---').at(-1)!.trim())).toEqual({ sealed, recovery });
+  });
 });
