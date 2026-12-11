@@ -1550,5 +1550,22 @@
   "Impossible de charger les assets": "Couldn’t load assets",
   "Le serveur de l’espace n’a pas répondu. Réessayez dans un instant.": "The workspace server didn’t answer. Try again in a moment.",
   "Vidéo": "Video",
-  "Fichier": "File"
+  "Fichier": "File",
+  "Page privée": "Private page",
+  "Cette page est chiffrée. Elle s’ouvre avec votre empreinte, ou le mot de passe de votre Mac.": "This page is encrypted. It opens with your fingerprint, or your Mac password.",
+  "Déverrouiller avec Touch ID": "Unlock with Touch ID",
+  "Mot de passe des pages privées": "Private pages password",
+  "Retrouver vos pages privées": "Recover your private pages",
+  "Mot de passe de secours": "Recovery password",
+  "Confirmer le mot de passe": "Confirm password",
+  "Il sert si vous changez de Mac ou restaurez une sauvegarde. Perdu, il ne se récupère pas : vos pages privées seraient perdues avec lui.": "You need it if you change Macs or restore a backup. It cannot be recovered: lose it and your private pages are lost with it.",
+  "Ce Mac n’a pas encore la clé de vos pages privées. Entrez le mot de passe de secours choisi à leur création.": "This Mac does not have the key to your private pages yet. Enter the recovery password you chose when you created them.",
+  "Déverrouiller": "Unlock",
+  "Au moins {v0} caractères.": "At least {v0} characters.",
+  "Les deux mots de passe sont différents.": "The two passwords do not match.",
+  "Rendre privée": "Make private",
+  "Verrouiller les pages privées": "Lock private pages",
+  "Les pages privées demandent l’app Blok pour Mac.": "Private pages need the Blok app for Mac.",
+  "Les pages privées demandent un espace sur ce Mac.": "Private pages need a workspace on this Mac.",
+  "Déverrouillage annulé.": "Unlock cancelled."
 }

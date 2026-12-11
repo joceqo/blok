@@ -1550,5 +1550,22 @@
   "Impossible de charger les assets": "Impossible de charger les assets",
   "Le serveur de l’espace n’a pas répondu. Réessayez dans un instant.": "Le serveur de l’espace n’a pas répondu. Réessayez dans un instant.",
   "Vidéo": "Vidéo",
-  "Fichier": "Fichier"
+  "Fichier": "Fichier",
+  "Page privée": "Page privée",
+  "Cette page est chiffrée. Elle s’ouvre avec votre empreinte, ou le mot de passe de votre Mac.": "Cette page est chiffrée. Elle s’ouvre avec votre empreinte, ou le mot de passe de votre Mac.",
+  "Déverrouiller avec Touch ID": "Déverrouiller avec Touch ID",
+  "Mot de passe des pages privées": "Mot de passe des pages privées",
+  "Retrouver vos pages privées": "Retrouver vos pages privées",
+  "Mot de passe de secours": "Mot de passe de secours",
+  "Confirmer le mot de passe": "Confirmer le mot de passe",
+  "Il sert si vous changez de Mac ou restaurez une sauvegarde. Perdu, il ne se récupère pas : vos pages privées seraient perdues avec lui.": "Il sert si vous changez de Mac ou restaurez une sauvegarde. Perdu, il ne se récupère pas : vos pages privées seraient perdues avec lui.",
+  "Ce Mac n’a pas encore la clé de vos pages privées. Entrez le mot de passe de secours choisi à leur création.": "Ce Mac n’a pas encore la clé de vos pages privées. Entrez le mot de passe de secours choisi à leur création.",
+  "Déverrouiller": "Déverrouiller",
+  "Au moins {v0} caractères.": "Au moins {v0} caractères.",
+  "Les deux mots de passe sont différents.": "Les deux mots de passe sont différents.",
+  "Rendre privée": "Rendre privée",
+  "Verrouiller les pages privées": "Verrouiller les pages privées",
+  "Les pages privées demandent l’app Blok pour Mac.": "Les pages privées demandent l’app Blok pour Mac.",
+  "Les pages privées demandent un espace sur ce Mac.": "Les pages privées demandent un espace sur ce Mac.",
+  "Déverrouillage annulé.": "Déverrouillage annulé."
 }
