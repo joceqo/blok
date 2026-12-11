@@ -20,14 +20,14 @@ export interface PlainPage {
 /** Recommandation OWASP 2023 pour PBKDF2-SHA256. */
 export const KDF_ITERATIONS = 600_000;
 
-const toBase64 = (bytes: Uint8Array): string => {
+export const toBase64 = (bytes: Uint8Array): string => {
   let binary = '';
 
   for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
 
   return btoa(binary);
 };
-const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => {
+export const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => {
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);
 
