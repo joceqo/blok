@@ -8,6 +8,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { sealPageContent, sealedPageRoutes, UnlockedPages } from './sealed-pages.ts';
 import { mcpBackend } from './hosted-mcp.ts';
+import { registerIndexWrite } from './index-write.ts';
 import { hashSecret } from '../auth/codes.ts';
 
 const url = process.env.SHELL_TEST_DATABASE_URL;
@@ -205,6 +206,24 @@ describe.skipIf(!url)('Sealed page routes for the app', () => {
 
     expect((await call('author', 'DELETE', 'h/unlocked')).status).toBe(204);
     expect(unlocked.get('h')).toBeUndefined();
+  });
+
+  it('keeps the neutral title when the sidebar index is saved with the real one', async () => {
+    const index = new Hono();
+    registerIndexWrite(index, db, async () => {});
+    const { rows } = await db.query<{ revision: string }>("SELECT revision::text FROM workspaces WHERE id='w'");
+    const pages = (await db.query<{ id: string }>("SELECT id FROM pages WHERE workspace_id='w' AND NOT deleted ORDER BY id")).rows
+      .map((p, position) => ({ id: p.id, title: p.id === 'h' ? 'Santé, vrai titre' : p.id, icon: '🩺', position }));
+    const res = await index.request('/api/workspaces/ws/index', {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer author', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision: Number(rows[0]!.revision), pages }),
+    });
+
+    expect(res.status).toBeLessThan(300);
+    const { rows: [h] } = await db.query<{ metadata: Record<string, unknown> }>("SELECT metadata FROM pages WHERE id='h'");
+    expect(h!.metadata).toMatchObject({ title: 'Page privée', sealed: true });
+    expect(h!.metadata).not.toHaveProperty('icon');
   });
 
   it('refuses an unlock for a page that is not sealed', async () => {
