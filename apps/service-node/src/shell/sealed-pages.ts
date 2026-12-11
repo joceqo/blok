@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { PgPool } from '../db/pool.ts';
+import { inTransaction } from './bootstrap.ts';
 import { documentAccess } from './room-tickets.ts';
 import { sessionDigest } from './session.ts';
 
@@ -28,15 +29,23 @@ export function isEnvelope(value: unknown): value is SealedEnvelope {
 /** Remplace le contenu par l'enveloppe. Rend false si la page n'existe pas. */
 export async function sealPageContent(pool: PgPool, id: string, sealed: unknown): Promise<boolean> {
   if (!isEnvelope(sealed)) throw new Error('A sealed page takes only an AES-256-GCM envelope');
-  const { rowCount } = await pool.query(
-    `UPDATE pages SET content=jsonb_build_object('sealed',$2::jsonb),
-       metadata=(metadata - 'icon') || jsonb_build_object('title',$3::text,'sealed',true),
-       version=version+1
-     WHERE id=$1 AND NOT deleted`,
-    [id, JSON.stringify(sealed), SEALED_TITLE],
-  );
+  return inTransaction(pool, async (db) => {
+    const { rowCount } = await db.query(
+      `UPDATE pages SET content=jsonb_build_object('sealed',$2::jsonb),
+         metadata=(metadata - 'icon') || jsonb_build_object('title',$3::text,'sealed',true),
+         version=version+1
+       WHERE id=$1 AND NOT deleted`,
+      [id, JSON.stringify(sealed), SEALED_TITLE],
+    );
+    // The workers would reindex later; the plain text must not wait for them.
+    await db.query('DELETE FROM page_lexical_blocks WHERE page_id=$1', [id]);
+    await db.query('DELETE FROM page_lexical_terms WHERE page_id=$1', [id]);
+    if ((await db.query("SELECT to_regclass('page_chunks') AS t")).rows[0]?.t) {
+      await db.query('DELETE FROM page_chunks WHERE page_id=$1', [id]);
+    }
 
-  return rowCount === 1;
+    return rowCount === 1;
+  });
 }
 
 export interface UnlockedPage {

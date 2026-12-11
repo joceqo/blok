@@ -62,6 +62,18 @@ describe.skipIf(!url)('Sealed private pages', () => {
     expect((await row('p')).content).toEqual({ sealed: envelope });
   });
 
+  it('drops the search index and embedded chunks of the plain page at once', async () => {
+    await db.query("INSERT INTO pages(id,workspace_id,metadata,content) VALUES ('r','w','{}',$1)", [plain]);
+    await db.query("INSERT INTO page_lexical_blocks(page_id,block_id,body,words) VALUES ('r','b','Cardiologue jeudi',to_tsvector('simple','Cardiologue'))");
+    await db.query('CREATE TABLE IF NOT EXISTS page_chunks(page_id text, text text)');
+    await db.query("INSERT INTO page_chunks(page_id,text) VALUES ('r','Cardiologue jeudi')");
+
+    await sealPageContent(db, 'r', envelope);
+
+    expect((await db.query("SELECT 1 FROM page_lexical_blocks WHERE page_id='r'")).rowCount).toBe(0);
+    expect((await db.query("SELECT 1 FROM page_chunks WHERE page_id='r'")).rowCount).toBe(0);
+  });
+
   it('refuses anything that is not an envelope', async () => {
     await expect(sealPageContent(db, 'q', { blocks: [] })).rejects.toThrow();
     expect((await row('q')).metadata).not.toHaveProperty('sealed');
