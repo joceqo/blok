@@ -178,6 +178,8 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
       if (name !== 'blok_create_page') return denied('Unknown workspace tool');
       if (typeof args.title !== 'string' || !args.title || Buffer.byteLength(args.title)>4096) return denied('Invalid page title');
       const parentId = args.parentId || null;
+      const date = args.date ?? null;
+      if (date !== null && !isCalendarDay(date)) return denied('Invalid date: give a calendar day as YYYY-MM-DD');
       let parentTitle = '';
       if (parentId !== null) {
         if (typeof parentId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(parentId) ||
@@ -187,7 +189,7 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
       }
       const position = await db.query('SELECT count(*)::int AS n FROM pages WHERE workspace_id=$1 AND NOT deleted AND NOT trashed',[ws.id]);
       const id = randomUUID();
-      const metadata = {id,title:args.title,parentId,position:position.rows[0].n};
+      const metadata = {id,title:args.title,parentId,position:position.rows[0].n,...(date ? {titleDate:date} : {})};
       // content.title is what the page body shows; metadata.title alone leaves the editor on its placeholder.
       await db.query('INSERT INTO pages(id,workspace_id,metadata,content,visibility,activity_created_at,activity_created_by) VALUES($1,$2,$3,$4,$5,now(),$6)',
         [id,ws.id,metadata,{title:args.title,blocks:[]},parentId ? 'inherit' : 'workspace',account.user_id]);
@@ -218,6 +220,13 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
     }
   }
   return {authorize,call};
+}
+
+/** A real calendar day, written YYYY-MM-DD: a page dated by an agent shows on that day of the calendar. */
+function isCalendarDay(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const day = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
 }
 
 export function createHostedMcp(pool: PgPool, editors?: EditorSelections) {

@@ -52,6 +52,15 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
     expect(bySlug.id).toBeTruthy();
   });
 
+  it('dates a page for a calendar day, and refuses a day that does not exist', async () => {
+    const dated=await payload('blok_create_page',{workspace:'demo',title:'À tester le 12 décembre',date:'2026-12-12'});
+    const {rows:[page]}=await pool.query("SELECT metadata->>'titleDate' AS day FROM pages WHERE id=$1",[dated.id]);
+    expect(page.day).toBe('2026-12-12');
+
+    expect((await callTool('blok_create_page',{workspace:'demo',title:'Non',date:'2026-02-30'})).isError).toBe(true);
+    expect((await callTool('blok_create_page',{workspace:'demo',title:'Non',date:'demain'})).isError).toBe(true);
+  });
+
   it('still refuses a workspace the account is not a member of', async () => {
     const result=await callTool('blok_create_page',{workspace:'nowhere',title:'Non'});
     expect(result.isError).toBe(true);
