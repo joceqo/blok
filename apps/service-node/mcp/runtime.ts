@@ -30,6 +30,7 @@ const tools:Tool[] = [
       remove:{type:'array',maxItems:maxPageTags,items:{type:'string',minLength:1,maxLength:maxPageTagLength}}},
       required:['workspace','page'],additionalProperties:false}},
   hostTool('blok_upload_image','Store a private workspace image (PNG, JPEG, GIF or WebP, up to 5 MiB).',['workspace','dataUrl']),
+  hostTool('blok_read_private','Read a private page (its title shows as « Page privée »). Private pages are encrypted in the Blok app, so blok_open refuses them. While the user keeps one unlocked in the app (15 minutes at most), this returns its { title, blocks }; otherwise it says the page is locked: ask the user to unlock it in Blok. It cannot write.',['page'],['page']),
 ];
 export function hostedMcp(options: HostedMcpOptions) {
   const account = new AsyncLocalStorage<{principal:string; owner:string}>();

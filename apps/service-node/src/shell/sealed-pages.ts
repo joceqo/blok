@@ -34,3 +34,38 @@ export async function sealPageContent(pool: PgPool, id: string, sealed: unknown)
 
   return rowCount === 1;
 }
+
+export interface UnlockedPage {
+  title: string;
+  blocks: unknown[];
+}
+
+/** Durée pendant laquelle l'assistant peut lire une page ouverte dans l'app. */
+export const UNLOCKED_TTL = 15 * 60_000;
+
+/**
+ * Les pages privées que l'app a déverrouillées. En mémoire seulement : rien
+ * n'est écrit sur disque, et tout disparaît au redémarrage du serveur.
+ */
+export class UnlockedPages {
+  private readonly pages = new Map<string, { page: UnlockedPage; until: number }>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  put(id: string, page: UnlockedPage, ttl = UNLOCKED_TTL): void {
+    this.pages.set(id, { page, until: this.now() + ttl });
+  }
+
+  get(id: string): UnlockedPage | undefined {
+    const entry = this.pages.get(id);
+    if (entry && entry.until > this.now()) return entry.page;
+    this.pages.delete(id);
+    return undefined;
+  }
+
+  drop(id: string): void {
+    this.pages.delete(id);
+  }
+}
+
+export const unlockedPages = new UnlockedPages();

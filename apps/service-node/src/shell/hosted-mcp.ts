@@ -11,6 +11,7 @@ import { loadIndexPages, workspaceIndex } from './workspace-index.ts';
 import { removeAssetFile } from './asset-storage.ts';
 import { storeWorkspaceImage } from './workspace-media.ts';
 import { WorkspaceError } from './workspace-scope.ts';
+import { unlockedPages, type UnlockedPages } from './sealed-pages.ts';
 import type { Role } from './page-level.ts';
 import { changePageTags, maxPageTags, parsePageTagChanges, readPageTags } from './page-tags.ts';
 
@@ -39,11 +40,15 @@ const denied = (message: string): ToolResult => ({isError:true,content:[{type:'t
 const pageUrl = (origin: string, workspace: string, page: string) =>
   `${origin}/?page=${page}&workspace=${workspace}`;
 
-export function mcpBackend(pool: PgPool, origin: string) {
+export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages = unlockedPages) {
+  const isSealed = async (doc: string) =>
+    Boolean((await pool.query("SELECT 1 FROM pages WHERE id=$1 AND jsonb_typeof(content)='object' AND content ? 'sealed'",[doc])).rowCount);
   async function authorize(principal: string, doc: string, write: boolean) {
     if (!/^mcp:[a-f0-9]{64}$/.test(principal)) return false;
     const access = await documentAccess(pool,principal,doc);
     if (write ? !access.write : !access.read) return false;
+    // The editor engine would see a sealed page as empty, and a write would erase it.
+    if (await isSealed(doc)) return false;
     // Opening the document seals the seed route, as for a human editor.
     await pool.query('UPDATE pages SET admission_started=true WHERE id=$1 AND NOT deleted AND NOT trashed AND NOT admission_started',[doc]);
     return true;
@@ -59,6 +64,12 @@ export function mcpBackend(pool: PgPool, origin: string) {
       await db.query(databaseTool || name === 'blok_search' || name === 'blok_find_lost_assets' ? 'BEGIN ISOLATION LEVEL REPEATABLE READ':'BEGIN');
       const {rows:[account]} = await db.query<{user_id:string}>('SELECT user_id FROM mcp_tokens WHERE id=$1 AND expires_at>now() FOR SHARE',[principal.slice(4)]);
       if (!account) return denied('Invalid or expired token');
+      if (name === 'blok_read_private') {
+        const page = typeof args.page === 'string' ? args.page : '';
+        if (!(await documentAccess(db,principal,page)).read || !(await isSealed(page))) return denied('Private page unavailable');
+        const open = unlocked.get(page);
+        return open ? text(open) : denied('Page privée verrouillée : demande à Joce de la déverrouiller dans Blok.');
+      }
       if (name === 'blok_list_workspaces') {
         const {rows} = await db.query(`SELECT w.id,w.slug,w.name,m.role FROM workspaces w JOIN memberships m ON m.workspace_id=w.id
           WHERE m.user_id=$1 ORDER BY w.name,w.id`,[account.user_id]);
