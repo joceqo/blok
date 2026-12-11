@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <!-- Pages privées, niveau 2 : la clé dort dans le trousseau protégé, derrière
+       l'empreinte. Ces droits exigent le profil Developer ID de l'aperçu
+       (Contents/embedded.provisionprofile), sinon macOS refuse de lancer l'app. -->
+  <key>com.apple.application-identifier</key>
+  <string>VS3FLTY94C.dev.notiooon.blok.preview</string>
+  <key>com.apple.developer.team-identifier</key>
+  <string>VS3FLTY94C</string>
+  <key>keychain-access-groups</key>
+  <array>
+    <string>VS3FLTY94C.dev.notiooon.blok.preview</string>
+  </array>
+</dict>
+</plist>
