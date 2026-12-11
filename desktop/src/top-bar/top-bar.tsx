@@ -62,7 +62,7 @@ const Favorite = ({value, onChange}: {value: boolean; onChange(next: boolean): v
   </button>;
 };
 
-interface MenuProps extends Pick<PageToolbarOptions, 'readOnly' | 'storedOnDevice' | 'onRename' | 'onDuplicate' | 'onDelete' | 'onHistory'> {
+interface MenuProps extends Pick<PageToolbarOptions, 'readOnly' | 'storedOnDevice' | 'onRename' | 'onDuplicate' | 'onDelete' | 'onHistory' | 'onMakePrivate' | 'onLockPrivate'> {
   container: HTMLElement;
   fullWidth: boolean;
   onFullWidthChange(value: boolean): void;
@@ -73,6 +73,8 @@ const PageMenu = ({container, fullWidth, onFullWidthChange, onHistoryOpen, ...op
   const commands = [
     [shellText("Renommer"), options.onRename, false],
     [shellText("Dupliquer"), options.onDuplicate, false],
+    [shellText("Rendre privée"), options.onMakePrivate, false],
+    [shellText("Verrouiller les pages privées"), options.onLockPrivate, false],
     [shellText("Mettre à la corbeille"), options.onDelete, true],
   ] as const;
 
@@ -172,6 +174,7 @@ export const TopBar = ({activityRevision = 0, items, container, fullWidth, favor
       <PageMenu container={surface} fullWidth={fullWidth} onFullWidthChange={onFullWidthChange}
         onHistoryOpen={onHistoryOpen} readOnly={options.readOnly} storedOnDevice={options.storedOnDevice}
         onRename={options.onRename} onDuplicate={options.onDuplicate} onDelete={options.onDelete}
+        onMakePrivate={options.onMakePrivate} onLockPrivate={options.onLockPrivate}
         onHistory={options.onHistory}/>
     </div>
   </>;

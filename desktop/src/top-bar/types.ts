@@ -44,5 +44,7 @@ export interface PageToolbarOptions {
   onRename?: () => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
+  onMakePrivate?: () => void;
+  onLockPrivate?: () => void;
   onHistory?: () => () => void;
 }

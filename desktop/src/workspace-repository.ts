@@ -57,6 +57,11 @@ export function workspaceRepository(workspace: WorkspaceRef) {
   return {
     ref,
     searchSources,
+    /** Les routes des pages privées : le serveur ne garde que l'enveloppe chiffrée. */
+    async privateRequest(method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<unknown> {
+      const response = await requestResponse(base + path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return response.status === 204 ? null : await response.json();
+    },
     selectionChannel: (page: string, init: RequestInit) => requestResponse(base + '/editor-selection/' + encodeURIComponent(page), init),
     /** The workspace's own store for assistant conversations. See chat-store.ts. */
     chats: {

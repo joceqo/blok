@@ -66,6 +66,9 @@ import { mountAgentAssistant, type AgentAssistantHandle } from '@blok/agent-assi
 import { createAiClient, chatApproval, selectionKey } from './ai-client';
 import { pageEditorAssistant } from './editor-assistant';
 import { bindAssistantButton, createAssistantButton, createWorkspaceAssistant } from './assistant';
+import { PrivatePages } from './private-pages';
+import type { PlainPage } from './private-page-crypto';
+import { askPrivatePassword, renderLockedPage } from './private-page-view';
 import { createPageToolbar, type PageBreadcrumbChoice, type PageBreadcrumbItem, type PageToolbar } from './page-toolbar';
 import { mountPageTags, workspaceTagNames } from './page-tags';
 import { changePageTags, maxPageTags, readPageTags } from '../../apps/service-node/src/shell/page-tags';
@@ -229,6 +232,14 @@ function adoptRemoteFields(live: DesktopPage, remote: DesktopPage): void {
 export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (id: string, icon: string) => void, options: { ref?: WorkspaceRef } = {}): Workspace {
   const ref = Object.freeze({... (options.ref ?? activeWorkspace())});
   const repository = workspaceRepository(ref);
+  // Les pages privées : chiffrées dans l'app, la clé derrière Touch ID.
+  const privatePages = ref.kind === 'remote' ? new PrivatePages(workspaceKey(ref), {
+    invoke: (command, args) => {
+      const tauri = (window as { __TAURI_INTERNALS__?: { invoke(command: string, args?: Record<string, unknown>): Promise<unknown> } }).__TAURI_INTERNALS__;
+      return tauri ? tauri.invoke(command, args) : Promise.reject(new Error(shellText('Les pages privées demandent l’app Blok pour Mac.')));
+    },
+    request: (method, path, body) => repository.privateRequest(method, path, body),
+  }) : null;
   const favorites = navigationFavorites(ref);
   const recentPages = navigationRecents(ref);
   const edits = navigationEdits(ref);
@@ -664,6 +675,32 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       },
     } },
   }, capabilities.getSnapshot());
+  async function unlockPrivatePages(): Promise<void> {
+    if (!privatePages) throw new Error(shellText('Les pages privées demandent un espace sur ce Mac.'));
+    if (privatePages.isUnlocked() || await privatePages.unlock() === 'unlocked') return;
+    // Ce Mac n'a pas la clé : la retrouver par une page privée, ou en créer une.
+    const sealedId = ws.index?.pages.find((item) => item.sealed)?.id;
+    const password = await askPrivatePassword(sealedId ? 'recover' : 'create');
+    if (password === null) throw new Error(shellText('Déverrouillage annulé.'));
+    if (sealedId) await privatePages.recover(password, sealedId);
+    else await privatePages.setup(password);
+  }
+  async function makePagePrivate(id: string): Promise<void> {
+    const editor = ws.editor;
+    const page = ws.index?.pages.find((item) => item.id === id);
+    if (!privatePages || !editor || !page) return;
+    await unlockPrivatePages();
+    await editor.isReady;
+    await editor.saver.flush();
+    const data = await editor.save();
+    await privatePages.makePrivate(id, { title: data.title ?? page.title, blocks: data.blocks });
+    page.sealed = true;
+    page.title = 'Page privée';
+    page.icon = undefined;
+    saveManifest();
+    ws.currentId = '';
+    await select(id);
+  }
   const select = async (id: string): Promise<void> => {
     if (!ws.index) return;
     const openTrace = ws.currentId === id ? undefined : startPageOpen();
@@ -780,6 +817,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       onRename: focusTitle,
       onDuplicate: () => { void action({ id, type: 'duplicate' }).catch(showError); },
       onDelete: () => { void action({ id, type: 'delete' }).catch(showError); },
+      onMakePrivate: privatePages && !page.sealed && !readOnly(id) ? () => { void makePagePrivate(id).catch(showError); } : undefined,
+      onLockPrivate: privatePages && ws.index.pages.some((item) => item.sealed) ? () => {
+        void privatePages.lock().then(() => { ws.currentId = ''; return select(id); }).catch(showError);
+      } : undefined,
     });
     ws.pageToolbar = toolbar;
     applyFullWidth();
@@ -861,6 +902,19 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       () => ws.generation === turn && activeEditable(),
       () => localStorage.getItem(selectionKey(ref)),
       () => chatApproval(ref).read() === 'always');
+    let privateDoc: PlainPage | null = null;
+    if (privatePages && page.sealed) {
+      if (!privatePages.isUnlocked()) {
+        status.textContent = '';
+        renderLockedPage(holder, async () => {
+          await unlockPrivatePages();
+          if (ws.generation === turn) { ws.currentId = ''; await select(id); }
+        });
+        return;
+      }
+      privateDoc = await privatePages.open(id);
+      if (ws.generation !== turn) return;
+    }
     openTrace?.mark('browser.editor_startup');
     const instance = new Blok({
       holder,
@@ -919,7 +973,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         customEmojis: () => emojis.list(),
         placeholder: shellText("Nouvelle page"),
         onChange(title, change) {
-          if (ws.generation !== turn || !ws.index) return;
+          // Le vrai titre d'une page privée reste chiffré dans la page, jamais dans l'index.
+          if (ws.generation !== turn || !ws.index || page.sealed) return;
           const next = title.trim() || 'Nouvelle page';
           if (page.titleDate && change.source === 'user') {
             const label = titleDateLabel(page.titleDate, new Date(), page.titleDateDisplay);
@@ -951,7 +1006,14 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         },
       },
       documentId: ref.kind === 'local' && ref.id === 'default' ? id : `${workspaceKey(ref)}:${id}`,
-      ...(ref.kind === 'remote' ? {
+      ...(privateDoc ? { persistence: {
+        // Hors de la salle de collaboration : chaque enregistrement repart chiffré.
+        load: async () => ({ title: privateDoc.title, blocks: privateDoc.blocks }) as OutputData,
+        async save(data: OutputData) {
+          await privatePages?.save(id, { title: data.title ?? '', blocks: data.blocks });
+        },
+        onError: showError,
+      } } : ref.kind === 'remote' ? {
         server: `${ref.server}/api/blok`,
         ticket: ({ doc }: { doc?: string; forceRefresh?: boolean }) => {
           const parent = doc === undefined || doc === id ? openTrace?.traceparent : undefined;
