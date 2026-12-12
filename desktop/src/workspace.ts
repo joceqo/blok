@@ -1880,7 +1880,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         get pages() { return ws.index?.pages ?? []; },
         canEdit: !ws.access.readOnlyWorkspace,
         openPage: (id) => { if (ws.index?.pages.some(page => page.id === id)) navigate(id); },
-        ...(capabilities.getSnapshot()['day-pages'] ? { loadDay: dayLoader, openPageAt: dayOpener } : {}),
+        ...(capabilities.getSnapshot()['day-pages'] ? { loadDay: dayLoader, openPageAt: dayOpener, ...(ws.access.readOnlyWorkspace ? {} : { createDayPage: dayCreator }) } : {}),
         onClose: () => {
           if (!window.dispatchEvent(new Event('blok:return-from-calendar', {cancelable:true}))) return;
           if (history.state?.fromBlokPage) { history.back(); return; }
@@ -2074,11 +2074,15 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   function dayOpener(pageId: string, blockId?: string): void {
     if (ws.index?.pages.some((page) => page.id === pageId)) citations.open(pageId, blockId);
   }
+  /** Stable, comme `dayLoader` : la liste du calendrier se recharge quand il change. */
+  function dayCreator(day: string): void {
+    createPage(null, false, false, day);
+  }
   /** Un @date ouvre sa journée : les pages de ce jour, ou de quoi créer la sienne. */
   function openDay(day: string): void {
     void import('./day-pages').then(({ openDayDialog }) => {
       openDayDialog(day, dayLoader, dayOpener,
-        ws.access.readOnlyWorkspace ? undefined : (value) => createPage(null, false, false, value));
+        ws.access.readOnlyWorkspace ? undefined : dayCreator);
     }).catch(showError);
   }
 

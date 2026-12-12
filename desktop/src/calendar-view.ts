@@ -14,6 +14,8 @@ export interface CalendarOptions {
   loadDay?(day: string): Promise<DayEntry[]>;
   /** Ouvre une page, au bloc qui cite le jour quand il y en a un. */
   openPageAt?(id: string, blockId?: string): void;
+  /** Crée la page d'un jour qui n'a pas encore la sienne. Absent en lecture seule. */
+  createDayPage?(day: string): void;
   workspaces?: CalendarWorkspaces;
   openWorkspacePage?(ref: WorkspaceRef, id: string): void;
   canEdit: boolean;

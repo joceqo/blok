@@ -335,7 +335,7 @@ export function BlokCalendar({ options, container }: { options: CalendarOptions;
         }}
       />
       {options.loadDay && options.openPageAt && (
-        <CalendarDayPages day={pickedDay} load={options.loadDay} open={options.openPageAt} />
+        <CalendarDayPages day={pickedDay} load={options.loadDay} open={options.openPageAt} create={options.createDayPage} />
       )}
       {spaces.length > 0 && (
         <SidebarProvider className="min-h-0 flex-col" keyboardShortcut={false}>
