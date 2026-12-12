@@ -47,6 +47,8 @@ if [[ "$choice" == engine || ! -x "$cache/llama-embedding" || ! -d "$cache/$rele
     for lib in ggml ggml-base ggml-cpu ggml-blas ggml-metal ggml-rpc llama llama-common mtmd; do
       cp -L "$stage/$release/lib$lib.1.dylib" "$dest/$release/"
     done
+    # The workspace index runs the release's own server next to its libraries (rpath @loader_path).
+    cp "$stage/$release/llama-server" "$stage/$release/libllama-server-impl.dylib" "$dest/$release/"
     cp "$stage/$release/LICENSE" "$dest/"
     exit 0
   fi

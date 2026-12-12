@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { gateway } from './gateway.ts';
 import { googleCalendarEnv } from './google-calendar.ts';
+import { embeddingEngineEnv } from './embedding-engine.ts';
 import { checkPrivatePorts, choosePorts, listen, loopback, openInstance } from './instance.ts';
 
 const { values } = parseArgs({ options: { resources: { type: 'string' }, data: { type: 'string' }, web: { type: 'string' } } });
@@ -196,7 +197,7 @@ try {
   });
   const databaseUrl = 'postgresql://blok:' + secrets.postgres + '@' + loopback + ':' + ports.postgres + '/postgres';
   start('Shell', binary('node'), [join(resources, 'app', 'main.mjs')], { ...storage, DATABASE_URL: databaseUrl,
-    ...await googleCalendarEnv(data, publicOrigin),
+    ...await googleCalendarEnv(data, publicOrigin), ...embeddingEngineEnv(resources, process.env.HOME ?? ''),
     PUBLIC_URL: publicOrigin, PORT: String(ports.api), BLOK_LISTEN_HOST: loopback, BLOK_NODE_ROOM_ALL: '1',
     DATA_DIRECTORY: data, BLOK_SCHEMA_PATH: join(resources, 'app', 'schema.sql'), ALLOWED_ORIGINS: allowedOrigins,
     BLOK_DEVICE_SESSION_SECRET: deviceSecret, INTERNAL_SECRET: secrets.internal, TICKET_SECRET: secrets.ticket, BLOK_MEDIA_ORIGIN: media, BLOK_ROOM_STATE_ORIGIN: room,

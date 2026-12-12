@@ -45,6 +45,7 @@ export function mountAiSettings(container: HTMLElement, ref: WorkspaceRef, clien
   let dead = false;
   let generation = 0;
   let modelTimer: ReturnType<typeof setTimeout> | undefined;
+  let indexTimer: ReturnType<typeof setTimeout> | undefined;
   const choices: {destroy():void}[] = [];
   let gate = new AbortController();
   container.setAttribute('data-ai-settings','');
@@ -143,14 +144,52 @@ export function mountAiSettings(container: HTMLElement, ref: WorkspaceRef, clien
         }
       }; void refresh();
     }
-    if (scope === 'workspace' && credential.configured && config.embeddingsEnabled !== undefined && client.setEmbeddings) {
-      const enabled = config.embeddingsEnabled;
-      area.append(node('h3',shellText("Recherche par le sens")),
-        node('p',shellText("Une fois activée, les titres et le texte des pages de cet espace, y compris les pages privées, sont envoyés à OpenAI pour l’indexation. Les recherches respectent les droits de lecture. La clé partagée est facturée.")),
-        button(enabled ? shellText("Désactiver l’indexation") : shellText("Activer l’indexation"), () => {
-          void mutate(() => client.setEmbeddings!(!enabled),area);
-        }));
-    }
+    return area;
+  };
+  // The search by meaning: off, OpenAI, or the model on this Mac. A private page is never read.
+  const semanticSection = (config: AiConfig, stamp: number): HTMLElement => {
+    const area = node('section'); area.setAttribute('data-ai-semantic-search','');
+    const progress = node('p'); progress.setAttribute('role','status');
+    area.append(node('h2',shellText("Recherche par le sens")),
+      node('p',shellText("Retrouve une page même quand vos mots ne sont pas les siens. Les pages privées ne sont jamais lues ni envoyées.")),
+      node('p',shellText("Chargement…")), progress);
+    const load = async (): Promise<void> => {
+      clearTimeout(indexTimer);
+      try {
+        const current = await client.embeddings!(gate.signal);
+        if (dead || stamp !== generation) return;
+        const options = [
+          {value:'off' as const, label:shellText("Désactivée")},
+          {value:'openai' as const, label:shellText("OpenAI — le texte des pages part chez OpenAI, sauf les pages privées"),
+            disabled:!config.workspace.configured},
+          {value:'local' as const, label:current.local.model
+            ? shellText("Sur ce Mac — ≈1 Go de mémoire pendant l’indexation")
+            : shellText("Sur ce Mac — ≈1 Go de mémoire pendant l’indexation · modèle à télécharger (639 Mo)"),
+            disabled:!current.local.engine},
+        ];
+        const choice = createChoice({label:shellText("Recherche par le sens"), value:current.provider, options, onChange:(provider) => {
+          void mutate(async () => {
+            const bridge = nativeBridge();
+            if (provider === 'local' && !current.local.model && bridge) {
+              status.textContent = shellText("Téléchargement et vérification du modèle…");
+              await bridge.invoke('local_embedding_models', {install:'qwen'});
+            }
+            await client.setEmbeddingProvider!(provider);
+          }, area);
+        }});
+        choices.push(choice);
+        area.children[2]?.replaceWith(choice.element);
+        const {pages,done} = current.index;
+        progress.textContent = current.provider === 'off' ? ''
+          : done >= pages ? shellText("Index à jour · {done} / {pages} pages", {done, pages})
+          : shellText("Indexation en cours · {done} / {pages} pages", {done, pages});
+        if (current.provider !== 'off' && done < pages) indexTimer = setTimeout(() => { void load(); }, 3000);
+      } catch (error) {
+        if (dead || stamp !== generation) return;
+        progress.textContent = error instanceof Error ? error.message : String(error);
+      }
+    };
+    void load();
     return area;
   };
   const render = async (): Promise<void> => {
@@ -166,6 +205,8 @@ export function mountAiSettings(container: HTMLElement, ref: WorkspaceRef, clien
       body.replaceChildren(effective, section('personal',config,stamp));
       if(ref.kind === 'remote') {
         if(config.canManageWorkspace) body.append(section('workspace',config,stamp));
+        if(config.canManageWorkspace && config.embeddingsEnabled !== undefined && client.embeddings && client.setEmbeddingProvider)
+          body.append(semanticSection(config,stamp));
         else body.append(node('p',config.workspace.configured ? shellText("Clé du workspace disponible{v0}. Gérée par un administrateur.", {v0: config.workspace.model ? ` · ${config.workspace.model}` : ''}) : shellText("Aucune clé partagée. Un administrateur peut en ajouter une pour le workspace.")));
       }
     } catch(error) {
@@ -362,5 +403,5 @@ export function mountAiSettings(container: HTMLElement, ref: WorkspaceRef, clien
     preferences.append(section);
   }
   const disclosure=node('p',shellText("Votre demande et le texte de la page, si vous l’activez, sont envoyés au fournisseur sélectionné. Les appels OpenAI utilisent la facturation de la clé indiquée.")); disclosure.setAttribute('data-desktop-settings-explanation',''); preferences.append(disclosure);
-  return {destroy(){engineChoice.destroy();dead=true;clearTimeout(modelTimer);disposeUsage?.();++generation;gate.abort();choices.splice(0).forEach(choice=>choice.destroy());container.querySelectorAll<HTMLInputElement>('input[type=password]').forEach(input=>{input.value='';});}};
+  return {destroy(){engineChoice.destroy();dead=true;clearTimeout(modelTimer);clearTimeout(indexTimer);disposeUsage?.();++generation;gate.abort();choices.splice(0).forEach(choice=>choice.destroy());container.querySelectorAll<HTMLInputElement>('input[type=password]').forEach(input=>{input.value='';});}};
 }

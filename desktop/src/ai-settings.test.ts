@@ -80,7 +80,7 @@ it('runs the local Mac trial only on request, independently of OpenAI, and disti
    await vi.waitFor(()=>expect(trial.textContent).toContain('1/1'));
    expect(trial.textContent).toContain('Réponse absente des quatre passages.');
    expect(invoke).toHaveBeenCalledWith('test_local_embeddings', {model:'harrier'});
-   expect(client.setEmbeddings).toBeUndefined();
+   expect(client.setEmbeddingProvider).toBeUndefined();
    expect(client.respond).not.toHaveBeenCalled();
    expect(client.config).not.toHaveBeenCalled();
    expect(run.disabled).toBe(false);
@@ -131,4 +131,54 @@ it.each(['busy','unsupported','ready'])('only offers a model download on an elig
    } else expect(installed).toBe(false);
    expect(invoke.mock.calls.some(([name])=>name==='test_local_embeddings')).toBe(false);
  } finally {vi.unstubAllGlobals();}
+});
+
+describe('search by meaning',()=>{
+ const state=(patch:Record<string,unknown>={})=>({provider:'off' as const,local:{engine:true,model:true},index:{pages:40,done:0},...patch});
+ const withSearch={...base,embeddingsEnabled:false};
+ async function section(container:HTMLElement){
+  await vi.waitFor(()=>expect(container.querySelector('[data-ai-semantic-search] [data-desktop-choice]')).not.toBeNull());
+  return container.querySelector<HTMLElement>('[data-ai-semantic-search]')!;
+ }
+ const disabled=(name:string)=>document.querySelector(`[data-blok-item-name=${name}]`)?.outerHTML ?? '';
+ it('offers off, OpenAI and this Mac, saying what leaves the Mac and what it costs in memory',async()=>{
+  const {container,client}=mount(withSearch,{embeddings:vi.fn(async()=>state()),setEmbeddingProvider:vi.fn(async()=>undefined)});
+  const area=await section(container);
+  const choice=area.querySelector<HTMLButtonElement>('[data-desktop-choice]')!;
+  expect(choice.textContent).toContain('Désactivée');
+  choice.click();
+  expect(document.querySelector('[data-blok-item-name=openai]')?.textContent).toContain('sauf les pages privées');
+  expect(document.querySelector('[data-blok-item-name=local]')?.textContent).toContain('1 Go');
+  document.querySelector<HTMLElement>('[data-blok-item-name=local]')!.click();
+  await vi.waitFor(()=>expect(client.setEmbeddingProvider).toHaveBeenCalledWith('local'));
+ });
+ it('shows how many pages the index has read, and that private pages are never read',async()=>{
+  const {container}=mount(withSearch,{embeddings:vi.fn(async()=>state({provider:'local',index:{pages:40,done:12}})),setEmbeddingProvider:vi.fn()});
+  const area=await section(container);
+  await vi.waitFor(()=>expect(area.textContent).toContain('12 / 40'));
+  expect(area.textContent).toContain('pages privées');
+ });
+ it('cannot pick OpenAI without a shared key nor this Mac without the engine',async()=>{
+  const {container,client}=mount({...withSearch,workspace:{configured:false,model:''}},{embeddings:vi.fn(async()=>state({local:{engine:false,model:false}})),setEmbeddingProvider:vi.fn()});
+  const area=await section(container);
+  area.querySelector<HTMLButtonElement>('[data-desktop-choice]')!.click();
+  expect(disabled('openai')).toMatch(/disabled/);
+  expect(disabled('local')).toMatch(/disabled/);
+  document.querySelector<HTMLElement>('[data-blok-item-name=local]')!.click();
+  expect(client.setEmbeddingProvider).not.toHaveBeenCalled();
+ });
+ it('installs the model on this Mac before switching to it',async()=>{
+  const invoke=vi.fn(async(command:string)=>command==='local_embedding_models' ? {state:'ready',engine:true,installed:{harrier:false,qwen:true}} : {connected:false});
+  vi.stubGlobal('__TAURI_INTERNALS__',{invoke});
+  try {
+   const embeddings=vi.fn().mockResolvedValueOnce(state({local:{engine:true,model:false}})).mockResolvedValue(state({provider:'local'}));
+   const {container,client}=mount(withSearch,{embeddings,setEmbeddingProvider:vi.fn(async()=>undefined)});
+   const area=await section(container);
+   area.querySelector<HTMLButtonElement>('[data-desktop-choice]')!.click();
+   expect(document.querySelector('[data-blok-item-name=local]')?.textContent).toContain('639 Mo');
+   document.querySelector<HTMLElement>('[data-blok-item-name=local]')!.click();
+   await vi.waitFor(()=>expect(client.setEmbeddingProvider).toHaveBeenCalledWith('local'));
+   expect(invoke).toHaveBeenCalledWith('local_embedding_models',{install:'qwen'});
+  } finally {vi.unstubAllGlobals();}
+ });
 });

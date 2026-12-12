@@ -14,12 +14,21 @@ export interface AiConfig {
   canManageWorkspace: boolean;
   embeddingsEnabled?: boolean;
 }
+/** Who reads the workspace's pages for the search by meaning. */
+export type SemanticProvider = 'off' | 'openai' | 'local';
+export interface SemanticSearchState {
+  provider: SemanticProvider;
+  /** Whether this server ships the engine, and whether the model is installed. */
+  local: { engine: boolean; model: boolean };
+  index: { pages: number; done: number };
+}
 export interface AiMessage { role: 'user' | 'assistant'; content: string | ({type:'input_text';text:string} | {type:'input_image';image_url:string})[] }
 export interface AiResponse { text: string; model: string; source?: AiScope; total_tokens?: number; usage?:unknown; service_tier?:string }
 export interface AiClient {
   available: boolean;
   usage?(end: string, days: number, signal: AbortSignal): Promise<{rows: Omit<UsageRow,'provider'>[]; index?:{enabled:boolean;pages:number;processed:number;passages:number}}>;
-  setEmbeddings?(enabled: boolean): Promise<unknown>;
+  embeddings?(signal?: AbortSignal): Promise<SemanticSearchState>;
+  setEmbeddingProvider?(provider: SemanticProvider): Promise<unknown>;
   config(signal?: AbortSignal): Promise<AiConfig>;
   save(scope: AiScope, value: {apiKey?: string; model?: string}): Promise<unknown>;
   remove(scope: AiScope): Promise<unknown>;
@@ -47,7 +56,8 @@ export function createAiClient(ref: WorkspaceRef): AiClient {
     return {
       available: true,
       usage: (end,days,signal) => client.request(path+'/usage?'+new URLSearchParams({end,days:String(days)}),{signal}),
-      setEmbeddings: enabled => client.request(path+'/embeddings', {method:'PUT', body:JSON.stringify({enabled})}),
+      embeddings: signal => client.request(path+'/embeddings', {signal}),
+      setEmbeddingProvider: provider => client.request(path+'/embeddings', {method:'PUT', body:JSON.stringify({provider})}),
       config: (signal) => client.request(path, {signal}),
       save: (scope, value) => client.request(`${path}/credentials`, {method:'PUT', body: JSON.stringify({scope, ...value})}),
       remove: (scope) => client.request(`${path}/credentials?scope=${scope}`, {method:'DELETE'}),
