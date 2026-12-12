@@ -51,7 +51,12 @@ Le processus d’inférence charge les poids pendant un lot, puis quitte. Le ban
 
 ### Cadence d’indexation des pages
 
-Le serveur hébergé possède une file PostgreSQL `page_embedding_jobs`, avec une entrée par page. Une création ou une modification pertinente la remet en file. Le worker prend une page à la fois et réutilise les empreintes des passages inchangés. Il vérifie la file toutes les trois secondes au repos et programme le travail suivant après 100 ms lorsqu’il a traité une page. Une erreur reprogramme la page avec un délai croissant. Cette file sert actuellement le profil OpenAI de l’espace. Brancher le fournisseur local sur les modifications des vraies pages, avec la même invalidation des droits, reste un travail distinct du banc d’essai.
+Le serveur hébergé possède une file PostgreSQL `page_embedding_jobs`, avec une entrée par page. Une création ou une modification pertinente la remet en file. Le worker prend une page à la fois et réutilise les empreintes des passages inchangés. Il vérifie la file toutes les trois secondes au repos et programme le travail suivant après 100 ms lorsqu’il a traité une page. Une erreur reprogramme la page avec un délai croissant. Depuis le 12 décembre 2026, la même file sert l’un ou l’autre fournisseur, au choix de l’espace dans **Réglages → Assistant IA → Recherche par le sens** : désactivée, OpenAI ou sur ce Mac.
+
+- **Sur ce Mac** : `llama-server --embedding` (llama.cpp b12823, livré dans `embedding-engine/llama-b12823/`) avec Qwen3-Embedding-0,6B Q8. Le shell le lance à la première demande et l’arrête après 60 s d’inactivité. Mesure sur 20 pages factices (M4 Pro) : 5,7 s pour tout indexer, chargement compris (environ 3,5 s), pic résident de 983 Mo, puis 15 ms par question. Qwen plutôt qu’Harrier : poids publiés par l’éditeur, même score sur le banc à une question près, et un fichier déjà vérifié par l’essai.
+- Les vecteurs 1024 vont dans `page_chunks_1024`, ceux d’OpenAI restent dans `page_chunks` (1536). Changer de fournisseur relit toutes les pages et efface les vecteurs de l’autre.
+- Une page privée scellée n’est jamais envoyée ni gardée, quel que soit le fournisseur.
+- `blok_search` (MCP) fait la même recherche hybride que le chat. La palette reste lexicale : elle interroge à chaque frappe.
 
 ### Comparaison sur 30 documents
 
