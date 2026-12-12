@@ -30,6 +30,7 @@ import {
   IconSort20,
   IconSplitView20,
   IconTrash20,
+  IconCross20,
   IconUTurnLeft20,
 } from '../../components/icons';
 import { beautifyShortcut } from '../../components/utils/string';
@@ -660,6 +661,8 @@ export interface RowActionContext {
   onDelete?: () => void;
   /** Opens the Move to picker; gets the menu's box. Without it there is no Move to row. */
   onMoveTo?: (menu: DOMRect | undefined) => void;
+  /** A repeating date's occurrence (the calendar): cancels that one only. Move to Trash still deletes the series. */
+  onCancelOccurrence?: () => void;
 }
 
 /**
@@ -683,6 +686,16 @@ export const rowActionItems = (ctx: RowActionContext, options: { trashShortcut: 
         secondaryLabel: beautifyShortcut('CMD+SHIFT+P'),
         closeOnActivate: true,
         onActivate: () => onMoveTo(moveToMenuBox()),
+      }]
+      : []),
+    ...(ctx.onCancelOccurrence !== undefined
+      ? [{
+        type: PopoverItemType.Default as const,
+        name: 'database-row-cancel-occurrence',
+        title: i18n.t('tools.database.occurrenceCancel'),
+        icon: IconCross20,
+        closeOnActivate: true,
+        onActivate: ctx.onCancelOccurrence,
       }]
       : []),
     ...(onDelete !== undefined

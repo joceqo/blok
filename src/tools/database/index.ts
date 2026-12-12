@@ -3,7 +3,7 @@ import type { ModalDialogHandle } from '../../components/utils/modal-dialog';
 import { DATABASE_EMPTY_AUTOMATIONS } from '../../shared/tool-actions/load-defaults';
 import { describeDatabase } from '../../shared/tool-descriptions/database';
 import { DATABASE_ACTION_HANDLERS } from '../../shared/tool-actions/database';
-import { followedRecurrences } from '../../shared/database/recurrence';
+import { cancelOccurrence, followedRecurrences, moveOccurrence, occurrencesBetween, readRecurrence, seriesValueFor } from '../../shared/database/recurrence';
 import type { DateRecurrence } from '../../shared/database/recurrence';
 import { DATABASE_COMMENT_HANDLERS } from '../../shared/tool-actions/database-comments';
 import { databaseSanitize } from '../../shared/tool-descriptions/sanitize/blocks';
@@ -7293,6 +7293,7 @@ export class DatabaseTool implements BlockTool {
       handlers: {
         openRow: (rowId) => this.handleRowClick(rowId),
         ...(this.readOnly || dateId === undefined ? {} : {
+          moveOccurrence: (rowId: string, occurrence: string, value: string) => this.moveCalendarOccurrence(rowId, dateId, occurrence, value),
           pickRow: (rowId: string) => this.pickCalendarEvent(rowId, dateId),
           lassoRows: (rowIds: string[]) => this.selectRows(rowIds),
         }),
@@ -9206,6 +9207,89 @@ export class DatabaseTool implements BlockTool {
     }
   }
 
+  /** A row's repeating date on a date property, or null when it does not repeat. */
+  private recurrenceOf(rowId: string, propertyId: string): DateRecurrence | null {
+    return readRecurrence(this.rowOrTemplate(rowId)?.recurrence?.[propertyId]);
+  }
+
+  /**
+   * A date's Repeat: one rule on the row block, beside the date; null stops it.
+   * `fromPage`: the open row page made it and already shows it.
+   */
+  private commitRecurrence(rowId: string, propertyId: string, next: DateRecurrence | null, fromPage = false): void {
+    const block = this.api.blocks.getChildren(this.dataId).find((child) => child.id === rowId);
+
+    if (this.readOnly || this.destroyed || block === undefined) return;
+    if (JSON.stringify(this.recurrenceOf(rowId, propertyId)) === JSON.stringify(next)) return;
+    block.call('updateRecurrence', { [propertyId]: next });
+    block.dispatchChange();
+    this.syncRowsFromBlocks();
+    if (!fromPage && this.cardDrawer?.openRowId === rowId) {
+      this.cardDrawer.syncOpenRow(this.rowOrTemplate(rowId));
+    }
+    const type = this.shownView()?.type;
+
+    // Occurrences are drawn, not stored: only the views that draw them change.
+    if (type === 'calendar' || type === 'timeline') this.rerenderView({ keepDrawer: true });
+  }
+
+  /** The calendar's right-click "Delete this occurrence": an EXDATE. */
+  private cancelCalendarOccurrence(rowId: string, occurrence: string): void {
+    const dateId = this.calendarDateId();
+    const recurrence = dateId === undefined ? null : this.recurrenceOf(rowId, dateId);
+
+    if (dateId === undefined || recurrence === null) return;
+    this.clearRowSelection();
+    this.commitRecurrence(rowId, dateId, cancelOccurrence(recurrence, occurrence));
+  }
+
+  /** The date property the shown calendar places rows by. */
+  private calendarDateId(): string | undefined {
+    const view = this.shownView();
+
+    return view === undefined ? undefined : resolveCalendarBy(view, this.model.getSchema());
+  }
+
+  /**
+   * An occurrence dropped or resized on the calendar: Google Calendar's
+   * "This event / All events". Closing the menu without a pick leaves both as they were.
+   */
+  private moveCalendarOccurrence(rowId: string, dateId: string, occurrence: string, value: string): void {
+    const recurrence = this.recurrenceOf(rowId, dateId);
+    const base = this.rowOrTemplate(rowId)?.properties[dateId];
+
+    if (recurrence === null || this.readOnly) return;
+    const own = recurrence.overrides?.[occurrence]
+      ?? occurrencesBetween(base, { ...recurrence, exdates: undefined, overrides: undefined }, occurrence.slice(0, 10), occurrence.slice(0, 10))
+        .find((each) => each.key === occurrence)?.value;
+    const anchor = this.viewRoot()?.querySelector<HTMLElement>(`[data-blok-database-calendar-event][data-event-id="${CSS.escape(`${rowId}@${occurrence}`)}"]`)
+      ?? this.viewRoot();
+
+    if (anchor === null || anchor === undefined) return;
+    openMenu(anchor, [
+      {
+        type: PopoverItemType.Default,
+        name: 'database-occurrence-this',
+        title: this.api.i18n.t('tools.database.occurrenceThis'),
+        closeOnActivate: true,
+        onActivate: () => this.commitRecurrence(rowId, dateId, moveOccurrence(recurrence, occurrence, value)),
+      },
+      {
+        type: PopoverItemType.Default,
+        name: 'database-occurrence-series',
+        title: this.api.i18n.t('tools.database.occurrenceSeries'),
+        closeOnActivate: true,
+        onActivate: () => {
+          const next = seriesValueFor(base, own, value);
+
+          if (next === null || this.readOnly) return;
+          this.commitTableCell(rowId, dateId, next);
+          this.rerenderView({ keepDrawer: true });
+        },
+      },
+    ], { width: menuWidthPx('db-date-format-menu', this.api.i18n.getLocale?.()) });
+  }
+
   /**
    * A bulk date picker's Remind (research/21 §6). A pick goes on every
    * selected row. The property default goes on the rows with no reminder of
@@ -10689,7 +10773,7 @@ export class DatabaseTool implements BlockTool {
         ? (): void => this.boardContainer?.querySelector<HTMLElement>(`[data-blok-database-timeline-table-row][data-row-id="${CSS.escape(rowId)}"] [data-blok-database-timeline-table-title]`)?.focus({ preventScroll: true })
         : undefined;
 
-      this.openCardMenu(anchor, rowEl, rowId, undefined, 'card', placement?.coverFlipOffset, event, refocus);
+      this.openCardMenu(anchor, rowEl, rowId, undefined, 'card', placement?.coverFlipOffset, event, refocus, rowEl.getAttribute('data-occurrence') ?? undefined);
       if (anchor !== rowEl) this.cardMenuPopover?.on(PopoverEvent.Closed, () => anchor.remove());
     });
     boardEl.addEventListener('click', (event) => {
@@ -10748,10 +10832,11 @@ export class DatabaseTool implements BlockTool {
    * Board and gallery carry Layout and Property visibility; a list row does not (research/12 §3).
    * A timeline bar has no Comment; its table panel row does (research/22 §11).
    */
-  private openCardMenu(anchor: HTMLElement, cardEl: HTMLElement, rowId: string, at?: OpenMenuOptions['at'], kind: 'card' | 'handle' = 'card', coverFlipOffset?: number, pointer?: Pick<MouseEvent, 'clientX' | 'clientY'>, refocus?: () => void): void {
+  private openCardMenu(anchor: HTMLElement, cardEl: HTMLElement, rowId: string, at?: OpenMenuOptions['at'], kind: 'card' | 'handle' = 'card', coverFlipOffset?: number, pointer?: Pick<MouseEvent, 'clientX' | 'clientY'>, refocus?: () => void, occurrence?: string): void {
     const type = this.shownView()?.type;
 
     this.openRowMenu(rowId, anchor, cardEl, {
+      ...(occurrence !== undefined ? { occurrence } : {}),
       viewSettings: type === 'board' || type === 'gallery',
       comment: !cardEl.hasAttribute('data-blok-database-timeline-bar'),
       kind,
@@ -10777,7 +10862,7 @@ export class DatabaseTool implements BlockTool {
    * `rowMenuItems` as the table's ⋮⋮ so they cannot drift. `card` keeps its
    * hover buttons while the menu is up.
    */
-  private openRowMenu(rowId: string, anchor: HTMLElement, card: HTMLElement, options: { viewSettings: boolean; comment?: boolean; at?: OpenMenuOptions['at']; kind?: 'card' | 'handle'; viewportMargin?: number; coverFlipOffset?: number; pointer?: Pick<MouseEvent, 'clientX' | 'clientY'>; refocus?: () => void }): void {
+  private openRowMenu(rowId: string, anchor: HTMLElement, card: HTMLElement, options: { occurrence?: string; viewSettings: boolean; comment?: boolean; at?: OpenMenuOptions['at']; kind?: 'card' | 'handle'; viewportMargin?: number; coverFlipOffset?: number; pointer?: Pick<MouseEvent, 'clientX' | 'clientY'>; refocus?: () => void }): void {
     // notion-motion.md Round 64 §3: Move to opens at a right-click's point, read now while the card is where it was clicked.
     const spot = options.pointer === undefined ? undefined : pointerFrom(card, options.pointer);
     const comment = options.comment === false ? undefined : this.commentLever().comment;
@@ -10803,6 +10888,7 @@ export class DatabaseTool implements BlockTool {
         duplicated.done = true;
       },
       onDelete: () => { if (writable()) this.deleteTableRows([rowId]); },
+      ...(options.occurrence !== undefined ? { onCancelOccurrence: () => { if (writable()) this.cancelCalendarOccurrence(rowId, options.occurrence ?? ''); } } : {}),
       ...(this.canMoveRow() ? { onMoveTo: (menu: DOMRect | undefined) => { if (writable()) this.openMoveTo(rowId, card, spot ?? menuFrom(menu, card)); } } : {}),
     };
 
