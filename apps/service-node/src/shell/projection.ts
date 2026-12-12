@@ -94,8 +94,11 @@ export async function saveProjection(pool: PgPool, id: string, json: string, hea
     let notices: RecordedNotice[] = [];
     if (decision === 'write') {
       const updated = await client.query<{ version: string }>(
-        `UPDATE pages SET content=CASE WHEN $5 THEN content ELSE $2::jsonb END, version=version+1, lineage=$3, sequence=$4
-         WHERE id=$1 RETURNING version::text`, [id, json, head.lineage, head.sequence, head.reset ?? false],
+        // Writing in a page is an edit of that page: the day's list and the
+        // page's "last edited" read this stamp. The room does not say who typed.
+        `UPDATE pages SET content=CASE WHEN $5 THEN content ELSE $2::jsonb END, version=version+1, lineage=$3, sequence=$4,
+           activity_edited_at=CASE WHEN $6 THEN now() ELSE activity_edited_at END
+         WHERE id=$1 RETURNING version::text`, [id, json, head.lineage, head.sequence, head.reset ?? false, !head.reset && !row.same],
       );
       version = updated.rows[0]!.version;
       if (hasComments && !row.same) notices = await recordCommentNotifications(client,row.workspaceId,id,row.previous,JSON.parse(json));
