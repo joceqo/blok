@@ -151,4 +151,80 @@ describe.skipIf(!url)('migration 34 — page metadata derives from the document'
 
     expect(metadata).toMatchObject({ id: 'rich', parentId: 'fresh', cover: 'c.png', title: 'Riche' });
   });
+
+  /**
+   * Migration 38: a line that says what a page is, for an agent choosing among hundreds.
+   *
+   * `excerpt` is derived here, from the first paragraphs, on every write of the document.
+   * `summary` is what an agent wrote on purpose (blok_update_page_summary): the document never
+   * touches it. Two keys, so the automatic line cannot overwrite the written one by construction.
+   */
+  const page = async (id: string, blocks: unknown[], metadata: Record<string, unknown> = {}) => {
+    await db.query(`INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES($1,'w1',$2,$3,'workspace')`,
+      [id, { id, ...metadata }, { title: id, blocks }]);
+  };
+  const paragraph = (text: unknown, type = 'paragraph') => ({ id: randomUUID(), type, data: { text } });
+
+  it('takes the excerpt from the first paragraphs, past headings and empty lines', async () => {
+    await page('extrait', [
+      paragraph('Titre de section', 'header'),
+      paragraph(''),
+      paragraph([{ text: 'Les ' }, { text: 'factures', marks: { bold: true } }, { text: ' partent le 5.' }]),
+      paragraph('<b>Relance</b>&nbsp;à  J+30.'),
+    ]);
+
+    expect((await metadataOf('extrait')).excerpt).toBe('Les factures partent le 5. Relance à J+30.');
+  });
+
+  it('cuts a long excerpt on a word, at most 160 characters with its ellipsis', async () => {
+    const long = 'Une phrase assez longue pour dépasser la limite. '.repeat(6);
+    await page('long', [paragraph(long)]);
+
+    const excerpt = String((await metadataOf('long')).excerpt);
+
+    expect(excerpt.length).toBeLessThanOrEqual(160);
+    expect(excerpt.endsWith('…')).toBe(true);
+    expect(long.startsWith(excerpt.slice(0, -1))).toBe(true);
+    expect(excerpt.at(-2)).not.toBe(' ');
+  });
+
+  it('follows the document, and drops the excerpt when no paragraph says anything', async () => {
+    await page('suivi', [paragraph('Premier jet.')]);
+    await db.query(`UPDATE pages SET content=jsonb_set(content,'{blocks}',$2) WHERE id=$1`,
+      ['suivi', JSON.stringify([paragraph('Version revue.')])]);
+    expect((await metadataOf('suivi')).excerpt).toBe('Version revue.');
+
+    await db.query(`UPDATE pages SET content=jsonb_set(content,'{blocks}','[]') WHERE id='suivi'`);
+    expect(await metadataOf('suivi')).not.toHaveProperty('excerpt');
+  });
+
+  it('never touches the summary an agent wrote', async () => {
+    await page('resume', [paragraph('Texte.')], { summary: 'Écrit par un agent' });
+    await db.query(`UPDATE pages SET content=jsonb_set(content,'{blocks}',$2) WHERE id=$1`,
+      ['resume', JSON.stringify([paragraph('Autre texte.')])]);
+
+    expect(await metadataOf('resume')).toMatchObject({ summary: 'Écrit par un agent', excerpt: 'Autre texte.' });
+  });
+
+  it('forgets both lines when the page is sealed: they would leak a private page', async () => {
+    await page('scelle', [paragraph('Mon diagnostic.')], { summary: 'Suivi médical' });
+    await db.query(`UPDATE pages SET content='{"sealed":{"v":1,"alg":"AES-256-GCM","iv":"a","ct":"b"}}' WHERE id='scelle'`);
+
+    const metadata = await metadataOf('scelle');
+
+    expect(metadata).not.toHaveProperty('excerpt');
+    expect(metadata).not.toHaveProperty('summary');
+  });
+
+  it('gives the pages written before migration 38 their excerpt', async () => {
+    await db.query('ALTER TABLE pages DISABLE TRIGGER derive_metadata_insert');
+    await page('avant', [paragraph('Déjà là.')]);
+    await db.query('ALTER TABLE pages ENABLE TRIGGER derive_metadata_insert');
+    expect(await metadataOf('avant')).not.toHaveProperty('excerpt');
+
+    await db.query('DELETE FROM schema_migrations WHERE version=38');
+    await db.query(await sql);
+
+    expect((await metadataOf('avant')).excerpt).toBe('Déjà là.');
+  });
 });

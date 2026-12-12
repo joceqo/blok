@@ -841,3 +841,77 @@ BEGIN
     INSERT INTO schema_migrations(version) VALUES(37);
   END IF;
 END $$;
+
+-- Migration 38 : une ligne qui dit ce qu'est une page, sans l'ouvrir.
+--
+-- Un agent qui cherche parmi des centaines de pages n'a que leurs titres ; il
+-- ouvre au hasard. Deux cles dans l'index :
+--   `summary` : ecrit expres par un agent (blok_update_page_summary). Le
+--               document n'y touche jamais.
+--   `excerpt` : derive ici, a chaque ecriture du document, des premiers
+--               paragraphes. Aucune IA.
+-- Deux cles plutot qu'une avec un drapeau : l'automatique ne peut pas ecraser
+-- l'ecrit, par construction. Une page scellee perd les deux : elles diraient
+-- en clair ce que l'enveloppe chiffre.
+CREATE OR REPLACE FUNCTION page_excerpt(content jsonb) RETURNS text
+  LANGUAGE sql IMMUTABLE AS $$
+  WITH said AS (
+    SELECT ord, btrim(regexp_replace(replace(replace(regexp_replace(
+      CASE jsonb_typeof(b->'data'->'text')
+        WHEN 'string' THEN b->'data'->>'text'
+        -- Le texte riche est une liste de segments ; ils forment une seule ligne.
+        WHEN 'array' THEN (SELECT string_agg(seg->>'text','' ORDER BY seat)
+          FROM jsonb_array_elements(b->'data'->'text') WITH ORDINALITY AS segs(seg,seat)
+          WHERE jsonb_typeof(seg)='object')
+      END, '<[^>]*>', ' ', 'g'), '&nbsp;', ' '), '&amp;', '&'), '\s+', ' ', 'g')) AS line
+    FROM jsonb_array_elements(CASE WHEN jsonb_typeof(content->'blocks')='array'
+      THEN content->'blocks' ELSE '[]' END) WITH ORDINALITY AS blocks(b,ord)
+    -- Ce qui se lit comme du texte suivi. Un titre de section nomme, il ne resume pas.
+    WHERE b->>'type' IN ('paragraph','list','quote','toggle')
+  ), opening AS (
+    SELECT string_agg(line,' ' ORDER BY ord) AS text
+    FROM (SELECT ord,line FROM said WHERE line <> '' ORDER BY ord LIMIT 3) firsts
+  )
+  SELECT CASE WHEN char_length(text) <= 160 THEN text
+    -- Coupe sur un mot : 159 caracteres au plus, puis l'ellipse.
+    ELSE rtrim(regexp_replace(left(text,159),'\s+\S*$','')) || '…' END
+  FROM opening WHERE text <> ''
+$$;
+CREATE OR REPLACE FUNCTION derive_page_metadata() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE drawn jsonb; opening text;
+BEGIN
+  IF jsonb_typeof(NEW.content) <> 'object' THEN RETURN NEW; END IF;
+  -- Un document sans titre ne vide pas l'index: il n'a rien a dire.
+  IF jsonb_typeof(NEW.content->'title') = 'string' THEN
+    NEW.metadata := jsonb_set(NEW.metadata,'{title}',NEW.content->'title');
+  END IF;
+  drawn := page_icon_string(NEW.content->'icon');
+  IF drawn IS NOT NULL THEN
+    NEW.metadata := jsonb_set(NEW.metadata,'{icon}',drawn);
+  ELSIF jsonb_typeof(NEW.content->'blocks') = 'array' THEN
+    -- Un emoji retire disparait de la cle: l'absence est l'information, et elle
+    -- ne vaut que pour un document complet (il a ses blocs). Le titre, lui,
+    -- n'est jamais efface ainsi: vider l'index ferait perdre le nom dans la
+    -- sidebar d'un document qui n'en porte simplement pas.
+    NEW.metadata := NEW.metadata - 'icon';
+  END IF;
+  IF NEW.content ? 'sealed' THEN
+    NEW.metadata := NEW.metadata - 'summary' - 'excerpt';
+  ELSIF jsonb_typeof(NEW.content->'blocks') = 'array' THEN
+    opening := page_excerpt(NEW.content);
+    NEW.metadata := CASE WHEN opening IS NULL THEN NEW.metadata - 'excerpt'
+      ELSE jsonb_set(NEW.metadata,'{excerpt}',to_jsonb(opening)) END;
+  END IF;
+  RETURN NEW;
+END $$;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=38) THEN
+    -- Rattrapage. UPDATE de metadata seule : ni la room, ni l'index lexical, ni
+    -- les embeddings ne s'en emeuvent (leurs triggers regardent le titre).
+    UPDATE pages SET metadata=jsonb_set(metadata,'{excerpt}',to_jsonb(page_excerpt(content)))
+      WHERE jsonb_typeof(content)='object' AND NOT content ? 'sealed'
+        AND page_excerpt(content) IS NOT NULL
+        AND metadata->>'excerpt' IS DISTINCT FROM page_excerpt(content);
+    INSERT INTO schema_migrations(version) VALUES(38);
+  END IF;
+END $$;
