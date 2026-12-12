@@ -4,7 +4,8 @@ import type { WebSocketLike } from '../../../src/components/modules/collaboratio
 import { YBlockSerializer } from '../../../src/components/modules/yjs/serializer';
 import { databaseRowTitle, titlePropertyIdOf } from '../../../src/shared/database-rows';
 import { createHeadlessPorts } from '../../../src/view/agent-runtime';
-import { buildMcpContracts } from '../../../src/view/mcp-contracts';
+import { buildMcpContracts, type McpContracts } from '../../../src/view/mcp-contracts';
+import type { DocumentStore } from '../../../src/components/modules/yjs/document-store';
 import { htmlToSegmentsNode } from '../../../src/view/rich-text-node';
 import type { AgentCommand } from '../../../types/agent';
 import type { DatabaseRowStore, RowValues, SyncRow } from './types';
@@ -79,6 +80,27 @@ export const openRowStore = async (target: RowStoreTarget): Promise<DatabaseRowS
     ticketSource: () => target.ticket(target.pageId),
     writeDenied: false,
   });
+
+  return rowStoreOver(room.store, target, contracts, async () => {
+    try {
+      await room.flushAppends();
+      const pending = room.outbox.pendingIds();
+
+      if (pending.length > 0) await room.outbox.waitFor(pending, 10_000);
+    } finally {
+      await room.close();
+    }
+  });
+};
+
+/** The row store over a document already loaded: a room's, or a test's. */
+export const rowStoreOver = (
+  store: DocumentStore,
+  target: Pick<RowStoreTarget, 'databaseId' | 'datePropertyId' | 'calendarId' | 'actor'>,
+  contracts: McpContracts,
+  closeRoom: () => Promise<void>,
+): DatabaseRowStore => {
+  const room = { store };
   const agent = createStoreAgentSession({
     store: room.store,
     tools: contracts.runtimes,
@@ -93,7 +115,7 @@ export const openRowStore = async (target: RowStoreTarget): Promise<DatabaseRowS
     if (!result.ok) throw new Error(result.error.message);
     const first = result.results[0];
 
-    return isRecord(first) && isRecord(first.result) ? first.result : {};
+    return isRecord(first) ? first : {};
   };
   const schemaIds = (): { titleId?: string } => {
     const database = room.store.toJSON().find(block => block.id === target.databaseId);
@@ -128,13 +150,9 @@ export const openRowStore = async (target: RowStoreTarget): Promise<DatabaseRowS
     setExternalId: async (rowId, externalId) => setIdentity(rowId, externalId),
     close: async () => {
       try {
-        await room.flushAppends();
-        const pending = room.outbox.pendingIds();
-
-        if (pending.length > 0) await room.outbox.waitFor(pending, 10_000);
+        await closeRoom();
       } finally {
         agent.close();
-        await room.close();
       }
     },
   };
