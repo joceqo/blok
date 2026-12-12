@@ -1,3 +1,4 @@
+import { embedQuestionFor, type createEmbeddings } from './embeddings.ts';
 import {readWorkspaceDatabases} from './workspace-databases.ts';
 import {citedSources, searchWorkspacePages} from './workspace-search.ts';
 import {lostAssets} from './lost-assets.ts';
@@ -55,7 +56,8 @@ const notGranted: Record<Exclude<Outcome,'approved'|'done'>, string> = {
 };
 const refusal = (outcome: Outcome): string => notGranted[outcome === 'approved' || outcome === 'done' ? 'failed' : outcome];
 
-export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages = unlockedPages, requests: PrivateRequests = privateRequests) {
+export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages = unlockedPages, requests: PrivateRequests = privateRequests,
+  embed?: ReturnType<typeof createEmbeddings>) {
   const isSealed = async (doc: string) =>
     Boolean((await pool.query("SELECT 1 FROM pages WHERE id=$1 AND jsonb_typeof(content)='object' AND content ? 'sealed'",[doc])).rowCount);
   async function authorize(principal: string, doc: string, write: boolean) {
@@ -191,8 +193,12 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
         const query = typeof args.query === 'string' ? args.query.trim() : '';
         if (!query || query.length > 1200) return denied('A search takes 1 to 1200 characters');
         await db.query("SET LOCAL statement_timeout = '5s'");
+        // The same hybrid search as the chat: the question's vector, when the workspace has an index.
+        // A provider that fails or is slow leaves the lexical answer.
+        const asking = embed ? embedQuestionFor(pool,embed,ws.id,account.user_id,query,AbortSignal.timeout(20_000))
+          .catch(() => undefined) : undefined;
         const found = await searchWorkspacePages(db,{workspaceId:ws.id,userId:account.user_id,role:ws.role,
-          question:query,palette:false,limit:10});
+          question:query,palette:false,limit:10,...(asking && {asking})});
         // Each hit with the line that says what its page is, so the agent opens the right one.
         const summaries = await pageSummaries(db,ws.id,found.sources.map(source => source.id));
         return text({sources:citedSources(found.sources).map(source => ({...source,...summaries.get(source.id)}))});
@@ -351,7 +357,7 @@ function isCalendarDay(value: unknown): value is string {
   return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
 }
 
-export function createHostedMcp(pool: PgPool, editors?: EditorSelections) {
+export function createHostedMcp(pool: PgPool, editors?: EditorSelections, embed?: ReturnType<typeof createEmbeddings>) {
   const app = new Hono();
   let runtime: Promise<Runtime> | undefined;
   app.use('*',bodyLimit({maxSize:8<<20,onError:c => c.json({error:'Request too large'},413)}));
@@ -372,7 +378,7 @@ export function createHostedMcp(pool: PgPool, editors?: EditorSelections) {
       // The editor command engine and protocol SDK share one runtime across stateless HTTP requests.
       const url = new URL('../../dist/shell/mcp-runtime.mjs',import.meta.url);
       runtime = (import(url.href) as Promise<HostedMcpModule>)
-        .then(mod => mod.hostedMcp({...mcpBackend(pool,new URL(origin).origin),
+        .then(mod => mod.hostedMcp({...mcpBackend(pool,new URL(origin).origin,unlockedPages,privateRequests,embed),
           selection:editors && (async (principal,owner,page) => {
             let found;
             try { found = await editors.read(owner,page); }

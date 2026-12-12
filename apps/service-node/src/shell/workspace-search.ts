@@ -122,7 +122,7 @@ export async function searchWorkspacePages(client: PoolClient, input: WorkspaceS
     if (queryVector?.workspace === input.workspaceId) {
       await client.query('SAVEPOINT semantic');
       try {
-        const hits = await semanticHits(client,input.workspaceId,ids,queryVector.vector,5);
+        const hits = await semanticHits(client,input.workspaceId,ids,queryVector.vector,5,queryVector.provider);
         // How much of what the asker can read each word touches. A word in a
         // third of their pages ranks them all alike, so the words may only
         // confirm a page the meaning already found — never carry one in.

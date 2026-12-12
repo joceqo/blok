@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { PgPool } from '../db/pool.ts';
 import { inTransaction } from './bootstrap.ts';
+import { CHUNK_TABLES } from './embedding-profiles.ts';
 import { documentAccess } from './room-tickets.ts';
 import { sessionDigest } from './session.ts';
 
@@ -56,8 +57,11 @@ export async function sealPageContent(pool: PgPool, id: string, sealed: unknown,
     // The workers would reindex later; the plain text must not wait for them.
     await db.query('DELETE FROM page_lexical_blocks WHERE page_id=$1', [id]);
     await db.query('DELETE FROM page_lexical_terms WHERE page_id=$1', [id]);
-    if ((await db.query("SELECT to_regclass('page_chunks') AS t")).rows[0]?.t) {
-      await db.query('DELETE FROM page_chunks WHERE page_id=$1', [id]);
+    // Every embedding table, whichever provider wrote it.
+    for (const table of CHUNK_TABLES) {
+      if ((await db.query('SELECT to_regclass($1) AS t', [table])).rows[0]?.t) {
+        await db.query(`DELETE FROM ${table} WHERE page_id=$1`, [id]);
+      }
     }
 
     return rowCount === 1;

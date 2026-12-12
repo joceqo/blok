@@ -1,4 +1,5 @@
 import type { PgPool } from '../db/pool.ts';
+import { PROFILES } from './embedding-profiles.ts';
 
 /**
  * L'index vectoriel des pages : une ligne par morceau de document.
@@ -11,14 +12,14 @@ import type { PgPool } from '../db/pool.ts';
  * périmé sans rien recalculer. `model` porte la génération d'embedding : changer de modèle ne
  * mélange pas des vecteurs incomparables, il suffit d'indexer sous un nouveau nom puis de basculer.
  */
-const TABLE = `CREATE TABLE IF NOT EXISTS page_chunks(
+const table = (name: string, dimensions: number) => `CREATE TABLE IF NOT EXISTS ${name}(
   id text PRIMARY KEY,
   page_id text NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
   workspace_id text NOT NULL REFERENCES workspaces(id),
   chunk_index int NOT NULL,
   text text NOT NULL,
   block_ids text[] NOT NULL DEFAULT '{}',
-  embedding vector(1536),
+  embedding vector(${dimensions}),
   model text NOT NULL,
   page_version bigint NOT NULL,
   -- Fingerprint of the exact text sent to the model, so an unchanged passage is never paid twice.
@@ -28,9 +29,9 @@ const TABLE = `CREATE TABLE IF NOT EXISTS page_chunks(
 )`;
 
 // Une page se réindexe d'un bloc : on supprime puis on réinsère ses morceaux.
-const BY_PAGE = 'CREATE INDEX IF NOT EXISTS page_chunks_page ON page_chunks(page_id, model)';
+const byPage = (name: string) => `CREATE INDEX IF NOT EXISTS ${name}_page ON ${name}(page_id, model)`;
 // La recherche filtre d'abord sur l'espace, puis classe par distance.
-const BY_WORKSPACE = 'CREATE INDEX IF NOT EXISTS page_chunks_workspace ON page_chunks(workspace_id, model)';
+const byWorkspace = (name: string) => `CREATE INDEX IF NOT EXISTS ${name}_workspace ON ${name}(workspace_id, model)`;
 
 /**
  * Prépare l'index vectoriel si l'extension est disponible.
@@ -39,18 +40,39 @@ const BY_WORKSPACE = 'CREATE INDEX IF NOT EXISTS page_chunks_workspace ON page_c
  *   retient que le profil courant. La file s'en souvient pour les rattraper une à une.
  * @returns `true` quand la recherche par le sens peut servir, `false` quand l'instance s'en passe.
  */
-export async function ensureVectorIndex(pool: Pick<PgPool, 'query'>, projection: string): Promise<boolean> {
+export async function ensureVectorIndex(pool: Pick<PgPool, 'query'>, projection: string = PROFILES.openai.projection,
+  localProjection: string = PROFILES.local.projection): Promise<boolean> {
   try {
     await pool.query('CREATE EXTENSION IF NOT EXISTS vector');
   } catch {
     // Pas de pgvector : l'instance reste en recherche lexicale, sans incident.
     return false;
   }
-  await pool.query(TABLE);
-  // Existing installations get the fingerprint column; their rows simply refill on next read.
-  await pool.query('ALTER TABLE page_chunks ADD COLUMN IF NOT EXISTS digest text');
-  await pool.query(BY_PAGE);
-  await pool.query(BY_WORKSPACE);
+  // pgvector fige la dimension dans la colonne : une table par dimension. OpenAI garde la sienne,
+  // le modèle qui tourne sur le Mac écrit en 1024.
+  for (const { table: name, dimensions } of Object.values(PROFILES)) {
+    await pool.query(table(name, dimensions));
+    // Existing installations get the fingerprint column; their rows simply refill on next read.
+    await pool.query(`ALTER TABLE ${name} ADD COLUMN IF NOT EXISTS digest text`);
+    await pool.query(byPage(name));
+    await pool.query(byWorkspace(name));
+  }
+  // Le fournisseur choisi par l'espace. Sans ligne, l'ancien interrupteur de la clé OpenAI décide.
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS workspace_embeddings(
+      workspace_id text PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+      provider text NOT NULL CHECK (provider IN ('off','openai','local')),
+      changed_at timestamptz NOT NULL DEFAULT now()
+    );
+    -- Les espaces dont l'index peut tourner : OpenAI demande la clé partagée, le Mac rien.
+    CREATE OR REPLACE VIEW embedding_providers AS
+      SELECT w.id AS workspace_id, c.provider, k.encrypted_key FROM workspaces w
+      LEFT JOIN workspace_embeddings e ON e.workspace_id=w.id
+      LEFT JOIN ai_credentials k ON k.owner_id=w.id AND k.scope='workspace'
+      CROSS JOIN LATERAL (SELECT coalesce(e.provider,
+        CASE WHEN k.embeddings_enabled THEN 'openai' ELSE 'off' END) AS provider) c
+      WHERE c.provider='local' OR (c.provider='openai' AND k.encrypted_key IS NOT NULL);
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS page_embedding_jobs (
@@ -69,6 +91,7 @@ export async function ensureVectorIndex(pool: Pick<PgPool, 'query'>, projection:
     BEGIN
       IF NEW.deleted OR NEW.trashed THEN
         DELETE FROM page_chunks WHERE page_id=NEW.id;
+        DELETE FROM page_chunks_1024 WHERE page_id=NEW.id;
         DELETE FROM page_embedding_jobs WHERE page_id=NEW.id;
         RETURN NULL;
       END IF;
@@ -119,10 +142,13 @@ export async function ensureVectorIndex(pool: Pick<PgPool, 'query'>, projection:
   `);
   // Pages read under an older recipe. Marked due, not rebuilt here: the worker takes them one at
   // a time, so a recipe change costs a slow catch-up rather than a stall.
+  // Each workspace against its own provider's recipe.
   await pool.query(
-    `UPDATE page_embedding_jobs SET due_at=now(), lease=NULL, attempts=0
-     WHERE due_at IS NULL AND model IS DISTINCT FROM $1`,
-    [projection],
+    `UPDATE page_embedding_jobs j SET due_at=now(), lease=NULL, attempts=0
+     FROM pages p LEFT JOIN embedding_providers a ON a.workspace_id=p.workspace_id
+     WHERE j.page_id=p.id AND j.due_at IS NULL
+       AND j.model IS DISTINCT FROM CASE WHEN a.provider='local' THEN $2 ELSE $1 END`,
+    [projection, localProjection],
   );
   return true;
 }

@@ -9,6 +9,7 @@ import { createShellApp } from './app.ts';
 import { createEmbeddings, PROJECTION, startEmbeddingWorker } from './embeddings.ts';
 import { startLexicalWorker } from './lexical-index.ts';
 import { ensureVectorIndex } from './vector-index.ts';
+import { localEngineFromEnvironment } from './local-embeddings.ts';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL required');
@@ -25,15 +26,17 @@ if (deviceCredential(process.env.BLOK_DEVICE_SESSION_SECRET)) {
   await inTransaction(pool, ensureDeviceAccount);
 }
 const master = await loadAiKey(pool, process.env.DATA_DIRECTORY ?? './data', process.env.AI_ENCRYPTION_KEY);
-const embed = await ensureVectorIndex(pool, PROJECTION) ? createEmbeddings(master,fetch,pool) : undefined;
+// The model on this Mac, when the desktop app ships one. Started on demand, stopped once idle.
+const local = localEngineFromEnvironment();
+const embed = await ensureVectorIndex(pool, PROJECTION) ? createEmbeddings(master,fetch,pool,local) : undefined;
 const stopLexical = startLexicalWorker(pool);
 const stopEmbeddings = embed && startEmbeddingWorker(pool,embed);
-const app = createShellApp(pool, process.env.INTERNAL_SECRET ?? '', origins, undefined, undefined, embed);
+const app = createShellApp(pool, process.env.INTERNAL_SECRET ?? '', origins, undefined, undefined, embed, local);
 const stopPurgeRetries = startPurgeRetries(pool, roomPurger(process.env.INTERNAL_SECRET!));
 const server = serve({ fetch: app.fetch, port, hostname: process.env.BLOK_LISTEN_HOST }, () => console.info(`Shell backend listening on port ${port}`));
 
 function shutdown() {
-  server.close(() => { void Promise.all([stopLexical(),stopPurgeRetries(),stopEmbeddings?.()]).then(() => pool.end()); });
+  server.close(() => { void Promise.all([stopLexical(),stopPurgeRetries(),stopEmbeddings?.(),local?.stop()]).then(() => pool.end()); });
 }
 process.once('SIGTERM', shutdown);
 process.once('SIGINT', shutdown);

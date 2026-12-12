@@ -38,6 +38,7 @@ import { createPageSharing } from './page-sharing.ts';
 import { createAccessRecheck, recheckLiveSessions } from './recheck-access.ts';
 import { type ProjectionHead, readProjectionHeaders, saveProjection } from './projection.ts';
 import type { createEmbeddings } from './embeddings.ts';
+import type { LocalEngine } from './local-embeddings.ts';
 import { createWorkspaceAssets } from './workspace-assets.ts';
 import { createWorkspaceSearch } from './workspace-search.ts';
 import { createShellTeamspaces } from './teamspaces.ts';
@@ -47,7 +48,7 @@ import { observeMiddleware, requestIdOf } from '../middleware/observe.ts';
 
 const digest = (input: string) => createHash('sha256').update(input).digest();
 
-export function createShellApp(pool: PgPool, secret: string, allowedOrigins: ReadonlySet<string>, recheckAccess = createAccessRecheck(secret), inviteMail = createInviteMail(pool), embed?: ReturnType<typeof createEmbeddings>) {
+export function createShellApp(pool: PgPool, secret: string, allowedOrigins: ReadonlySet<string>, recheckAccess = createAccessRecheck(secret), inviteMail = createInviteMail(pool), embed?: ReturnType<typeof createEmbeddings>, local?: LocalEngine) {
   if (secret.length < 32) throw new Error('INTERNAL_SECRET must have at least 32 characters');
   const expected = digest('Bearer ' + secret);
   const nodeRoomPage = process.env.BLOK_NODE_ROOM_PAGE;
@@ -123,8 +124,8 @@ export function createShellApp(pool: PgPool, secret: string, allowedOrigins: Rea
   const device = deviceCredential(process.env.BLOK_DEVICE_SESSION_SECRET);
   const editors = device ? new EditorSelections() : undefined;
   if (editors) app.route('/api/workspaces/:slug/editor-selection',editorSelectionRoutes(pool,editors));
-  app.route('/mcp',createHostedMcp(pool,editors));
-  app.route('/api/workspaces/:slug/ai',createHostedAi(pool,fetch,undefined,Boolean(embed)));
+  app.route('/mcp',createHostedMcp(pool,editors,embed));
+  app.route('/api/workspaces/:slug/ai',createHostedAi(pool,fetch,undefined,Boolean(embed),local));
   app.route('/',createShellAssets(pool,secret));
   if (device) app.post('/api/setup/claim', c => c.json({error:'Cet appareil dispose déjà de son compte local.'}, 409));
   app.route('/',instanceAdmin(pool,secret,() => recheckLiveSessions(secret)));

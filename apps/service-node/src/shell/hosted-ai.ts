@@ -11,6 +11,9 @@ import { sessionDigest } from './session.ts';
 import { readWorkspaceScope, WorkspaceError } from './workspace-scope.ts';
 
 import { recordAiUsage } from './ai-usage.ts';
+import { embeddingProgress, setEmbeddingProvider } from './embeddings.ts';
+import type { EmbeddingChoice } from './embedding-profiles.ts';
+import type { LocalEngine } from './local-embeddings.ts';
 
 type Scope = Awaited<ReturnType<typeof readWorkspaceScope>>;
 interface Credential { scope: string; owner_id: string; model: string; encrypted_key: Buffer | null; embeddings_enabled: boolean }
@@ -62,7 +65,9 @@ export async function provider(fetcher: typeof fetch, key: string, path: 'models
 }
 
 export function createHostedAi(pool: PgPool, fetcher: typeof fetch = fetch, keySource = (db: Pick<PgPool,'query'>) =>
-  loadAiKey(db, process.env.DATA_DIRECTORY || '/data', process.env.AI_ENCRYPTION_KEY), embeddingsAvailable = false) {
+  loadAiKey(db, process.env.DATA_DIRECTORY || '/data', process.env.AI_ENCRYPTION_KEY), embeddingsAvailable = false,
+  local?: Pick<LocalEngine, 'status'>) {
+  const localStatus = () => local?.status() ?? { engine: false, model: false };
   const app = new Hono();
   const active = new Map<string, number>();
   let cachedKey: Promise<Buffer> | undefined;
@@ -100,6 +105,13 @@ export function createHostedAi(pool: PgPool, fetcher: typeof fetch = fetch, keyS
       effective:{source:s.effective?.scope ?? 'none',model:s.effective?.model ?? ''}, canManageWorkspace:s.user.role === 'admin',
       ...(embeddingsAvailable && {embeddingsEnabled:s.workspace?.embeddings_enabled ?? false}) });
   });
+  // The search by meaning: who reads the pages, whether this Mac can, and how far the index got.
+  app.get('/embeddings',async c => {
+    if (!embeddingsAvailable) throw new AiError(409,'Extension vectorielle indisponible');
+    const index = await scoped(c,false,(db,user) => embeddingProgress(db,user.workspace_id));
+    c.header('Cache-Control','private, no-store');
+    return c.json({provider:index.provider,local:localStatus(),index:{pages:index.pages,done:index.done}});
+  });
   app.get('/usage',async c => {
     const end = c.req.query('end') ?? '';
     const days = c.req.query('days');
@@ -128,12 +140,23 @@ export function createHostedAi(pool: PgPool, fetcher: typeof fetch = fetch, keyS
   const limit = (maxSize: number) => bodyLimit({maxSize,onError:c => c.json({error:'Requête trop longue'},413)});
   app.put('/embeddings',limit(1024),async c => {
     const input = await c.req.json().catch(() => null);
-    if (typeof input?.enabled !== 'boolean') throw new AiError(400,'Activation invalide');
+    // `enabled` is the older switch, which only knew OpenAI.
+    const choice: EmbeddingChoice | undefined = typeof input?.enabled === 'boolean' ? (input.enabled ? 'openai' : 'off')
+      : ['off','openai','local'].includes(input?.provider) ? input.provider : undefined;
+    if (!choice) throw new AiError(400,'Activation invalide');
     await scoped(c,true,async (db,user) => {
       const owner = scopeOwner('workspace',user);
       if (!embeddingsAvailable) throw new AiError(409,'Extension vectorielle indisponible');
-      const updated = await db.query("UPDATE ai_credentials SET embeddings_enabled=$2 WHERE scope='workspace' AND owner_id=$1 AND encrypted_key IS NOT NULL",[owner,input.enabled]);
-      if (!updated.rowCount) throw new AiError(409,'Ajoutez une clé OpenAI partagée');
+      if (choice === 'openai') {
+        const key = await db.query("SELECT 1 FROM ai_credentials WHERE scope='workspace' AND owner_id=$1 AND encrypted_key IS NOT NULL",[owner]);
+        if (!key.rowCount) throw new AiError(409,'Ajoutez une clé OpenAI partagée');
+      }
+      if (choice === 'local') {
+        const ready = localStatus();
+        if (!ready.engine) throw new AiError(409,'Le moteur local n’est pas disponible sur ce serveur');
+        if (!ready.model) throw new AiError(409,'Installez d’abord le modèle local');
+      }
+      await setEmbeddingProvider(db,owner,choice);
     });
     return c.json({ok:true});
   });
