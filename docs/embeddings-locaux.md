@@ -58,6 +58,22 @@ Le serveur hébergé possède une file PostgreSQL `page_embedding_jobs`, avec un
 - Une page privée scellée n’est jamais envoyée ni gardée, quel que soit le fournisseur.
 - `blok_search` (MCP) fait la même recherche hybride que le chat. La palette reste lexicale : elle interroge à chaque frappe.
 
+### Mesure sur un vrai espace — 12 décembre 2026
+
+Copie de l'espace de travail de Joce restaurée dans un aperçu : 253 pages, 2 220 passages. Le jeu de 40 questions est dans `~/assistant/rag-eval` : 12 exactes, 14 paraphrases et 14 floues, posées comme Joce les pose. Le rappel compte une question comme trouvée quand une page attendue sort au rang 1, dans les 3 premiers ou dans les 10 premiers de `blok_search`.
+
+| Rappel @1 / @3 / @10 | Lexical | Hybride, 5 résultats | Hybride, 10 résultats |
+| --- | --- | --- | --- |
+| Toutes | 63 / 83 / 90 % | 70 / 80 / 83 % | **75 / 85 / 98 %** |
+| Exactes | 92 / 100 / 100 % | 92 / 100 / 100 % | 92 / 100 / 100 % |
+| Paraphrases | 43 / 64 / 79 % | 43 / 57 / 64 % | 50 / 64 / 100 % |
+| Floues | 57 / 86 / 93 % | 79 / 86 / 86 % | 86 / 93 / 93 % |
+
+- Indexer les 253 pages prend 134 s, chargement compris. `llama-server` atteint 924 Mo, le service 112 Mo. Une question prend ensuite environ 55 ms en médiane via MCP.
+- La fusion coupait à 5 résultats, même quand `blok_search` en demandait 10. Elle garde désormais la limite demandée : 10 pour `blok_search`, toujours 5 pour le chat.
+- Le seuil de 0,45 ne filtre rien sur ces pages. Toutes les similarités vont de 0,57 à 0,85. Les faux voisins sont des pages presque vides (« Espace de démonstration », « Nouvelle page »), qui ressemblent à toutes les questions. Sans le lexical, le modèle ne place que 36 % des paraphrases dans les 3 premiers.
+- **Piège de mesure.** Le serveur calcule au plus 30 embeddings de question par minute et par compte. Au-delà, la recherche retombe sur le lexical seul, sans erreur. Un banc qui enchaîne 40 questions mesure donc le lexical sur les dernières. Espacer les questions d'au moins 2,1 s (`mesure.ts --pause-ms 2100`), puis vérifier dans `runtime.log` qu'il y a un événement `embedding.query` par question.
+
 ### Comparaison sur 30 documents
 
 Dans **Réglages → Assistant IA → Configuration → Essai de recherche locale**, ouvrir **Comparer les index sur 30 documents**. Le banc dédié aux embeddings accepte les Mac Apple Silicon à partir de **16 Gio de mémoire physique**. Ce palier est un choix conservateur pour laisser de la place à Blok, PostgreSQL et aux autres applications. La mesure porte sur un M4 Pro de 24 Gio.

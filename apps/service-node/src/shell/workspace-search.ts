@@ -122,7 +122,7 @@ export async function searchWorkspacePages(client: PoolClient, input: WorkspaceS
     if (queryVector?.workspace === input.workspaceId) {
       await client.query('SAVEPOINT semantic');
       try {
-        const hits = await semanticHits(client,input.workspaceId,ids,queryVector.vector,5,queryVector.provider);
+        const hits = await semanticHits(client,input.workspaceId,ids,queryVector.vector,input.limit ?? 5,queryVector.provider);
         // How much of what the asker can read each word touches. A word in a
         // third of their pages ranks them all alike, so the words may only
         // confirm a page the meaning already found — never carry one in.
@@ -134,7 +134,7 @@ export async function searchWorkspacePages(client: PoolClient, input: WorkspaceS
           [ids, JSON.stringify(groups), input.palette]);
         const carries = carriesTheQuestion(reach.rows.map(row => row.pages), ids.length);
         const witnessed = carries ? sources : sources.filter(source => hits.some(hit => hit.id === source.id));
-        sources = mergeHits(witnessed,hits,5);
+        sources = mergeHits(witnessed,hits,input.limit ?? 5);
         input.log?.({event:'search.hybrid',lexical:result.rowCount,semantic:hits.length,returned:sources.length,...(carries ? {} : {wordsTooWide:true})});
       } catch {
         await client.query('ROLLBACK TO SAVEPOINT semantic');

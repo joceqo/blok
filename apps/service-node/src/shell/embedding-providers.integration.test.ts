@@ -179,3 +179,22 @@ it.skipIf(!url)('blok_search over MCP finds the paraphrase too, as the chat does
 
   expect(JSON.parse(result.content[0]!.text).sources.map((hit: { id: string }) => hit.id)).toContain('depart');
 });
+
+it.skipIf(!url)('blok_search keeps the ten hybrid hits it asks for, the chat its five', async () => {
+  // Twelve pages both paths find: the words match each one and the model points them all one way.
+  for (let i = 0; i < 12; i++)
+    await db.query("INSERT INTO pages(id,workspace_id,metadata,visibility,content) VALUES($1,'w',$2,'workspace',$3)",
+      ['badge-' + i, { title: 'Badge ' + i }, doc('b' + i, 'Rendre le badge numéro ' + i + ' au guichet.')]);
+  while (await indexLexicalPage(db)) { /* drain */ }
+  await run();
+  sentToLocal.length = 0;
+
+  const result = await mcpBackend(db, 'http://127.0.0.1:1', undefined, undefined, embed)
+    .call('mcp:' + hashSecret('robot'), 'blok_search', { workspace: 'demo', query: 'badge' });
+  const chat = await call('search', 'reader', 'POST', { query: 'badge' });
+
+  // Both answers went through the model, so both are hybrid.
+  expect(sentToLocal).toEqual([LOCAL_QUERY_PREFIX + 'badge', LOCAL_QUERY_PREFIX + 'badge']);
+  expect(JSON.parse(result.content[0]?.text ?? '{}').sources).toHaveLength(10);
+  expect((await chat.json()).sources).toHaveLength(5);
+});
