@@ -109,6 +109,9 @@ export function planIndexSave(current: IndexPage[], role: Role, incoming: Incomi
     }
     if (!prior || writable(meta.id)) {
       const metadata: Page = { ...meta, position: position++ };
+      // The server owns these (migration 38): saveIndex keeps the stored ones.
+      delete metadata.summary;
+      delete metadata.excerpt;
       if (effectiveParent) metadata.parentId = effectiveParent;
       let visibility = metadata.parentId ? 'inherit' : 'workspace';
       if (Object.hasOwn(metadata, 'initialVisibility')) {

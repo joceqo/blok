@@ -191,6 +191,75 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
     expect((await callTool('blok_search',{workspace:'demo',query:'   '})).isError).toBe(true);
   });
 
+  // An agent picking among hundreds of pages by title alone opens them at random. Each page says
+  // what it is in one line: the agent's own words when one wrote them, its opening otherwise.
+  describe('one-line page summaries', () => {
+    const withText = async (title: string, text: string) => {
+      const created = await payload('blok_create_page', {workspace:'demo', title});
+      await pool.query(`UPDATE pages SET content=jsonb_set(content,'{blocks}',$2::jsonb) WHERE id=$1`,
+        [created.id, JSON.stringify([{id:'p', type:'paragraph', data:{text}}])]);
+      return created.id as string;
+    };
+    const listedRow = async (id: string) =>
+      (await payload('blok_list_pages', {workspace:'demo'})).pages.find((page: {id: string}) => page.id === id);
+
+    it('lists the opening of a page as its summary until an agent writes one', async () => {
+      const id = await withText('Facturation', 'Les factures partent le 5 du mois.');
+
+      const row = await listedRow(id);
+
+      expect(row).toMatchObject({summary:'Les factures partent le 5 du mois.', summaryBy:'auto'});
+      expect(row).not.toHaveProperty('excerpt');
+    });
+
+    it('keeps the summary an agent wrote through later edits, and goes back to the opening when cleared', async () => {
+      expect((await rpc('tools/list', {})).tools.map((tool: {name: string}) => tool.name)).toContain('blok_update_page_summary');
+      const id = await withText('Facturation', 'Les factures partent le 5 du mois.');
+
+      const written = await payload('blok_update_page_summary',
+        {workspace:'demo', page:id, summary:'  Procédure de\n relance   des impayés  '});
+      expect(written).toMatchObject({id, summary:'Procédure de relance des impayés', summaryBy:'agent'});
+      await pool.query(`UPDATE pages SET content=jsonb_set(content,'{blocks}',$2::jsonb) WHERE id=$1`,
+        [id, JSON.stringify([{id:'p', type:'paragraph', data:{text:'Tout autre chose.'}}])]);
+      expect(await listedRow(id)).toMatchObject({summary:'Procédure de relance des impayés', summaryBy:'agent'});
+
+      expect(await payload('blok_update_page_summary', {workspace:'demo', page:id, summary:''}))
+        .toMatchObject({summary:'Tout autre chose.', summaryBy:'auto'});
+      expect(await listedRow(id)).toMatchObject({summary:'Tout autre chose.', summaryBy:'auto'});
+    });
+
+    it('refuses a summary longer than one line of 160 characters', async () => {
+      const id = await withText('Long', 'Texte.');
+
+      expect((await callTool('blok_update_page_summary', {workspace:'demo', page:id, summary:'x'.repeat(161)})).isError).toBe(true);
+      expect(await listedRow(id)).toMatchObject({summaryBy:'auto'});
+    });
+
+    it('refuses a page it may only read, and a sealed page whose summary would leak it', async () => {
+      await pool.query(`INSERT INTO pages(id,workspace_id,metadata,content,visibility)
+        VALUES ('lecture','w','{"id":"lecture","title":"Lecture"}','{"title":"Lecture","blocks":[]}','private'),
+               ('scellee','w','{"id":"scellee","title":"Page privée","sealed":true}',
+                '{"sealed":{"v":1,"alg":"AES-256-GCM","iv":"a","ct":"b"}}','workspace')`);
+      await pool.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES('lecture','author','view','author')");
+
+      for (const page of ['lecture', 'scellee', 'absente']) {
+        expect((await callTool('blok_update_page_summary', {workspace:'demo', page, summary:'Santé'})).isError).toBe(true);
+      }
+      const {rows} = await pool.query("SELECT metadata FROM pages WHERE id IN ('lecture','scellee')");
+      for (const {metadata} of rows) expect(metadata).not.toHaveProperty('summary');
+    });
+
+    it('finds a page by the words of its summary, and shows each hit with its summary', async () => {
+      const id = await withText('Fournisseurs', 'Liste tenue à jour chaque trimestre.');
+      await payload('blok_update_page_summary', {workspace:'demo', page:id, summary:'Tarifs négociés avec les imprimeurs'});
+
+      const found = await payload('blok_search', {workspace:'demo', query:'tarifs imprimeurs'});
+
+      expect(found.sources.map((source: {id: string}) => source.id)).toEqual([id]);
+      expect(found.sources[0]).toMatchObject({summary:'Tarifs négociés avec les imprimeurs', summaryBy:'agent'});
+    });
+  });
+
   it('lists the media a page can no longer show, with what surrounded them and the link to the page',async()=>{
     const created=await payload('blok_create_page',{workspace:'demo',title:'workvivo'});
     await pool.query(`UPDATE pages SET content=jsonb_set(content,'{blocks}',$2::jsonb) WHERE id=$1`,

@@ -74,7 +74,8 @@ export async function searchWorkspacePages(client: PoolClient, input: WorkspaceS
       WITH ${wordGroups('$3','$4')}, terms AS (
         SELECT string_agg(expanded::text,' | ')::tsquery AS q FROM word_groups
       ), readable AS MATERIALIZED (
-        SELECT p.id,coalesce(p.metadata->>'title','') AS title,coalesce(s.recipe=$6,false) AS ready
+        SELECT p.id,coalesce(p.metadata->>'title','') AS title,coalesce(s.recipe=$6,false) AS ready,
+          coalesce(p.metadata->>'summary','') AS summary
         FROM pages p LEFT JOIN page_lexical_state s ON s.page_id=p.id
         WHERE p.workspace_id=$1 AND p.id=ANY($2::text[]) AND NOT p.trashed AND NOT p.deleted
       ), links AS (
@@ -98,6 +99,11 @@ export async function searchWorkspacePages(client: PoolClient, input: WorkspaceS
         FROM links l JOIN readable t ON t.id=l.target CROSS JOIN terms
         CROSS JOIN LATERAL (SELECT ${lexicalWords('l.title','t.title')} AS words OFFSET 0) w
         WHERE t.title<>'' AND w.words @@ q
+        UNION ALL
+        -- The line an agent wrote about the page (migration 38). Few and short: read live, no index.
+        SELECT r.id,r.title,NULL,r.summary,w.words,q,NULL FROM readable r CROSS JOIN terms
+        CROSS JOIN LATERAL (SELECT ${lexicalWords('r.title','r.summary')} AS words OFFSET 0) w
+        WHERE r.summary<>'' AND w.words @@ q
       ), hits AS (
         SELECT DISTINCT ON (id) id,title,block_id,body,q,dependency,covered,exact,ts_rank(words,q) AS rank
           FROM matches m ${coverage}

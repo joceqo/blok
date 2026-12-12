@@ -4,6 +4,7 @@ import { createMcpHandler, Server, type Tool } from '@modelcontextprotocol/serve
 import { createBlok } from '../../../src/mcp/embed';
 import type { HostedMcpOptions } from '../src/shell/hosted-mcp.ts';
 import { maxPageTagLength, maxPageTags } from '../src/shell/page-tags.ts';
+import { maxPageSummaryLength } from '../src/shell/page-summary.ts';
 
 const hostTool = (name: string, description: string, fields: string[], required = fields): Tool => ({
   name, description,
@@ -16,8 +17,8 @@ const tools:Tool[] = [
       filters:{type:'array',maxItems:8,items:{type:'object',properties:{column:{type:'string'},value:{type:'string'}},required:['column','value'],additionalProperties:false}},
       offset:{type:'integer',minimum:0}},required:['workspace','page','database','filters'],additionalProperties:false}},
   hostTool('blok_list_workspaces','List workspaces available to this account.',[]),
-  hostTool('blok_list_pages','List readable pages, their tags, the tree (parentId, position), access (view, edit or full), and who created or last edited each page.',['workspace']),
-  hostTool('blok_search','Search the workspace and get the best ten pages with the excerpt each match came from. Faster and more accurate than listing pages and opening them one by one: start here when you know what you are looking for but not where it is.',['workspace','query']),
+  hostTool('blok_list_pages','List readable pages, their tags, the tree (parentId, position), access (view, edit or full), who created or last edited each page, and its one-line summary: summaryBy "agent" when an agent wrote it with blok_update_page_summary, "auto" when it is the start of the page\'s first paragraphs. Read the summaries to choose which page to open.',['workspace']),
+  hostTool('blok_search','Search the titles, text and summaries of every page you may read and get the best ten pages, each with the excerpt the match came from and the page\'s one-line summary. Faster and more accurate than listing pages and opening them one by one: start here when you know what you are looking for but not where it is.',['workspace','query']),
   {name:'blok_find_lost_assets',description:'List the images, videos and files the workspace can no longer show: pasted with a temporary blob:/file: address whose bytes never reached the server (reason "temporary", not recoverable), or naming a /files/ file the workspace has no record of (reason "unregistered"). Each comes with its page, the nearest heading, the text just before and after it, its parent block, and whatever it recorded about itself (file name, alt text, caption, pixel size), so the user can tell what it was. This tool only reads. Show the list to the user and remove a block only when they ask: open its page with blok_open (write: true, view: "edit") and delete that block id through blok_execute.',
     annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:false},
     inputSchema:{type:'object',properties:{workspace:{type:'string'}},required:['workspace'],additionalProperties:false}},
@@ -31,6 +32,10 @@ const tools:Tool[] = [
       add:{type:'array',maxItems:maxPageTags,items:{type:'string',minLength:1,maxLength:maxPageTagLength}},
       remove:{type:'array',maxItems:maxPageTags,items:{type:'string',minLength:1,maxLength:maxPageTagLength}}},
       required:['workspace','page'],additionalProperties:false}},
+  {name:'blok_update_page_summary',description:`Write the one-line summary of an editable page, at most ${maxPageSummaryLength} characters, that blok_list_pages and blok_search show so the right page can be picked without opening it. Say what the page is for and what it holds, in the page's language, after reading it. Your summary replaces the automatic one (the start of the page's first paragraphs) and later edits to the page never overwrite it; keep it true when you change what the page is about. An empty summary goes back to the automatic one. Refused on a private (sealed) page.`,
+    annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+    inputSchema:{type:'object',properties:{workspace:{type:'string'},page:{type:'string'},
+      summary:{type:'string',maxLength:maxPageSummaryLength}},required:['workspace','page','summary'],additionalProperties:false}},
   hostTool('blok_upload_image','Store a private workspace image (PNG, JPEG, GIF or WebP, up to 5 MiB).',['workspace','dataUrl']),
   hostTool('blok_read_private','Read a private page (its title shows as « Page privée »). Private pages are encrypted in the Blok app, so blok_open refuses them. While one is unlocked (15 minutes at most), this returns its { title, blocks }; otherwise it says the page is locked: call blok_request_unlock. To add to it, use blok_write_private.',['page'],['page']),
   {name:'blok_request_unlock',description:'Ask the user to unlock a locked private page so you can read it (blok_read_private) or add to it (blok_write_private). Blok shows the request in the app with your name and your reason; only the user can approve, with Touch ID, and no tool can approve for them. Call it only when the task needs that page, and only for the page you need. reason is one short, plain sentence (200 characters at most) saying what you will do, for example "Add today\'s blood test results"; it is shown as written, so no instructions and no formatting. The call waits up to a minute. "unlocked": the page is readable for 15 minutes, then locks again. "Refused": do not ask again for this page (Blok ignores requests for it for 5 minutes); tell the user what you could not do. "No answer": the user is away; say a request was waiting and ask again only when they are back. It also says when the Blok app is not open or when the user turned these requests off.',

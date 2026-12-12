@@ -33,14 +33,17 @@ async function saveIndex(pool: PgPool, key: string, slug: string, body: unknown)
       WHERE p.workspace_id=$1 AND p.id=s.id AND NOT p.deleted
         AND p.metadata->'position' IS DISTINCT FROM to_jsonb(s.position)`, [workspace.id, JSON.stringify(fixed)]);
     // A sealed page keeps its neutral title: the index must not leak the real one.
+    // The one-line summary and excerpt are the server's (migration 38): planIndexSave drops what
+    // the client sent, and the stored ones stay. A sealed page has neither.
     await client.query(`UPDATE pages p SET metadata=CASE WHEN jsonb_typeof(p.content)='object' AND p.content ? 'sealed'
         THEN (s.metadata - 'icon') || jsonb_build_object('title','${SEALED_TITLE}','sealed',true)
-        ELSE s.metadata END, trashed=s.trashed,
-      activity_edited_at=CASE WHEN p.metadata-'position' IS DISTINCT FROM s.metadata-'position' THEN now() ELSE p.activity_edited_at END,
-      activity_edited_by=CASE WHEN p.metadata-'position' IS DISTINCT FROM s.metadata-'position' THEN $3 ELSE p.activity_edited_by END
+        ELSE s.metadata || jsonb_strip_nulls(jsonb_build_object('summary',p.metadata->'summary','excerpt',p.metadata->'excerpt'))
+        END, trashed=s.trashed,
+      activity_edited_at=CASE WHEN p.metadata-'position'-'summary'-'excerpt' IS DISTINCT FROM s.metadata-'position' THEN now() ELSE p.activity_edited_at END,
+      activity_edited_by=CASE WHEN p.metadata-'position'-'summary'-'excerpt' IS DISTINCT FROM s.metadata-'position' THEN $3 ELSE p.activity_edited_by END
       FROM jsonb_to_recordset($2::jsonb) s(id text,metadata jsonb,trashed boolean)
       WHERE p.workspace_id=$1 AND p.id=s.id AND NOT p.deleted
-        AND (p.metadata,p.trashed) IS DISTINCT FROM (s.metadata,s.trashed)`, [workspace.id, JSON.stringify(updates), session.user_id]);
+        AND (p.metadata-'summary'-'excerpt',p.trashed) IS DISTINCT FROM (s.metadata,s.trashed)`, [workspace.id, JSON.stringify(updates), session.user_id]);
     // Reserve a global ID exactly once. A tombstone or a page in another
     // workspace cannot be resurrected and claimed through the index.
     const inserted = await client.query(`INSERT INTO pages(id,workspace_id,metadata,trashed,visibility,activity_created_at,activity_created_by)

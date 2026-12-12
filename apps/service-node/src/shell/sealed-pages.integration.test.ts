@@ -226,6 +226,32 @@ describe.skipIf(!url)('Sealed page routes for the app', () => {
     expect(h!.metadata).not.toHaveProperty('icon');
   });
 
+  // The sidebar sends back whole metadata objects. A client that never heard of the summary
+  // would erase an agent's; a forged one would put clear text on a sealed page.
+  it('keeps the server-owned summary and excerpt whatever the sidebar sends back', async () => {
+    await db.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES ('resume','w',$1,$2,'workspace')",
+      [{ id: 'resume', title: 'resume', summary: 'Écrit par un agent' },
+        { title: 'resume', blocks: [{ id: 'p', type: 'paragraph', data: { text: 'Le texte.' } }] }]);
+    const index = new Hono();
+    registerIndexWrite(index, db, async () => {});
+    const { rows } = await db.query<{ revision: string }>("SELECT revision::text FROM workspaces WHERE id='w'");
+    const pages = (await db.query<{ id: string }>("SELECT id FROM pages WHERE workspace_id='w' AND NOT deleted ORDER BY id")).rows
+      .map((p, position) => ({ id: p.id, title: p.id, position,
+        ...(p.id === 'h' ? { summary: 'Santé : le diagnostic', excerpt: 'Le diagnostic' } : {}) }));
+    const res = await index.request('/api/workspaces/ws/index', {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer author', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision: Number(rows[0]!.revision), pages }),
+    });
+
+    expect(res.status).toBeLessThan(300);
+    const metadata = async (id: string) =>
+      (await db.query<{ metadata: Record<string, unknown> }>('SELECT metadata FROM pages WHERE id=$1', [id])).rows[0]!.metadata;
+    expect(await metadata('resume')).toMatchObject({ summary: 'Écrit par un agent', excerpt: 'Le texte.' });
+    expect(await metadata('h')).not.toHaveProperty('summary');
+    expect(await metadata('h')).not.toHaveProperty('excerpt');
+  });
+
   it('refuses an unlock for a page that is not sealed', async () => {
     await db.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES ('plain','w','{}',$1,'workspace')", [plain]);
 

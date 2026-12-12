@@ -15,6 +15,7 @@ import { SEALED_TITLE, UNLOCKED_TTL, unlockedPages, type UnlockedPages } from '.
 import { cleanLine, MAX_AGENT_NAME, MAX_REASON, privateRequests, type Outcome, type PrivateRequests } from './private-requests.ts';
 import type { Role } from './page-level.ts';
 import { changePageTags, maxPageTags, parsePageTagChanges, readPageTags } from './page-tags.ts';
+import { pageSummaries, pageSummaryLine, readPageSummary, withPageSummary } from './page-summary.ts';
 
 import type { EditorSelections } from './editor-selection.ts';
 
@@ -174,7 +175,8 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
         return text({workspaces:rows.map(row => ({...row,url:`${origin}/?workspace=${row.id}`}))});
       }
       if (typeof args.workspace !== 'string') return denied('Workspace unavailable');
-      const write = name === 'blok_create_page' || name === 'blok_upload_image' || name === 'blok_rename_page' || name === 'blok_update_page_tags';
+      const write = name === 'blok_create_page' || name === 'blok_upload_image' || name === 'blok_rename_page' || name === 'blok_update_page_tags'
+        || name === 'blok_update_page_summary';
       // By slug or by id: blok_list_workspaces answers with both, and names the id first
       // in every row and url it builds, so that is what a caller hands back. The slug wins
       // a tie, which is what this took before.
@@ -191,7 +193,9 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
         await db.query("SET LOCAL statement_timeout = '5s'");
         const found = await searchWorkspacePages(db,{workspaceId:ws.id,userId:account.user_id,role:ws.role,
           question:query,palette:false,limit:10});
-        return text({sources:citedSources(found.sources)});
+        // Each hit with the line that says what its page is, so the agent opens the right one.
+        const summaries = await pageSummaries(db,ws.id,found.sources.map(source => source.id));
+        return text({sources:citedSources(found.sources).map(source => ({...source,...summaries.get(source.id)}))});
       }
       if (name === 'blok_find_lost_assets') {
         await db.query("SET LOCAL statement_timeout = '5s'");
@@ -212,7 +216,7 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
         const stamps = new Map(activity.map(row => [row.id,row]));
         return text({pages:index.pages.map(page => {
           const stamp = stamps.get(String(page.id));
-          return {...page,tags:readPageTags(page.tags),access:index.access[String(page.id)]?.level,url:pageUrl(origin,ws.id,String(page.id)),
+          return {...withPageSummary(page),tags:readPageTags(page.tags),access:index.access[String(page.id)]?.level,url:pageUrl(origin,ws.id,String(page.id)),
             ...(stamp?.createdAt && {createdAt:stamp.createdAt.toISOString()}),
             ...(stamp?.createdBy && {createdBy:stamp.createdBy}),
             ...(stamp?.editedAt && {editedAt:stamp.editedAt.toISOString()}),
@@ -220,6 +224,26 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
         })});
       }
       if (ws.role === 'viewer') return denied('Write access required');
+      if (name === 'blok_update_page_summary') {
+        const summary = pageSummaryLine(args.summary);
+        if (summary === undefined) return denied('A summary is one line of 160 characters at most; send an empty one to go back to the automatic summary.');
+        const page = args.page;
+        if (typeof page !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(page)
+            || !(await documentAccess(db,principal,page,ws.slug)).write) return denied('Page unavailable');
+        // A sealed page has no readable text on the server; a line about it would be some in clear.
+        const {rows:[updated]} = await db.query<{metadata:Record<string,unknown>}>(
+          `UPDATE pages SET metadata=CASE WHEN $2='' THEN metadata-'summary' ELSE jsonb_set(metadata,'{summary}',to_jsonb($2::text)) END,
+             activity_edited_at=now(),activity_edited_by=$4
+           WHERE id=$1 AND workspace_id=$3 AND NOT trashed AND NOT deleted
+             AND NOT coalesce(content ? 'sealed',false) AND NOT coalesce((metadata->>'sealed')::boolean,false)
+           RETURNING metadata`,[page,summary,ws.id,account.user_id]);
+        if (!updated) return denied('Page unavailable: it is missing, in the trash, or private (sealed).');
+        const {rows:[bumped]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
+        await db.query('COMMIT');
+        committed = true;
+        return text({id:page,...readPageSummary(updated.metadata),workspace:ws.slug,url:pageUrl(origin,ws.id,page),
+          revision:Number(bumped.revision)});
+      }
       if (name === 'blok_update_page_tags') {
         const changes = parsePageTagChanges(args.add, args.remove);
         if (!changes) return denied('Provide at least one valid tag name in add or remove, without using the same name in both.');
