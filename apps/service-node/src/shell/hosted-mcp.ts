@@ -11,7 +11,8 @@ import { loadIndexPages, workspaceIndex } from './workspace-index.ts';
 import { removeAssetFile } from './asset-storage.ts';
 import { storeWorkspaceImage } from './workspace-media.ts';
 import { WorkspaceError } from './workspace-scope.ts';
-import { unlockedPages, type UnlockedPages } from './sealed-pages.ts';
+import { SEALED_TITLE, UNLOCKED_TTL, unlockedPages, type UnlockedPages } from './sealed-pages.ts';
+import { cleanLine, MAX_AGENT_NAME, MAX_REASON, privateRequests, type Outcome, type PrivateRequests } from './private-requests.ts';
 import type { Role } from './page-level.ts';
 import { changePageTags, maxPageTags, parsePageTagChanges, readPageTags } from './page-tags.ts';
 
@@ -40,7 +41,20 @@ const denied = (message: string): ToolResult => ({isError:true,content:[{type:'t
 const pageUrl = (origin: string, workspace: string, page: string) =>
   `${origin}/?page=${page}&workspace=${workspace}`;
 
-export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages = unlockedPages) {
+/** What an agent reads when its request did not go through: what happened, and what to do next. */
+const notGranted: Record<Exclude<Outcome,'approved'|'done'>, string> = {
+  refused: 'Refused: the user declined this request in the Blok app. Do not ask again for this page (Blok will not show another request for it for 5 minutes). Tell the user what you could not do and let them decide.',
+  timeout: 'No answer: the request stayed on screen in the Blok app for a minute and the user did not respond. Nothing was approved. Tell the user a request was waiting for them in Blok, and ask again only when they say they are there.',
+  'no-app': 'The Blok app is not open on this workspace, so nobody can approve this. Only the user can approve, with Touch ID, in the app: ask them to open Blok, then try again.',
+  disabled: 'Disabled: agent requests on private pages are turned off in Blok (Settings, "Agent requests on private pages"). Do not retry; tell the user the setting is off.',
+  busy: 'Another request is already waiting for the user in the Blok app. Wait for its answer before asking again.',
+  cooldown: 'The user refused a request for this page less than 5 minutes ago, so Blok did not show this one. Do not ask again; tell the user what you needed.',
+  locked: 'This private page is locked. Call blok_request_unlock with the reason you need it, then try again once the user approved.',
+  failed: 'The Blok app could not complete the request. Nothing was approved. Tell the user, who can retry in the app.',
+};
+const refusal = (outcome: Outcome): string => notGranted[outcome === 'approved' || outcome === 'done' ? 'failed' : outcome];
+
+export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages = unlockedPages, requests: PrivateRequests = privateRequests) {
   const isSealed = async (doc: string) =>
     Boolean((await pool.query("SELECT 1 FROM pages WHERE id=$1 AND jsonb_typeof(content)='object' AND content ? 'sealed'",[doc])).rowCount);
   async function authorize(principal: string, doc: string, write: boolean) {
@@ -53,8 +67,92 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
     await pool.query('UPDATE pages SET admission_started=true WHERE id=$1 AND NOT deleted AND NOT trashed AND NOT admission_started',[doc]);
     return true;
   }
+  /**
+   * The three tools an agent has on a private page it cannot open by itself. Each one only
+   * carries a question to the Blok app and reports what the app did: the key never leaves the
+   * app, so nothing here can approve, and an answer is believed only once its effect shows
+   * (the page really is unlocked, sealed, or rewritten).
+   */
+  async function privateTool(principal: string, name: string, args: Record<string,unknown>): Promise<ToolResult> {
+    const {rows:[token]} = await pool.query<{user_id:string;label:string}>('SELECT user_id,label FROM mcp_tokens WHERE id=$1 AND expires_at>now()',[principal.slice(4)]);
+    if (!token) return denied('Invalid or expired token');
+    const page = typeof args.page === 'string' ? args.page : '';
+    const access = await documentAccess(pool,principal,page);
+    const workspace = access.workspace;
+    if (!access.read || !workspace) return denied('Page unavailable');
+    const isPrivate = await isSealed(page);
+    const agent = cleanLine(token.label,MAX_AGENT_NAME) || 'An agent';
+    if (name === 'blok_write_private') {
+      if (!access.write || !isPrivate) return denied('Private page unavailable');
+      if (args.mode !== undefined && args.mode !== 'append') return denied('Only mode "append" exists: this tool adds to the end of the page and cannot replace or delete.');
+      const markdown = typeof args.markdown === 'string' ? args.markdown : '';
+      if (!markdown.trim() || Buffer.byteLength(markdown) > 64 << 10) return denied('markdown takes 1 byte to 64 KiB of text');
+      const available = requests.availability(token.user_id,workspace);
+      if (available !== 'ok') return denied(notGranted[available]);
+      const before = unlocked.get(page), deadline = unlocked.deadline(page);
+      if (!before || deadline === undefined) return denied(notGranted.locked);
+      const outcome = await requests.relay(token.user_id,workspace,{kind:'write',page,agent,markdown});
+      // The app shares the page again after it encrypts it; that must not buy more time.
+      unlocked.limit(page,deadline);
+      const after = unlocked.get(page);
+      if (outcome !== 'done') return denied(refusal(outcome));
+      if (!after || after === before) return denied(notGranted.failed);
+      return text({status:'written',page,mode:'append'});
+    }
+    const reason = cleanLine(args.reason,MAX_REASON);
+    if (!reason) return denied('A reason is required: one short sentence the user will read before approving, saying what you will do with the page.');
+    if (name === 'blok_request_unlock') {
+      if (!isPrivate) return denied('Private page unavailable');
+      const ready = {status:'unlocked',page,minutes:UNLOCKED_TTL/60_000,
+        next:'Read it with blok_read_private and add to it with blok_write_private. It locks again by itself.'};
+      if (requests.availability(token.user_id,workspace) === 'disabled') return denied(notGranted.disabled);
+      if (unlocked.get(page)) return text(ready);
+      const {outcome} = await requests.ask(token.user_id,workspace,{kind:'unlock',page,agent,reason});
+      if (outcome !== 'approved') return denied(refusal(outcome));
+      return unlocked.get(page) ? text(ready) : denied(notGranted.failed);
+    }
+    if (!access.write) return denied('Page unavailable');
+    if (isPrivate) return denied('This page is already private. To read or add to it, call blok_request_unlock.');
+    const {outcome} = await requests.ask(token.user_id,workspace,{kind:'make-private',page,agent,reason});
+    if (outcome !== 'approved') return denied(refusal(outcome));
+    if (!(await isSealed(page))) return denied(notGranted.failed);
+    return text({status:'private',page,
+      next:'The page is encrypted. blok_open and blok_execute no longer reach it: use blok_read_private and blok_write_private (it stays unlocked for you for up to '+UNLOCKED_TTL/60_000+' minutes; after that, blok_request_unlock).'});
+  }
+  /**
+   * A page born private. Its title is never stored in the clear: the row is made with the neutral
+   * title, the real one travels to the app in memory with the request, and the app encrypts it.
+   * Not approved: the empty row is removed, so a refusal leaves nothing behind.
+   */
+  async function createPrivatePage(principal: string, args: Record<string,unknown>): Promise<ToolResult> {
+    if (typeof args.title !== 'string' || !args.title || Buffer.byteLength(args.title)>4096) return denied('Invalid page title');
+    const {rows:[space]} = await pool.query<{user_id:string;label:string;workspace:string}>(`SELECT t.user_id,t.label,w.id AS workspace
+      FROM mcp_tokens t JOIN memberships m ON m.user_id=t.user_id JOIN workspaces w ON w.id=m.workspace_id
+      WHERE t.id=$1 AND t.expires_at>now() AND (w.slug=$2 OR w.id=$2) ORDER BY (w.slug=$2) DESC LIMIT 1`,[principal.slice(4),args.workspace]);
+    if (!space) return denied('Workspace unavailable');
+    const available = requests.availability(space.user_id,space.workspace);
+    if (available !== 'ok') return denied(notGranted[available]+' The page was not created.');
+    const page = {...args,title:SEALED_TITLE};
+    const made = await transact(principal,'blok_create_page',page);
+    if (made.isError) return made;
+    const created = JSON.parse(made.content[0]?.text ?? '{}') as {id:string};
+    const {outcome} = await requests.ask(space.user_id,space.workspace,{kind:'make-private',page:created.id,fresh:true,title:args.title,
+      agent:cleanLine(space.label,MAX_AGENT_NAME) || 'An agent',reason:cleanLine(args.reason,MAX_REASON) || 'Create a private page'});
+    if (outcome === 'approved' && await isSealed(created.id))
+      return text({...created,title:args.title,private:true,
+        next:'The page is encrypted and empty. Add to it with blok_write_private (it stays unlocked for you for up to '+UNLOCKED_TTL/60_000+' minutes; after that, blok_request_unlock). blok_open and blok_execute do not reach it.'});
+    await pool.query("UPDATE pages SET deleted=true WHERE id=$1 AND NOT (content ? 'sealed')",[created.id]);
+    await pool.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1',[space.workspace]);
+    return denied(refusal(outcome)+' The page was not created.');
+  }
   async function call(principal: string, name: string, args: Record<string,unknown>): Promise<ToolResult> {
     if (!/^mcp:[a-f0-9]{64}$/.test(principal)) return denied('Invalid token');
+    // These wait for a person, up to a minute: never inside a database transaction.
+    if (name === 'blok_request_unlock' || name === 'blok_make_private' || name === 'blok_write_private') return privateTool(principal,name,args);
+    if (name === 'blok_create_page' && args.private === true) return createPrivatePage(principal,args);
+    return transact(principal,name,args);
+  }
+  async function transact(principal: string, name: string, args: Record<string,unknown>): Promise<ToolResult> {
     const db = await pool.connect();
     let committed = false;
     let uploaded: string | undefined;
@@ -68,7 +166,7 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
         const page = typeof args.page === 'string' ? args.page : '';
         if (!(await documentAccess(db,principal,page)).read || !(await isSealed(page))) return denied('Private page unavailable');
         const open = unlocked.get(page);
-        return open ? text(open) : denied('Page privée verrouillée : demande à Joce de la déverrouiller dans Blok.');
+        return open ? text(open) : denied(notGranted.locked);
       }
       if (name === 'blok_list_workspaces') {
         const {rows} = await db.query(`SELECT w.id,w.slug,w.name,m.role FROM workspaces w JOIN memberships m ON m.workspace_id=w.id

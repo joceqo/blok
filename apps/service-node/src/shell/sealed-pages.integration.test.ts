@@ -120,7 +120,7 @@ describe.skipIf(!url)('Sealed pages through MCP', () => {
     const answer = await read('s');
 
     expect(answer.isError).toBe(true);
-    expect(answer.text).toMatch(/verrouillée/);
+    expect(answer.text).toMatch(/locked.*blok_request_unlock/);
   });
 
   it('reads a page the app unlocked, until it expires', async () => {

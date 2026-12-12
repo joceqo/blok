@@ -95,6 +95,17 @@ export class UnlockedPages {
   drop(id: string): void {
     this.pages.delete(id);
   }
+
+  /** L'instant où la page se referme pour l'assistant, si elle est ouverte. */
+  deadline(id: string): number | undefined {
+    return this.get(id) ? this.pages.get(id)?.until : undefined;
+  }
+
+  /** Ramène la fermeture à `until` au plus tard : écrire ne prolonge pas la fenêtre. */
+  limit(id: string, until: number): void {
+    const entry = this.pages.get(id);
+    if (entry) entry.until = Math.min(entry.until, until);
+  }
 }
 
 export const unlockedPages = new UnlockedPages();

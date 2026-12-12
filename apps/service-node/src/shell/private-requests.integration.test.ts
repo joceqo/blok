@@ -1,0 +1,313 @@
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import pg from 'pg';
+import { Hono } from 'hono';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { hashSecret } from '../auth/codes.ts';
+import { mcpBackend } from './hosted-mcp.ts';
+import { PrivateRequests, privateRequestRoutes, REFUSAL_COOLDOWN, type AppAnswer, type AppMessage } from './private-requests.ts';
+import { sealPageContent, UNLOCKED_TTL, UnlockedPages } from './sealed-pages.ts';
+
+const url = process.env.SHELL_TEST_DATABASE_URL;
+const envelope = { v: 1, alg: 'AES-256-GCM', iv: 'aXZpdml2aXZpdml2', ct: 'Y2hpZmZyw6k=' };
+const plain = JSON.stringify({ title: 'Bilan sanguin', blocks: [{ id: 'b', type: 'paragraph', data: { text: 'Ferritine basse' } }] });
+type Asked = Extract<AppMessage, { type: 'request' }>;
+
+describe.skipIf(!url)('An agent asks for a private page', () => {
+  const schema = 'privreq_' + randomUUID().replaceAll('-', '');
+  const admin = new pg.Pool({ connectionString: url });
+  const db = new pg.Pool({ connectionString: url, options: '-csearch_path=' + schema + ',public -c jit=off' });
+  const principal = 'mcp:' + hashSecret('robot');
+  const window = { actor: 'author', workspace: 'w', session: 'app', enabled: true };
+  let clock = 0;
+  let unlocked: UnlockedPages;
+  let requests: PrivateRequests;
+  let asked: Asked[];
+  let unmount: (() => void) | undefined;
+
+  /** The Blok app, as the server sees it: it is asked, and it answers. */
+  const app = (react: (message: Asked) => AppAnswer | undefined | Promise<AppAnswer | undefined>, enabled = true) => {
+    unmount?.();
+    unmount = requests.mount({ ...window, enabled }, (message) => {
+      if (message.type !== 'request') return;
+      asked.push(message);
+      void Promise.resolve(react(message)).then((answer) => { if (answer) requests.answer(window, message.id, answer); });
+    });
+  };
+  const tool = async (name: string, args: Record<string, unknown>) => {
+    const result = await mcpBackend(db, 'http://127.0.0.1:17777', unlocked, requests).call(principal, name, args);
+    return { isError: Boolean(result.isError), text: result.content[0]!.text };
+  };
+  const sealed = async (id: string) =>
+    Boolean((await db.query("SELECT 1 FROM pages WHERE id=$1 AND content ? 'sealed'", [id])).rowCount);
+
+  beforeAll(async () => {
+    await admin.query('CREATE SCHEMA ' + schema);
+    await db.query(await readFile(new URL('../../../service/schema.sql', import.meta.url), 'utf8'));
+    await db.query("INSERT INTO workspaces(id,slug,name) VALUES ('w','ws','Workspace')");
+    await db.query("INSERT INTO users(id,email) VALUES('author','author@test')");
+    await db.query("INSERT INTO memberships VALUES('w','author','member')");
+    await db.query("INSERT INTO sessions(id,user_id,expires_at) VALUES($1,'author',now()+interval '1 hour')", [hashSecret('app')]);
+    await db.query("INSERT INTO mcp_tokens(id,user_id,label,expires_at) VALUES($1,'author','Claude <b>perso</b>',now()+interval '1 hour')", [hashSecret('robot')]);
+  });
+  beforeEach(async () => {
+    clock = 0;
+    unlocked = new UnlockedPages(() => clock);
+    requests = new PrivateRequests({ now: () => clock, timeout: 40, log: () => undefined });
+    asked = [];
+    unmount = undefined;
+    await db.query('DELETE FROM page_shares');
+    await db.query('DELETE FROM pages');
+    await db.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES ('s','w','{}',$1,'workspace'),('clear','w','{}',$1,'workspace')", [plain]);
+    await sealPageContent(db, 's', envelope);
+  });
+  afterAll(async () => {
+    await db.end();
+    await admin.query('DROP SCHEMA ' + schema + ' CASCADE');
+    await admin.end();
+  });
+
+  describe('blok_request_unlock', () => {
+    it('unlocks the page once the app approved, and shows who asks and why', async () => {
+      app((message) => { unlocked.put(message.page, { title: 'Bilan sanguin', blocks: [] }); return 'approved'; });
+
+      const answer = await tool('blok_request_unlock', { page: 's', reason: '  Ajouter le résultat\ndu jour ' });
+
+      expect(answer.isError).toBe(false);
+      expect(JSON.parse(answer.text)).toMatchObject({ status: 'unlocked', page: 's' });
+      expect(asked).toMatchObject([{ kind: 'unlock', page: 's', agent: 'Claude <b>perso</b>', reason: 'Ajouter le résultat du jour' }]);
+      expect(JSON.parse((await tool('blok_read_private', { page: 's' })).text)).toMatchObject({ title: 'Bilan sanguin' });
+    });
+
+    it('does not take the app at its word: approved without an unlocked page is a failure', async () => {
+      app(() => 'approved');
+
+      expect((await tool('blok_request_unlock', { page: 's', reason: 'Lire' })).isError).toBe(true);
+      expect((await tool('blok_read_private', { page: 's' })).isError).toBe(true);
+    });
+
+    it('answers at once when the page is already unlocked', async () => {
+      unlocked.put('s', { title: 'Bilan sanguin', blocks: [] });
+      app(() => 'refused');
+
+      expect(JSON.parse((await tool('blok_request_unlock', { page: 's', reason: 'Lire' })).text)).toMatchObject({ status: 'unlocked' });
+      expect(asked).toEqual([]);
+    });
+
+    it('says refused, then keeps quiet for five minutes', async () => {
+      app(() => 'refused');
+      const refused = await tool('blok_request_unlock', { page: 's', reason: 'Lire' });
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toMatch(/refused/i);
+
+      app((message) => { unlocked.put(message.page, { title: '', blocks: [] }); return 'approved'; });
+      const early = await tool('blok_request_unlock', { page: 's', reason: 'Lire' });
+      expect(early.isError).toBe(true);
+      expect(early.text).toMatch(/5 minutes/);
+      expect(asked).toHaveLength(1);
+
+      clock += REFUSAL_COOLDOWN;
+      expect((await tool('blok_request_unlock', { page: 's', reason: 'Lire' })).isError).toBe(false);
+    });
+
+    it('says no answer when the person does not respond, and unlocks nothing', async () => {
+      app(() => undefined);
+      const answer = await tool('blok_request_unlock', { page: 's', reason: 'Lire' });
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toMatch(/no answer/i);
+      expect((await tool('blok_read_private', { page: 's' })).isError).toBe(true);
+    });
+
+    it('says the app is not open', async () => {
+      const answer = await tool('blok_request_unlock', { page: 's', reason: 'Lire' });
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toMatch(/not open/i);
+    });
+
+    it('needs a reason, a private page, and a page the token can read', async () => {
+      app(() => 'approved');
+
+      expect((await tool('blok_request_unlock', { page: 's', reason: ' \n ' })).text).toMatch(/reason/i);
+      expect((await tool('blok_request_unlock', { page: 'clear', reason: 'Lire' })).isError).toBe(true);
+      expect((await tool('blok_request_unlock', { page: 'nowhere', reason: 'Lire' })).isError).toBe(true);
+      expect(asked).toEqual([]);
+    });
+  });
+
+  describe('blok_make_private', () => {
+    it('seals the page once the app approved and encrypted it', async () => {
+      app(async (message) => { await sealPageContent(db, message.page, envelope); return 'approved'; });
+
+      const answer = await tool('blok_make_private', { page: 'clear', reason: 'Données de santé' });
+
+      expect(answer.isError).toBe(false);
+      expect(asked).toMatchObject([{ kind: 'make-private', page: 'clear', reason: 'Données de santé' }]);
+      expect(await sealed('clear')).toBe(true);
+    });
+
+    it('leaves the page as it was after a refusal', async () => {
+      app(() => 'refused');
+
+      expect((await tool('blok_make_private', { page: 'clear', reason: 'Santé' })).text).toMatch(/refused/i);
+      expect(await sealed('clear')).toBe(false);
+    });
+
+    it('fails when the app says approved but the page is still plain', async () => {
+      app(() => 'approved');
+
+      expect((await tool('blok_make_private', { page: 'clear', reason: 'Santé' })).isError).toBe(true);
+    });
+
+    it('has nothing to do on a page that is already private', async () => {
+      app(() => 'approved');
+
+      expect((await tool('blok_make_private', { page: 's', reason: 'Santé' })).text).toMatch(/already private/i);
+      expect(asked).toEqual([]);
+    });
+  });
+
+  describe('blok_create_page with private: true', () => {
+    it('creates the page sealed, and never stores its title in the clear', async () => {
+      app(async (message) => { await sealPageContent(db, message.page, envelope); return 'approved'; });
+
+      const answer = await tool('blok_create_page', { workspace: 'ws', title: 'Arrêt maladie', private: true, reason: 'Suivi médical' });
+      const created = JSON.parse(answer.text);
+
+      expect(answer.isError).toBe(false);
+      expect(created).toMatchObject({ title: 'Arrêt maladie', private: true });
+      expect(asked).toMatchObject([{ kind: 'make-private', page: created.id, title: 'Arrêt maladie', fresh: true, reason: 'Suivi médical' }]);
+      expect(await sealed(created.id)).toBe(true);
+      const { rows } = await db.query('SELECT metadata::text || coalesce(content::text,\'\') AS all FROM pages');
+      expect(rows.map((row) => row.all).join()).not.toMatch(/Arrêt maladie/);
+    });
+
+    it('creates nothing when the person refuses', async () => {
+      app(() => 'refused');
+
+      const answer = await tool('blok_create_page', { workspace: 'ws', title: 'Arrêt maladie', private: true });
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toMatch(/refused/i);
+      expect((await db.query('SELECT 1 FROM pages WHERE NOT deleted')).rowCount).toBe(2);
+    });
+
+    it('creates nothing when the app is not open or the setting is off', async () => {
+      expect((await tool('blok_create_page', { workspace: 'ws', title: 'Arrêt maladie', private: true })).text).toMatch(/not open/i);
+      app(() => 'approved', false);
+      expect((await tool('blok_create_page', { workspace: 'ws', title: 'Arrêt maladie', private: true })).text).toMatch(/disabled/i);
+
+      expect((await db.query('SELECT 1 FROM pages')).rowCount).toBe(2);
+    });
+
+    it('still creates an ordinary page without the flag', async () => {
+      expect((await tool('blok_create_page', { workspace: 'ws', title: 'Courses' })).isError).toBe(false);
+      expect(asked).toEqual([]);
+    });
+  });
+
+  describe('blok_write_private', () => {
+    const write = (message: Asked): AppAnswer => {
+      const page = unlocked.get(message.page)!;
+      // The app encrypts again, then shares the new plain text as it does after any save.
+      unlocked.put(message.page, { ...page, blocks: [...page.blocks, { text: message.markdown }] });
+      return 'done';
+    };
+
+    it('appends through the app while the page is unlocked, without extending the window', async () => {
+      unlocked.put('s', { title: 'Bilan sanguin', blocks: [] });
+      clock += 60_000;
+      app(write);
+
+      const answer = await tool('blok_write_private', { page: 's', markdown: 'Ferritine : 12' });
+
+      expect(answer.isError).toBe(false);
+      expect(asked).toMatchObject([{ kind: 'write', page: 's', markdown: 'Ferritine : 12' }]);
+      expect(JSON.parse((await tool('blok_read_private', { page: 's' })).text).blocks).toEqual([{ text: 'Ferritine : 12' }]);
+
+      clock = UNLOCKED_TTL + 1;
+      expect((await tool('blok_read_private', { page: 's' })).isError).toBe(true);
+    });
+
+    it('refuses once the page is locked again, and reads nothing either', async () => {
+      unlocked.put('s', { title: 'Bilan sanguin', blocks: [] });
+      app(write);
+      await tool('blok_write_private', { page: 's', markdown: 'Ferritine : 12' });
+      clock = UNLOCKED_TTL + 1;
+
+      const answer = await tool('blok_write_private', { page: 's', markdown: 'Encore' });
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toMatch(/locked/i);
+      expect(asked).toHaveLength(1);
+      expect((await tool('blok_read_private', { page: 's' })).isError).toBe(true);
+    });
+
+    it('fails when the app did not write', async () => {
+      unlocked.put('s', { title: 'Bilan sanguin', blocks: [] });
+      app(() => 'done');
+      expect((await tool('blok_write_private', { page: 's', markdown: 'x' })).isError).toBe(true);
+
+      app(() => 'locked');
+      expect((await tool('blok_write_private', { page: 's', markdown: 'x' })).text).toMatch(/locked/i);
+    });
+
+    it('takes only text, for a private page', async () => {
+      unlocked.put('s', { title: 'Bilan sanguin', blocks: [] });
+      app(write);
+
+      expect((await tool('blok_write_private', { page: 's', markdown: '  ' })).isError).toBe(true);
+      expect((await tool('blok_write_private', { page: 's', markdown: 'x', mode: 'replace' })).isError).toBe(true);
+      expect((await tool('blok_write_private', { page: 'clear', markdown: 'x' })).isError).toBe(true);
+      expect(asked).toEqual([]);
+    });
+  });
+
+  it('answers disabled for the three tools when the setting is off', async () => {
+    unlocked.put('s', { title: 'Bilan sanguin', blocks: [] });
+    app(() => 'approved', false);
+
+    for (const [name, args] of [
+      ['blok_request_unlock', { page: 's', reason: 'Lire' }],
+      ['blok_make_private', { page: 'clear', reason: 'Santé' }],
+      ['blok_write_private', { page: 's', markdown: 'x' }],
+    ] as const) {
+      const answer = await tool(name, args);
+      expect(answer.isError, name).toBe(true);
+      expect(answer.text, name).toMatch(/disabled/i);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  describe('the route the app answers on', () => {
+    const http = () => new Hono().route('/', privateRequestRoutes(db, requests));
+    const post = (bearer: string, body: unknown) => http().request('/api/workspaces/ws/private-requests', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + bearer, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+
+    it('takes the answer of the signed-in app, never of an MCP token', async () => {
+      requests = new PrivateRequests({ now: () => clock, timeout: 2_000, log: () => undefined });
+      app(() => undefined);
+      const pending = tool('blok_request_unlock', { page: 's', reason: 'Lire' });
+      await expect.poll(() => asked.length).toBe(1);
+      const id = asked[0]!.id;
+
+      expect((await post('robot', { id, answer: 'approved' })).status).toBe(401);
+      expect((await post('app', { id, answer: 'maybe' })).status).toBe(400);
+      expect((await post('app', { id: 'unknown', answer: 'approved' })).status).toBe(410);
+      unlocked.put('s', { title: '', blocks: [] });
+      expect((await post('app', { id, answer: 'approved' })).status).toBe(204);
+      expect((await pending).isError).toBe(false);
+    });
+
+    it('streams requests to the app, with the setting it was opened with', async () => {
+      const response = await http().request('/api/workspaces/ws/private-requests?enabled=0', { headers: { Authorization: 'Bearer app' } });
+      expect(response.headers.get('content-type')).toMatch(/text\/event-stream/);
+      await expect.poll(() => requests.availability('author', 'w')).toBe('disabled');
+      await response.body?.cancel();
+
+      expect((await http().request('/api/workspaces/ws/private-requests', { headers: { Authorization: 'Bearer robot' } })).status).toBe(401);
+    });
+  });
+});
