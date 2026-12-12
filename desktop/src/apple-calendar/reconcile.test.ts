@@ -84,6 +84,20 @@ describe('planSync — Apple to Blok', () => {
     expect(journal).toMatchObject([{ kind: 'conflict', rowId: 'r1' }]);
   });
 
+  it('keeps a row whose event became recurring on the phone, and its pair', () => {
+    const r = row(); const e = event();
+    const weekly = event({ recurring: true, lastModified: 300 });
+    const { actions } = plan({ pairs: [synced(r, e)], rows: [r], events: [weekly] });
+
+    expect(actions).toEqual([{ kind: 'keep', pair: synced(r, e) }]);
+  });
+
+  it('never pushes a second event for a row whose event became recurring', () => {
+    const r = row({ externalId: 'x1' });
+
+    expect(plan({ rows: [r], events: [event({ recurring: true })] }).actions).toEqual([]);
+  });
+
   it('leaves recurring events alone and says so once', () => {
     const weekly = event({ id: 'e3', externalId: 'x3', url: undefined, recurring: true });
     const { actions, journal } = plan({ events: [weekly, { ...weekly }] });

@@ -57,9 +57,12 @@ export const planSync = (input: SyncInput): { actions: SyncAction[]; journal: Jo
   const byId = new Map<string, AppleEvent>();
   const byExternal = new Map<string, AppleEvent>();
   const skipped = new Set<string>();
+  const recurring = new Set<string>();
 
   for (const event of input.events) {
     if (event.recurring) {
+      recurring.add(event.id);
+      recurring.add(event.externalId);
       if (!skipped.has(event.id)) {
         skipped.add(event.id);
         journal.push({ at: input.now, kind: 'skipped', message: `${quoted(event.title)} se répète : la synchro des événements récurrents n'est pas encore branchée, il reste seulement dans Apple Calendrier.` });
@@ -114,6 +117,13 @@ export const planSync = (input: SyncInput): { actions: SyncAction[]; journal: Jo
 
   for (const pair of input.pairs) {
     const row = rows.get(pair.rowId);
+
+    // Its event became a series on the phone: both stay as they are until recurrence is wired.
+    if (recurring.has(pair.eventId) || recurring.has(pair.externalId)) {
+      if (row !== undefined) usedRows.add(row.id);
+      actions.push({ kind: 'keep', pair });
+      continue;
+    }
     const event = byId.get(pair.eventId) ?? byExternal.get(pair.externalId);
 
     if (event !== undefined && usedEvents.has(event.id)) continue;
@@ -143,7 +153,7 @@ export const planSync = (input: SyncInput): { actions: SyncAction[]; journal: Jo
 
   // Rows the state does not know: a row that names its event is relinked, never duplicated.
   for (const row of input.rows) {
-    if (usedRows.has(row.id)) continue;
+    if (usedRows.has(row.id) || (row.externalId !== undefined && recurring.has(row.externalId))) continue;
     const named = row.externalId === undefined ? undefined : byExternal.get(row.externalId);
     const linked = named ?? [...byId.values()].find(event => !usedEvents.has(event.id) && rowIdFromLink(event.url, input.pageId) === row.id);
 
