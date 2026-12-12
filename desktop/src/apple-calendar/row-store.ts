@@ -1,5 +1,6 @@
 import { openHeadlessRoom } from '../../../src/components/modules/collaboration/headless-session';
 import { createStoreAgentSession } from '../../../src/components/modules/agent/store-session';
+import type { WebSocketLike } from '../../../src/components/modules/collaboration/types';
 import { YBlockSerializer } from '../../../src/components/modules/yjs/serializer';
 import { databaseRowTitle, titlePropertyIdOf } from '../../../src/shared/database-rows';
 import { createHeadlessPorts } from '../../../src/view/agent-runtime';
@@ -73,7 +74,8 @@ export const openRowStore = async (target: RowStoreTarget): Promise<DatabaseRowS
     url: syncUrl(target.server, target.pageId),
     docId: target.pageId,
     serializer: new YBlockSerializer({ htmlToSegments: htmlToSegmentsNode, richTextFieldsFor: contracts.richTextFieldsFor }),
-    socketFactory: (url, protocols) => new WebSocket(url, protocols),
+    // As the provider's own default: the browser socket, typed as the provider sees it.
+    socketFactory: (url, protocols) => new WebSocket(url, protocols) as unknown as WebSocketLike,
     ticketSource: () => target.ticket(target.pageId),
     writeDenied: false,
   });

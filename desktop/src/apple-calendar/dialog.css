@@ -1,0 +1,25 @@
+[data-apple-calendar-surface] {
+  box-sizing: border-box; width: min(460px, 100%); max-height: 85dvh; overflow: auto;
+  padding: 20px; border: 1px solid var(--desktop-border); border-radius: 12px; background: var(--desktop-canvas);
+  color: var(--desktop-ink); box-shadow: 0 16px 48px #0004; font-size: 14px;
+}
+[data-apple-calendar-surface] header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+[data-apple-calendar-surface] h2 { margin: 0; font-size: 19px; }
+[data-apple-calendar-surface] h3 { margin: 16px 0 6px; color: var(--desktop-muted); font-size: 13px; }
+[data-apple-calendar-surface] p { margin: 12px 0; line-height: 1.45; }
+[data-apple-calendar-surface] label { display: block; margin: 12px 0 4px; color: var(--desktop-muted); font-size: 13px; }
+[data-apple-calendar-surface] select {
+  box-sizing: border-box; width: 100%; height: 30px; padding: 0 6px; font: inherit; color: inherit;
+  border: 1px solid var(--desktop-border); border-radius: 7px; background: var(--desktop-canvas);
+}
+[data-apple-calendar-surface] button {
+  height: 30px; padding: 0 12px; border: 0; border-radius: 6px; font: inherit; color: inherit;
+  background: var(--desktop-hover); cursor: pointer;
+}
+[data-apple-calendar-surface] header button { width: 30px; padding: 0; font-size: 20px; }
+[data-apple-calendar-surface] button[data-primary] { background: var(--desktop-ink); color: var(--desktop-canvas); }
+[data-apple-calendar-surface] footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+[data-apple-calendar-surface] [data-failed], [data-apple-calendar-surface] [data-error] { color: var(--blok-color-red-text, #c4554d); }
+[data-apple-calendar-journal] { margin: 0; padding: 0; list-style: none; max-height: 180px; overflow: auto; }
+[data-apple-calendar-journal] li { display: grid; gap: 2px; padding: 6px 0; border-top: 1px solid var(--desktop-border); }
+[data-apple-calendar-journal] time { color: var(--desktop-muted); font-size: 12px; }

@@ -1,5 +1,6 @@
 import { collaborationTransportReporter, startPageOpen, observePageOpen, reportPageOpenError, reportRowPageShown } from './browser-observability';
 import { createRowPages } from './row-pages';
+import { schemaFromPageJson, startAppleCalendar } from './apple-calendar';
 import { pageImageReader } from './page-images';
 import { canTranscribe } from './page-transcription';
 import { meetingNotesTool, mountPageStarters } from './page-starters';
@@ -246,9 +247,15 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const edits = navigationEdits(ref);
   const localAuthor = () => (ref.id === 'default' && localStorage.getItem('blok:desktop:profile-name')) || shellText('Profil local');
   const localCreation = () => ref.kind === 'local' ? {localCreation: {at: Date.now(), name: localAuthor()}} : {};
+  // Les bases synchronisées avec Apple Calendrier, sur ce Mac.
+  const appleCalendar = startAppleCalendar(ref, repository);
+  if (appleCalendar) window.addEventListener('pagehide', () => appleCalendar.stop(), {once: true});
+  const readDatabaseSchema = (pageId: string) => async (databaseId: string) =>
+    schemaFromPageJson(await repository.readExportPageJson(pageId, false, new AbortController().signal), databaseId);
   const markEdit = (id: string) => {
     edits.mark(id, ref.kind === 'local' ? localAuthor() : undefined);
     autoBackup?.touch();
+    appleCalendar?.edited(id);
   };
   const pageUrl = (id: string, view?: PageView): string => workspacePageLink(ref, id, view);
   const emojis = customEmojiStore(ref);
@@ -1032,6 +1039,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
             }),
             ...(ref.kind === 'remote' && {people: {me: () => ref.accountId, list: repository.listPeople}}),
             customEmojis: () => emojis.list(),
+            ...(appleCalendar && !readOnly(id) && {calendar: appleCalendar.databaseLever(id, readDatabaseSchema(id))}),
             coverGallery: COVER_GALLERY,
             uploadCover: (file: globalThis.File) => readCoverFile(file).then(repository.uploadImage),
           },
