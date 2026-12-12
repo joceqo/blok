@@ -1,7 +1,8 @@
 import type { PageTarget, PageView } from './page-link';
 import type { ShellPage } from '@blok/sidebar';
 
-type Page = ShellPage & { cover?: string };
+/** `summary` and `excerpt` are the server's one-line description of a page (an agent's, or its opening). */
+type Page = ShellPage & { cover?: string; summary?: string; excerpt?: string };
 type Chat = { id: string; title: string; excerpt: string };
 export type ContentMatch = { id: string; excerpt?: string };
 export interface SearchOptions {
@@ -53,7 +54,7 @@ function recentGroup(when: number | undefined): string {
   if (age < 30) return 'Ces 30 derniers jours';
   return 'Plus ancien';
 }
-export type Result = { id: string; title: string; path: string; group: string; excerpt?: string; page?: Page; view?: PageView };
+export type Result = { id: string; title: string; path: string; group: string; excerpt?: string; summary?: string; page?: Page; view?: PageView };
 
 export function searchGroups(options: SearchOptions, mode: 'pages' | 'chats', input: string, scope: string, hits: Map<string,string>) {
   const query = normalize(input);
@@ -79,7 +80,7 @@ export function searchGroups(options: SearchOptions, mode: 'pages' | 'chats', in
     const group = query ? 'Résultats' : recent.has(page.id) ? recentGroup(visit) : 'Pages de l’espace';
     const score = !query || title === query ? 0 : title.startsWith(query) ? 1 : title.includes(query) ? 2 : 3;
     results.push({id:page.id, title:name, page, group, ...(link && {view:link.view ?? 'document'}), path:[options.workspaceName, ...chain.map(p => p.title || 'Nouvelle page')].join(' / '),
-      excerpt:hits.get(page.id), score, visit:visit ?? 0, rank:recent.get(page.id) ?? Number.MAX_SAFE_INTEGER});
+      excerpt:hits.get(page.id), summary:page.summary || page.excerpt, score, visit:visit ?? 0, rank:recent.get(page.id) ?? Number.MAX_SAFE_INTEGER});
   }
   results.sort((a,b) => a.score - b.score || b.visit - a.visit || a.rank - b.rank);
   for (const result of results) {

@@ -233,7 +233,7 @@ export function openPageSearch(options: SearchOptions): () => void {
                   <span className="palette-result-title" data-navigation-result-title=""><Highlight text={result.title} query={query}/></span>
                   <small className="palette-result-path" data-navigation-result-path="">{result.path}</small>
                 </div>
-                {query.trim() && result.excerpt && <div className="palette-result-excerpt"><Highlight text={result.excerpt} query={query}/></div>}
+                {query.trim() && (result.excerpt || result.summary) && <div className="palette-result-excerpt"><Highlight text={result.excerpt || result.summary || ''} query={query}/></div>}
                 </div>
               </div>)}
             </div>)}

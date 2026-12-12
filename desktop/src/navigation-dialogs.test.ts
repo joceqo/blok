@@ -42,6 +42,30 @@ it.each([false, true])('opens a pasted whiteboard link in its requested view (ne
   expect(newTab ? onOpenTab : onOpen).toHaveBeenCalledWith('a','whiteboard');
 });
 
+it('shows each page’s one-line summary under its title, unless a content match has a better line', async () => {
+  const searchContent = vi.fn(async () => [{ id: 'b', excerpt: 'Le guide de la facture' }]);
+  openPageSearch({
+    workspaceName: 'Équipe',
+    onOpen: vi.fn(),
+    searchContent,
+    pages: () => [
+      { id: 'a', title: 'Facturation', parentId: null, summary: 'Relance des impayés à J+30', excerpt: 'Les factures partent le 5.' },
+      { id: 'b', title: 'Factures 2026', parentId: null, excerpt: 'Ouvertes ce trimestre.' },
+      { id: 'c', title: 'Facture type', parentId: null, excerpt: 'Modèle à copier.' },
+    ],
+  });
+  const input = document.querySelector<HTMLInputElement>('[role=combobox]')!;
+  input.value = 'factur';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  await vi.waitFor(() => expect(searchContent).toHaveBeenCalled());
+  const line = (title: string) => [...document.querySelectorAll('[role=option]')]
+    .find(option => option.textContent?.includes(title))?.querySelector('.palette-result-excerpt')?.textContent;
+
+  await vi.waitFor(() => expect(line('Factures 2026')).toBe('Le guide de la facture'));
+  expect(line('Facturation')).toBe('Relance des impayés à J+30');
+  expect(line('Facture type')).toBe('Modèle à copier.');
+});
+
 it('does not open a result removed by a permissions refresh', () => {
   const onOpen = vi.fn();
   let pages = [{ id: 'secret', title: 'Privé', parentId: null }];
