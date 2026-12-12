@@ -212,6 +212,24 @@ describe('DatabaseRowTool', () => {
     });
   });
 
+  describe('recurrence', () => {
+    const weekly = { rrule: 'FREQ=WEEKLY;BYDAY=TU', timeZone: 'Europe/Paris' };
+
+    it('loads, saves and sets one date property\'s rule without touching another; null removes it', () => {
+      const tool = new DatabaseRowTool(createRowOptions({ recurrence: { a: weekly } }));
+
+      expect(tool.save(document.createElement('div')).recurrence).toEqual({ a: weekly });
+      tool.updateRecurrence({ b: { rrule: 'FREQ=DAILY', exdates: { '2026-12-16': true } } });
+      expect(tool.save(document.createElement('div')).recurrence).toEqual({ a: weekly, b: { rrule: 'FREQ=DAILY', exdates: { '2026-12-16': true } } });
+      tool.updateRecurrence({ a: null, b: null });
+      expect('recurrence' in tool.save(document.createElement('div'))).toBe(false);
+    });
+
+    it('never adds a recurrence to a row that has none', () => {
+      expect('recurrence' in new DatabaseRowTool(createRowOptions()).save(document.createElement('div'))).toBe(false);
+    });
+  });
+
   describe('reactions', () => {
     const save = (tool: DatabaseRowTool): Record<string, unknown> => tool.save(document.createElement('div'));
 

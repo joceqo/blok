@@ -1,7 +1,8 @@
 import type { I18n } from '../../../types';
 import type { DatabaseViewRenderer } from './database-view-renderer';
 import { fileChipIcon, rowPageGlyph, showsPageIcon, shrinkRelationGlyphs } from './page-icon';
-import type { DatabaseRow, DatabaseViewConfig, PropertyDefinition } from './types';
+import type { DatabaseRow, DatabaseViewConfig, PropertyDefinition, PropertyValue } from './types';
+import { occurrencesBetween, readRecurrence } from '../../shared/database/recurrence';
 import { renderCellValue } from './cells';
 import { rowCellContext } from './reminders';
 import type { CellContext } from './cells';
@@ -39,6 +40,12 @@ export interface CalendarHandlers {
   setDate: (rowId: string, value: string, landedOn?: string) => void;
   /** Show the range around `anchor`, then focus `focusDay` when given. */
   navigate: (anchor: string, focusDay?: string) => void;
+  /**
+   * A repeating date's occurrence was dropped or resized: `occurrence` is its
+   * original start, `value` its new date value. The host asks "this one or the
+   * whole series". Absent: occurrences cannot be dragged.
+   */
+  moveOccurrence?: (rowId: string, occurrence: string, value: string, landedOn?: string) => void;
   /** Shift-click: select the event without opening it. Absent when read-only. */
   pickRow?: (rowId: string) => void;
   /** A margin lasso across the grid: these events become the selection. Absent when read-only. */
@@ -83,6 +90,8 @@ type DragMode = 'move' | 'start' | 'end' | 'place';
 
 interface DragState {
   rowId: string;
+  /** The dragged event: the row id, or one occurrence of a repeating row. */
+  eventId: string;
   mode: DragMode;
   /** The day under the pointer at press, so a moved range keeps it under the pointer. */
   grabDay: string;
@@ -104,8 +113,10 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
   private readonly options: DatabaseCalendarViewOptions;
   private root: HTMLElement | null = null;
   private drag: DragState | null = null;
-  /** A resize in progress: the row's would-be date, drawn live. */
-  private preview: { rowId: string; value: string } | null = null;
+  /** A resize in progress: the event's would-be date, drawn live. */
+  private preview: { eventId: string; value: string } | null = null;
+  /** Each drawn event: its row, and for a repeating row the occurrence it is. */
+  private readonly eventInfo = new Map<string, { rowId: string; value: PropertyValue | undefined; occurrence?: string; moved?: boolean }>();
   private noDatePanel: DatabasePanel | null = null;
   /** A drag box started on empty grid space (research/23 §2c). */
   private box: { startX: number; startY: number; el: HTMLElement | null; picked: string | null } | null = null;
@@ -298,7 +309,7 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
           pick: (rowId) => handlers.setDate(rowId, this.options.today),
           open: (rowId) => handlers.openRow(rowId),
           press: (rowId, event) => {
-            this.drag = { rowId, mode: 'place', grabDay: '', startX: event.clientX, startY: event.clientY, active: false, overDay: null, grabOffset: { x: 0, y: 0 }, ghost: null };
+            this.drag = { rowId, eventId: rowId, mode: 'place', grabDay: '', startX: event.clientX, startY: event.clientY, active: false, overDay: null, grabOffset: { x: 0, y: 0 }, ghost: null };
             this.listenForDrag();
           },
         });
@@ -450,20 +461,51 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
       return [];
     }
 
-    return this.options.rows.flatMap((row) => {
-      const span = eventSpan(this.preview?.rowId === row.id ? this.preview.value : row.properties[dateId]);
+    const shown = calendarWeeks({ anchor: this.options.anchor, range: this.range, weekStart: this.options.weekStart }).flat();
+    const from = shown[0] ?? this.options.anchor;
+    const to = shown[shown.length - 1] ?? this.options.anchor;
 
-      return span === null ? [] : [{ id: row.id, ...span }];
+    this.eventInfo.clear();
+
+    return this.options.rows.flatMap((row) => {
+      const recurrence = readRecurrence(row.recurrence?.[dateId]);
+      // A repeating row draws each occurrence in the shown days; none is ever written.
+      const drawn = recurrence === null
+        ? [{ id: row.id, value: row.properties[dateId] as PropertyValue | undefined }]
+        : occurrencesBetween(row.properties[dateId], recurrence, from, to).map((occurrence) => ({
+          id: `${row.id}@${occurrence.key}`, value: occurrence.value as PropertyValue | undefined, occurrence: occurrence.key, moved: occurrence.overridden,
+        }));
+
+      return drawn.flatMap((event) => {
+        const span = eventSpan(this.preview?.eventId === event.id ? this.preview.value : event.value);
+
+        this.eventInfo.set(event.id, {
+          rowId: row.id,
+          value: event.value,
+          ...('occurrence' in event ? { occurrence: event.occurrence, moved: event.moved } : {}),
+        });
+
+        return span === null ? [] : [{ id: event.id, ...span }];
+      });
     });
   }
 
   private createEvent(placed: PlacedEvent): HTMLElement {
-    const row = this.options.rows.find((r) => r.id === placed.id);
+    const info = this.eventInfo.get(placed.id);
+    const rowId = info?.rowId ?? placed.id;
+    const row = this.options.rows.find((r) => r.id === rowId);
     const el = document.createElement('div');
     const title = row?.properties[this.options.titlePropertyId];
 
     el.setAttribute('data-blok-database-calendar-event', '');
-    el.setAttribute('data-row-id', placed.id);
+    el.setAttribute('data-row-id', rowId);
+    el.setAttribute('data-event-id', placed.id);
+    if (info?.occurrence !== undefined) {
+      el.setAttribute('data-occurrence', info.occurrence);
+      if (info.moved === true) {
+        el.setAttribute('data-occurrence-moved', '');
+      }
+    }
     el.setAttribute('role', 'button');
     el.tabIndex = -1;
     el.style.setProperty('--blok-database-calendar-span', String(placed.endCol - placed.startCol + 1));
@@ -500,7 +542,9 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
     }
 
     for (const property of this.visibleProperties()) {
-      const cell = renderCellValue(property, row === undefined ? undefined : readPropertyValue(row, property), {
+      // An occurrence shows its own date, not the series' first one.
+      const shownValue = info?.occurrence !== undefined && property.id === this.options.datePropertyId ? info.value : undefined;
+      const cell = renderCellValue(property, shownValue ?? (row === undefined ? undefined : readPropertyValue(row, property)), {
         ...this.options.cellContext,
         i18n: this.options.i18n,
         readOnly: true,
@@ -559,7 +603,7 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
 
   /** The row ids covering a day, in lane order. */
   private rowsOn(dayIso: string): string[] {
-    return layoutWeek([dayIso], this.events()).map((placed) => placed.id);
+    return [...new Set(layoutWeek([dayIso], this.events()).map((placed) => this.eventInfo.get(placed.id)?.rowId ?? placed.id))];
   }
 
   private readonly onClick = (event: MouseEvent): void => {
@@ -851,6 +895,7 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
 
     this.drag = {
       rowId,
+      eventId: eventEl.getAttribute('data-event-id') ?? rowId,
       mode: edge === 'start' || edge === 'end' ? edge : 'move',
       grabDay,
       startX: event.clientX,
@@ -979,11 +1024,11 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
       }
       drag.active = true;
       this.root?.setAttribute('data-dragging', drag.mode);
-      this.eventParts(drag.rowId).forEach((el) => el.setAttribute('data-dragging', ''));
+      this.eventParts(drag.eventId).forEach((el) => el.setAttribute('data-dragging', ''));
       this.noDatePanel?.close();
       this.noDatePanel = null;
       if (drag.mode === 'move') {
-        drag.ghost = this.createGhost(drag.rowId);
+        drag.ghost = this.createGhost(drag.eventId);
       }
     }
 
@@ -1010,8 +1055,8 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
   };
 
   /** A faded copy of the event that follows the pointer unsnapped (Notion's move). */
-  private createGhost(rowId: string): HTMLElement | null {
-    const source = this.eventParts(rowId)[0];
+  private createGhost(eventId: string): HTMLElement | null {
+    const source = this.eventParts(eventId)[0];
     const grid = this.root?.querySelector('[data-blok-database-calendar-grid]');
 
     if (source === undefined || grid === null || grid === undefined) {
@@ -1046,13 +1091,12 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
 
   /** Redraws the events with the dragged edge on `overDay`. */
   private previewResize(drag: DragState): void {
-    const dateId = this.options.datePropertyId;
-    const value = dateId === undefined ? undefined : this.options.rows.find((r) => r.id === drag.rowId)?.properties[dateId];
+    const value = this.eventInfo.get(drag.eventId)?.value;
     const next = drag.overDay === null || drag.mode === 'move' || drag.mode === 'place' ? null : resizeDateValue(value, drag.mode, drag.overDay);
 
-    this.preview = next === null ? null : { rowId: drag.rowId, value: next };
+    this.preview = next === null ? null : { eventId: drag.eventId, value: next };
     this.redrawEvents();
-    this.eventParts(drag.rowId).forEach((el) => el.setAttribute('data-dragging', ''));
+    this.eventParts(drag.eventId).forEach((el) => el.setAttribute('data-dragging', ''));
   }
 
   /** Lays the events out again in the drawn day cells, so the cells keep their focus and layout. */
@@ -1073,9 +1117,9 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
     }
   }
 
-  private eventParts(rowId: string): HTMLElement[] {
+  private eventParts(eventId: string): HTMLElement[] {
     return [...(this.root?.querySelectorAll<HTMLElement>('[data-blok-database-calendar-event]') ?? [])]
-      .filter((el) => el.getAttribute('data-row-id') === rowId);
+      .filter((el) => el.getAttribute('data-event-id') === eventId);
   }
 
   private readonly onPointerUp = (): void => {
@@ -1098,7 +1142,8 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
     }
 
     const dateId = this.options.datePropertyId;
-    const value = dateId === undefined ? undefined : this.options.rows.find((r) => r.id === drag.rowId)?.properties[dateId];
+    const info = this.eventInfo.get(drag.eventId);
+    const value = info?.value;
     const span = eventSpan(value);
 
     if (drag.overDay === null || span === null || dateId === undefined) {
@@ -1109,6 +1154,13 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
       ? moveDateValue(value, addDays(span.start, daysBetween(drag.grabDay, drag.overDay)))
       : resizeDateValue(value, drag.mode, drag.overDay);
 
+    if (info?.occurrence !== undefined) {
+      if (next !== null && next !== value) {
+        this.options.handlers?.moveOccurrence?.(drag.rowId, info.occurrence, next, ...(drag.mode === 'move' ? [drag.overDay] : []));
+      }
+
+      return;
+    }
     if (next !== null && next !== value && drag.mode === 'move') {
       this.options.handlers?.setDate(drag.rowId, next, drag.overDay);
     } else if (next !== null && next !== value) {
@@ -1145,7 +1197,7 @@ export class DatabaseCalendarView implements DatabaseViewRenderer {
         this.preview = null;
         this.redrawEvents();
       }
-      this.eventParts(drag.rowId).forEach((el) => el.removeAttribute('data-dragging'));
+      this.eventParts(drag.eventId).forEach((el) => el.removeAttribute('data-dragging'));
     }
     this.root?.removeAttribute('data-dragging');
     this.drag = null;

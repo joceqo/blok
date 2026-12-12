@@ -3,6 +3,8 @@ import type { ModalDialogHandle } from '../../components/utils/modal-dialog';
 import { DATABASE_EMPTY_AUTOMATIONS } from '../../shared/tool-actions/load-defaults';
 import { describeDatabase } from '../../shared/tool-descriptions/database';
 import { DATABASE_ACTION_HANDLERS } from '../../shared/tool-actions/database';
+import { followedRecurrences } from '../../shared/database/recurrence';
+import type { DateRecurrence } from '../../shared/database/recurrence';
 import { DATABASE_COMMENT_HANDLERS } from '../../shared/tool-actions/database-comments';
 import { databaseSanitize } from '../../shared/tool-descriptions/sanitize/blocks';
 import { INLINE_TEXT_SANITIZE } from '../../shared/inline-text-sanitize';
@@ -3580,6 +3582,7 @@ export class DatabaseTool implements BlockTool {
           ...(typeof rowData?.coverPosition === 'number' ? { coverPosition: rowData.coverPosition } : {}),
           ...(typeof rowData?.fullWidth === 'boolean' ? { fullWidth: rowData.fullWidth } : {}),
           ...(rowData?.reminders !== undefined ? { reminders: rowData.reminders } : {}),
+          ...(rowData?.recurrence !== undefined ? { recurrence: rowData.recurrence } : {}),
           ...(Object.keys(reactions).length > 0 ? { reactions } : {}),
           ...(Object.keys(meta).length > 0 ? { meta } : {}),
         };
@@ -5080,8 +5083,16 @@ export class DatabaseTool implements BlockTool {
     const reminders = this.rowOrTemplate(rowId)?.reminders ?? {};
     const dropped = Object.keys(stored).filter((propertyId) => stored[propertyId] === null && reminders[propertyId] !== undefined);
 
+    // A repeating date goes with its date, and follows a new first date (as database.setRowValues does).
+    const rules = this.rowOrTemplate(rowId)?.recurrence ?? {};
+    const followed = followedRecurrences(rules, this.rowOrTemplate(rowId)?.properties ?? {}, stored);
+    const ruleChanges = Object.fromEntries(Object.keys(rules)
+      .filter((propertyId) => JSON.stringify(followed[propertyId]) !== JSON.stringify(rules[propertyId]))
+      .map((propertyId) => [propertyId, (followed[propertyId] as DateRecurrence | undefined) ?? null]));
+
     if (rowBlock !== undefined && Object.keys(stored).length > 0) {
       if (dropped.length > 0) rowBlock.call('updateReminders', Object.fromEntries(dropped.map((propertyId) => [propertyId, null])));
+      if (Object.keys(ruleChanges).length > 0) rowBlock.call('updateRecurrence', ruleChanges);
       rowBlock.call('updateProperties', stored);
       rowBlock.dispatchChange();
     }
@@ -13850,13 +13861,14 @@ export class DatabaseTool implements BlockTool {
         const data = live[0] ?? child.preservedData as DatabaseRowData;
         const holds = (map: unknown): boolean => typeof map === 'object' && map !== null && Object.hasOwn(map, propertyId);
 
-        if (!holds(data.properties) && !holds(data.reminders) && !holds(data.convertedValues)) continue;
+        if (!holds(data.properties) && !holds(data.reminders) && !holds(data.recurrence) && !holds(data.convertedValues)) continue;
         if (holds(data.properties)) {
           const { [propertyId]: _gone, ...properties } = data.properties;
 
           child.call('replaceProperties', { properties });
         }
         if (holds(data.reminders)) child.call('updateReminders', { [propertyId]: null });
+        if (holds(data.recurrence)) child.call('updateRecurrence', { [propertyId]: null });
         if (holds(data.convertedValues)) child.call('updateConvertedValues', { [propertyId]: null });
         child.dispatchChange();
       }

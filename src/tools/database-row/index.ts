@@ -7,7 +7,7 @@ import type { LazySheet } from '../../components/utils/lazy-styles';
 import { DATABASE_MESSAGES } from '../database/database-english';
 import { IconPage20, IconPlus20 } from '../../components/icons';
 import { isAnnotationBlock, mountChildBlocks, withSlotlessDescendants } from '../nested-blocks';
-import type { ConvertedValue, DatabaseRowData, DateReminder, PropertyValue, TemplateRepeat } from '../database/types';
+import type { ConvertedValue, DatabaseRowData, DateRecurrence, DateReminder, PropertyValue, TemplateRepeat } from '../database/types';
 import { isReactionKey, reactionKey } from '../database/row-reactions';
 import { overrideStatic } from '../../components/utils/override-static';
 
@@ -18,7 +18,7 @@ interface RowPagePrompt {
   list: Array<{ id: string; title: string }>;
 }
 
-const KNOWN_KEYS: ReadonlySet<string> = new Set(['properties', 'position', 'title', 'pageId', 'bodyBlocks', 'icon', 'cover', 'coverPosition', 'fullWidth', 'template', 'repeat', 'reminders', 'anonymous']);
+const KNOWN_KEYS: ReadonlySet<string> = new Set(['properties', 'position', 'title', 'pageId', 'bodyBlocks', 'icon', 'cover', 'coverPosition', 'fullWidth', 'template', 'repeat', 'reminders', 'recurrence', 'anonymous']);
 
 /**
  * Top-level keys this version does not know, kept as they came. A full save
@@ -69,6 +69,9 @@ const toRowData = (data: DatabaseRowData): DatabaseRowData => {
   }
   if (typeof data.reminders === 'object' && data.reminders !== null && Object.keys(data.reminders).length > 0) {
     row.reminders = structuredClone(data.reminders);
+  }
+  if (typeof data.recurrence === 'object' && data.recurrence !== null && Object.keys(data.recurrence).length > 0) {
+    row.recurrence = structuredClone(data.recurrence);
   }
   Object.entries(data).forEach(([key, value]) => {
     if (isReactionKey(key) && typeof value === 'object' && value !== null && !Array.isArray(value)) {
@@ -423,6 +426,9 @@ export class DatabaseRowTool implements BlockTool {
     if (this._data.reminders !== undefined) {
       saved.reminders = structuredClone(this._data.reminders);
     }
+    if (this._data.recurrence !== undefined) {
+      saved.recurrence = structuredClone(this._data.recurrence);
+    }
     Object.entries(this._data).filter(([key]) => isReactionKey(key)).forEach(([key, value]) => {
       Object.assign(saved, { [key]: structuredClone(value) });
     });
@@ -559,6 +565,21 @@ export class DatabaseRowTool implements BlockTool {
       delete this._data.reminders;
     } else {
       this._data.reminders = next;
+    }
+  }
+
+  /** Sets repeating dates by date property id; null removes one. */
+  public updateRecurrence(changes: Record<string, DateRecurrence | null>): void {
+    const next: Record<string, DateRecurrence> = Object.fromEntries(
+      Object.entries({ ...this._data.recurrence, ...changes })
+        .filter((entry): entry is [string, DateRecurrence] => entry[1] !== null)
+        .map(([propertyId, recurrence]) => [propertyId, structuredClone(recurrence)])
+    );
+
+    if (Object.keys(next).length === 0) {
+      delete this._data.recurrence;
+    } else {
+      this._data.recurrence = next;
     }
   }
 

@@ -24,6 +24,8 @@ import {
 } from '../database/schema-ops';
 import { applyViewChanges, GROUPABLE_TYPES, groupByChange, layoutChange, subGroupByChange, withEntryIds } from '../database/view-changes';
 import { DATE_VALUE_FORMAT, parseDateValue } from '../database/date-value';
+import { buildRRule, cancelOccurrence, followedRecurrences, isOccurrence, moveOccurrence, readRecurrence, recurrenceZone, restoreOccurrence, withRule } from '../database/recurrence';
+import type { DateRecurrence, RecurrenceRuleInput } from '../database/recurrence';
 import { isOutputData, isPlaceValue, isVerificationValue } from '../database/tier3-values';
 import { isFileValue, isReadOnlyType, personIdsOf } from '../database/value-helpers';
 import { resolveWrapCells, revealedInLegacyView } from '../database/view-properties';
@@ -1710,11 +1712,15 @@ const setRowValues: ToolActionImpl<{ rowId: string; values: Record<string, unkno
     const reminders = rawData(ctx, row.id).reminders;
     const kept = isRecord(reminders) ? Object.fromEntries(Object.entries(reminders).filter(([propertyId]) => values[propertyId] !== null)) : undefined;
     const dropped = isRecord(reminders) && kept !== undefined && Object.keys(kept).length < Object.keys(reminders).length;
+    // A repeating date goes with its date too, and follows a new first date.
+    const rules = rawData(ctx, row.id).recurrence;
+    const nextRules = isRecord(rules) ? followedRecurrences(rules, row.properties, values) : undefined;
 
     ctx.update(args.rowId, {
       properties,
       ...(title === undefined ? {} : { title }),
       ...(dropped ? { reminders: Object.keys(kept).length === 0 ? undefined : kept } : {}),
+      ...(nextRules !== undefined && JSON.stringify(nextRules) !== JSON.stringify(rules) ? { recurrence: Object.keys(nextRules).length === 0 ? undefined : nextRules } : {}),
     });
     effects.forEach(effect => effect());
 
@@ -2275,7 +2281,7 @@ const withoutAutofillWatch = (schema: PropertyDefinition[], propertyId: string):
 const strippedRow = (data: Record<string, unknown>, propertyId: string): Record<string, unknown> | undefined => {
   const patch: Record<string, unknown> = {};
 
-  for (const key of ['properties', 'reminders', 'convertedValues']) {
+  for (const key of ['properties', 'reminders', 'recurrence', 'convertedValues']) {
     const map = data[key];
 
     if (!isRecord(map) || !Object.hasOwn(map, propertyId)) continue;
@@ -2375,6 +2381,97 @@ const setTemplateRepeat: ToolActionImpl<{ templateId: string; repeat: TemplateRe
   },
 };
 
+// ─── Repeating dates (the date picker's Repeat; the calendar's occurrence edits) ───
+
+/** The row, its date property and its stored date, for a recurrence edit. */
+const datedRow = (ctx: ToolActionContext, args: { rowId: string; propertyId: string }): { row: RowRef; value: string; property: PropertyDefinition } => {
+  const { dataId, state } = rowHome(ctx);
+  const row = rowBlocksOf(ctx, dataId).find(candidate => candidate.id === args.rowId)
+    ?? ctx.fail('PRECONDITION_FAILED', `Block ${args.rowId} is not a row of this database.`);
+  const property = state.schema.find(each => each.id === args.propertyId)
+    ?? ctx.fail('PRECONDITION_FAILED', `This database has no property ${args.propertyId}.`);
+
+  if (property.type !== 'date') ctx.fail('PRECONDITION_FAILED', `Property ${property.id} is not a date.`);
+  const value = row.properties[property.id];
+
+  if (typeof value !== 'string' || parseDateValue(value) === null) {
+    ctx.fail('PRECONDITION_FAILED', `Row ${row.id} has no date in ${property.id}: set its first occurrence with database.setRowValues first.`);
+  }
+
+  return { row, value: value as string, property };
+};
+
+const storedRecurrences = (ctx: ToolActionContext, rowId: string): Record<string, unknown> => {
+  const stored = rawData(ctx, rowId).recurrence;
+
+  return isRecord(stored) ? stored : {};
+};
+
+const writeRecurrence = (ctx: ToolActionContext, rowId: string, propertyId: string, next: DateRecurrence | null): void => {
+  const { [propertyId]: _old, ...others } = storedRecurrences(ctx, rowId);
+  const all = next === null ? others : { ...others, [propertyId]: next };
+
+  ctx.update(rowId, { recurrence: Object.keys(all).length === 0 ? undefined : all });
+};
+
+const runtimeZone = (): string => {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    return 'UTC';
+  }
+};
+
+/** As DatabaseTool.setRowRecurrence: one rule beside the date; null stops it. */
+const setRecurrence: ToolActionImpl<{ rowId: string; propertyId: string; rule: RecurrenceRuleInput | string | null; timeZone?: string }> = {
+  run: (ctx, args) => {
+    const { row, value, property } = datedRow(ctx, args);
+
+    if (args.rule === null) {
+      writeRecurrence(ctx, row.id, property.id, null);
+
+      return undefined;
+    }
+    if (args.timeZone !== undefined && recurrenceZone(args.timeZone) === 'UTC' && args.timeZone !== 'UTC') {
+      ctx.fail('INVALID_ARGS', `Unknown time zone ${args.timeZone}: pass an IANA zone such as Europe/Paris.`);
+    }
+    const current = readRecurrence(storedRecurrences(ctx, row.id)[property.id]);
+    const timeZone = args.timeZone ?? current?.timeZone ?? property.date?.timeZone ?? runtimeZone();
+    const start = parseDateValue(value)?.start ?? value;
+    const rrule = buildRRule(args.rule, start, timeZone)
+      ?? ctx.fail('INVALID_ARGS', 'This rule cannot be expanded: use FREQ, INTERVAL, BYDAY, BYMONTHDAY, COUNT or UNTIL as database.setRecurrence describes.');
+
+    writeRecurrence(ctx, row.id, property.id, current === null ? { rrule, timeZone } : withRule(value, { ...current, timeZone }, rrule));
+
+    return undefined;
+  },
+};
+
+/** As the calendar's "This occurrence": EXDATE, RECURRENCE-ID, or back to the rule. */
+const editOccurrence: ToolActionImpl<{ rowId: string; propertyId: string; occurrence: string; cancel?: true; value?: string; restore?: true }> = {
+  run: (ctx, args) => {
+    const { row, value, property } = datedRow(ctx, args);
+    const current = readRecurrence(storedRecurrences(ctx, row.id)[property.id])
+      ?? ctx.fail('PRECONDITION_FAILED', `The date ${property.id} of row ${row.id} does not repeat: set a rule with database.setRecurrence.`);
+    const asked = [args.cancel === true, args.value !== undefined, args.restore === true].filter(Boolean).length;
+
+    if (asked !== 1) ctx.fail('INVALID_ARGS', 'Pass exactly one of cancel, value or restore.');
+    if (args.value !== undefined && parseDateValue(args.value) === null) {
+      ctx.fail('INVALID_ARGS', `${args.value} is not a date value: use YYYY-MM-DD[THH:mm], or start/end.`);
+    }
+    if (!isOccurrence(value, current, args.occurrence)) {
+      ctx.fail('PRECONDITION_FAILED', `The rule has no occurrence starting ${args.occurrence}. Name an occurrence by its original start.`);
+    }
+    const next = args.cancel === true
+      ? cancelOccurrence(current, args.occurrence)
+      : args.value !== undefined ? moveOccurrence(current, args.occurrence, args.value) : restoreOccurrence(current, args.occurrence);
+
+    writeRecurrence(ctx, row.id, property.id, next);
+
+    return undefined;
+  },
+};
+
 // ─── Property type change (the property menu's "Type") ───
 
 /** Their values come from block metadata or render-time numbering, which only the editor has (readPropertyValue). */
@@ -2445,4 +2542,5 @@ export const DATABASE_ACTION_HANDLERS: Readonly<Record<string, ToolActionImpl>> 
   addRow, addRows, moveRow, setRowValues, deleteRow, applyTemplate, duplicateRow, moveRowTo,
   updateProperty, duplicateProperty, deleteProperty, restoreProperty, deletePropertyPermanently, recolorOption,
   addTemplate, setDefaultTemplate, setTemplateRepeat, changePropertyType, submitForm, pressButton,
+  setRecurrence, editOccurrence,
 };

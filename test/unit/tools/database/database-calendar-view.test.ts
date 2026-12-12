@@ -1189,4 +1189,52 @@ describe('DatabaseCalendarView', () => {
       expect(handlers.openRow).not.toHaveBeenCalled();
     });
   });
+
+  describe('repeating dates', () => {
+    /** Piscine: Tuesdays 12:30–13:30 from Oct 6; the 13th cancelled, the 20th moved to Wed 21 at 13:00. */
+    const piscine = (): DatabaseRow => ({
+      ...row('r9', 'Piscine', '2026-10-06T12:30/2026-10-06T13:30'),
+      recurrence: {
+        'p-due': {
+          rrule: 'FREQ=WEEKLY;BYDAY=TU',
+          timeZone: 'Europe/Paris',
+          exdates: { '2026-10-13T12:30': true },
+          overrides: { '2026-10-20T12:30': '2026-10-21T13:00/2026-10-21T14:00' },
+        },
+      },
+    });
+    const dayOf = (el: HTMLElement): string | null | undefined => el.closest('[data-blok-database-calendar-day]')?.getAttribute('data-day');
+
+    it('draws every occurrence in the shown weeks from the one row, without the cancelled one, the moved one where it went', () => {
+      const { root } = mount({ rows: [piscine()] });
+      const shown = events(root, 'r9');
+
+      expect(shown.map(dayOf)).toEqual(['2026-10-06', '2026-10-21', '2026-10-27']);
+      expect(shown.map((el) => el.getAttribute('data-occurrence'))).toEqual(['2026-10-06T12:30', '2026-10-20T12:30', '2026-10-27T12:30']);
+      expect(shown[1].hasAttribute('data-occurrence-moved')).toBe(true);
+    });
+
+    it('opens the row when an occurrence is clicked', () => {
+      const { root, handlers } = mount({ rows: [piscine()] });
+
+      events(root, 'r9')[2].click();
+
+      expect(handlers.openRow).toHaveBeenCalledWith('r9');
+    });
+
+    it('a dropped occurrence asks the host which to move, with its original start, instead of moving the row date', () => {
+      const moveOccurrence = vi.fn();
+      const { root, handlers } = mount({ rows: [piscine()] });
+
+      handlers.moveOccurrence = moveOccurrence;
+      layOut(root);
+      // Tue Oct 27 is column 2 of week row 4 (top 400); drop on Wed Oct 28.
+      pointer('pointerdown', events(root, 'r9')[2], 250, 410);
+      pointer('pointermove', document, 350, 410);
+      pointer('pointerup', document, 350, 410);
+
+      expect(moveOccurrence).toHaveBeenCalledWith('r9', '2026-10-27T12:30', '2026-10-28T12:30/2026-10-28T13:30', '2026-10-28');
+      expect(handlers.setDate).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -6,6 +6,8 @@ import {
   isOccurrence,
   moveOccurrence,
   nextOccurrence,
+  rebaseRecurrence,
+  seriesValueFor,
   occurrenceInstant,
   occurrencesBetween,
   parseRRule,
@@ -204,6 +206,34 @@ describe('recurrence', () => {
       const recurrence = piscine({ exdates: { '2026-12-22T12:30': true, '2026-12-29T12:30': true } });
 
       expect(withRule(PISCINE_VALUE, recurrence, 'FREQ=WEEKLY;INTERVAL=2;BYDAY=TU').exdates).toEqual({ '2026-12-29T12:30': true });
+    });
+  });
+
+  describe('rebaseRecurrence', () => {
+    const recurrence = piscine({ exdates: { '2026-12-22T12:30': true }, overrides: { '2026-12-29T12:30': '2026-12-29T13:00' } });
+
+    it('follows a new first date: days shift the series, a new time renames the exception keys', () => {
+      expect(rebaseRecurrence(recurrence, '2026-12-15T12:30', '2026-12-16T12:30')).toEqual(shiftRecurrence(recurrence, 1));
+      expect(rebaseRecurrence(recurrence, '2026-12-15T12:30', '2026-12-15T13:00')).toEqual({
+        ...piscine(),
+        exdates: { '2026-12-22T13:00': true },
+        overrides: { '2026-12-29T13:00': '2026-12-29T13:00' },
+      });
+      expect(rebaseRecurrence(recurrence, '2026-12-15T12:30', '2026-12-15T12:30')).toBe(recurrence);
+    });
+
+    it('drops the exceptions when the date gains or loses its time: their keys no longer fit', () => {
+      expect(rebaseRecurrence(recurrence, '2026-12-15T12:30', '2026-12-15')).toEqual(piscine());
+    });
+  });
+
+  describe('seriesValueFor', () => {
+    it('gives the first date that moves the whole series as one occurrence was moved', () => {
+      // The 29th moved to Wednesday 13:00–14:00: the series starts Wednesday the 16th at 13:00.
+      expect(seriesValueFor(PISCINE_VALUE, '2026-12-29T12:30/2026-12-29T13:30', '2026-12-30T13:00/2026-12-30T14:00')).toBe('2026-12-16T13:00/2026-12-16T14:00');
+      // A resize of the end only.
+      expect(seriesValueFor('2026-12-15', '2026-12-22', '2026-12-22/2026-12-23')).toBe('2026-12-15/2026-12-16');
+      expect(seriesValueFor('nope', '2026-12-22', '2026-12-23')).toBeNull();
     });
   });
 

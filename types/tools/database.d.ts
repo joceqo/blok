@@ -156,6 +156,21 @@ export interface DateReminder {
   sentFor?: string;
 }
 
+/**
+ * A repeating date, stored once on the row beside its date value (which is the
+ * first occurrence). RFC 5545 semantics, so it maps 1:1 to iCalendar and EventKit.
+ */
+export interface DateRecurrence {
+  /** An RRULE value without the `RRULE:` prefix, e.g. `FREQ=WEEKLY;BYDAY=TU`. */
+  rrule: string;
+  /** IANA zone of the series. Occurrences keep the date value's wall clock across DST. */
+  timeZone?: string;
+  /** EXDATE: cancelled occurrences, keyed by their original start (`YYYY-MM-DD[THH:mm]`). */
+  exdates?: Record<string, true>;
+  /** RECURRENCE-ID: moved occurrences, original start to their new date value. */
+  overrides?: Record<string, string>;
+}
+
 export type StatusGroupKind = 'todo' | 'inProgress' | 'complete';
 
 /** A status group. The three defaults use their kind as the id, so peers agree on it. */
@@ -686,6 +701,8 @@ export interface DatabaseRow {
   fullWidth?: boolean;
   /** Date reminders by date property id. */
   reminders?: Record<string, DateReminder>;
+  /** Repeating dates by date property id. */
+  recurrence?: Record<string, DateRecurrence>;
   /** Feed reactions. */
   reactions?: RowReactions;
   /** Row block metadata, for the read-only time and person properties. */
@@ -734,6 +751,8 @@ export interface DatabaseRowData extends BlockToolData {
   repeat?: TemplateRepeat;
   /** Date reminders by date property id. A map, so reminders on two date properties merge. */
   reminders?: Record<string, DateReminder>;
+  /** Repeating dates by date property id. A map, like `reminders`. */
+  recurrence?: Record<string, DateRecurrence>;
   /** An anonymous form answer (Share form › Anonymous responses): saved with no `createdBy`; Created by reads "Anonymous". */
   anonymous?: boolean;
   /**

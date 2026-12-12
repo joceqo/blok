@@ -578,6 +578,25 @@ export const shiftRecurrence = (recurrence: DateRecurrence, days: number): DateR
   );
 };
 
+/**
+ * The series after its first date changed from `before` to `after` (date value
+ * start parts): days move it as a series move does; a new time renames the
+ * exception keys, since a key is an original start. A date that gains or loses
+ * its time drops the exceptions: their keys no longer fit.
+ */
+export const rebaseRecurrence = (recurrence: DateRecurrence, before: string, after: string): DateRecurrence => {
+  if (before === after) return recurrence;
+  if (before.includes('T') !== after.includes('T')) return tidy(recurrence, {}, {});
+  const shifted = shiftRecurrence(recurrence, dayNumber(after) - dayNumber(before));
+  const time = after.slice(10, 16);
+
+  if (before.slice(10, 16) === time) return shifted;
+  const rekey = <T>(map: Record<string, T> | undefined): Record<string, T> =>
+    Object.fromEntries(Object.entries(map ?? {}).map(([key, v]) => [`${key.slice(0, 10)}${time}`, v]));
+
+  return tidy(shifted, rekey(shifted.exdates), rekey(shifted.overrides));
+};
+
 /** A new rule for a series: exceptions that no longer name an occurrence go. */
 export const withRule = (value: unknown, recurrence: DateRecurrence, rrule: string): DateRecurrence => {
   const next: DateRecurrence = { ...recurrence, rrule };
@@ -588,4 +607,44 @@ export const withRule = (value: unknown, recurrence: DateRecurrence, rrule: stri
     Object.fromEntries(Object.entries(recurrence.exdates ?? {}).filter(([key]) => keep(key))) as Record<string, true>,
     Object.fromEntries(Object.entries(recurrence.overrides ?? {}).filter(([key]) => keep(key)))
   );
+};
+
+/**
+ * A row's repeating dates after a value write, as the editor keeps them: a
+ * cleared date drops its rule, a new first date carries the series along.
+ */
+export const followedRecurrences = (
+  rules: Record<string, unknown>,
+  before: Record<string, unknown>,
+  values: Record<string, unknown>
+): Record<string, unknown> => Object.fromEntries(Object.entries(rules).flatMap(([propertyId, stored]) => {
+  if (!Object.hasOwn(values, propertyId)) return [[propertyId, stored]];
+  const next = parseDateValue(values[propertyId]);
+  const old = parseDateValue(before[propertyId]);
+  const recurrence = readRecurrence(stored);
+
+  if (next === null) return [];
+  if (old === null || recurrence === null) return [[propertyId, stored]];
+
+  return [[propertyId, rebaseRecurrence(recurrence, old.start.slice(0, old.hasTime ? 16 : 10), next.start.slice(0, next.hasTime ? 16 : 10))]];
+}));
+
+/**
+ * "The whole series" for an occurrence edit: the first date `base` moved and
+ * resized as the occurrence went from `from` to `to`, each end by its own days,
+ * times taken from `to`. Null when a value is not a date.
+ */
+export const seriesValueFor = (base: unknown, from: unknown, to: unknown): string | null => {
+  const b = parseDateValue(base);
+  const f = parseDateValue(from);
+  const t = parseDateValue(to);
+
+  if (b === null || f === null || t === null) return null;
+  const moved = (part: string, delta: number, like: string): string =>
+    withDay(like.slice(0, like.includes('T') ? 16 : 10), dayText(dayNumber(part) + delta));
+  const start = moved(b.start, dayNumber(t.start) - dayNumber(f.start), t.start);
+
+  if (t.end === undefined) return start;
+
+  return `${start}/${moved(b.end ?? b.start, dayNumber(t.end) - dayNumber(f.end ?? f.start), t.end)}`;
 };

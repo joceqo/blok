@@ -1,5 +1,8 @@
 import type { PageCover, PageIcon } from '../../../types/tools/page';
 import type { BlockToolData, OutputData } from '../../../types';
+import type { DateRecurrence } from './recurrence';
+
+export type { DateRecurrence };
 
 // ─── Property types ───
 
@@ -690,6 +693,8 @@ export interface DatabaseRow {
   fullWidth?: boolean;
   /** Date reminders by date property id. */
   reminders?: Record<string, DateReminder>;
+  /** Repeating dates by date property id: the date value is the first occurrence. */
+  recurrence?: Record<string, DateRecurrence>;
   /** Feed reactions. */
   reactions?: RowReactions;
   /** Row block metadata, for the read-only time and person properties. */
@@ -741,6 +746,11 @@ export interface DatabaseRowData extends BlockToolData {
   repeat?: TemplateRepeat;
   /** Date reminders by date property id. A map, so reminders on two date properties merge. */
   reminders?: Record<string, DateReminder>;
+  /**
+   * Repeating dates by date property id (see `DateRecurrence`): one RRULE per
+   * date, its EXDATEs and moved occurrences. A map, like `reminders`.
+   */
+  recurrence?: Record<string, DateRecurrence>;
   /** An anonymous form answer (Share form › Anonymous responses): saved with no `createdBy`; Created by reads "Anonymous". */
   anonymous?: boolean;
   /**

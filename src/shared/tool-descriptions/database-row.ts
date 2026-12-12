@@ -67,6 +67,21 @@ export const DATABASE_ROW_DATA = {
         },
       },
     },
+    recurrence: {
+      type: 'object',
+      description: 'Repeating dates keyed by date property id (RFC 5545). The date value stays the first occurrence; no row is made per occurrence. Write it with database.setRecurrence and database.editOccurrence.',
+      additionalProperties: {
+        type: 'object',
+        required: ['rrule'],
+        additionalProperties: false,
+        properties: {
+          rrule: { type: 'string', description: 'An RRULE value without the "RRULE:" prefix: FREQ (DAILY, WEEKLY, MONTHLY, YEARLY), INTERVAL, BYDAY, BYMONTHDAY, COUNT or UNTIL, WKST.' },
+          timeZone: { type: 'string', description: 'IANA zone of the series. Occurrences keep the wall clock of the date value across DST.' },
+          exdates: { type: 'object', description: 'EXDATE: cancelled occurrences, keyed by their original start (YYYY-MM-DD or YYYY-MM-DDTHH:mm).', additionalProperties: { const: true } },
+          overrides: { type: 'object', description: 'RECURRENCE-ID: moved occurrences, keyed by their original start; the value is the occurrence\'s new date value.', additionalProperties: { type: 'string' } },
+        },
+      },
+    },
     convertedValues: {
       type: 'object',
       description: 'Values a property type change could not carry over, keyed by property id; restored if the type changes back.',
@@ -84,6 +99,6 @@ export const describeDatabaseRow = (_config: Record<string, unknown> = {}): Bloc
   summary: 'One row of a database. Its child blocks are its page body. An optional pageId points to a separate body document instead.',
   guidance: 'Write row values with database.setRowValues on the parent database: the title mirrors the title property. block.delete and block.duplicate on a row run database.deleteRow and database.duplicateRow.',
   data: DATABASE_ROW_DATA,
-  guardedFields: { properties: 'database.setRowValues' },
+  guardedFields: { properties: 'database.setRowValues', recurrence: 'database.setRecurrence' },
   summaryFields: ['title'],
 });

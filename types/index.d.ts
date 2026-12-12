@@ -212,6 +212,7 @@ export {
   DatabaseReminders,
   DateReminder,
   DateReminderOffset,
+  DateRecurrence,
   RowReactions,
   DatabaseSourceRef,
   DatabaseLinkedSources,
