@@ -4,6 +4,7 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key><string>Blok utilise le microphone pour transcrire vos notes dans la page ouverte.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>Blok transcrit votre voix sur ce Mac pour ajouter le texte à votre page.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key><string>Blok synchronise une base de données avec le calendrier que vous choisissez, dans les deux sens.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
