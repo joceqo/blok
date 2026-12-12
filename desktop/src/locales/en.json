@@ -1581,5 +1581,17 @@
   "Modifiée": "Edited",
   "Pages privées": "Private pages",
   "Chiffrer une page dans l’app, l’ouvrir avec Touch ID ou un mot de passe.": "Encrypt a page in the app and open it with Touch ID or a password.",
-  "Un @date ouvre sa journée : les pages créées, modifiées ou qui citent ce jour.": "An @date opens its day: the pages created, edited, or citing that day."
+  "Un @date ouvre sa journée : les pages créées, modifiées ou qui citent ce jour.": "An @date opens its day: the pages created, edited, or citing that day.",
+  "{v0} demande à ouvrir une page privée": "{v0} is asking to open a private page",
+  "{v0} demande à créer une page privée": "{v0} is asking to create a private page",
+  "{v0} demande à rendre une page privée": "{v0} is asking to make a page private",
+  "Approuver avec Touch ID": "Approve with Touch ID",
+  "Page : {v0}": "Page: {v0}",
+  "Raison donnée : {v0}": "Reason given: {v0}",
+  "Si vous approuvez, {v0} pourra lire cette page et y ajouter du texte pendant 15 minutes. Elle se referme ensuite pour lui.": "If you approve, {v0} can read this page and add text to it for 15 minutes. After that it is locked for it again.",
+  "Si vous approuvez, la page est chiffrée dans l’app. {v0} pourra la lire et y ajouter du texte pendant 15 minutes.": "If you approve, the page is encrypted in the app. {v0} can read it and add text to it for 15 minutes.",
+  "La page n’a pas fini de s’ouvrir. Réessayez.": "The page has not finished opening. Try again.",
+  "Cette page ne peut pas être rendue privée ici.": "This page cannot be made private here.",
+  "Demandes des agents sur les pages privées": "Agent requests on private pages",
+  "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.": "An agent can ask to open a private page or to make a page private. You approve with Touch ID, or you decline."
 }

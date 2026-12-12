@@ -34,6 +34,10 @@ export const capabilityLabels = {
     label: 'Pages privées',
     help: 'Chiffrer une page dans l’app, l’ouvrir avec Touch ID ou un mot de passe.',
   },
+  'private-pages-agent': {
+    label: 'Demandes des agents sur les pages privées',
+    help: 'Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.',
+  },
   'day-pages': {
     label: 'Pages du jour',
     help: 'Un @date ouvre sa journée : les pages créées, modifiées ou qui citent ce jour.',
@@ -50,6 +54,8 @@ export const capabilities = Object.keys(capabilityLabels) as readonly Capability
  */
 export const capabilityRequires: Partial<Record<Capability, readonly Capability[]>> = {
   'git-vault': ['local-workspace'],
+  // Sans pages privées, un agent n'a rien à demander.
+  'private-pages-agent': ['private-pages'],
 };
 
 /**
@@ -60,7 +66,7 @@ export const capabilityRequires: Partial<Record<Capability, readonly Capability[
  * ne tiendrait. Une capacité rejoint cette liste le jour où la couper change
  * quelque chose, pas avant.
  */
-export const wiredCapabilities: readonly Capability[] = ['quiz', 'calendar', 'mindmap', 'local-workspace', 'git-vault', 'private-pages', 'day-pages'];
+export const wiredCapabilities: readonly Capability[] = ['quiz', 'calendar', 'mindmap', 'local-workspace', 'git-vault', 'private-pages', 'private-pages-agent', 'day-pages'];
 
 /**
  * Celles qu'une personne regle elle-meme, dans ses preferences.
@@ -70,7 +76,7 @@ export const wiredCapabilities: readonly Capability[] = ['quiz', 'calendar', 'mi
  * une case a cocher — l'offrir laisserait croire qu'on peut se retirer un
  * mode de travail, ou se le rendre, d'un clic.
  */
-export const userCapabilities: readonly Capability[] = ['calendar', 'quiz', 'mindmap', 'git-vault', 'private-pages', 'day-pages'];
+export const userCapabilities: readonly Capability[] = ['calendar', 'quiz', 'mindmap', 'git-vault', 'private-pages', 'private-pages-agent', 'day-pages'];
 
 /** L'avis d'une couche. Une capacité absente n'a pas d'avis, donc reste permise. */
 export type CapabilityLayer = Partial<Record<Capability, boolean>>;

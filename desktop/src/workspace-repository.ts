@@ -62,6 +62,8 @@ export function workspaceRepository(workspace: WorkspaceRef) {
       const response = await requestResponse(base + path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       return response.status === 204 ? null : await response.json();
     },
+    /** Les demandes d'un agent sur les pages privées : écoute (GET) et réponses (POST). */
+    privateRequestChannel: (query: string, init: RequestInit) => requestResponse(base + '/private-requests' + query, init),
     selectionChannel: (page: string, init: RequestInit) => requestResponse(base + '/editor-selection/' + encodeURIComponent(page), init),
     /** The workspace's own store for assistant conversations. See chat-store.ts. */
     chats: {

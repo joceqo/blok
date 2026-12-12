@@ -187,4 +187,14 @@ describe('opt-in features', () => {
       expect(userCapabilities).toContain(name);
     }
   });
+
+  it('gives agent requests on private pages a switch of their own, on top of private pages', async () => {
+    const { resolveCapabilities, userCapabilities, wiredCapabilities } = await import('@src/shell/capabilities');
+
+    expect(wiredCapabilities).toContain('private-pages-agent');
+    expect(userCapabilities).toContain('private-pages-agent');
+    expect(resolveCapabilities({ user: { 'private-pages-agent': false } })).toMatchObject({ 'private-pages': true, 'private-pages-agent': false });
+    // Sans pages privées, un agent n'a rien à demander.
+    expect(resolveCapabilities({ user: { 'private-pages': false } })['private-pages-agent']).toBe(false);
+  });
 });

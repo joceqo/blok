@@ -69,6 +69,7 @@ import { bindAssistantButton, createAssistantButton, createWorkspaceAssistant } 
 import { PrivatePages } from './private-pages';
 import type { PlainPage } from './private-page-crypto';
 import { askPrivatePassword, renderLockedPage } from './private-page-view';
+import { privateAgentJournal, privateRequestHandler, servePrivateRequests } from './private-agent-requests';
 import { createPageToolbar, type PageBreadcrumbChoice, type PageBreadcrumbItem, type PageToolbar } from './page-toolbar';
 import { mountPageTags, workspaceTagNames } from './page-tags';
 import { changePageTags, maxPageTags, readPageTags } from '../../apps/service-node/src/shell/page-tags';
@@ -676,9 +677,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       },
     } },
   }, capabilities.getSnapshot());
-  async function unlockPrivatePages(): Promise<void> {
+  /** `fresh` : redemander l'empreinte même si la clé est déjà là. Un agent n'hérite pas d'un déverrouillage passé. */
+  async function unlockPrivatePages(fresh = false): Promise<void> {
     if (!privatePages) throw new Error(shellText('Les pages privées demandent un espace sur ce Mac.'));
-    if (privatePages.isUnlocked() || await privatePages.unlock() === 'unlocked') return;
+    if (!fresh && privatePages.isUnlocked()) return;
+    if (await privatePages.unlock() === 'unlocked') return;
     // Ce Mac n'a pas la clé : la retrouver par une page privée, ou en créer une.
     const sealedId = ws.index?.pages.find((item) => item.sealed)?.id;
     const password = await askPrivatePassword(sealedId ? 'recover' : 'create');
@@ -701,6 +704,78 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     saveManifest();
     ws.currentId = '';
     await select(id);
+  }
+  /** La page est à l'écran et à jour avec le serveur : la chiffrer plus tôt chiffrerait une page à moitié reçue. */
+  async function pageSynced(id: string): Promise<void> {
+    for (let waited = 0; waited < 15_000; waited += 100) {
+      if (ws.currentId === id && ws.editor && ws.documentStatus?.status === 'connected') return;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    throw new Error(shellText('La page n’a pas fini de s’ouvrir. Réessayez.'));
+  }
+  // Ce qu'un agent peut demander sur une page privée. Rien ici ne s'exécute sans
+  // l'empreinte donnée dans la fenêtre de demande, sauf l'écriture, qui exige
+  // une page déjà déverrouillée.
+  const agentRequests = !privatePages ? null : privateRequestHandler({
+    journal: privateAgentJournal(workspaceKey(ref)),
+    titleOf: async (id) => {
+      const page = ws.index?.pages.find((item) => item.id === id);
+      const known = page?.sealed ? await privatePages.titleOf(id) : page?.title;
+      return known || shellText('Page privée');
+    },
+    touchId: () => unlockPrivatePages(true),
+    unlock: async (id) => {
+      await privatePages.open(id);
+      // La page est à l'écran, encore sous son verrou : la montrer.
+      if (pageFromUrl() === id && !(ws.currentId === id && ws.editor)) {
+        ws.currentId = '';
+        await select(id);
+      }
+    },
+    makePrivate: async (id, { title, fresh }) => {
+      if (fresh) {
+        // Créée vide à l'instant par l'agent : rien à lire, elle part chiffrée avec son vrai titre.
+        await privatePages.makePrivate(id, { title: title ?? '', blocks: [] });
+        await privatePages.open(id);
+        await refreshRemoteManifest();
+        return;
+      }
+      if (!ws.index?.pages.some((item) => item.id === id)) await refreshRemoteManifest();
+      if (!ws.index?.pages.some((item) => item.id === id) || readOnly(id)) throw new Error(shellText('Cette page ne peut pas être rendue privée ici.'));
+      if (pageFromUrl() !== id) navigate(id);
+      await pageSynced(id);
+      await makePagePrivate(id);
+    },
+    write: async (id, markdown) => {
+      if (!privatePages.isUnlocked()) return 'locked';
+      const { markdownToBlocks } = await import('../../src/markdown');
+      const blocks = await markdownToBlocks(markdown);
+      const editor = ws.currentId === id ? ws.editor : null;
+      if (!editor) {
+        await privatePages.append(id, blocks);
+        return 'done';
+      }
+      // La page est ouverte : partir de ce que l'éditeur tient, puis la relire.
+      await editor.isReady;
+      await editor.saver.flush();
+      const data = await editor.save();
+      await privatePages.append(id, blocks, { title: data.title ?? '', blocks: data.blocks });
+      ws.currentId = '';
+      await select(id);
+      return 'done';
+    },
+    notify: (text) => {
+      if (document.hasFocus()) return;
+      void import('./cloud/system-notifications').then(async ({ sendSystemNotice, systemPermission }) => {
+        if (await systemPermission() === 'granted') await sendSystemNotice('private-agent-request', text);
+      }).catch(() => { /* Sans notification, la demande reste à l'écran. */ });
+    },
+  });
+  function listenToAgentRequests(): void {
+    if (!agentRequests) return;
+    void servePrivateRequests((query, init) => repository.privateRequestChannel(query, init),
+      (message) => agentRequests.handle(message),
+      () => capabilities.getSnapshot()['private-pages-agent'], new AbortController().signal);
   }
   const select = async (id: string): Promise<void> => {
     if (!ws.index) return;
@@ -2131,6 +2206,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         scheduleDateRefresh();
         window.addEventListener('focus', refreshDateTitles);
         if (ref.kind === 'remote') {
+          listenToAgentRequests();
           void refreshTeamspacePermission();
           window.addEventListener('focus', refreshTeamspacePermission);
           window.addEventListener('focus', () => { void refreshRemoteManifest(); });

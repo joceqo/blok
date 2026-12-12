@@ -1581,5 +1581,17 @@
   "Modifiée": "Modifiée",
   "Pages privées": "Pages privées",
   "Chiffrer une page dans l’app, l’ouvrir avec Touch ID ou un mot de passe.": "Chiffrer une page dans l’app, l’ouvrir avec Touch ID ou un mot de passe.",
-  "Un @date ouvre sa journée : les pages créées, modifiées ou qui citent ce jour.": "Un @date ouvre sa journée : les pages créées, modifiées ou qui citent ce jour."
+  "Un @date ouvre sa journée : les pages créées, modifiées ou qui citent ce jour.": "Un @date ouvre sa journée : les pages créées, modifiées ou qui citent ce jour.",
+  "{v0} demande à ouvrir une page privée": "{v0} demande à ouvrir une page privée",
+  "{v0} demande à créer une page privée": "{v0} demande à créer une page privée",
+  "{v0} demande à rendre une page privée": "{v0} demande à rendre une page privée",
+  "Approuver avec Touch ID": "Approuver avec Touch ID",
+  "Page : {v0}": "Page : {v0}",
+  "Raison donnée : {v0}": "Raison donnée : {v0}",
+  "Si vous approuvez, {v0} pourra lire cette page et y ajouter du texte pendant 15 minutes. Elle se referme ensuite pour lui.": "Si vous approuvez, {v0} pourra lire cette page et y ajouter du texte pendant 15 minutes. Elle se referme ensuite pour lui.",
+  "Si vous approuvez, la page est chiffrée dans l’app. {v0} pourra la lire et y ajouter du texte pendant 15 minutes.": "Si vous approuvez, la page est chiffrée dans l’app. {v0} pourra la lire et y ajouter du texte pendant 15 minutes.",
+  "La page n’a pas fini de s’ouvrir. Réessayez.": "La page n’a pas fini de s’ouvrir. Réessayez.",
+  "Cette page ne peut pas être rendue privée ici.": "Cette page ne peut pas être rendue privée ici.",
+  "Demandes des agents sur les pages privées": "Demandes des agents sur les pages privées",
+  "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.": "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez."
 }

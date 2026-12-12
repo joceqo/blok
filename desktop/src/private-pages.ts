@@ -83,6 +83,19 @@ export class PrivatePages {
     if (this.share && this.open_.has(pageId)) await this.deps.request('PUT', `/pages/${pageId}/unlocked`, page);
   }
 
+  /** Ajoute des blocs à la fin, puis rechiffre. `current` : l'état de l'éditeur, s'il tient la page. */
+  async append(pageId: string, blocks: PlainPage['blocks'], current?: PlainPage): Promise<void> {
+    const page = current ?? await this.open(pageId);
+    this.open_.add(pageId);
+    await this.save(pageId, { title: page.title, blocks: [...page.blocks, ...blocks] });
+  }
+
+  /** Le titre, si la clé est là. Ne partage rien avec l'assistant. */
+  async titleOf(pageId: string): Promise<string | null> {
+    if (!this.key) return null;
+    return (await openPage((await this.fetch(pageId)).sealed, this.key)).title;
+  }
+
   async lock(): Promise<void> {
     this.key = null;
     const pages = [...this.open_];
