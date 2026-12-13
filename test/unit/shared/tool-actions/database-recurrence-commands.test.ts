@@ -71,6 +71,18 @@ describe('database.setRecurrence', () => {
     expect(rowData(doc, rowId)).not.toHaveProperty('recurrence');
   });
 
+  it('works where the runtime has no Intl (the Go server\'s engine): the zone is kept, a timed end stays a wall time', () => {
+    const { doc, id, date, rowId } = piscine();
+
+    vi.stubGlobal('Intl', undefined);
+    try {
+      run(doc, id, 'setRecurrence', { rowId, propertyId: date, rule: { freq: 'weekly', until: '2027-06-29' }, timeZone: 'Europe/Paris' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect((rowData(doc, rowId).recurrence as Record<string, unknown>)[date]).toEqual({ rrule: 'FREQ=WEEKLY;UNTIL=20270629T235959', timeZone: 'Europe/Paris' });
+  });
+
   it('a cleared date takes its rule along in the same write, as a reminder does', () => {
     const { doc, id, date, rowId } = piscine();
 

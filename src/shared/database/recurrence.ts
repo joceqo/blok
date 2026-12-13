@@ -173,6 +173,8 @@ export const formatRRule = (rule: RecurrenceRule): string => [
 /** A zone the runtime knows, else UTC, so every client expands the same series. */
 export const recurrenceZone = (timeZone: string | undefined): string => {
   if (timeZone === undefined) return 'UTC';
+  // The Go server's engine has no Intl: the zone cannot be checked there, so it is kept as written.
+  if (typeof Intl === 'undefined') return timeZone;
   try {
     return new Intl.DateTimeFormat('en-US', { timeZone }).resolvedOptions().timeZone;
   } catch {

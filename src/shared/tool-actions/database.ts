@@ -2432,7 +2432,7 @@ const setRecurrence: ToolActionImpl<{ rowId: string; propertyId: string; rule: R
 
       return undefined;
     }
-    if (args.timeZone !== undefined && recurrenceZone(args.timeZone) === 'UTC' && args.timeZone !== 'UTC') {
+    if (args.timeZone !== undefined && recurrenceZone(args.timeZone) === 'UTC' && args.timeZone.toUpperCase() !== 'UTC') {
       ctx.fail('INVALID_ARGS', `Unknown time zone ${args.timeZone}: pass an IANA zone such as Europe/Paris.`);
     }
     const current = readRecurrence(storedRecurrences(ctx, row.id)[property.id]);

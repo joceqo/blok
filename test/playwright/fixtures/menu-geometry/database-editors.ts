@@ -345,6 +345,34 @@ export const DATABASE_EDITORS: MenuSurface[] = [
     parts: DATE_MENU,
   },
   {
+    id: 'db-date-repeat-menu',
+    source: ['src/tools/database/cells/date-editor.ts'],
+    open: async (page) => {
+      await openDate(page);
+      await page.locator('[data-blok-database-date-setting="repeat"]').click();
+
+      return page.locator('[data-blok-database-date-setting-menu="repeat"]');
+    },
+    parts: DATE_MENU,
+  },
+  {
+    id: 'db-date-repeat-custom',
+    source: ['src/tools/database/cells/date-editor.ts'],
+    open: async (page) => {
+      await openDate(page);
+      await page.locator('[data-blok-database-date-setting="repeat"]').click();
+      await page.locator('[data-blok-database-date-setting-menu="repeat"] [data-blok-database-date-setting-option="custom"]').click();
+
+      return page.locator('[data-blok-database-date-repeat-panel]');
+    },
+    // Its interval field is a number, not a search: rule 6 does not read it; rule 7 (name field, 8 to the first row) does.
+    parts: {
+      rows: '[data-blok-database-date-repeat-panel] > [role="menuitemradio"]',
+      trailing: ':scope > [data-blok-database-date-remind-check]',
+      texts: '[data-blok-database-date-repeat-heading]',
+    },
+  },
+  {
     id: 'db-date-zone-menu',
     source: ['src/tools/database/cells/date-editor.ts'],
     open: async (page) => {

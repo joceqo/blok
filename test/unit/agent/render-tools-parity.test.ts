@@ -291,7 +291,8 @@ describe('renderAgentTools mixed size', () => {
       JSON.stringify(executeTool(renderAgentTools(editor, { format: 'anthropic', schema }))).length;
 
     // Includes block.move and toggle.wrap so a structural edit needs no schema lookup.
-    expect(size('mixed')).toBeLessThan(11_600);
+    // +50: database.setRecurrence and database.editOccurrence (repeating dates) joined the command list.
+    expect(size('mixed')).toBeLessThan(11_650);
     expect(size('mixed') * 5).toBeLessThan(size('full'));
   });
 });
