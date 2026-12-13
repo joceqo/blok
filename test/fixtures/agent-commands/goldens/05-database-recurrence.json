@@ -1,0 +1,73 @@
+{
+  "reviewed": "Claude (agent), à relire par Joce",
+  "document": {
+    "blocks": [
+      {
+        "id": "db1",
+        "type": "database",
+        "data": {
+          "title": "Agenda",
+          "schema": [
+            {
+              "id": "dbid1",
+              "name": "Name",
+              "type": "title",
+              "position": "pos:0"
+            },
+            {
+              "id": "dbid2",
+              "name": "Quand",
+              "type": "date",
+              "position": "pos:1"
+            }
+          ],
+          "views": [
+            {
+              "id": "dbid3",
+              "name": "Calendrier",
+              "type": "calendar",
+              "position": "pos:0",
+              "sorts": [],
+              "filters": [],
+              "visibleProperties": [
+                "dbid2"
+              ]
+            }
+          ],
+          "activeViewId": "dbid3"
+        },
+        "content": [
+          "r2"
+        ]
+      },
+      {
+        "lastEditedAt": 0,
+        "lastEditedBy": "human-1",
+        "lastEditedWith": "agent-test",
+        "id": "r2",
+        "type": "database-row",
+        "data": {
+          "properties": {
+            "dbid1": "Piscine",
+            "dbid2": "2026-12-15T12:30/2026-12-15T13:30"
+          },
+          "position": "pos:0",
+          "title": "Piscine",
+          "recurrence": {
+            "dbid2": {
+              "rrule": "FREQ=WEEKLY;BYDAY=TU",
+              "timeZone": "Europe/Paris",
+              "exdates": {
+                "2026-12-22T12:30": true
+              },
+              "overrides": {
+                "2026-12-29T12:30": "2026-12-29T13:00/2026-12-29T14:00"
+              }
+            }
+          }
+        },
+        "parent": "db1"
+      }
+    ]
+  }
+}

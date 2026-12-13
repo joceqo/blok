@@ -10571,9 +10571,9 @@ textarea[data-blok-database-cell-input] {
   background-color: var(--blok-database-page-divider);
 }
 
-/* Rule 4: a label sits 9 over what it heads. */
+/* Rule 4: a label sits 9 over what it heads, from its text: the margin gives back the label's half-leading. */
 [data-blok-database-date-repeat-heading] + * {
-  margin-top: var(--blok-menu-label-gap);
+  margin-top: calc(var(--blok-menu-label-gap) - var(--blok-menu-row-gap));
 }
 
 [data-blok-database-date-repeat-interval][data-blok-field] {
@@ -10604,10 +10604,15 @@ textarea[data-blok-database-cell-input] {
 
 [data-blok-database-date-repeat-panel] [data-blok-database-date-option-label] > input[data-blok-field] {
   box-sizing: border-box;
-  height: 22px;
   padding-inline: var(--blok-space-1);
   font: inherit;
   font-size: 14px;
+}
+
+/* The row's own fields fill its height, flush with its plate: corner rule 2 gives them the row's 6. */
+[data-blok-database-date-repeat-count][data-blok-field],
+[data-blok-database-date-repeat-until][data-blok-field] {
+  border-radius: var(--blok-radius-control);
 }
 
 [data-blok-database-date-repeat-count][data-blok-field] {

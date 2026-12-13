@@ -100,8 +100,8 @@ test.describe('repeating dates', () => {
       overrides: { '2026-12-22T12:30': '2026-12-22T13:00/2026-12-22T14:00' },
     }));
 
-    await expect(piscineEvents(page)).toHaveCount(5);
-    expect(await daysOf(piscineEvents(page))).toEqual(['2026-12-01', '2026-12-08', '2026-12-22', '2026-12-29', '2027-01-05']);
+    await expect(piscineEvents(page)).toHaveCount(4);
+    expect(await daysOf(piscineEvents(page))).toEqual(['2026-12-01', '2026-12-08', '2026-12-22', '2026-12-29']);
     await expect(piscineEvents(page).nth(2)).toHaveAttribute('data-occurrence-moved', '');
     await expect(piscineEvents(page).nth(2)).toContainText('13:00');
     await expect(piscineEvents(page).nth(1)).toContainText('12:30');

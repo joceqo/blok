@@ -135,7 +135,7 @@ async fn matches_the_agent_command_corpus() {
     let executor = shared_executor();
     let corpus = load_corpus();
     // 39 cases and 13 evals, as the C# reader counts them.
-    assert_eq!(corpus.len(), 52, "runnable cases");
+    assert_eq!(corpus.len(), 53, "runnable cases");
     let cancel = Cancel::new();
     let mut failures = Vec::new();
     for case in &corpus {
@@ -192,7 +192,7 @@ async fn matches_the_agent_command_corpus() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn matches_the_agent_command_corpus_in_a_room() {
     let corpus = load_corpus();
-    assert_eq!(corpus.len(), 52, "runnable cases");
+    assert_eq!(corpus.len(), 53, "runnable cases");
     let actor = Actor {
         id: "agent-test".to_owned(),
         name: "Parity".to_owned(),

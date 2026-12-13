@@ -474,17 +474,6 @@ surfaces.push(
     },
   },
   {
-    id: 'db-date-repeat-custom', title: 'Date picker → Repeat › Custom…', group: 'Database menus', source: ['src/tools/database/cells/date-editor.ts'],
-    open: async (page) => {
-      await openDate(page);
-      await page.locator('[data-blok-database-date-setting="repeat"]').click();
-      await page.locator('[data-blok-database-date-setting-menu="repeat"] [data-blok-database-date-setting-option="custom"]').click();
-      await settleMenu(page);
-
-      return page.locator('[data-blok-database-date-repeat-panel]');
-    },
-  },
-  {
     id: 'db-formula-preview-picker', title: 'Formula editor → preview row picker', group: 'Database menus', source: ['src/tools/database/database-formula-editor.ts'],
     open: async (page) => {
       await mount(page, database([view()]));

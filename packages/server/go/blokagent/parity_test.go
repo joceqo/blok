@@ -143,8 +143,8 @@ func TestMatchesTheAgentCommandCorpus(t *testing.T) {
 	executor := sharedExecutor(t)
 	corpus := loadCorpus(t)
 	// 39 cases and 13 evals, as the C# reader counts them.
-	if len(corpus) != 52 {
-		t.Fatalf("corpus has %d runnable cases, want 52", len(corpus))
+	if len(corpus) != 53 {
+		t.Fatalf("corpus has %d runnable cases, want 53", len(corpus))
 	}
 	onBehalfOf := "human-1"
 	for _, c := range corpus {
@@ -197,8 +197,8 @@ func TestMatchesTheAgentCommandCorpus(t *testing.T) {
 func TestMatchesTheAgentCommandCorpusInARoom(t *testing.T) {
 	loadRichFields(t)
 	corpus := loadCorpus(t)
-	if len(corpus) != 52 {
-		t.Fatalf("corpus has %d runnable cases, want 52", len(corpus))
+	if len(corpus) != 53 {
+		t.Fatalf("corpus has %d runnable cases, want 53", len(corpus))
 	}
 	onBehalfOf := "human-1"
 	actor := Actor{ID: "agent-test", Name: "Parity", OnBehalfOf: &onBehalfOf}
