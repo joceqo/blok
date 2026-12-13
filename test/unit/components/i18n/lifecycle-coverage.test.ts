@@ -305,7 +305,7 @@ const getLifecycle = (): ReturnType<typeof deriveLifecycle> => {
 };
 
 describe('current English catalog lifecycle coverage', () => {
-  it('rebuilds a disjoint 2291 + 144 + 646 + 13 closure for all 3094 keys', () => {
+  it('rebuilds a disjoint 2304 + 144 + 656 + 13 closure for all 3117 keys', () => {
     const { lifecycle } = getLifecycle();
     const counts = Object.fromEntries(
       ([
@@ -319,7 +319,7 @@ describe('current English catalog lifecycle coverage', () => {
       ])
     );
 
-    expect(lifecycle.size).toBe(3094);
+    expect(lifecycle.size).toBe(3117);
     expect(counts).toEqual({
       // tools.callout.editIcon moved finite-dynamic -> executable-literal when
       // the callout emoji button stopped being named by the emoji glyph and
@@ -607,7 +607,8 @@ describe('current English catalog lifecycle coverage', () => {
       // +1: the markup width row reads "Size" for text, by literal (tools.image.size).
       // +6 from this branch's own screens (shell, desktop, assistant), called by literal,
       // and +6 from upstream's tabs layout rows, find bar and assistant bar.
-      'executable-literal': 2291,
+      // +13: the date picker's Repeat row and its Custom panel, and the calendar's occurrence choice, call their keys by literal.
+      'executable-literal': 2304,
       // +10: the tabs block calls its 9 tools.tabs.* keys and toolbox.preview.tabs by literal.
       // toolNames.page moved here from finite-dynamic when the page-reference picker called it directly.
       // -5: tools.video.back/on/off/speedDecrease/speedIncrease left i18nLabel
@@ -741,7 +742,8 @@ describe('current English catalog lifecycle coverage', () => {
       // +11: the read-only video menu's copy rows, Copied, and its statistics page, through tools.video.
       // +4: tools.video.back, speedDecrease, speedIncrease and speedNormal, above.
       // -2: the two drawing skills are called through i18nLabel now (finite-dynamic above).
-      'registered-namespace-compatible': 646,
+      // +10: the Repeat presets and units are composed from their id under tools.database.dateRepeat.
+      'registered-namespace-compatible': 656,
       // +1: Settings › Group's pin button names itself with groupPin through the panel's tools.database. prefix.
       // +1: tools.database.galleryFitImage, above. +1: tools.database.timelineEndBy, above.
       // +2: tools.database.rowLastEditedBy and rowWordCount, above.

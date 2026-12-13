@@ -10,6 +10,7 @@ import type {
   SortConfig,
 } from './types';
 import { parseDateValue } from './date-value';
+import { nextOccurrence, occurrencesBetween, readRecurrence } from './recurrence';
 import { filesOf, isNumberListRollup, MIXED_FORMULA, orderedStatusOptions, personIdsOf, readPropertyValue, statusGroupsOf } from './value-helpers';
 import { RELATIVE_DATE_OPERATORS, relativeWindow, resolveDay } from './relative-dates';
 import { scopeSubItems } from './sub-items';
@@ -290,6 +291,40 @@ const matchDate = (value: string | null, operator: string, target: PropertyValue
   }
 };
 
+/**
+ * A repeating date against a filter: a window or a day holds the row when an
+ * occurrence starts in it; on or after a day, when one is still to come.
+ * Undefined: read the first date as any date (before, is empty…).
+ */
+const matchRepeating = (row: DatabaseRow, property: PropertyDefinition, operator: string, target: PropertyValue, now: Date): boolean | undefined => {
+  const recurrence = readRecurrence(row.recurrence?.[property.id]);
+  const value = row.properties[property.id];
+
+  if (recurrence === null || parseDateValue(value) === null) return undefined;
+  const span = relativeWindow(operator, target, now);
+  const startsIn = (from: string, to: string): boolean =>
+    occurrencesBetween(value, recurrence, from, to, 64).some((o) => o.value.slice(0, 10) >= from && o.value.slice(0, 10) <= to);
+
+  if (span !== undefined) return startsIn(span.from, span.to);
+  const day = resolveDay(target, now);
+
+  if (day === undefined) return undefined;
+  switch (operator) {
+    case 'equals': return startsIn(day, day);
+    case 'does_not_equal': return !startsIn(day, day);
+    case 'on_or_after': return nextOccurrence(value, recurrence, day) !== null;
+    case 'after': return nextOccurrence(value, recurrence, dayAfter(day)) !== null;
+    default: return undefined;
+  }
+};
+
+const dayAfter = (day: string): string => {
+  const [y, m, d] = day.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+};
+
 /** Created and edited times are stored as ISO instants; filters compare their local day. */
 const matchTimestamp = (value: PropertyValue | undefined, operator: string, target: PropertyValue, now: Date): boolean | undefined => {
   const day = typeof value === 'string' && value !== '' ? toLocalDayOf(value) : undefined;
@@ -500,6 +535,12 @@ export const matchCondition = (
     const operator = condition.operator.slice(END_DATE_SIDE.length);
 
     return FILTER_OPERATORS.date.includes(operator) ? matchDate(endDayOf(readPropertyValue(row, property)), operator, condition.value, now) : undefined;
+  }
+  // A repeating date matches on its occurrences, not only on its first date.
+  if (property?.type === 'date' && FILTER_OPERATORS.date.includes(condition.operator)) {
+    const repeating = matchRepeating(row, property, condition.operator, condition.value, now);
+
+    if (repeating !== undefined) return repeating;
   }
   // A type from a newer client has no entry here: let the row through.
   if (property === undefined || !(FILTER_OPERATORS[property.type]?.includes(condition.operator) ?? false)) return undefined;

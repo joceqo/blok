@@ -551,6 +551,26 @@ describe('database-query — date ranges', () => {
     expect(rowMatchesFilters(startsLastMonth, [{ propertyId: 'due', operator: 'end:equals', value: 'today' }], schema, NOW)).toBe(true);
   });
 
+  it('matches a repeating date when one of its occurrences falls in the filter, not only its first date', () => {
+    // Fri Oct 9, 2026. The piscine started on Tuesday Sep 1 and repeats every Tuesday.
+    const NOW = new Date(2026, 9, 9, 12, 0);
+    const piscine: DatabaseRow = {
+      ...row('r', 'a0', { due: '2026-09-01T12:30/2026-09-01T13:30' }),
+      recurrence: { due: { rrule: 'FREQ=WEEKLY;BYDAY=TU', timeZone: 'Europe/Paris', exdates: { '2026-10-13T12:30': true } } },
+    };
+    const holds = (operator: string, value: PropertyValue): boolean => rowMatchesFilters(piscine, [{ propertyId: 'due', operator, value }], schema, NOW);
+
+    expect(holds('this_week', null)).toBe(true);
+    expect(holds('equals', '2026-10-06')).toBe(true);
+    expect(holds('equals', '2026-10-07')).toBe(false);
+    // The 13th was cancelled.
+    expect(holds('equals', '2026-10-13')).toBe(false);
+    expect(holds('on_or_after', 'today')).toBe(true);
+    expect(holds('before', '2026-09-02')).toBe(true);
+    // A series that ended keeps nothing upcoming.
+    expect(rowMatchesFilters({ ...piscine, recurrence: { due: { rrule: 'FREQ=WEEKLY;COUNT=2' } } }, [{ propertyId: 'due', operator: 'on_or_after', value: 'today' }], schema, NOW)).toBe(false);
+  });
+
   it.each([
     ['equals', '2026-10-05', true],
     ['equals', '2026-10-06', false],

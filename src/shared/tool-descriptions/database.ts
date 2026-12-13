@@ -1338,7 +1338,7 @@ export const DATABASE_ACTIONS: ToolActionDeclaration[] = [
       },
       timeZone: { type: 'string', minLength: 1, description: 'IANA zone, e.g. Europe/Paris.' },
     }, ['rowId', 'propertyId', 'rule']),
-    mirrors: ['menu:database/date-repeat-*'],
+    mirrors: [],
   },
   {
     name: 'editOccurrence',
@@ -1354,7 +1354,7 @@ export const DATABASE_ACTIONS: ToolActionDeclaration[] = [
       value: { type: 'string', minLength: 10 },
       restore: { const: true },
     }, ['rowId', 'propertyId', 'occurrence']),
-    mirrors: ['menu:database/occurrence-*'],
+    mirrors: ['menu:database/database-occurrence-this', 'menu:database/database-occurrence-series', 'menu:database/database-row-cancel-occurrence'],
   },
   {
     name: 'changePropertyType',

@@ -8360,6 +8360,7 @@ export class DatabaseTool implements BlockTool {
     else context.state.cellEditor?.close();
 
     const reminder = row.reminders?.[propertyId]?.remind;
+    const recurrence = row.recurrence?.[propertyId];
     const changeDisplay = property.type === 'date' ? this.dateDisplayChanger(propertyId, context) : undefined;
     const handle = openCellEditor(property, readPropertyValue(row, property), anchor, {
       ...this.cellContext(),
@@ -8371,6 +8372,10 @@ export class DatabaseTool implements BlockTool {
       ...(reminder !== undefined ? { reminder } : {}),
       ...(property.type === 'date'
         ? { onReminderChange: (next: DateReminderOffset | null) => { if (context === undefined || context.writable()) this.commitReminder(rowId, propertyId, next); } }
+        : {}),
+      ...(recurrence !== undefined ? { recurrence } : {}),
+      ...(property.type === 'date'
+        ? { onRecurrenceChange: (next: DateRecurrence | null) => { if (context === undefined || context.writable()) this.commitRecurrence(rowId, propertyId, next); } }
         : {}),
       ...(changeDisplay !== undefined ? { onDateDisplayChange: changeDisplay } : {}),
       onOptionsChange: (options) => { if (context === undefined || context.writable()) this.handleTableOptionsChange(propertyId, options); },
@@ -9061,6 +9066,7 @@ export class DatabaseTool implements BlockTool {
     return {
       commitCell: (rowId, propertyId, value) => { if (writable()) this.commitTableCell(rowId, propertyId, value); },
       commitReminder: (rowId, propertyId, reminder) => { if (writable()) this.commitReminder(rowId, propertyId, reminder); },
+      commitRecurrence: (rowId, propertyId, recurrence) => { if (writable()) this.commitRecurrence(rowId, propertyId, recurrence); },
       commitBulkReminder: (rowIds, propertyId, reminder, picked) => writable() ? this.commitBulkReminder(rowIds, propertyId, reminder, picked) : [],
       dateDisplayChanger: (propertyId) => this.dateDisplayChanger(propertyId, context),
       editEnded: () => context === undefined ? this.redrawWhenIdle() : context.redraw(),
@@ -11771,6 +11777,7 @@ export class DatabaseTool implements BlockTool {
           this.sync.syncUpdateRow({ rowId, properties: { [propertyId]: value } });
         },
         onReminderChange: (rowId, propertyId, reminder) => { if (writable()) this.commitReminder(rowId, propertyId, reminder, true); },
+        onRecurrenceChange: (rowId, propertyId, recurrence) => { if (writable()) this.commitRecurrence(rowId, propertyId, recurrence, true); },
         dateDisplayChanger: (propertyId) => writable() ? this.dateDisplayChanger(propertyId) : undefined,
         onOptionsChange: (propertyId, options) => {
           if (this.readOnly || this.destroyed || this.structureLocked()) return;

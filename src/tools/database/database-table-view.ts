@@ -1,7 +1,7 @@
 import type { I18n } from '../../../types';
 import { DATA_ATTR, KEYBOARD_OWNER_SELECT_ALL } from '../../components/constants/data-attributes';
 import type { DatabaseViewRenderer } from './database-view-renderer';
-import type { DatabaseRow, DatabaseViewConfig, DateReminderOffset, LoadLimit, NumberDisplay, OpenPagesIn, PropertyDefinition, PropertyValue, SelectOption, CalculationFn } from './types';
+import type { DatabaseRow, DatabaseViewConfig, DateRecurrence, DateReminderOffset, LoadLimit, NumberDisplay, OpenPagesIn, PropertyDefinition, PropertyValue, SelectOption, CalculationFn } from './types';
 import type { ViewChanges } from './database-model';
 import { bindFileNameHint, renderCellValue, createOptionPill, openCellEditor } from './cells';
 import { rowCellContext } from './reminders';
@@ -177,6 +177,8 @@ export interface TableHandlers {
   commitCell: (rowId: string, propertyId: string, value: PropertyValue) => void;
   /** A date's Remind choice, null for None. Without it the date picker has no Remind row. */
   commitReminder?: (rowId: string, propertyId: string, reminder: DateReminderOffset | null) => void;
+  /** A date's Repeat rule, null for Never. Without it the date picker has no Repeat row. */
+  commitRecurrence?: (rowId: string, propertyId: string, recurrence: DateRecurrence | null) => void;
   /** The bulk date picker's Remind. `picked` false: the property default, for rows with none. Returns the rows it wrote. */
   commitBulkReminder?: (rowIds: string[], propertyId: string, reminder: DateReminderOffset | null, picked: boolean) => string[];
   /** An editor closed or a clear finished: the tool may redraw now. */
@@ -613,6 +615,9 @@ export class DatabaseTableView implements DatabaseViewRenderer {
         commitCell: (rowId, propertyId, value) => this.handlers?.commitCell(rowId, propertyId, value),
         ...(this.handlers?.commitReminder !== undefined
           ? { commitReminder: (rowId: string, propertyId: string, reminder: DateReminderOffset | null) => this.handlers?.commitReminder?.(rowId, propertyId, reminder) }
+          : {}),
+        ...(this.handlers?.commitRecurrence !== undefined
+          ? { commitRecurrence: (rowId: string, propertyId: string, recurrence: DateRecurrence | null) => this.handlers?.commitRecurrence?.(rowId, propertyId, recurrence) }
           : {}),
         editEnded: () => this.handlers?.editEnded(),
         deleteRows: (...args) => this.handlers?.deleteRows(...args),

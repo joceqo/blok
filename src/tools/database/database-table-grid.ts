@@ -1,7 +1,7 @@
 import type { I18n } from '../../../types';
 import { openCellEditor } from './cells';
 import type { CellContext, CellEditorHandle } from './cells';
-import type { DatabaseRow, DateReminderOffset, PropertyDefinition, PropertyValue, SelectOption } from './types';
+import type { DatabaseRow, DateRecurrence, DateReminderOffset, PropertyDefinition, PropertyValue, SelectOption } from './types';
 import type { DateDisplayChange } from './cells/date-format';
 import { CELLS_MIME, cellText, gridToClipboard, parseClipboard, parseTypedCells, typedCells, typedValue, valueFromText } from './database-table-clipboard';
 import { isReadOnlyType, readPropertyValue } from './property-values';
@@ -67,6 +67,8 @@ export interface GridCallbacks {
   commitCell: (rowId: string, propertyId: string, value: PropertyValue) => void;
   /** A date's Remind choice. Without it the date picker has no Remind row. */
   commitReminder?: (rowId: string, propertyId: string, reminder: DateReminderOffset | null) => void;
+  /** A date's Repeat rule. Without it the date picker has no Repeat row. */
+  commitRecurrence?: (rowId: string, propertyId: string, recurrence: DateRecurrence | null) => void;
   editEnded: () => void;
   /** `byKey`: Delete or Backspace on selected rows, which shows the Trash toast. */
   /** `toast`: show "Moved to Trash" with Restore. */
@@ -326,6 +328,7 @@ export class DatabaseTableGrid {
     window.addEventListener('keydown', this.recordKey, true);
 
     const reminder = row.reminders?.[property.id]?.remind;
+    const recurrence = row.recurrence?.[property.id];
     const shown = initialText ?? readPropertyValue(row, property);
 
     this.editorOpenedEmpty = shown === undefined || shown === null || shown === '';
@@ -341,6 +344,10 @@ export class DatabaseTableGrid {
       ...(reminder !== undefined ? { reminder } : {}),
       ...(property.type === 'date' && this.callbacks.commitReminder !== undefined
         ? { onReminderChange: (next: DateReminderOffset | null) => this.commitReminder(ref, next) }
+        : {}),
+      ...(recurrence !== undefined ? { recurrence } : {}),
+      ...(property.type === 'date' && this.callbacks.commitRecurrence !== undefined
+        ? { onRecurrenceChange: (next: DateRecurrence | null) => this.commitRecurrence(ref, next) }
         : {}),
       ...(initialText !== undefined ? { initialText } : {}),
       ...(onDateDisplayChange !== undefined ? { onDateDisplayChange } : {}),
@@ -385,6 +392,17 @@ export class DatabaseTableGrid {
     }
     this.callbacks.commitCell(ref.rowId, ref.propertyId, value);
     this.repaintCell(ref);
+  }
+
+  private commitRecurrence(ref: CellRef, next: DateRecurrence | null): void {
+    const row = this.rows.get(ref.rowId);
+
+    if (row !== undefined) {
+      const { [ref.propertyId]: _old, ...others } = row.recurrence ?? {};
+
+      this.rows.set(ref.rowId, { ...row, recurrence: next === null ? others : { ...others, [ref.propertyId]: next } });
+    }
+    this.callbacks.commitRecurrence?.(ref.rowId, ref.propertyId, next);
   }
 
   private commitReminder(ref: CellRef, next: DateReminderOffset | null): void {

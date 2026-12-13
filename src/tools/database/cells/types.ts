@@ -1,7 +1,7 @@
 import type { I18n } from '../../../../types';
 import type { DateDisplayChange } from './date-format';
 import type { FormulaProblem } from '../computed-properties';
-import type { DatabaseHelpLinks, DatabaseMap, DatabasePerson, DateReminderOffset, PropertyDefinition, PropertyValue, SelectOption } from '../types';
+import type { DatabaseHelpLinks, DatabaseMap, DatabasePerson, DateRecurrence, DateReminderOffset, PropertyDefinition, PropertyValue, SelectOption } from '../types';
 
 /** The relation picker's way to open a page over itself (notion-spec-2 §19.2). */
 export interface RelatedPeek {
@@ -116,6 +116,8 @@ export interface CellContext {
   shortUrls?: boolean;
   /** Date: the cell's stored reminder. The cell shows an alarm and the date in the accent. */
   reminder?: DateReminderOffset;
+  /** Date: the cell's repeat rule, when its date repeats. */
+  recurrence?: DateRecurrence;
   /** Created by: the row is an anonymous form answer, shown as "Anonymous". */
   anonymous?: boolean;
   /** The host's small map (`config.map.renderPlace`) for a place's hover card. Without it the card has no map. */
@@ -158,6 +160,11 @@ export interface CellEditorCallbacks {
    * property default (or a choice dropped because it no longer fits the time).
    */
   onReminderChange?: (reminder: DateReminderOffset | null, picked: boolean) => void;
+  /**
+   * Date: the Repeat row's new rule, null for Never. Without it the picker has
+   * no Repeat row. Not called on Clear: the host drops the rule with the value.
+   */
+  onRecurrenceChange?: (recurrence: DateRecurrence | null) => void;
   /**
    * Date: a Date format, Time format or Time zone pick. It changes the
    * property, not the cell. Without it the picker has no format rows: pass it

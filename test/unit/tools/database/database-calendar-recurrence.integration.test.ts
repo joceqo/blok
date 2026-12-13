@@ -40,7 +40,7 @@ const piscineDoc = (): { doc: Doc; data: () => DatabaseRowData } => {
 
   row.data = { ...row.data, recurrence: { due: { rrule: 'FREQ=WEEKLY;BYDAY=TU', timeZone: 'Europe/Paris' } } };
   // The row tool's updateRecurrence: null removes one property's rule.
-  vi.mocked(row.block.call).mockImplementation((method: string, param: unknown) => {
+  vi.mocked(row.block.call).mockImplementation((method: string, param?: object) => {
     if (method === 'updateRecurrence') {
       const next = { ...row.data.recurrence, ...(param as Record<string, DateRecurrence | null>) };
 

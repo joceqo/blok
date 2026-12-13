@@ -10520,6 +10520,137 @@ textarea[data-blok-database-cell-input] {
   row-gap: var(--blok-space-0-25);
 }
 
+/* Repeat is the same list as Remind. */
+[data-blok-database-date-setting-menu="repeat"] {
+  row-gap: var(--blok-menu-row-gap);
+}
+
+/* Repeat with no Remind under it: Clear keeps its line, as under Remind. */
+[data-blok-database-date-setting="repeat"] + [data-blok-database-date-clear] {
+  position: relative;
+  margin-top: var(--blok-space-2);
+}
+
+[data-blok-database-date-setting="repeat"] + [data-blok-database-date-clear]::before {
+  content: "";
+  position: absolute;
+  top: calc(-1 * (var(--blok-space-1) + var(--blok-space-0-25)));
+  inset-inline: var(--blok-space-2);
+  border-top: 1px solid var(--blok-database-table-border);
+}
+
+/*
+ * Repeat › Custom…: a label, the interval field, the unit rows; then "Repeat on" and the
+ * weekdays; then "Ends" and its three rows. Gaps follow the menu gap rules (popover-animation.css).
+ */
+[data-blok-database-date-repeat-heading] {
+  position: relative;
+  padding: 0 var(--blok-space-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: normal;
+  color: var(--blok-database-ink-secondary);
+}
+
+/* Rule 3: a label at the top starts 10 down. */
+[data-blok-database-date-repeat-heading]:first-child {
+  padding-top: calc(var(--blok-menu-label-top) - var(--blok-menu-plate-inset));
+}
+
+/* Rule 5: a later group starts with a line, 9 under the last row, 12 over its label. */
+[data-blok-database-date-repeat-heading][data-line] {
+  margin-top: calc(var(--blok-menu-group-line) + var(--blok-border-width-hairline) + var(--blok-menu-line-label));
+}
+
+[data-blok-database-date-repeat-heading][data-line]::before {
+  content: '';
+  position: absolute;
+  top: calc(-1 * (var(--blok-menu-line-label) + var(--blok-border-width-hairline)));
+  inset-inline: var(--blok-menu-plate-pad);
+  height: var(--blok-border-width-hairline);
+  background-color: var(--blok-database-page-divider);
+}
+
+/* Rule 4: a label sits 9 over what it heads. */
+[data-blok-database-date-repeat-heading] + * {
+  margin-top: var(--blok-menu-label-gap);
+}
+
+[data-blok-database-date-repeat-interval][data-blok-field] {
+  flex-shrink: 0;
+  box-sizing: border-box;
+  margin-inline: var(--blok-menu-plate-pad);
+  width: calc(100% - 2 * var(--blok-menu-plate-pad));
+  height: var(--blok-menu-field);
+  padding-inline: var(--blok-menu-field-pad);
+  font: inherit;
+  font-size: 14px;
+}
+
+/* Rule 7: a field is 8 over the first row; rows sit 1 apart. */
+[data-blok-database-date-repeat-interval] + [role="menuitemradio"] {
+  margin-top: var(--blok-menu-name-gap);
+}
+
+[data-blok-database-date-repeat-panel] > [role="menuitemradio"] + [role="menuitemradio"] {
+  margin-top: var(--blok-menu-row-gap);
+}
+
+[data-blok-database-date-repeat-panel] [data-blok-database-date-option-label] {
+  display: flex;
+  align-items: center;
+  gap: var(--blok-space-1-5);
+}
+
+[data-blok-database-date-repeat-panel] [data-blok-database-date-option-label] > input[data-blok-field] {
+  box-sizing: border-box;
+  height: 22px;
+  padding-inline: var(--blok-space-1);
+  font: inherit;
+  font-size: 14px;
+}
+
+[data-blok-database-date-repeat-count][data-blok-field] {
+  width: 56px;
+}
+
+[data-blok-database-date-repeat-until][data-blok-field] {
+  width: 132px;
+}
+
+[data-blok-database-date-repeat-days] {
+  display: flex;
+  gap: var(--blok-space-0-5);
+  padding-inline: var(--blok-menu-plate-pad);
+}
+
+/* A weekday is a 28 control: corner rule 3. Pressed is the neutral plate, never blue. */
+[data-blok-database-date-repeat-day] {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--blok-menu-row);
+  border: 1px solid var(--blok-database-table-border);
+  border-radius: var(--blok-radius-control);
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: var(--blok-database-ink-secondary);
+  cursor: pointer;
+}
+
+[data-blok-database-date-repeat-day][aria-pressed="true"] {
+  border-color: transparent;
+  background-color: var(--blok-icon-active-bg);
+  color: var(--blok-database-ink);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  [data-blok-database-date-repeat-day][aria-pressed="false"]:hover {
+    background-color: var(--blok-database-hover-bg);
+  }
+}
+
 /* The menus' widths come from the menu width table (date-editor.ts). */
 [data-blok-database-date-setting-menu="dateFormat"][data-blok-top-layer][popover],
 [data-blok-database-date-setting-menu="timeFormat"][data-blok-top-layer][popover] {

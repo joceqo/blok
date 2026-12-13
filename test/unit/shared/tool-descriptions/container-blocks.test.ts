@@ -112,7 +112,7 @@ const CONTAINER_DESCRIPTIONS: Array<{
     expected: {
       summary: 'One row of a database. Its child blocks are its page body. An optional pageId points to a separate body document instead.',
       guidance: 'Write row values with database.setRowValues on the parent database: the title mirrors the title property. block.delete and block.duplicate on a row run database.deleteRow and database.duplicateRow.',
-      guardedFields: { properties: 'database.setRowValues' },
+      guardedFields: { properties: 'database.setRowValues', recurrence: 'database.setRecurrence' },
       summaryFields: ['title'],
     },
   },
@@ -725,7 +725,7 @@ describe('container self-description schema and metadata', () => {
     const snapshot = readFileSync(resolve(__dirname, '../../view/__snapshots__/document-schema.json'), 'utf8');
 
     expect(createHash('sha256').update(snapshot).digest('hex'))
-      .toBe('142df85f906cd7cb6997d14060410d96f12ba14069fa009f96f0fabb7d9a38e4');
+      .toBe('e53e091fe9d9773a340dcee259fb1ffffb161bb55075f3b14d5ef49c205e2b07');
 
     const published: unknown = JSON.parse(snapshot);
 

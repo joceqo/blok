@@ -3,7 +3,7 @@ import type { I18n, OutputData } from '../../../types';
 import type { Events } from '../../../types/api/events';
 import type { ToolsConfig } from '../../../types/api/tools';
 import { databaseEnglish } from './database-english';
-import type { DatabaseConfig, DatabaseRow, DatabaseRowPages, DateReminderOffset, OpenPagesIn, PageVisibility, PropertyDefinition, PropertyType, PropertyValue, SelectOption } from './types';
+import type { DatabaseConfig, DatabaseRow, DatabaseRowPages, DateRecurrence, DateReminderOffset, OpenPagesIn, PageVisibility, PropertyDefinition, PropertyType, PropertyValue, SelectOption } from './types';
 import { bindFileNameHint, openCellEditor, renderCellValue } from './cells';
 import type { CellContext , CellEditorHandle } from './cells';
 import type { DateDisplayChange } from './cells/date-format';
@@ -357,6 +357,8 @@ export interface CardDrawerOptions {
   editableProperty?: (property: PropertyDefinition) => boolean;
   /** A date's Remind choice, null for None. Without it the date picker has no Remind row. */
   onReminderChange?: (rowId: string, propertyId: string, reminder: DateReminderOffset | null) => void;
+  /** A date's Repeat rule from the page's date picker. Without it the picker has no Repeat row. */
+  onRecurrenceChange?: (rowId: string, propertyId: string, recurrence: DateRecurrence | null) => void;
   /** The date picker's format rows. Returns undefined where the property may not change: no rows then. */
   dateDisplayChanger?: (propertyId: string) => ((change: DateDisplayChange) => void) | undefined;
   /** The whole new option list of a select property, with saved labels. */
@@ -594,6 +596,7 @@ export class DatabaseCardDrawer {
   private readonly loadEditor: typeof loadEditorConstructor;
   private readonly onOptionsChange: CardDrawerOptions['onOptionsChange'];
   private readonly onReminderChange: CardDrawerOptions['onReminderChange'];
+  private readonly onRecurrenceChange: CardDrawerOptions['onRecurrenceChange'];
   private readonly dateDisplayChanger: CardDrawerOptions['dateDisplayChanger'];
   private readonly savedOptionsOf: CardDrawerOptions['savedOptionsOf'];
   private readonly rowBody: CardDrawerOptions['rowBody'];
@@ -782,6 +785,7 @@ export class DatabaseCardDrawer {
     this.loadEditor = options.loadEditor ?? loadEditorConstructor;
     this.onOptionsChange = options.onOptionsChange;
     this.onReminderChange = options.onReminderChange;
+    this.onRecurrenceChange = options.onRecurrenceChange;
     this.dateDisplayChanger = options.dateDisplayChanger;
     this.savedOptionsOf = options.savedOptionsOf;
     this.rowBody = options.rowBody;
@@ -4251,6 +4255,8 @@ export class DatabaseCardDrawer {
     const onOptionsChange = this.onOptionsChange;
     const onReminderChange = this.onReminderChange;
     const reminder = row.reminders?.[propertyId]?.remind;
+    const recurrence = row.recurrence?.[propertyId];
+    const onRecurrenceChange = this.readOnly ? undefined : this.onRecurrenceChange;
     const onDateDisplayChange = def.type === 'date' && !this.readOnly ? this.dateDisplayChanger?.(propertyId) : undefined;
 
     this.cellEditor = openCellEditor(def, readPropertyValue(row, def), slot, {
@@ -4272,6 +4278,19 @@ export class DatabaseCardDrawer {
               this.currentRow = { ...this.currentRow, reminders: next === null ? others : { ...others, [propertyId]: { remind: next } } };
             }
             onReminderChange(rowId, propertyId, next);
+          },
+        }
+        : {}),
+      ...(recurrence !== undefined ? { recurrence } : {}),
+      ...(def.type === 'date' && onRecurrenceChange !== undefined
+        ? {
+          onRecurrenceChange: (next: DateRecurrence | null): void => {
+            if (this.currentRow?.id === rowId) {
+              const { [propertyId]: _old, ...others } = this.currentRow.recurrence ?? {};
+
+              this.currentRow = { ...this.currentRow, recurrence: next === null ? others : { ...others, [propertyId]: next } };
+            }
+            onRecurrenceChange(rowId, propertyId, next);
           },
         }
         : {}),

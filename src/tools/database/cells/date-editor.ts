@@ -5,7 +5,9 @@ import { getElementDirection } from '../../../components/utils/direction';
 import { promoteToTopLayer, removeFromTopLayer } from '../../../components/utils/top-layer';
 import { helpLink } from '../database-help-link';
 import { reminderFits, reminderLabel, remindersFor } from '../reminders';
-import type { DateDisplay, DateReminderOffset, PropertyDefinition, PropertyValue } from '../types';
+import type { DateDisplay, DateRecurrence, DateReminderOffset, PropertyDefinition, PropertyValue } from '../types';
+import { buildRRule, parseRRule, readRecurrence, RRULE_WEEKDAYS, withRule } from '../../../shared/database/recurrence';
+import type { RecurrenceFrequency, RecurrenceRule } from '../../../shared/database/recurrence';
 import { CellPopover } from './cell-popover';
 import {
   DATE_FORMATS,
@@ -186,14 +188,31 @@ const SIDE_MENU_PLACE = { gap: -4, bottom: 12 };
  */
 const REMIND_MENU_PLACE = { gap: -4, bottom: 12, fitGap: MENU_GAP, edge: 12 };
 
-type MenuKind = 'remind' | 'dateFormat' | 'timeFormat' | 'timeZone';
+type MenuKind = 'remind' | 'dateFormat' | 'timeFormat' | 'timeZone' | 'repeat' | 'repeatCustom';
 
 const MENU_WIDTH_IDS: Record<MenuKind, MenuWidthId> = {
   remind: 'db-date-remind-menu',
   dateFormat: 'db-date-format-menu',
   timeFormat: 'db-date-time-format',
   timeZone: 'db-date-zone-menu',
+  // Repeat's rows are as long as Remind's: the same 250px card.
+  repeat: 'db-date-remind-menu',
+  repeatCustom: 'db-date-remind-menu',
 };
+
+/** The Repeat menu's presets, Google Calendar's: each an exact RRULE. */
+const REPEAT_PRESETS: ReadonlyArray<{ id: string; rrule: string | null }> = [
+  { id: 'never', rrule: null },
+  { id: 'daily', rrule: 'FREQ=DAILY' },
+  { id: 'weekly', rrule: 'FREQ=WEEKLY' },
+  { id: 'biweekly', rrule: 'FREQ=WEEKLY;INTERVAL=2' },
+  { id: 'monthly', rrule: 'FREQ=MONTHLY' },
+  { id: 'yearly', rrule: 'FREQ=YEARLY' },
+];
+
+const REPEAT_UNITS: readonly RecurrenceFrequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
+
+type RepeatEnd = 'never' | 'until' | 'count';
 
 interface MenuChoice {
   id: string;
@@ -223,6 +242,8 @@ class DateEditor {
   private storedRemind: DateReminderOffset | null;
   /** The Remind menu was used: the choice is the user's, not the default. */
   private remindPicked = false;
+  /** The Repeat row's rule; null: the date does not repeat. */
+  private recurrence: DateRecurrence | null;
   private menu: { element: HTMLElement; kind: MenuKind } | null = null;
   /** Applies the date fields' typed text that no Enter or change applied yet. */
   private readonly pendingTyped: Partial<Record<'start' | 'end', () => void>> = {};
@@ -254,6 +275,7 @@ class DateEditor {
     this.timeOn = parsed?.hasTime ?? false;
     this.lastValue = ctx.bulk === true ? undefined : this.serialize();
     this.storedRemind = ctx.reminder ?? null;
+    this.recurrence = readRecurrence(ctx.recurrence);
     // The property default fills only an empty cell: existing dates keep their own reminder.
     // A bulk edit gives it to every row without one, dated or not.
     this.remind = this.storedRemind ?? (parsed === null || ctx.bulk === true ? property.date?.defaultReminder ?? null : null);
@@ -629,6 +651,10 @@ class DateEditor {
       options.push(this.renderTimeFormatRow(), this.renderTimeZoneRow());
     }
 
+    // A rule repeats a date: an empty cell, or a bulk edit of many rows, has none to repeat.
+    if (this.ctx.onRecurrenceChange !== undefined && this.ctx.bulk !== true && this.start !== null) {
+      options.push(this.renderRepeatRow());
+    }
     if (this.ctx.onReminderChange !== undefined) {
       options.push(this.renderRemindRow());
     }
@@ -685,6 +711,267 @@ class DateEditor {
     })))));
 
     return row;
+  }
+
+  /** The preset the stored rule is, 'custom' for any other rule. */
+  private repeatPreset(): string {
+    if (this.recurrence === null) return 'never';
+
+    return REPEAT_PRESETS.find((preset) => preset.rrule === this.recurrence?.rrule)?.id ?? 'custom';
+  }
+
+  private repeatValueText(): string {
+    const preset = this.repeatPreset();
+
+    return this.t(preset === 'custom' ? 'tools.database.dateRepeat.customRule' : `tools.database.dateRepeat.${preset}`);
+  }
+
+  private renderRepeatRow(): HTMLButtonElement {
+    const current = this.repeatPreset();
+
+    return this.renderSettingRow('repeat', 'tools.database.dateRepeat', this.repeatValueText(), (row) => this.openMenu(row, 'repeat', [
+      ...REPEAT_PRESETS.map((preset) => ({
+        id: preset.id,
+        label: this.t(`tools.database.dateRepeat.${preset.id}`),
+        checked: preset.id === current,
+        pick: () => this.pickRepeat(preset.rrule),
+      })),
+      {
+        id: 'custom',
+        label: this.t('tools.database.dateRepeat.custom'),
+        checked: current === 'custom',
+        pick: () => {
+          this.closeMenu(false);
+          this.openRepeatPanel(row);
+        },
+      },
+    ]));
+  }
+
+  /** The series' zone: the stored one, else the property's, else the viewer's. */
+  private repeatZone(): string {
+    return this.recurrence?.timeZone ?? this.display.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
+
+  /** Stores a rule (null: Never). A new rule keeps the zone and the exceptions it still has. */
+  private storeRule(rrule: string | null): void {
+    const value = this.serialize();
+    const next = rrule === null || value === null
+      ? null
+      : this.recurrence === null ? { rrule, timeZone: this.repeatZone() } : withRule(value, this.recurrence, rrule);
+
+    if (JSON.stringify(next) === JSON.stringify(this.recurrence)) return;
+    this.recurrence = next;
+    this.ctx.onRecurrenceChange?.(next);
+    const shown = this.root.querySelector('[data-blok-database-date-setting="repeat"] [data-blok-database-date-setting-value]');
+
+    if (shown !== null) shown.textContent = this.repeatValueText();
+  }
+
+  private pickRepeat(rrule: string | null): void {
+    this.closeMenu(false);
+    this.storeRule(rrule);
+    this.render();
+    this.root.querySelector<HTMLElement>('[data-blok-database-date-setting="repeat"]')?.focus();
+  }
+
+  /**
+   * Repeat › Custom…: every N days, weeks, months or years, on which weekdays,
+   * and how it ends. Each change stores the rule at once, as every picker change does.
+   */
+  private openRepeatPanel(row: HTMLElement): void {
+    const start = this.start;
+
+    if (start === null) return;
+    const panel = document.createElement('div');
+    const parsed = parseRRule(this.recurrence?.rrule);
+    // RFC 5545 weekday of the date: getUTCDay is 0 for Sunday.
+    const ownDay = RRULE_WEEKDAYS[(new Date(`${start.day}T00:00:00Z`).getUTCDay() + 6) % 7];
+    const until = parsed?.until;
+    const state: RecurrenceRule & { end: RepeatEnd; untilDay: string } = {
+      freq: parsed?.freq ?? 'weekly',
+      ...(parsed?.interval !== undefined ? { interval: parsed.interval } : {}),
+      ...(parsed?.byDay !== undefined ? { byDay: parsed.byDay } : {}),
+      ...(parsed?.byMonthDay !== undefined ? { byMonthDay: parsed.byMonthDay } : {}),
+      ...(parsed?.count !== undefined ? { count: parsed.count } : {}),
+      end: parsed?.count !== undefined ? 'count' : until !== undefined ? 'until' : 'never',
+      untilDay: until === undefined ? start.day : `${until.slice(0, 4)}-${until.slice(4, 6)}-${until.slice(6, 8)}`,
+    };
+    const store = (): void => {
+      const value = this.serialize();
+      const rule = {
+        freq: state.freq,
+        ...(state.interval !== undefined && state.interval > 1 ? { interval: state.interval } : {}),
+        // The date's own weekday alone is the rule's default: left out, it follows the date.
+        ...(state.freq === 'weekly' && state.byDay !== undefined && state.byDay.join() !== ownDay ? { byDay: state.byDay } : {}),
+        ...(state.freq === 'monthly' && state.byMonthDay !== undefined ? { byMonthDay: state.byMonthDay } : {}),
+        ...(state.end === 'count' ? { count: state.count ?? 1 } : {}),
+        ...(state.end === 'until' ? { until: state.untilDay } : {}),
+      };
+      const rrule = value === null ? null : buildRRule(rule, parseDateValue(value)?.start ?? start.day, this.repeatZone());
+
+      if (rrule !== null) this.storeRule(rrule);
+    };
+    const heading = (key: string, line = false): HTMLElement => {
+      const el = document.createElement('div');
+
+      el.setAttribute('data-blok-database-date-repeat-heading', '');
+      if (line) el.setAttribute('data-line', '');
+      el.textContent = this.t(key);
+
+      return el;
+    };
+    const radio = (attribute: string, id: string, checked: boolean, content: Array<string | HTMLElement>, pick: () => void): HTMLElement => {
+      const item = document.createElement('div');
+      const label = document.createElement('span');
+
+      item.tabIndex = -1;
+      item.setAttribute('role', 'menuitemradio');
+      item.setAttribute('aria-checked', String(checked));
+      item.setAttribute('data-blok-database-date-setting-option', id);
+      item.setAttribute(attribute, id);
+      label.setAttribute('data-blok-database-date-option-label', '');
+      label.append(...content);
+      item.appendChild(label);
+      if (checked) {
+        const check = document.createElement('span');
+
+        check.setAttribute('data-blok-database-date-remind-check', '');
+        check.innerHTML = IconCheck16;
+        item.appendChild(check);
+      }
+      item.addEventListener('click', (event) => {
+        // A press in its field types there; it does not pick the row again.
+        if (event.target instanceof HTMLInputElement) return;
+        pick();
+      });
+
+      return item;
+    };
+    const numberField = (attribute: string, value: number, onValue: (n: number) => void): HTMLInputElement => {
+      const input = document.createElement('input');
+
+      input.type = 'number';
+      input.min = '1';
+      input.max = '1000';
+      input.value = String(value);
+      input.setAttribute(attribute, '');
+      input.setAttribute('data-blok-field', 'text');
+      input.addEventListener('change', () => {
+        const n = Number(input.value);
+
+        if (Number.isInteger(n) && n >= 1 && n <= 1000) onValue(n);
+        else input.value = String(value);
+      });
+
+      return input;
+    };
+    const draw = (): void => {
+      const narrow = new Intl.DateTimeFormat(this.locale, { weekday: 'narrow', timeZone: 'UTC' });
+      const long = new Intl.DateTimeFormat(this.locale, { weekday: 'long', timeZone: 'UTC' });
+      // 2024-01-01 is a Monday.
+      const weekday = (i: number): Date => new Date(Date.UTC(2024, 0, 1 + i));
+      const interval = numberField('data-blok-database-date-repeat-interval', state.interval ?? 1, (n) => {
+        state.interval = n;
+        store();
+      });
+      const parts: HTMLElement[] = [
+        heading('tools.database.dateRepeat.every'),
+        interval,
+        ...REPEAT_UNITS.map((unit) => radio('data-blok-database-date-repeat-unit', unit, unit === state.freq, [this.t(`tools.database.dateRepeat.unit.${unit}`)], () => {
+          state.freq = unit;
+          delete state.byDay;
+          delete state.byMonthDay;
+          store();
+          draw();
+        })),
+      ];
+
+      interval.setAttribute('aria-label', this.t('tools.database.dateRepeat.every'));
+      if (state.freq === 'weekly') {
+        const days = document.createElement('div');
+        const chosen = state.byDay ?? [ownDay];
+
+        days.setAttribute('data-blok-database-date-repeat-days', '');
+        days.setAttribute('role', 'group');
+        days.setAttribute('aria-label', this.t('tools.database.dateRepeat.on'));
+        RRULE_WEEKDAYS.forEach((code, i) => {
+          const button = document.createElement('button');
+          const on = chosen.includes(code);
+
+          button.type = 'button';
+          button.setAttribute('data-blok-database-date-repeat-day', code);
+          button.setAttribute('aria-pressed', String(on));
+          button.setAttribute('aria-label', long.format(weekday(i)));
+          button.textContent = narrow.format(weekday(i));
+          button.addEventListener('click', () => {
+            const next = on ? chosen.filter((day) => day !== code) : [...chosen, code];
+
+            // A week with no day would repeat nothing: the last day stays.
+            if (next.length === 0) return;
+            state.byDay = RRULE_WEEKDAYS.filter((day) => next.includes(day));
+            store();
+            draw();
+          });
+          days.appendChild(button);
+        });
+        parts.push(heading('tools.database.dateRepeat.on', true), days);
+      }
+      const untilField = document.createElement('input');
+
+      untilField.type = 'date';
+      untilField.value = state.untilDay;
+      untilField.min = start.day;
+      untilField.setAttribute('data-blok-database-date-repeat-until', '');
+      untilField.setAttribute('data-blok-field', 'text');
+      untilField.setAttribute('aria-label', this.t('tools.database.dateRepeat.endsOn'));
+      untilField.addEventListener('change', () => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(untilField.value)) return;
+        state.untilDay = untilField.value;
+        state.end = 'until';
+        store();
+      });
+      const count = numberField('data-blok-database-date-repeat-count', state.count ?? 10, (n) => {
+        state.count = n;
+        state.end = 'count';
+        store();
+      });
+      const pickEnd = (end: RepeatEnd) => (): void => {
+        state.end = end;
+        state.count ??= 10;
+        store();
+        draw();
+      };
+
+      count.setAttribute('aria-label', this.t('tools.database.dateRepeat.occurrences'));
+      parts.push(
+        heading('tools.database.dateRepeat.ends', true),
+        radio('data-blok-database-date-repeat-end', 'never', state.end === 'never', [this.t('tools.database.dateRepeat.endsNever')], pickEnd('never')),
+        radio('data-blok-database-date-repeat-end', 'until', state.end === 'until', [this.t('tools.database.dateRepeat.endsOn'), untilField], pickEnd('until')),
+        radio('data-blok-database-date-repeat-end', 'count', state.end === 'count', [this.t('tools.database.dateRepeat.endsAfter'), count, this.t('tools.database.dateRepeat.occurrences')], pickEnd('count'))
+      );
+      panel.replaceChildren(...parts);
+    };
+
+    panel.setAttribute('data-blok-database-date-setting-menu', 'repeatCustom');
+    panel.setAttribute('data-blok-database-date-repeat-panel', '');
+    panel.setAttribute('role', 'group');
+    panel.setAttribute('aria-label', this.t('tools.database.dateRepeat'));
+    panel.style.width = menuWidthPx(MENU_WIDTH_IDS.repeatCustom, this.ctx.i18n.getLocale?.());
+    panel.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this.closeMenu(true);
+      }
+    });
+    draw();
+    this.root.appendChild(panel);
+    this.menu = { element: panel, kind: 'repeatCustom' };
+    row.setAttribute('aria-expanded', 'true');
+    promoteToTopLayer(panel);
+    this.placeMenu(row, panel, SIDE_MENU_PLACE);
+    panel.querySelector<HTMLInputElement>('[data-blok-database-date-repeat-interval]')?.focus();
   }
 
   // research/23 §1: the same formats, in the same order, as the property menu.
@@ -1001,9 +1288,10 @@ class DateEditor {
     this.menu = null;
     removeFromTopLayer(open.element);
     open.element.remove();
-    const row = this.root.querySelector<HTMLElement>(open.kind === 'remind'
+    const kind = open.kind === 'repeatCustom' ? 'repeat' : open.kind;
+    const row = this.root.querySelector<HTMLElement>(kind === 'remind'
       ? '[data-blok-database-date-remind]'
-      : `[data-blok-database-date-setting="${open.kind}"]`);
+      : `[data-blok-database-date-setting="${kind}"]`);
 
     row?.setAttribute('aria-expanded', 'false');
     if (focusRow) {
