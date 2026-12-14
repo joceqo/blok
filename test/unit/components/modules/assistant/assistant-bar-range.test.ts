@@ -65,6 +65,16 @@ describe('assistant bar: over the part it generated', () => {
     vi.restoreAllMocks();
   });
 
+  it('marks the document only while the bar replaces a block', () => {
+    bar.place(first, { left: 0, width: 600 }, true);
+    expect(document.body.hasAttribute('data-blok-ai-replacing')).toBe(true);
+    bar.place(first, { left: 0, width: 600 }, false);
+    expect(document.body.hasAttribute('data-blok-ai-replacing')).toBe(false);
+    bar.place(last, { left: 0, width: 600 }, true);
+    bar.close();
+    expect(document.body.hasAttribute('data-blok-ai-replacing')).toBe(false);
+  });
+
   it('holds its gap above the first block, and sits in it', () => {
     place();
 

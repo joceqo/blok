@@ -258,10 +258,14 @@ export class DatabaseTabBar {
       if (viewId === null || this.consumeDragClick()) {
         return;
       }
-      // feel/findings-toolbar V06: a click on the current tab opens its menu. A
-      // second click while it is open does nothing (same-trigger law).
       if (viewId === this.options.activeViewId) {
-        if (!this.readOnly && this.contextPopover === null) this.openContextPopover(tab, viewId);
+        if (!this.readOnly) {
+          if (tab.getAttribute('aria-expanded') === 'true') {
+            this.closeContextPopover();
+          } else {
+            this.openContextPopover(tab, viewId);
+          }
+        }
 
         return;
       }
@@ -287,7 +291,7 @@ export class DatabaseTabBar {
     });
 
     bar.addEventListener('dblclick', (e: MouseEvent) => {
-      // The first click of the pair already opened the menu on the current tab.
+      // The click handler already toggled the menu on the current tab.
       if (this.readOnly || this.contextPopover !== null) {
         return;
       }
@@ -297,7 +301,7 @@ export class DatabaseTabBar {
         return;
       }
       const viewId = tab.getAttribute('data-view-id');
-      if (viewId === null) {
+      if (viewId === null || viewId === this.options.activeViewId) {
         return;
       }
       this.openContextPopover(tab, viewId);
@@ -352,7 +356,9 @@ export class DatabaseTabBar {
   private refold(): void {
     const bar = this.element;
 
-    if (bar === null) return;
+    // A single-view bar is hidden, as are bars inside closed row bodies.
+    // ResizeObserver runs again when a bar is shown and can be measured.
+    if (bar === null || !bar.isConnected || bar.style.display === 'none' || bar.closest('[hidden]')) return;
     const parent = bar.parentElement;
     const viewBar = parent?.hasAttribute('data-blok-database-view-bar') === true ? parent : null;
     const toolbar = viewBar?.querySelector<HTMLElement>(':scope > [data-blok-database-view-toolbar]') ?? null;
@@ -370,7 +376,6 @@ export class DatabaseTabBar {
     bar.removeAttribute('data-blok-database-tab-folded');
     viewBar?.removeAttribute('data-blok-database-fold-icons');
     viewBar?.removeAttribute('data-blok-database-fold-new');
-    if (!bar.isConnected) return;
 
     // The padding that centres the bar on a wide page is not room for tabs.
     const style = getComputedStyle(bar);

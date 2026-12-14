@@ -83,6 +83,14 @@ export interface Highlighter {
   hooks: {
     add<N extends HookName>(name: N, callback: Hook<N>): void;
   };
+  /**
+   * Prism's `util`, narrowed to what converted grammars actually reach for:
+   * `clone` (js-extras, jsx, tsx, lisp, pure) and `type`.
+   */
+  util: {
+    clone<T>(value: T): T;
+    type(value: unknown): string;
+  };
 }
 
 interface ListNode {
@@ -743,6 +751,11 @@ export const createHighlighter = (): Highlighter => {
       add(name, callback) {
         (hookLists[name] as Array<typeof callback>).push(callback);
       },
+    },
+
+    util: {
+      clone: deepClone,
+      type: kindOf,
     },
   };
 };

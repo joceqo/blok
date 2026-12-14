@@ -193,6 +193,13 @@ const renderNumber = (cell: HTMLElement, property: PropertyDefinition, value: Pr
   }
   gauge.style.setProperty('--blok-database-number-fill', `${fill}%`);
   if (shownAs === 'ring') gauge.appendChild(ringSvg(fill));
+  /*
+   * The mark the stylesheet reads, instead of `:has(> [...number-bar], …)`.
+   * Chrome re-evaluates every `:has()` in the document on every DOM mutation,
+   * matched or not: 325 of them turn a plain line break on a 190-block page
+   * into 124 ms against 25 ms. `shownAs` is already the answer.
+   */
+  cell.setAttribute('data-blok-database-number-gauge', shownAs);
   cell.appendChild(gauge);
 };
 

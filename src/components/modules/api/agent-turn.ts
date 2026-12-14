@@ -16,6 +16,7 @@ type TurnSession = Omit<AgentSession, 'execute'> & {
 };
 
 export interface AgentTurnHooks {
+  confirmWrite?(batch: AgentBatch, signal: AbortSignal): Promise<boolean>;
   onExecuted(result: Extract<AgentResult, { ok: true }>): void;
   onClosed(reason: 'end' | 'stop'): void;
   isEditorDestroyed(): boolean;
@@ -38,7 +39,8 @@ const asToolError = (name: string, error: AgentError): AgentToolResult => ({
 
 const answered = (value: unknown): AgentToolResult => ({ content: JSON.stringify(value), isError: false });
 
-const batchAnswer = (result: AgentResult): AgentToolResult => ({ content: JSON.stringify(modelAnswer(result)), isError: !result.ok });
+const batchAnswer = (result: AgentResult, brief = false): AgentToolResult =>
+  ({ content: JSON.stringify(modelAnswer(result, { brief })), isError: !result.ok });
 
 /** Each turn's Discard undo. Kept off AgentTurn, so no tool call or host-built model loop reaches it. */
 const personUndos = new WeakMap<AgentTurn, () => Promise<AgentResult>>();
@@ -58,7 +60,11 @@ export function createAgentTurn(session: TurnSession, hooks: AgentTurnHooks): Ag
   const approve: AgentApprover | undefined = ask === undefined ? undefined : (request) => (state.closed || controller.signal.aborted
     ? Promise.resolve(false)
     : ask(request, controller.signal));
-  const runOptions: AgentExecuteOptions = { signal: controller.signal, ...(approve !== undefined && { approve }) };
+  const confirmWrite = hooks.confirmWrite;
+  const runOptions: AgentExecuteOptions = {
+    signal: controller.signal, ...(approve && {approve}),
+    ...(confirmWrite && {confirmWrite: batch => confirmWrite(batch, controller.signal)}),
+  };
 
   const enqueue = <T>(job: () => Promise<T>): Promise<T> => {
     const run = state.tail.then(job);
@@ -174,7 +180,7 @@ export function createAgentTurn(session: TurnSession, hooks: AgentTurnHooks): Ag
 
     return toolCall.name === 'blok_read'
       ? answered(await read(toolCall.view))
-      : batchAnswer(await execute(toolCall.batch));
+      : batchAnswer(await execute(toolCall.batch), toolCall.brief === true);
   };
 
   /** A read or batch on a sub-page's own document. It opens, runs and closes in the turn's queue. */
@@ -194,7 +200,7 @@ export function createAgentTurn(session: TurnSession, hooks: AgentTurnHooks): Ag
       try {
         return toolCall.name === 'blok_read'
           ? answered(await pageSession.read(toolCall.view))
-          : batchAnswer(await pageSession.execute(toolCall.batch, runOptions));
+          : batchAnswer(await pageSession.execute(toolCall.batch, runOptions), toolCall.brief === true);
       } finally {
         pageSession.close();
       }

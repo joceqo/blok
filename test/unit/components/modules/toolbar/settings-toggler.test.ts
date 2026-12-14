@@ -426,7 +426,7 @@ describe('SettingsTogglerHandler', () => {
       }).not.toThrow();
     });
 
-    describe('same-trigger no-op (clicking the item that opened the popover does nothing)', () => {
+    describe('repeat trigger activation', () => {
       afterEach(() => {
         PopoverRegistry.resetForTests();
       });
@@ -447,7 +447,7 @@ describe('SettingsTogglerHandler', () => {
         PopoverRegistry.instance.register(popover, trigger);
       };
 
-      it('does nothing when the open menu was opened by this toggler', () => {
+      it('closes the open menu when it was opened by this toggler', () => {
         settingsTogglerHandler.setHoveredBlock(mockBlock);
         const blok = getBlok();
         const blockSettings = blok.BlockSettings as MockBlockSettings;
@@ -461,7 +461,7 @@ describe('SettingsTogglerHandler', () => {
 
         exposeHandleClick(settingsTogglerHandler).handleClick();
 
-        expect(blockSettings.close).not.toHaveBeenCalled();
+        expect(blockSettings.close).toHaveBeenCalledOnce();
         expect(blockSettings.open).not.toHaveBeenCalled();
       });
 

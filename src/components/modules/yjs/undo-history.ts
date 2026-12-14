@@ -4,6 +4,7 @@ import { getCaretOffset } from '../../../components/utils/caret/index';
 import { resolveCaretRange } from '../collaboration/caret-position';
 import { applyDirectedSpanningSelection } from '../../selection/cross-block-range';
 import { DATA_ATTR } from '../../constants/data-attributes';
+import { hasToolSelectionMark } from '../../utils/tool-selection-mark';
 import { hiddenAncestors } from '../blockManager/new-block-placement';
 import { carriesReadOnly, isBlockReadOnly } from '../../utils/read-only-blocks';
 import type { BlokModules } from '../../../types-internal/blok-modules';
@@ -3559,6 +3560,13 @@ export class UndoHistory {
 
   /** A selection one of this editor's tools holds itself, read from its `toolSelection` mark. */
   private liveToolSelection(): NonNullable<CaretSnapshot['toolSelection']> | null {
+    // Nothing is marked: skip the scan. Rendering a document captures a caret per
+    // inserted block, and a table inserts one per cell, so the scan was quadratic
+    // in a document where no tool selection can exist yet.
+    if (!hasToolSelectionMark()) {
+      return null;
+    }
+
     const root: ParentNode = this.blok.UI?.nodes?.redactor ?? document;
 
     for (const element of Array.from(root.querySelectorAll(`[${DATA_ATTR.toolSelection}]`))) {

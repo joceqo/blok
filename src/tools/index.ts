@@ -33,6 +33,8 @@ export { DividerTool as Divider } from './divider';
 export { SpacerTool as Spacer } from './spacer';
 export { TableOfContentsTool as TableOfContents } from './table-of-contents';
 export { Quote } from './quote';
+export { QuizTool as Quiz } from './quiz';
+export { QuizQuestionTool as QuizQuestion } from './quiz-question';
 export { CodeTool as Code } from './code';
 export { ImageTool as Image } from './image';
 export { FileTool as File } from './file';
@@ -97,6 +99,8 @@ export const defaultBlockTools = {
   spacer: {},
   table_of_contents: {},
   quote: {},
+  quiz: {},
+  'quiz-question': {},
   code: { inlineToolbar: false },
   image: {},
   file: {},

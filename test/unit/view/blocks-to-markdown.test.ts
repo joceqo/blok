@@ -465,13 +465,13 @@ describe('blocksToMarkdown (view)', () => {
       expect(md).toBe('> [!CALLOUT]\n> \n> First\n> \n> Second');
     });
 
-    it('renders a toggle as a bold summary followed by its body', () => {
+    it('renders a toggle as a details element containing its body', () => {
       const md = blocksToMarkdown(doc([
         { id: 'tg1', type: 'toggle', data: { text: 'Details' } },
         { id: 'p1', type: 'paragraph', data: { text: 'Hidden' }, parent: 'tg1' },
       ]));
 
-      expect(md).toBe('**Details**\n\nHidden');
+      expect(md).toBe('<details>\n<summary>Details</summary>\n\nHidden\n\n</details>');
     });
 
     /**
@@ -486,7 +486,7 @@ describe('blocksToMarkdown (view)', () => {
         { id: 'l2', type: 'list', data: { text: 'b', style: 'unordered' }, parent: 'l1' },
       ]));
 
-      expect(md).toBe('**More**\n\n- a\n    - b');
+      expect(md).toBe('<details>\n<summary>More</summary>\n\n- a\n    - b\n\n</details>');
     });
 
     it('lets a nested container render its own children once', () => {
@@ -496,7 +496,7 @@ describe('blocksToMarkdown (view)', () => {
         { id: 'p1', type: 'paragraph', data: { text: 'Deep' }, parent: 'tg' },
       ]));
 
-      expect(md).toBe('> [!CALLOUT]\n> \n> **More**\n> \n> Deep');
+      expect(md).toBe('> [!CALLOUT]\n> \n> <details>\n> <summary>More</summary>\n> \n> Deep\n> \n> </details>');
     });
 
     it('flattens columns into their blocks in reading order', () => {
@@ -1168,12 +1168,8 @@ describe('blocksToMarkdown (view)', () => {
         },
       ]));
 
-      expect(markdown).toBe('**Summary**\n\nbody');
-      expect(warnings).toEqual([
-        { construct: 'toggle',
-          action: 'degraded',
-          detail: 'toggle is rendered as a bold summary followed by its body; collapsibility is lost' },
-      ]);
+      expect(markdown).toBe('<details>\n<summary>Summary</summary>\n\nbody\n\n</details>');
+      expect(warnings).toEqual([]);
     });
 
     it('renders legacy columns exactly like the column_list that replaced it', () => {
@@ -1250,7 +1246,7 @@ describe('stray children of tabs', () => {
       { id: 'after', type: 'paragraph', data: { text: 'AFTER' } },
     ]));
 
-    expect(out).toBe('**C**\n\n**Do**\n\none\n\nS1\n\nI2\n\nAFTER');
+    expect(out).toBe('<details>\n<summary>C</summary>\n\n**Do**\n\none\n\nS1\n\nI2\n\n</details>\n\nAFTER');
   });
 
   it('renders nested tabs without strays as before', () => {
@@ -1263,7 +1259,7 @@ describe('stray children of tabs', () => {
       { id: 'after', type: 'paragraph', data: { text: 'AFTER' } },
     ]));
 
-    expect(out).toBe('**C**\n\n**Do**\n\none\n\nI2\n\nAFTER');
+    expect(out).toBe('<details>\n<summary>C</summary>\n\n**Do**\n\none\n\nI2\n\n</details>\n\nAFTER');
   });
 });
 

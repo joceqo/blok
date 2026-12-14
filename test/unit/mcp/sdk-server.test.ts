@@ -129,7 +129,14 @@ describe.each(ERAS)('buildSdkServer over real SDK stdio (%s)', era => {
     const dispatch = vi.fn<Dispatch>(async () => gone);
 
     await withClient(era, deploymentTools(), dispatch, async client => {
-      expect(client.getInstructions()).toBe(mcpInstructions(buildMcpContracts({ pageTitles: 'off' }).stored));
+      const instructions = client.getInstructions();
+
+      expect(instructions).toBe(mcpInstructions(buildMcpContracts({ pageTitles: 'off' }).stored));
+      expect(instructions).toContain('database.create with view: "table"');
+      expect(instructions).toContain('Each row opens its guide.');
+      expect(instructions).toContain('the same icon on its row');
+      expect(instructions).toContain('Use a targeted blok_read');
+      expect(instructions).toContain('A full reread is optional.');
     });
   });
 

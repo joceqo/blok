@@ -21,18 +21,6 @@ import type { BlokModules } from '../../../../../src/types-internal/blok-modules
  *   cannot change behaviour.
  */
 
-const mocks = vi.hoisted(() => ({
-  isOpenTrigger: vi.fn(),
-}));
-
-vi.mock('../../../../../src/components/utils/popover/popover-registry', () => ({
-  PopoverRegistry: {
-    instance: {
-      isOpenTrigger: mocks.isOpenTrigger,
-    },
-  },
-}));
-
 vi.mock('../../../../../src/components/utils/tooltip', () => ({
   hide: vi.fn(),
   onHover: vi.fn(),
@@ -81,7 +69,6 @@ describe('SettingsTogglerHandler — recorded mutants', () => {
   beforeEach(() => {
     vi.clearAllMocks();
 
-    mocks.isOpenTrigger.mockReturnValue(false);
 
     blockA = makeBlock('block-a');
     blockB = makeBlock('block-b');
@@ -302,29 +289,26 @@ describe('SettingsTogglerHandler — recorded mutants', () => {
     });
   });
 
-  describe('same-trigger law', () => {
-    it('skips the registry lookup and closes when there is no handle element', () => {
+  describe('closing settings', () => {
+    it('closes when there is no handle element', () => {
       handler.setHoveredBlock(blockA);
       blok.BlockSettings.opened = true;
 
       gesture();
 
-      expect(mocks.isOpenTrigger).not.toHaveBeenCalled();
       expect(blok.BlockSettings.close).toHaveBeenCalledTimes(1);
       expect(blok.BlockSettings.open).not.toHaveBeenCalled();
     });
 
-    it('keeps the menu open when the handle is the open trigger', () => {
-      const element = handler.make(emptyNodes());
+    it('closes the menu when the handle is activated again', () => {
+      handler.make(emptyNodes());
 
       handler.setHoveredBlock(blockA);
       blok.BlockSettings.opened = true;
-      mocks.isOpenTrigger.mockReturnValue(true);
 
       gesture();
 
-      expect(mocks.isOpenTrigger).toHaveBeenCalledWith(element);
-      expect(blok.BlockSettings.close).not.toHaveBeenCalled();
+      expect(blok.BlockSettings.close).toHaveBeenCalledOnce();
       expect(blok.BlockSettings.open).not.toHaveBeenCalled();
     });
   });

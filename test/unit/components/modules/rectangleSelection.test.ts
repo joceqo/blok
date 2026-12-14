@@ -515,6 +515,58 @@ describe('RectangleSelection', () => {
     elementFromPointSpy.mockRestore();
   });
 
+  it.each([
+    { where: 'host chrome that declares itself lasso-free', lassoFree: true, startsSelection: false },
+    { where: 'the same chrome without the declaration', lassoFree: false, startsSelection: true },
+  ])('a press on $where starts a rectangle selection: $startsSelection', ({ lassoFree, startsSelection }) => {
+    const {
+      rectangleSelection,
+      blokWrapper,
+      modules,
+    } = createRectangleSelection();
+
+    rectangleSelection.prepare();
+
+    if (modules.UI) {
+      modules.UI.nodes.redactor = blokWrapper;
+    }
+
+    vi.spyOn(blokWrapper, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 1000,
+      left: 0,
+      right: 800,
+      width: 800,
+      height: 1000,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    /**
+     * An assistant panel shares the editor's vertical band, which is all the
+     * bounds check can see — only the declaration tells the lasso that a drag
+     * there is the panel's own text selection.
+     */
+    const panel = document.createElement('aside');
+    const answer = document.createElement('p');
+
+    if (lassoFree) {
+      panel.setAttribute('data-blok-lasso-free', '');
+    }
+    panel.appendChild(answer);
+    document.body.appendChild(panel);
+
+    const elementFromPointSpy = vi.spyOn(document, 'elementFromPoint').mockReturnValue(answer);
+    const internal = rectangleSelection as unknown as { mousedown: boolean };
+
+    rectangleSelection.startSelection(20, 25);
+
+    expect(internal.mousedown).toBe(startsSelection);
+
+    elementFromPointSpy.mockRestore();
+  });
+
   it('clears selection activation flag when clearSelection is called', () => {
     const { rectangleSelection } = createRectangleSelection();
     const internal = rectangleSelection as unknown as { isRectSelectionActivated: boolean };

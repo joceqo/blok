@@ -209,15 +209,12 @@ describe('side peek', () => {
     expect(body(outsideReducedMotion, '[dir="rtl"] [data-blok-database-drawer]')).toContain('transform: translateX(-100%)');
   });
 
-  // Notion: the page jumps beside a side peek, and eases only while it widens for a center peek.
-  // The page keeps its width beside a side peek; peek-page-pan.ts moves it by an inline offset,
-  // since a custom property on the editor host restyles the whole page on every step.
-  it('never narrows the page beside the peek, and pans it with a bar and no offset variable', () => {
+  // The side peek floats over the page: it is `position: fixed` with its own z-index, so no
+  // rule narrows or offsets the page, and opening a row reflows nothing.
+  it('never narrows nor offsets the page beside the peek', () => {
     expect(database).not.toContain('--_blok-peek-inset');
     expect(database).not.toContain('--_blok-peek-gap');
     expect(database).not.toContain('--_blok-peek-offset');
-    expect(body(outsideReducedMotion, '[data-blok-database-peek-scrollbar][data-blok-top-layer][popover]'))
-      .toContain('width: calc(100vw - min(var(--_blok-peek-width, 756px), 100vw))');
   });
 
   it('fades the open row\'s ring in and out over 200ms ease', () => {

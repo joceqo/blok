@@ -117,6 +117,14 @@ export class ComputedProperties {
   private readonly busy = new Set<string>();
   private rows = new Map<string, DatabaseRow>();
   private reverse = new Map<string, Map<string, string[]>>();
+  /**
+   * Per apply: a target database resolved once instead of once per row. The host's
+   * resolver re-reads every row block of that database, and relatedSignature() runs
+   * per row to build the memo key — so a cache hit still paid a full re-read. 200
+   * rows related to 200 rows cost 601 resolutions, i.e. ~120k block reads, per render.
+   * Null outside a pass: a resolution held across applies could serve stale rows.
+   */
+  private sources: Map<string, DatabaseSource | undefined> | null = null;
 
   private readonly person = (id: string): { name: string } | undefined => this.ctx.people?.find((p) => p.id === id);
 
@@ -142,6 +150,7 @@ export class ComputedProperties {
     this.limits = new Set();
     this.pass = passBudget();
     this.rows = new Map(rows.map((r) => [r.id, r]));
+    this.sources = new Map();
     this.reverse = this.buildReverse(schema, rows);
     const schemaKey = signatureOf(schema);
     const clock = computedProps.some((p) => p.type === 'formula' && CLOCK.test(p.formula?.expression ?? '')) ? String(ctx.now.getTime()) : '';
@@ -149,22 +158,26 @@ export class ComputedProperties {
       .filter((p) => p.type !== 'formula')
       .map((p) => this.externalSignature(p)));
 
-    return rows.map((row) => {
-      const key = JSON.stringify([schemaKey, clock, external, row.properties, row.meta ?? null, this.relatedSignature(row, computedProps)]);
-      const hit = this.memo.get(row.id);
+    try {
+      return rows.map((row) => {
+        const key = JSON.stringify([schemaKey, clock, external, row.properties, row.meta ?? null, this.relatedSignature(row, computedProps)]);
+        const hit = this.memo.get(row.id);
 
-      if (hit !== undefined && hit.key === key) {
-        hit.limited.forEach((id) => this.limits.add(`${row.id}\u0000${id}`));
+        if (hit !== undefined && hit.key === key) {
+          hit.limited.forEach((id) => this.limits.add(`${row.id}\u0000${id}`));
 
-        return { ...row, computed: hit.computed };
-      }
-      const computed = Object.fromEntries(computedProps.map((p) => [p.id, this.valueFor(row.id, p)]));
-      const limited = computedProps.filter((p) => this.limited(row.id, p.id)).map((p) => p.id);
+          return { ...row, computed: hit.computed };
+        }
+        const computed = Object.fromEntries(computedProps.map((p) => [p.id, this.valueFor(row.id, p)]));
+        const limited = computedProps.filter((p) => this.limited(row.id, p.id)).map((p) => p.id);
 
-      this.memo.set(row.id, { key, computed, limited });
+        this.memo.set(row.id, { key, computed, limited });
 
-      return { ...row, computed };
-    });
+        return { ...row, computed };
+      });
+    } finally {
+      this.sources = null;
+    }
   }
 
   /**
@@ -262,11 +275,16 @@ export class ComputedProperties {
   }
 
   private source(databaseId: string): DatabaseSource | undefined {
-    if (databaseId === this.ctx.databaseId) {
-      return { schema: this.schema, rows: [...this.rows.values()], valueProperty: (p) => this.valueProperty(p) };
-    }
+    const cached = this.sources?.get(databaseId);
 
-    return this.ctx.resolveDatabase?.(databaseId);
+    if (cached !== undefined || this.sources?.has(databaseId) === true) return cached;
+    const resolved = databaseId === this.ctx.databaseId
+      ? { schema: this.schema, rows: [...this.rows.values()], valueProperty: (p: PropertyDefinition) => this.valueProperty(p) }
+      : this.ctx.resolveDatabase?.(databaseId);
+
+    this.sources?.set(databaseId, resolved);
+
+    return resolved;
   }
 
   /** The rollup's target; a formula target as its result. */

@@ -243,6 +243,43 @@ describe('createOpenLive', () => {
     }
   });
 
+  it('fills a bookmark an agent creates from the link preview endpoint, with the document\'s ticket', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({
+      success: 1,
+      meta: { title: 'Where code mode belongs', image: { url: 'https://aaif.io/og.png' }, domain: 'aaif.io' },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    const previewing = createOpenLive({
+      sync: { url: 'wss://sync.test/sync/' },
+      contracts,
+      socketFactory: factory,
+      syncTimeoutMs: 100,
+      ticketsFor: async () => async () => 'doc-ticket',
+      linkPreviews: { url: 'https://app.test/api/blok/unfurl' },
+      portsFor: () => createHeadlessPorts({
+        sanitizeFor: (type) => contracts.runtimes.get(type)?.sanitize,
+        richTextFieldsFor: contracts.richTextFieldsFor,
+      }),
+    });
+    const session = await previewing({ documentId: 'doc', mode: 'auto', write: true }, caller, actor);
+
+    sessions.push(session);
+    // The scripted room never acknowledges a write: look at the call and the local document, not the receipt.
+    void session.execute({ commands: [{ name: 'bookmark.create', args: { url: 'https://aaif.io/blog/code-mode', position: 'end' } }] });
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [request, init] = fetchMock.mock.calls[0] ?? [];
+
+    expect(request instanceof Request ? request.url : request?.toString()).toBe('https://app.test/api/blok/unfurl?url=' + encodeURIComponent('https://aaif.io/blog/code-mode'));
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer doc-ticket');
+    await vi.waitFor(async () => {
+      const view = await session.read({ detail: 'full' });
+
+      expect(view.blocks.find((block) => block.type === 'bookmark')?.data).toMatchObject({
+        url: 'https://aaif.io/blog/code-mode', title: 'Where code mode belongs', image: 'https://aaif.io/og.png', domain: 'aaif.io',
+      });
+    });
+  });
+
   it('percent-encodes the document id into the sync URL', async () => {
     await open({ documentId: 'a/b c' });
 

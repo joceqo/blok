@@ -321,13 +321,13 @@ describe('PlanState and planner dispatch', () => {
   it('recognizes the documented Markdown look-alike syntax', () => {
     const values = ['**bold**', '__bold__', '# heading', '- item', '* item', '+ item', '1. item', '[a](b)', '`code`', 'plain\n- item'];
 
-    expect(values.map(looksLikeMarkdown)).toEqual(values.map(() => true));
+    expect(values.map(value => looksLikeMarkdown(value))).toEqual(values.map(() => true));
   });
 
   it('does not flag ordinary text or incomplete Markdown syntax', () => {
     const values = ['ordinary text', 'a*b', 'a_b', '#not-a-heading', '1 item', '-'];
 
-    expect(values.map(looksLikeMarkdown)).toEqual(values.map(() => false));
+    expect(values.map(value => looksLikeMarkdown(value))).toEqual(values.map(() => false));
   });
 
   it('keeps the create-action insert restriction out of the reusable block builder', () => {

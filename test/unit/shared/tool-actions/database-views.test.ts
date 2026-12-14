@@ -64,6 +64,20 @@ describe('database.create', () => {
     expect(data().views[0]).toMatchObject({ type: view, name });
     expect(data().views[0]).not.toHaveProperty('groupBy');
   });
+
+  it.each(['table', 'list'])('gives a %s view no Status property: nothing groups by it', (view) => {
+    const { data } = make({ view });
+
+    expect(data().schema.map(property => property.type)).toEqual(['title']);
+    expect(validateAgainst(DATABASE_DATA, data())).toEqual([]);
+  });
+
+  it('gives a board the Status property it groups by', () => {
+    const { data } = make({ view: 'board' });
+
+    expect(data().schema.map(property => property.type)).toEqual(['title', 'select']);
+    expect(data().views[0].groupBy).toBe(data().schema[1].id);
+  });
 });
 
 describe('database view actions', () => {

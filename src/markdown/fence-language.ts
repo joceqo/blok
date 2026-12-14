@@ -1,4 +1,4 @@
-import { HIGHLIGHTABLE_LANGUAGES } from '../tools/code/constants';
+import { HIGHLIGHTABLE_LANGUAGES, MIND_ELIXIR_LANGUAGE } from '../tools/code/constants';
 import { extToPrismLang } from '../tools/file/code-languages';
 
 /**
@@ -28,7 +28,7 @@ export function normalizeFenceLang(rawLang: string): string | null {
     return null;
   }
 
-  if (HIGHLIGHTABLE_LANGUAGES.has(lang)) {
+  if (lang === MIND_ELIXIR_LANGUAGE || HIGHLIGHTABLE_LANGUAGES.has(lang)) {
     return lang;
   }
 

@@ -1,3 +1,4 @@
+import { TOGGLE_ACTION_HANDLERS } from '../../shared/tool-actions/toggle';
 import { describeToggle } from '../../shared/tool-descriptions/toggle';
 import { toggleSanitize } from '../../shared/tool-descriptions/sanitize/blocks';
 /**
@@ -46,6 +47,14 @@ export class ToggleItem implements BlockTool {
     overrideStatic(this, 'describe', value);
   }
 
+  public static get actionHandlers(): typeof TOGGLE_ACTION_HANDLERS {
+    return TOGGLE_ACTION_HANDLERS;
+  }
+
+  public static set actionHandlers(value: typeof TOGGLE_ACTION_HANDLERS) {
+    overrideStatic(this, 'actionHandlers', value);
+  }
+
   private api: API;
   private readOnly: boolean;
   private _settings: ToggleItemConfig;
@@ -55,6 +64,7 @@ export class ToggleItem implements BlockTool {
   private _arrowElement: HTMLElement | null = null;
   private _bodyPlaceholderElement: HTMLElement | null = null;
   private _childContainerElement: HTMLElement | null = null;
+  private meetingControls?: HTMLElement;
   private _isOpen: boolean;
   private unsubscribeOpen: (() => void) | null = null;
 
@@ -62,11 +72,14 @@ export class ToggleItem implements BlockTool {
 
   private block?: BlockAPI;
 
-  constructor({ data, config, api, readOnly, block }: BlockToolConstructorOptions<ToggleItemData, ToggleItemConfig>) {
+  constructor({ data, config, api, readOnly, block, origin }: BlockToolConstructorOptions<ToggleItemData, ToggleItemConfig>) {
     this.api = api;
     this.readOnly = readOnly;
     this._settings = config || {};
     this._data = this.normalizeData(data);
+    if (origin === 'user' && this._data.meetingNotes && !this._data.text && config?.meetingNotes) {
+      this._data.text = config.meetingNotes.title;
+    }
 
     if (block) {
       this.blockId = block.id;
@@ -85,6 +98,8 @@ export class ToggleItem implements BlockTool {
       const normalized: ToggleItemData = {
         text: typeof data.text === 'string' ? data.text : '',
       };
+
+      if (data.meetingNotes === true) normalized.meetingNotes = true;
 
       const { textColor, backgroundColor } = data as ToggleItemData;
 
@@ -161,7 +176,22 @@ export class ToggleItem implements BlockTool {
       this.wireEditableListeners();
     }
 
+    this.updateMeetingControls();
     return this._element;
+  }
+
+  private updateMeetingControls(): void {
+    if (!this._data.meetingNotes || this.readOnly || !this._settings.meetingNotes || !this.blockId) {
+      this.meetingControls?.remove();
+      this.meetingControls = undefined;
+      return;
+    }
+    if (this._bodyPlaceholderElement && this.meetingControls?.parentElement !== this._element) {
+      this.meetingControls = this._settings.meetingNotes.renderControls(this.blockId);
+      this.meetingControls.setAttribute('data-blok-mutation-free', 'true');
+      this.meetingControls.contentEditable = 'false';
+      this._bodyPlaceholderElement.before(this.meetingControls);
+    }
   }
 
   /**
@@ -245,6 +275,7 @@ export class ToggleItem implements BlockTool {
     );
 
     this._data = result.newData;
+    this.updateMeetingControls();
     this._isOpen = this.readPersonalOpen();
 
     if (this._contentElement) {
@@ -312,6 +343,7 @@ export class ToggleItem implements BlockTool {
     const wasReadOnly = this.readOnly;
 
     this.readOnly = state;
+    this.updateMeetingControls();
 
     // Toggle contentEditable on the content element
     if (this._contentElement) {

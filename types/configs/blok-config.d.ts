@@ -14,6 +14,14 @@ import type { AgentVersionHistory } from '../agent';
 import type { MediaConfig } from './media';
 import type { NotifierPosition, NotifierOptions, ConfirmNotifierOptions, PromptNotifierOptions } from './notifier';
 
+/** @internal Transport diagnostics carry no URL, ticket or close reason. */
+export interface CollaborationTransportSignal {
+  kind: 'ticket_failed' | 'socket_start_failed' | 'socket_open_timeout' | 'control_timeout'
+    | 'sync_timeout' | 'socket_closed' | 'sync_apply_failed' | 'sync_recovered';
+  stage: 'opening' | 'synchronizing' | 'connected';
+  closeCode?: number;
+}
+
 /**
  * The versioned answer {@link BlokConfig.persistence}'s `load` may give instead
  * of the document itself, for a store that versions its documents.
@@ -661,10 +669,14 @@ export interface BlokMountOptions {
    * at a standalone service — routes running inside your own app already know
    * who the caller is.
    *
+   * Alternatively provide an authenticated callback, for example to mint from
+   * a native application's secure session. It receives the document scope and
+   * a forceRefresh flag when a connection rejects its previous pass. Return the
+   * raw short-lived ticket; never expose the durable session secret.
    * The editor caches the pass and replaces it ahead of expiry, and uploads and
    * link previews share the same one.
    */
-  ticket?: string;
+  ticket?: string | ((request: { doc?: string; forceRefresh?: boolean }) => Promise<string>);
 
   /**
    * Load the document on mount and save it as it changes, against YOUR OWN
@@ -900,6 +912,10 @@ export interface BlokMountOptions {
      * is, untouched and unread.
      */
     offlineScope?: string;
+    /** @internal Browser timings for the initial collaboration handshake. */
+    onOpenPhase?: (phase: 'socket_start' | 'socket_open' | 'first_sync_received') => void;
+    /** @internal Safe categories for collaboration transport diagnostics. */
+    onTransportSignal?: (signal: CollaborationTransportSignal) => void;
   };
 
   /**

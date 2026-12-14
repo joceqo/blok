@@ -223,6 +223,12 @@ function handleBuiltInNode(
     return handleParagraph(node.children, ctx);
   }
 
+  if (node.type === 'details') {
+    const [summary, ...children] = node.children;
+    const toggle = makeBlock('toggle', { text: ctx.write(phrasing(summary.children, ctx)) }, ctx.generateId);
+    return attachChildren(toggle, convertNodes(children, ctx, 0));
+  }
+
   if (node.type === 'heading') {
     return [makeBlock('header', { text: ctx.write(phrasing(node.children, ctx)), level: node.depth }, ctx.generateId)];
   }
@@ -601,15 +607,19 @@ function handleAlert(kind: AlertKind, children: RootContent[], ctx: ConvertConte
   const converted = convertNodes(children, ctx, 0);
   // A callout keeps its text in children, so an empty one still needs a paragraph.
   const body = converted.length > 0 ? converted : [makeParagraph(EMPTY, ctx)];
+  return attachChildren(callout, body);
+}
+
+function attachChildren(container: OutputBlockData, body: OutputBlockData[]): OutputBlockData[] {
   const own = body.filter((block) => block.parent === undefined);
 
   for (const block of own) {
-    block.parent = callout.id;
+    block.parent = container.id;
   }
 
-  callout.content = own.map((block) => block.id).filter((id): id is string => id !== undefined);
+  const content = own.map((block) => block.id).filter((id): id is string => id !== undefined);
 
-  return [callout, ...body];
+  return [{ ...container, content }, ...body];
 }
 
 function handleTable(table: Table, ctx: ConvertContext): OutputBlockData[] {

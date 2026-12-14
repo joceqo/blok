@@ -10,7 +10,7 @@ import { headerClasses } from '../../../shared/tool-classes/header';
 import { LIST_CONTENT_CLASSES, LIST_ITEM_CLASSES, LIST_ITEM_ROW_CLASSES } from '../../../shared/tool-classes/list';
 import { PARAGRAPH_CLASSES } from '../../../shared/tool-classes/paragraph';
 import { quoteClasses } from '../../../shared/tool-classes/quote';
-import { DEFAULT_LANGUAGE, GUTTER_LINE_STYLES, LANGUAGE_COLORS, LANGUAGES, PLAIN_TEXT_KEY, PREVIEWABLE_LANGUAGES } from '../../../tools/code/constants';
+import { DEFAULT_LANGUAGE, GUTTER_LINE_STYLES, LANGUAGE_COLORS, LANGUAGES, MIND_ELIXIR_LANGUAGE, PLAIN_TEXT_KEY, PREVIEWABLE_LANGUAGES } from '../../../tools/code/constants';
 import { buildCalloutDOM } from '../../../tools/callout/dom-builder';
 import { buildCodeDOM, setActiveViewMode } from '../../../tools/code/dom-builder';
 import { createMarker } from '../../../tools/list/dom-builder';
@@ -752,7 +752,8 @@ const renderPreview = async (language: string, code: string): Promise<string> =>
  */
 const makeCode = (spec: LineSpec, t: Translate): View => {
   const language = spec.language ?? DEFAULT_LANGUAGE;
-  const previewable = PREVIEWABLE_LANGUAGES.has(language);
+  // Interactive maps mount in the committed block, which owns their lifecycle.
+  const previewable = PREVIEWABLE_LANGUAGES.has(language) && language !== MIND_ELIXIR_LANGUAGE;
   // Mirrors CodeTool.getLanguageName.
   const name = language === DEFAULT_LANGUAGE ? t(PLAIN_TEXT_KEY) : LANGUAGES.find((entry) => entry.id === language)?.name ?? language;
   const dom = buildCodeDOM({

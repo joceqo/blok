@@ -1084,7 +1084,7 @@ const legacyTitleChildId = (
  *
  * Children are re-based to indent 0 relative to their container: a container
  * expresses its own nesting through its Markdown construct (a blockquote, a
- * bold summary), never through leading spaces, so carrying the absolute depth
+ * details element), never through leading spaces, so carrying the absolute depth
  * inward would indent the body into a code block.
  * @param block - the container block
  * @param context - the serialization context
@@ -1460,25 +1460,39 @@ const blockMarkdownBody = (block: SerializableBlock, context: SerializationConte
     case 'callout':
       return calloutToMarkdown(block, context);
     /**
-     * Markdown has no collapsible section, so the summary becomes a bold line
-     * and the body follows it as ordinary blocks.
+     * A quiz carries nothing but its name: the questions are its children.
+     * Markdown cannot be answered, so the export is the corrected sheet —
+     * the cards with the right one ticked, and the correction below.
      */
-    case 'toggle':
-    case 'toggleList': {
-      warn(context, block.tool, 'degraded', 'toggle is rendered as a bold summary followed by its body; collapsibility is lost');
+    case 'quiz': {
+      const name = asString(data.title);
 
-      /**
-       * A legacy `toggleList` keeps its summary in `data.title`, and the view's
-       * document model re-emits that title as a LEADING PARAGRAPH child. So the
-       * summary is read from the data and that child is skipped, or the title
-       * would print twice — once bold, once plain.
-       */
-      const legacyTitle = block.tool === 'toggleList' ? asString(data.title) : '';
-      const summary = legacyTitle === '' ? text : inlineMarkdown(context, legacyTitle);
-      const body = childrenToMarkdown(block, context, legacyTitleChildId(block, context, legacyTitle));
-      const title = `**${summary}**`;
+      return [name === '' ? '' : `**${escapePlainText(name)}**`, childrenToMarkdown(block, context)]
+        .filter((part) => part !== '')
+        .join('\n\n');
+    }
+    case 'quiz-question': {
+      const choices = Array.isArray(data.choices) ? data.choices : [];
+      const answerId = asString(data.answerId);
+      const cards = choices.map((choice) => {
+        const card = typeof choice === 'object' && choice !== null ? (choice as Record<string, unknown>) : {};
+        const label = asString(card.text);
 
-      return body === '' ? title : `${title}\n\n${body}`;
+        if (label.includes('\n') || label.includes('\r')) {
+          warn(context, block.tool, 'degraded', 'a card written over several lines is written on one; its line breaks are lost');
+        }
+
+        return `- [${asString(card.id) === answerId && answerId !== '' ? 'x' : ' '}] ${escapePlainText(label.replace(LINE_BREAK, ' '))}`;
+      }).join('\n');
+      const notes = [
+        ['Answer', asString(data.answer)],
+        ['Correction', asString(data.explanation)],
+      ]
+        .filter(([, body]) => body !== '')
+        .map(([label, body]) => `> **${label}** — ${escapePlainText(body.replace(LINE_BREAK, ' '))}`)
+        .join('\n>\n');
+
+      return [childrenToMarkdown(block, context), cards, notes].filter((part) => part !== '').join('\n\n');
     }
     /** Markdown has no columns; the layout flattens into reading order. */
     case 'column_list':
@@ -1532,6 +1546,17 @@ const blockMarkdownBody = (block: SerializableBlock, context: SerializationConte
   const branch = block.tool === 'page' && !isPagePointer(block.tool, data) ? '' : block.tool;
 
   switch (branch) {
+    case 'toggle':
+    case 'toggleList': {
+      // The legacy title may also be present as the first child.
+      const legacyTitle = block.tool === 'toggleList' ? asString(data.title) : '';
+      const summary = legacyTitle === '' ? text : inlineMarkdown(context, legacyTitle);
+      const body = childrenToMarkdown(block, context, legacyTitleChildId(block, context, legacyTitle));
+      const opening = `<details>\n<summary>${summary.replace(/ {2}\n|\n/g, '<br>')}</summary>`;
+      const details = body === '' ? `${opening}\n</details>` : `${opening}\n\n${body}\n\n</details>`;
+
+      return flatIndent === '' ? details : prefixLines(details, flatIndent);
+    }
     case 'header': {
       const level = Math.min(Math.max(Number(data.level) || 1, 1), 6);
 

@@ -45,7 +45,7 @@
 
   /* Cmd+K opens the card as the inline toolbar's direct menu, which the shared
      menu geometry skips: give it the same edges as the nested card. */
-  [data-blok-inline-direct-menu] > [data-blok-popover-container]:has([data-link-field]) {
+  [data-blok-inline-direct-menu] > [data-blok-popover-container][data-blok-link-card] {
     padding: 0 var(--blok-menu-plate-inset);
 
     > [data-blok-popover-items] {

@@ -28,20 +28,22 @@ describe('database.css content max-width', () => {
 
   it('resolves the cap through the public token with the private default as fallback', () => {
     for (const cap of centringCaps()) {
-      expect(cap).toBe('var(--blok-content-max-width, var(--max-width-content))');
+      expect(cap).toBe('var(--blok-content-max-width, var(--_blok-database-column-default, var(--max-width-content)))');
     }
   });
 
   // A full-page database sets the factors from contentAlign. A gutter that halves the room
   // itself stays centred there while the page title moves.
   it('sizes every gutter with the lead or trail factor, never a fixed half', () => {
-    expect(DATABASE_CSS).not.toMatch(/\(100(?:%|cqi) - var\(--blok-content-max-width, var\(--max-width-content\)\)\) \/ 2/);
+    expect(DATABASE_CSS).not.toMatch(/\(100(?:%|cqi) - var\(--blok-content-max-width, [^)]*\)+ \/ 2/);
   });
 
   it('never reads the private token without the public token in front of it', () => {
-    const bareUsages = Array.from(DATABASE_CSS.matchAll(/var\(--max-width-content\)/g));
+    // The one exception is the default itself, which the public token sits in front of where it is read.
+    const css = DATABASE_CSS.replace('--_blok-database-column-default: var(--max-width-content);', '');
+    const bareUsages = Array.from(css.matchAll(/var\(--max-width-content\)/g));
     const chainedUsages = Array.from(
-      DATABASE_CSS.matchAll(/var\(--blok-content-max-width, var\(--max-width-content\)\)/g)
+      DATABASE_CSS.matchAll(/var\(--blok-content-max-width, var\(--_blok-database-column-default, var\(--max-width-content\)\)\)/g)
     );
 
     expect(bareUsages).toHaveLength(chainedUsages.length);
@@ -64,5 +66,16 @@ describe('database.css content max-width', () => {
 
     expect(body).toContain('--_blok-database-lead: 0.5');
     expect(body).toContain('--_blok-database-trail: 0.5');
+  });
+
+  // A full-width page (editor.width.set('full')) drops the 720px cap for every block. The database
+  // centred itself on the 720px default anyway, so its table started 500px right of the text.
+  it('drops the 720px default on a full-width editor, like every other block', () => {
+    const full = DATABASE_CSS.match(/\[data-blok-editor\]\[data-blok-width="full"\] \{([^}]*)\}/)?.[1] ?? '';
+    const narrow = DATABASE_CSS.match(/\[data-blok-editor\] \{([^}]*)\}/)?.[1] ?? '';
+
+    expect(full).toMatch(/--_blok-database-column-default:\s*100%;/);
+    // A narrow editor nested in a full one (a row body) gets its cap back.
+    expect(narrow).toMatch(/--_blok-database-column-default:\s*var\(--max-width-content\);/);
   });
 });

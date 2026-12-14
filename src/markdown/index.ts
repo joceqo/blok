@@ -129,6 +129,10 @@ function blockquoteDegradation(node: RootContent): MarkdownDegradation | null {
  * @param container - its parent, or null at the top level
  */
 function keepsParagraphWhole(paragraph: RootContent, container: RootContent | null): boolean {
+  if (container?.type === 'details') {
+    return container.children[0] === paragraph;
+  }
+
   if (container?.type === 'blockquote') {
     return matchAlert(container) === null;
   }
@@ -281,7 +285,7 @@ export async function markdownToBlocksWithReport(
   md: string,
   config: MarkdownImportConfig = {}
 ): Promise<MarkdownImportResult> {
-  const tree = parseMarkdown(md, { gfm: config.gfm !== false, math: hasMathSignal(md) });
+  const tree = parseMarkdown(md, { gfm: config.gfm !== false, math: hasMathSignal(md), details: true });
   const internal: InternalMarkdownImportConfig = config;
   const { marked, ...page } = config.title === true ? liftTitle(tree) : {};
 

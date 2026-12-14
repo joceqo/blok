@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key><string>Blok utilise le microphone pour transcrire vos notes dans la page ouverte.</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>Blok transcrit votre voix sur ce Mac pour ajouter le texte à votre page.</string>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>dev.notiooon.blok.page</string>
+      <key>CFBundleURLSchemes</key><array><string>blok</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

@@ -133,8 +133,9 @@
   outline-offset: -2px;
 }
 
-/* Block settings, conversion and opted-in menus may grow to the window's height. */
-:is([data-blok-testid='block-tunes-popover'] > [data-blok-popover-container], [data-blok-popover-dense] > [data-blok-popover-container], [data-blok-popover-container]:has(> [data-blok-popover-items] > [data-blok-convert-item]:not([data-blok-promoted-item]))) {
+/* Block settings, conversion and opted-in menus may grow to the window's height.
+   Their 4px plate inset comes from the menu geometry law at the end of this file. */
+:is([data-blok-testid='block-tunes-popover'] > [data-blok-popover-container], [data-blok-popover-dense] > [data-blok-popover-container], [data-blok-popover-container][data-blok-conversion-menu]) {
   @media (min-width: 651px) {
     max-height: min(var(--max-height), calc(100dvh - 16px));
   }
@@ -217,15 +218,19 @@
 
 /* The width comes from the menu's width param. Search moves convert items into
    the block menu; the promoted mark keeps that menu from taking this layout. */
-[data-blok-popover-container]:has(> [data-blok-popover-items] > [data-blok-convert-item]:not([data-blok-promoted-item])) {
+[data-blok-popover-container][data-blok-conversion-menu] {
   max-width: calc(100vw - 16px);
   min-width: 0;
   /* Grows to fit every option; the window is the only cap. */
   max-height: calc(100dvh - 16px);
 }
 
+[data-blok-popover-container][data-blok-conversion-menu] > [data-blok-testid='popover-search-field'] {
+  margin: var(--blok-space-1) 0 0;
+}
+
 /* A small menu says "Nothing found" in one quiet line, without the illustration. */
-[data-blok-popover-container]:has(> [data-blok-popover-items] > [data-blok-convert-item]:not([data-blok-promoted-item])) > [data-blok-testid='popover-nothing-found'] {
+[data-blok-popover-container][data-blok-conversion-menu] > [data-blok-testid='popover-nothing-found'] {
   padding: var(--blok-space-2);
   text-align: start;
 
@@ -241,7 +246,7 @@
 }
 
 @media (max-width: 650px) {
-  :is([data-blok-testid='block-tunes-popover'] > [data-blok-popover-container], [data-blok-popover-container]:has(> [data-blok-popover-items] > [data-blok-convert-item]:not([data-blok-promoted-item])))
+  :is([data-blok-testid='block-tunes-popover'] > [data-blok-popover-container], [data-blok-popover-container][data-blok-conversion-menu])
     > [data-blok-popover-items] > [data-blok-popover-item]:not([data-blok-hidden]) {
     min-height: 44px;
   }

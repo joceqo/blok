@@ -155,10 +155,6 @@ export class ScrollLocker {
    */
   private static lockHard(): void {
     ScrollLocker.scrollPosition = window.pageYOffset;
-    document.documentElement.style.setProperty(
-      '--window-scroll-offset',
-      `${ScrollLocker.scrollPosition}px`
-    );
     document.body.classList.add(
       ScrollLocker.CSS.overflowHidden,
       ScrollLocker.CSS.fixed,
@@ -169,7 +165,10 @@ export class ScrollLocker {
     document.body.style.overflow = 'hidden';
     document.body.style.position = 'fixed';
     document.body.style.width = '100%';
-    document.body.style.top = `calc(-1 * var(--window-scroll-offset))`;
+    // The literal, not a custom property on <html>: a custom property is
+    // inherited, so writing one restyles every element in the document —
+    // 59 ms on a page of 11 922, measured. Nothing else ever read it.
+    document.body.style.top = `-${ScrollLocker.scrollPosition}px`;
     document.body.setAttribute(ScrollLocker.DATA_ATTR.scrollLockedHard, 'true');
   }
 

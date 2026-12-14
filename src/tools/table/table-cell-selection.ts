@@ -20,6 +20,7 @@ import type { InlineAxis } from './table-direction';
 import { PopoverEvent } from '@/types/utils/popover/popover-event';
 import type { PopoverItemParams } from '@/types/utils/popover/popover-item';
 import { menuWidthPx } from '../../components/utils/popover/menu-width';
+import { clearToolSelectionMark, setToolSelectionMark } from '../../components/utils/tool-selection-mark';
 
 const SELECTED_ATTR = 'data-blok-table-cell-selected';
 
@@ -1122,7 +1123,7 @@ export class TableCellSelection {
   private restoreModifiedCells(): void {
     this.destroyPillPopover();
     this.disconnectResizeObserver();
-    this.grid.removeAttribute(DATA_ATTR.toolSelection);
+    clearToolSelectionMark(this.grid);
 
     this.selectedCells.forEach(cell => {
       cell.removeAttribute(SELECTED_ATTR);
@@ -1280,9 +1281,9 @@ export class TableCellSelection {
     });
 
     if (this.selectedCells.length > 1) {
-      this.grid.setAttribute(DATA_ATTR.toolSelection, JSON.stringify(this.lastPaintedRange));
+      setToolSelectionMark(this.grid, JSON.stringify(this.lastPaintedRange));
     } else {
-      this.grid.removeAttribute(DATA_ATTR.toolSelection);
+      clearToolSelectionMark(this.grid);
     }
 
     // Calculate overlay position from bounding rects of corner cells.

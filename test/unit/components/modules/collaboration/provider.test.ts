@@ -1593,6 +1593,42 @@ describe('createCollabProvider', () => {
     }
   });
 
+  it('distinguishes opening, control and sync timeouts from a close and recovery', () => {
+    const onTransportSignal = vi.fn();
+    const harness = createHarness({ handshakeTimeoutMs: 5000, onTransportSignal });
+    const peer = new DocumentStore(new YBlockSerializer());
+
+    harness.provider.connect();
+    vi.advanceTimersByTime(5000);
+    advanceToReconnect(harness);
+    harness.socket().open();
+    vi.advanceTimersByTime(5000);
+    advanceToReconnect(harness);
+
+    harness.socket().serverClose(1006, 'private reason');
+    advanceToReconnect(harness);
+    const waiting = harness.socket();
+    waiting.open();
+    waiting.deliver(controlFrame());
+    vi.advanceTimersByTime(5000);
+    advanceToReconnect(harness);
+
+    const online = harness.socket();
+    online.open();
+    online.deliver(controlFrame());
+    completeFirstSync(harness, online, peer);
+    online.serverClose(1011);
+    expect(onTransportSignal.mock.calls.flat()).toEqual([
+      { kind: 'socket_open_timeout', stage: 'opening' },
+      { kind: 'control_timeout', stage: 'synchronizing' },
+      { kind: 'socket_closed', stage: 'opening', closeCode: 1006 },
+      { kind: 'sync_timeout', stage: 'synchronizing' },
+      { kind: 'sync_recovered', stage: 'connected' },
+      { kind: 'socket_closed', stage: 'connected', closeCode: 1011 },
+    ]);
+    peer.destroy();
+  });
+
   describe('close-code policy', () => {
     const terminalCases: { code: number; error: string }[] = [
       { code: 4400, error: 'bad-request' },
@@ -2675,6 +2711,49 @@ describe('createCollabProvider', () => {
       applied.applyRemoteUpdate(frames[1].update, {});
 
       expect(applied.toJSON().map((block) => block.id)).toEqual(['residual']);
+    });
+
+    /**
+     * `encodeStateAsUpdate` porte TOUT l'ensemble des suppressions, que le
+     * vecteur d'état du serveur ne décrit pas. Un document où une valeur a été
+     * remplacée (un titre tapé lettre à lettre) donne donc un résidu non vide
+     * même quand le serveur a déjà tout. Pour un lecteur, ce résidu part en
+     * opération, le serveur la refuse (`read-only`) et elle reste en
+     * quarantaine.
+     */
+    it('a session whose ticket refuses writes journals no residual, even when the delete set is not empty', async () => {
+      const outbox = new FakeOutbox(LINEAGE_A);
+      const peer = newPeer();
+      const { harness, socket } = v2Handshake(outbox, { writeDenied: () => true });
+
+      peer.addBlock({ id: 'p1', type: 'paragraph', data: { text: '' } });
+      peer.pageFromJSON({ title: 'P' });
+      peer.pageFromJSON({ title: 'Page partagée' });
+
+      serverFirstSync(harness, socket, peer);
+      await settle();
+
+      socket.deliver({ type: 'syncStep1', stateVector: peer.getStateVector() });
+      await settle();
+
+      expect(outbox.appended, 'a reader journalled the residual round, which the room refuses as read-only').toEqual([]);
+      expect(operationFrames(socket)).toEqual([]);
+    });
+
+    it('the same residual is still journalled for a member who may write', async () => {
+      const outbox = new FakeOutbox(LINEAGE_A);
+      const peer = newPeer();
+      const { harness, socket } = v2Handshake(outbox, { writeDenied: () => false });
+
+      harness.store.addBlock({ id: 'residual', type: 'paragraph', data: { text: 'kept' } });
+
+      serverFirstSync(harness, socket, peer);
+      await settle();
+
+      socket.deliver({ type: 'syncStep1', stateVector: peer.getStateVector() });
+      await settle();
+
+      expect(outbox.appended).toHaveLength(1);
     });
 
     it('a residual answer that lands while an operation is out is not enveloped, so that work is not sent twice', async () => {

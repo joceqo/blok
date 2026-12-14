@@ -91,7 +91,7 @@ const session = (close = vi.fn<HandleSession['close']>(async () => ({
     durability: 'saved-on-execute',
     contractRevision: 'contract-r1',
     read: vi.fn<HandleSession['read']>(async () => ({ revision: 'r1', rootId: null, blocks: [] })),
-    describe: vi.fn<HandleSession['describe']>(() => ({ index: { tools: [], commands: [], guidance: '' } })),
+    describe: vi.fn<HandleSession['describe']>(() => ({ index: { tools: [], commands: [], counts: { tools: 0, commands: 0 }, guidance: '' } })),
     execute: vi.fn<HandleSession['execute']>(async () => result),
     close,
   };

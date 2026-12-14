@@ -1,0 +1,165 @@
+[data-desktop-gallery] {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  padding: 32px 40px 48px;
+  color: var(--desktop-ink);
+  background: var(--desktop-canvas);
+}
+
+[data-desktop-gallery-header] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-bottom: 24px;
+}
+
+[data-desktop-gallery-title] {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  margin-right: auto;
+  font-size: 24px;
+  font-weight: 650;
+}
+
+[data-desktop-gallery-count] {
+  font-size: 14px;
+  font-weight: 450;
+  color: var(--desktop-muted);
+}
+
+[data-desktop-gallery-filters] {
+  display: flex;
+  gap: 4px;
+}
+
+[data-desktop-gallery-filter] {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--blok-radius-control);
+  color: var(--desktop-ink);
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+[data-desktop-gallery-filter]:hover {
+  background: var(--desktop-hover);
+}
+
+/* Le filtre choisi : une plaque neutre, jamais du bleu. */
+[data-desktop-gallery-filter][aria-pressed='true'] {
+  color: var(--blok-icon-active-text);
+  background: var(--blok-icon-active-bg);
+}
+
+[data-desktop-gallery-filter]:focus-visible,
+[data-desktop-gallery-tile]:focus-visible {
+  outline: 2px solid var(--desktop-focus-ring);
+  outline-offset: 2px;
+}
+
+[data-desktop-gallery-header] [data-blok-field='search'] {
+  width: min(280px, 100%);
+}
+
+[data-desktop-gallery-status] {
+  color: var(--desktop-muted);
+}
+
+/* Une mosaïque : chaque tuile garde la hauteur de son image. */
+[data-desktop-gallery-grid] {
+  columns: 240px;
+  column-gap: 16px;
+}
+
+[data-desktop-gallery-tile] {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 0 0 16px;
+  padding: 0;
+  overflow: hidden;
+  break-inside: avoid;
+  border: 1px solid var(--desktop-border);
+  border-radius: var(--blok-radius-block);
+  color: inherit;
+  background: var(--desktop-surface, var(--desktop-canvas));
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-desktop-gallery-tile]:hover {
+  border-color: var(--desktop-muted);
+}
+
+[data-desktop-gallery-media] {
+  display: block;
+  background: var(--desktop-hover);
+}
+
+[data-desktop-gallery-media] img,
+[data-desktop-gallery-media] video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+[data-desktop-gallery-media][data-empty] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 96px;
+  color: var(--desktop-ink);
+}
+
+[data-desktop-gallery-media][data-empty] svg {
+  width: 24px;
+  height: 24px;
+}
+
+[data-desktop-gallery-caption] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px 12px;
+  min-width: 0;
+}
+
+[data-desktop-gallery-name] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+[data-desktop-gallery-favicon] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--blok-radius-checkbox);
+}
+
+[data-desktop-gallery-page] {
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--desktop-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  [data-desktop-gallery] {
+    padding: 20px 16px 32px;
+  }
+}

@@ -182,9 +182,11 @@ describe('MCP tools come from the shared renderer', () => {
     const { handle: _handle, ...readProperties } = record(read.properties);
 
     expect(record(open.inputSchema.properties).view).toEqual({
-      ...read,
-      properties: readProperties,
-      required: (Array.isArray(read.required) ? read.required : []).filter(key => key !== 'handle'),
+      anyOf: [{ type: 'string', enum: ['edit'] }, {
+        ...read,
+        properties: readProperties,
+        required: (Array.isArray(read.required) ? read.required : []).filter(key => key !== 'handle'),
+      }],
     });
     expect(open.description).toMatch(/view.*blok_read/);
   });
@@ -232,7 +234,7 @@ describe('MCP tools come from the shared renderer', () => {
         query: expect.objectContaining({ type: 'string', maxLength: 200 }),
         mode: { enum: ['auto', 'live', 'stored'], default: 'auto' },
         write: { type: 'boolean', default: false },
-        view: expect.objectContaining({ type: 'object' }),
+        view: { anyOf: [{ type: 'string', enum: ['edit'] }, expect.objectContaining({ type: 'object' })] },
       },
     });
     expect(validateAgainst(input, { documentId: 'd'.repeat(512) })).toEqual([]);

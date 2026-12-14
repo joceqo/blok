@@ -153,6 +153,7 @@ export const createFakeCtx = (doc: FakeDoc, blockId?: string, tool?: string): Fa
 
       return block === undefined ? undefined : { id: block.id, type: block.type, data: block.data, children: [...block.children] };
     },
+    childrenOf: siblings,
     read: id => {
       const block = doc.get(id);
 

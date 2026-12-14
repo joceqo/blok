@@ -60,6 +60,7 @@ const apiMethodsStub: ToolApiMethods = {
   theme: {} as ToolApiMethods['theme'],
   viewState: {} as ToolApiMethods['viewState'],
   agent: {
+    selection: () => ({ text: '', blockIds: [], stateVector: [] }),
     tools: () => Promise.resolve([]),
     guidance: () => Promise.resolve(''),
     mcpConfig: () => Promise.resolve({ manifest: { formatVersion: 1, blocks: [] }, overrides: {}, warnings: [] }),

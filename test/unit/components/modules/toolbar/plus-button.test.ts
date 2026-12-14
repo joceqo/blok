@@ -124,7 +124,7 @@ describe('PlusButtonHandler', () => {
     });
   });
 
-  describe('handleClick — same-trigger no-op (clicking the item that opened the popover does nothing)', () => {
+  describe('handleClick — repeat trigger activation', () => {
     let closeToolboxSpy: ReturnType<typeof vi.fn<() => void>>;
     let handler: PlusButtonHandler;
 
@@ -174,14 +174,14 @@ describe('PlusButtonHandler', () => {
       PopoverRegistry.instance.register(popover, trigger);
     };
 
-    it('does nothing when the open toolbox is anchored to this plus button', () => {
+    it('closes the open toolbox anchored to this plus button', () => {
       const plusButton = handler.make(emptyNodes());
 
       registerOpenPopoverFor(plusButton);
 
       handler.handleClick();
 
-      expect(closeToolboxSpy).not.toHaveBeenCalled();
+      expect(closeToolboxSpy).toHaveBeenCalledOnce();
     });
 
     it('still closes the toolbox when it is not anchored to this plus button', () => {

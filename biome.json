@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["**", "!!**/node_modules", "!!**/dist", "!!**/target", "!!.yarn", "!!.git", "!!.claude", "!!.worktrees"]
+  },
+  "linter": {
+    "domains": { "project": "none", "types": "none" },
+    "rules": { "preset": "recommended" }
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2 },
+  "javascript": { "formatter": { "quoteStyle": "single" } }
+}

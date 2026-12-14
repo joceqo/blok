@@ -93,9 +93,10 @@ export const planTitleRowFold = (width: number): Omit<ViewBarFold, 'tabs'> => ({
  * not, so a write there is a block change.
  */
 export const foldTitleRow = (row: HTMLElement): void => {
+  if (!row.isConnected || row.closest('[hidden]')) return;
   const toolbar = row.querySelector<HTMLElement>(':scope > [data-blok-database-view-toolbar]');
 
-  if (toolbar === null || !row.isConnected) return;
+  if (toolbar === null) return;
   const style = getComputedStyle(row);
   const width = row.clientWidth - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0);
   const fold = planTitleRowFold(width);
