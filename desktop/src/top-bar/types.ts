@@ -46,5 +46,6 @@ export interface PageToolbarOptions {
   onDelete?: () => void;
   onMakePrivate?: () => void;
   onLockPrivate?: () => void;
+  privatePageVisible?: boolean;
   onHistory?: () => () => void;
 }

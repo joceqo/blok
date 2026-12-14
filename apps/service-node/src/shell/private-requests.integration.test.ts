@@ -1,3 +1,7 @@
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {hintKey} from './private-page-hints.ts';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
@@ -310,4 +314,59 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
       expect((await http().request('/api/workspaces/ws/private-requests', { headers: { Authorization: 'Bearer robot' } })).status).toBe(401);
     });
   });
+  it('requires agent approval on desktop even with the page open, then forgets it on relock', async () => {
+    const backend = mcpBackend(db, 'http://127.0.0.1:17777', unlocked, requests, true);
+    const read = () => backend.call(principal,'blok_read_private',{page:'s'});
+    const ask = () => backend.call(principal,'blok_request_unlock',{page:'s',reason:'Consulter cette page'});
+    unlocked.put('s',{title:'privé',blocks:[]});
+    app(() => 'refused');
+    expect((await read()).isError).toBe(true);
+    expect((await backend.call(principal,'blok_write_private',{page:'s',markdown:'test'})).isError).toBe(true);
+    expect((await ask()).isError).toBe(true);
+    expect((await read()).isError).toBe(true);
+    clock += 3600000;
+    app(() => { unlocked.put('s',{title:'privé',blocks:[]}); return 'approved'; });
+    expect((await ask()).isError).toBeFalsy();
+    expect((await read()).isError).toBeFalsy();
+    unlocked.drop('s');
+    unlocked.put('s',{title:'privé',blocks:[]});
+    expect((await read()).isError).toBe(true);
+  });
+
+  it('only lists a local category for the selected principal with no name or excerpt', async () => {
+    const dir=await mkdtemp(join(tmpdir(),'blok-hint-'));
+    const prevDir=process.env.DATA_DIRECTORY;
+    const prevDevice=process.env.BLOK_DEVICE_SESSION_SECRET;
+    try {
+      process.env.DATA_DIRECTORY=dir;
+      process.env.BLOK_DEVICE_SESSION_SECRET='test';
+      await db.query("UPDATE pages SET metadata=metadata || jsonb_build_object('id',id,'parentId',null,'position',0)");
+      const listing = async () => JSON.parse((await tool('blok_list_pages',{workspace:'w'})).text).pages
+        .find((p:{id:string})=>p.id==='s');
+      await writeFile(join(dir,'private-page-hints.json'),JSON.stringify({[hintKey('other','w','s')]:'work'}));
+      expect(await listing()).not.toHaveProperty('summary');
+      await writeFile(join(dir,'private-page-hints.json'),JSON.stringify({[hintKey(principal,'w','s')]:'work'}));
+      const info=await listing();
+      expect(info).toMatchObject({title:'Page privée',privateTitle:'Travail',summaryBy:'preset',sealed:true});
+      for (const k of ['createdBy','editedBy','excerpt','icon']) expect(info).not.toHaveProperty(k);
+      expect(JSON.stringify(info)).not.toContain('Bilan');
+    } finally {
+      if (prevDir===undefined) delete process.env.DATA_DIRECTORY; else process.env.DATA_DIRECTORY=prevDir;
+      if (prevDevice===undefined) delete process.env.BLOK_DEVICE_SESSION_SECRET; else process.env.BLOK_DEVICE_SESSION_SECRET=prevDevice;
+      await rm(dir,{recursive:true});
+    }
+  });
+
+  it('limits only private request replies, not the editor or the sealed page payload', async () => {
+    const http = new Hono().route('/',privateRequestRoutes(db,requests));
+    http.put('/internal/documents/:id', c => c.body(null,204));
+    http.put('/api/workspaces/:slug/pages/:id/sealed', c => c.body(null,204));
+    const body = 'a'.repeat(500000);
+    const headers = {'Content-Length':String(body.length)};
+    for (const path of ['/internal/documents/doc','/api/workspaces/w/pages/doc/sealed']) {
+      expect((await http.request(path,{method:'PUT',body,headers})).status).toBe(204);
+    }
+    expect((await http.request('/api/workspaces/w/private-requests',{method:'POST',body,headers})).status).toBe(413);
+  });
+
 });

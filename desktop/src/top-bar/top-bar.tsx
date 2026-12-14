@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
-import {Star} from 'lucide-react';
+import {LockKeyhole, Star} from 'lucide-react';
 import {Activity} from './activity';
 import {SyncState} from './sync-state';
 import type {SyncState as SyncBadgeState} from '../sync-badge';
@@ -165,6 +165,12 @@ export const TopBar = ({activityRevision = 0, items, container, fullWidth, favor
       {options.loadActivity && <Activity revision={activityRevision} load={options.loadActivity} container={surface}/>}
       {options.onHistory && <span data-desktop-page-peers="" hidden={!peers.length}
         title={label} aria-label={label}>{shown}</span>}
+      {options.privatePageVisible && options.onLockPrivate &&
+        <button type="button" data-desktop-lock-private="" onClick={options.onLockPrivate}
+          title={shellText("Verrouiller les pages privées")} aria-label={shellText("Verrouiller les pages privées")}>
+          <LockKeyhole size={15} strokeWidth={1.8} aria-hidden="true"/>
+          <span>{shellText("Verrouiller")}</span>
+        </button>}
       {onShare && <button type="button" ref={share} data-desktop-page-share=""
         aria-haspopup="dialog" aria-expanded="false"
         onClick={() => { if (share.current) onShare(share.current); }}>{shellText("Partager")}</button>}

@@ -39,10 +39,34 @@ describe('private pages in the app', () => {
   let mac: ReturnType<typeof fakeMac>;
   beforeEach(() => { mac = fakeMac(); });
 
-  it('asks for a password the first time, then keeps the key behind Touch ID', async () => {
+  it('uses the keychain alone across restarts without a recovery secret', async () => {
+    const pages = new PrivatePages('w', mac.deps);
+    await pages.setup(null);
+    await pages.makePrivate('p', page);
+    expect(Object.keys(mac.stored.get('p')!)).toEqual(['sealed']);
+    await pages.lock();
+    const restarted = new PrivatePages('w', mac.deps);
+    expect(await restarted.unlock()).toBe('unlocked');
+    expect(await restarted.open('p')).toEqual(page);
+    mac.keychain.clear();
+    const other = new PrivatePages('w', mac.deps);
+    expect(await other.recoveryPageId(['p'])).toBeNull();
+    expect(other.isUnlocked()).toBe(false);
+  });
+
+  it('finds an existing backup even if the first page lacks one', async () => {
+    const pages = new PrivatePages('w', mac.deps);
+    await pages.setup('secours');
+    await pages.makePrivate('a', page);
+    await pages.makePrivate('b', page);
+    Reflect.deleteProperty(mac.stored.get('a') as object, 'recovery');
+    expect(await pages.recoveryPageId(['a', 'b'])).toBe('b');
+  });
+
+  it('can protect a backup with a password and keep the key behind Touch ID', async () => {
     const pages = new PrivatePages('w', mac.deps);
 
-    expect(await pages.unlock()).toBe('needs-password');
+    expect(await pages.unlock()).toBe('missing-key');
     await pages.setup('secours');
     expect(mac.keychain.has('w')).toBe(true);
 
@@ -111,7 +135,7 @@ describe('private pages in the app', () => {
     mac.keychain.clear();
 
     const fresh = new PrivatePages('w', mac.deps);
-    expect(await fresh.unlock()).toBe('needs-password');
+    expect(await fresh.unlock()).toBe('missing-key');
     await fresh.recover('secours', 'p');
 
     expect(await fresh.open('p')).toEqual(page);
@@ -137,5 +161,63 @@ describe('private pages in the app', () => {
     const other = new PrivatePages('w', refused.deps);
     await expect(other.unlock()).rejects.toThrow(/annulé/);
     expect(other.isUnlocked()).toBe(false);
+  });
+});
+
+describe('verrou explicite sur le Mac', () => {
+  it('révoque la lecture et sépare chaque affichage des accès demandés par un agent', async () => {
+    const mac = fakeMac();
+    const pages = new PrivatePages('w',mac.deps);
+    await pages.setup(null);
+    await pages.makePrivate('p',page);
+    pages.reveal('p');
+    expect(pages.isVisible('p')).toBe(true);
+    expect(pages.isVisible('autre')).toBe(false);
+    await pages.open('p');
+    await pages.lock();
+    expect(pages.isVisible('p')).toBe(false);
+    expect(mac.unlocked.size).toBe(0);
+    expect(() => pages.reveal('p')).toThrow();
+    await pages.unlock();
+    await pages.open('p');
+    expect(pages.isVisible('p')).toBe(false);
+    pages.reveal('p');
+    expect(pages.isVisible('p')).toBe(true);
+  });
+
+  it('sauvegarde la toute dernière frappe après une sauvegarde automatique', async () => {
+    const mac = fakeMac();
+    const pages = new PrivatePages('w',mac.deps);
+    await pages.setup(null);
+    await pages.makePrivate('p',page);
+    await pages.open('p');
+    const automatic = pages.save('p',{...page,title:'avant'});
+    const last = pages.save('p',{...page,title:'après'},false);
+    await Promise.all([automatic,last]);
+    await pages.lock();
+    expect(mac.unlocked.size).toBe(0);
+    await pages.unlock();
+    expect((await pages.open('p')).title).toBe('après');
+  });
+
+  it('ne rouvre pas la page si Touch ID finit après le verrouillage', async () => {
+    const mac = fakeMac();
+    const pages = new PrivatePages('w',mac.deps);
+    await pages.setup(null);
+    const pending = pages.unlock();
+    await pages.lock();
+    await expect(pending).rejects.toThrow(/verrouill/);
+    expect(pages.isUnlocked()).toBe(false);
+  });
+
+  it('ne repartage pas une lecture en cours après le verrouillage', async () => {
+    const mac = fakeMac();
+    const pages = new PrivatePages('w',mac.deps);
+    await pages.setup(null);
+    await pages.makePrivate('p',page);
+    const opening = pages.open('p');
+    await pages.lock();
+    await expect(opening).rejects.toThrow(/verrouill/);
+    expect(mac.unlocked.size).toBe(0);
   });
 });

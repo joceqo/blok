@@ -14,7 +14,7 @@ interface StoredPrivatePage {
   recovery?: WrappedKey;
 }
 
-export type UnlockResult = 'unlocked' | 'needs-password';
+export type UnlockResult = 'unlocked' | 'missing-key';
 
 const REASON = 'déverrouiller vos pages privées';
 
@@ -25,6 +25,10 @@ const REASON = 'déverrouiller vos pages privées';
 export class PrivatePages {
   private key: CryptoKey | null = null;
   private recovery: WrappedKey | null = null;
+  // Déchiffrer pour un agent ne doit jamais révéler le texte dans la fenêtre.
+  private readonly writes = new Map<string,Promise<void>>();
+  private readonly visible = new Set<string>();
+  private epoch = 0;
   private readonly open_ = new Set<string>();
   private readonly share: boolean;
 
@@ -32,23 +36,44 @@ export class PrivatePages {
     this.share = options.shareWithAssistant ?? true;
   }
 
+  reveal(pageId: string): void {
+    this.requireKey();
+    this.visible.add(pageId);
+  }
+
+  isVisible(pageId: string): boolean {
+    return this.isUnlocked() && this.visible.has(pageId);
+  }
+
   isUnlocked(): boolean {
     return this.key !== null;
   }
 
-  /** Touch ID. `needs-password` : ce Mac n'a pas encore la clé (premier usage ou nouveau Mac). */
+  /** Touch ID. `missing-key` : ce Mac n'a pas encore la clé (premier usage ou nouveau Mac). */
   async unlock(): Promise<UnlockResult> {
+    const epoch = this.epoch;
     const raw = await this.deps.invoke('private_key_unlock', { workspace: this.workspace, reason: REASON });
-    if (typeof raw !== 'string') return 'needs-password';
-    this.key = await importKey(raw);
+    if (typeof raw !== 'string') return 'missing-key';
+    const key = await importKey(raw);
+    this.checkEpoch(epoch);
+    this.key = key;
     return 'unlocked';
   }
 
-  /** Première fois : une clé neuve, au trousseau, et sa copie chiffrée par le mot de passe. */
-  async setup(password: string): Promise<void> {
+  /** Une ancienne page peut être dépourvue de secours même si une autre en porte un. */
+  async recoveryPageId(ids: string[]): Promise<string | null> {
+    for (const id of ids) {
+      if ((await this.fetch(id)).recovery) return id;
+    }
+    return null;
+  }
+
+  /** Une clé dans le trousseau. Seul un choix explicite crée une copie de secours. */
+  async setup(password: string | null): Promise<void> {
     const key = await newWorkspaceKey();
-    this.recovery = await wrapWithPassword(key, password, this.deps.iterations ?? KDF_ITERATIONS);
+    const recovery = password === null ? null : await wrapWithPassword(key, password, this.deps.iterations ?? KDF_ITERATIONS);
     await this.deps.invoke('private_key_store', { workspace: this.workspace, key: await exportKey(key) });
+    this.recovery = recovery;
     this.key = key;
   }
 
@@ -68,19 +93,33 @@ export class PrivatePages {
   }
 
   async open(pageId: string): Promise<PlainPage> {
+    const epoch = this.epoch;
     const key = this.requireKey();
     const stored = await this.fetch(pageId);
     this.recovery ??= stored.recovery ?? null;
     const page = await openPage(stored.sealed, key);
+    this.checkEpoch(epoch);
     this.open_.add(pageId);
-    if (this.share) await this.deps.request('PUT', `/pages/${pageId}/unlocked`, page);
+    if (this.share) await this.publish(pageId, page, epoch);
     return page;
   }
 
   /** Chaque enregistrement rechiffre la page entière. */
-  async save(pageId: string, page: PlainPage): Promise<void> {
-    await this.write(pageId, page);
-    if (this.share && this.open_.has(pageId)) await this.deps.request('PUT', `/pages/${pageId}/unlocked`, page);
+  async save(pageId: string, page: PlainPage, publish = true): Promise<void> {
+    const epoch = this.epoch;
+    const previous = this.writes.get(pageId);
+    // L’enregistrement lancé au verrouillage doit rester le dernier, même
+    // si un enregistrement automatique est encore en cours.
+    const save = async (): Promise<void> => {
+      if (previous) await previous.catch(() => undefined);
+      this.checkEpoch(epoch);
+      await this.write(pageId, page);
+      if (publish && this.share && this.open_.has(pageId)) await this.publish(pageId, page, epoch);
+    };
+    const pending = save();
+    this.writes.set(pageId, pending);
+    try { await pending; }
+    finally { if (this.writes.get(pageId) === pending) this.writes.delete(pageId); }
   }
 
   /** Ajoute des blocs à la fin, puis rechiffre. `current` : l'état de l'éditeur, s'il tient la page. */
@@ -97,10 +136,25 @@ export class PrivatePages {
   }
 
   async lock(): Promise<void> {
+    this.epoch++;
+    this.visible.clear();
     this.key = null;
     const pages = [...this.open_];
     this.open_.clear();
-    await Promise.all(pages.map((id) => this.deps.request('DELETE', `/pages/${id}/unlocked`)));
+    if (this.share) await Promise.all(pages.map((id) => this.deps.request('DELETE', `/pages/${id}/unlocked`)));
+  }
+
+  private checkEpoch(epoch: number): void {
+    if (epoch !== this.epoch) throw new Error('Pages privées verrouillées.');
+  }
+
+  private async publish(pageId: string, page: PlainPage, epoch: number): Promise<void> {
+    this.checkEpoch(epoch);
+    await this.deps.request('PUT', `/pages/${pageId}/unlocked`, page);
+    if (epoch !== this.epoch) {
+      await this.deps.request('DELETE', `/pages/${pageId}/unlocked`);
+      this.checkEpoch(epoch);
+    }
   }
 
   private requireKey(): CryptoKey {

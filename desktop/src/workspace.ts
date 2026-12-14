@@ -68,7 +68,7 @@ import { pageEditorAssistant } from './editor-assistant';
 import { bindAssistantButton, createAssistantButton, createWorkspaceAssistant } from './assistant';
 import { PrivatePages } from './private-pages';
 import type { PlainPage } from './private-page-crypto';
-import { askPrivatePassword, renderLockedPage } from './private-page-view';
+import { askPrivatePassword, concealPrivatePage, renderLockedPage } from './private-page-view';
 import { privateAgentJournal, privateRequestHandler, servePrivateRequests } from './private-agent-requests';
 import { createPageToolbar, type PageBreadcrumbChoice, type PageBreadcrumbItem, type PageToolbar } from './page-toolbar';
 import { mountPageTags, workspaceTagNames } from './page-tags';
@@ -682,14 +682,23 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     if (!privatePages) throw new Error(shellText('Les pages privées demandent un espace sur ce Mac.'));
     if (!fresh && privatePages.isUnlocked()) return;
     if (await privatePages.unlock() === 'unlocked') return;
-    // Ce Mac n'a pas la clé : la retrouver par une page privée, ou en créer une.
-    const sealedId = ws.index?.pages.find((item) => item.sealed)?.id;
-    const password = await askPrivatePassword(sealedId ? 'recover' : 'create');
-    if (password === null) throw new Error(shellText('Déverrouillage annulé.'));
-    if (sealedId) await privatePages.recover(password, sealedId);
-    else await privatePages.setup(password);
+    // Ne jamais initialiser une nouvelle clé à la place de celle de pages existantes.
+    if (!ws.index) throw new Error(shellText('La page n’a pas fini de s’ouvrir. Réessayez.'));
+    const sealed = ws.index.pages.filter((item) => item.sealed).map((item) => item.id);
+    if (sealed.length) {
+      const id = await privatePages.recoveryPageId(sealed);
+      if (!id) throw new Error(shellText('Clé introuvable. Ces pages nécessitent le trousseau du Mac d’origine.'));
+      const answer = await askPrivatePassword('recover');
+      if (answer?.kind !== 'password') throw new Error(shellText('Déverrouillage annulé.'));
+      await privatePages.recover(answer.password, id);
+      return;
+    }
+    const answer = await askPrivatePassword('create');
+    if (!answer) throw new Error(shellText('Déverrouillage annulé.'));
+    if (ws.index?.pages.some((item) => item.sealed)) throw new Error(shellText('La page n’a pas fini de s’ouvrir. Réessayez.'));
+    await privatePages.setup(answer.kind === 'local' ? null : answer.password);
   }
-  async function makePagePrivate(id: string): Promise<void> {
+  async function makePagePrivate(id: string, reveal = true): Promise<void> {
     const editor = ws.editor;
     const page = ws.index?.pages.find((item) => item.id === id);
     if (!privatePages || !editor || !page) return;
@@ -698,6 +707,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     await editor.saver.flush();
     const data = await editor.save();
     await privatePages.makePrivate(id, { title: data.title ?? page.title, blocks: data.blocks });
+    if (reveal) privatePages.reveal(id);
     page.sealed = true;
     page.title = 'Page privée';
     page.icon = undefined;
@@ -720,17 +730,13 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     journal: privateAgentJournal(workspaceKey(ref)),
     titleOf: async (id) => {
       const page = ws.index?.pages.find((item) => item.id === id);
+      if (page?.sealed && (privateSaving || !privatePages.isVisible(id))) return shellText('Page privée');
       const known = page?.sealed ? await privatePages.titleOf(id) : page?.title;
       return known || shellText('Page privée');
     },
     touchId: () => unlockPrivatePages(true),
     unlock: async (id) => {
       await privatePages.open(id);
-      // La page est à l'écran, encore sous son verrou : la montrer.
-      if (pageFromUrl() === id && !(ws.currentId === id && ws.editor)) {
-        ws.currentId = '';
-        await select(id);
-      }
     },
     makePrivate: async (id, { title, fresh }) => {
       if (fresh) {
@@ -744,7 +750,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       if (!ws.index?.pages.some((item) => item.id === id) || readOnly(id)) throw new Error(shellText('Cette page ne peut pas être rendue privée ici.'));
       if (pageFromUrl() !== id) navigate(id);
       await pageSynced(id);
-      await makePagePrivate(id);
+      await makePagePrivate(id, false);
     },
     write: async (id, markdown) => {
       if (!privatePages.isUnlocked()) return 'locked';
@@ -777,7 +783,45 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       (message) => agentRequests.handle(message),
       () => capabilities.getSnapshot()['private-pages-agent'], new AbortController().signal);
   }
+  let privateSaving: Promise<void> | null = null;
+  function lockPrivatePages(): void {
+    if (!privatePages || privateSaving) return;
+    const id = ws.currentId;
+    if (!privatePages.isVisible(id)) {
+      void privatePages.lock().catch(showError);
+      return;
+    }
+    const finish = concealPrivatePage(ws.pageCanvas, lockPrivatePages);
+    document.title = shellText('Page privée');
+    const pages = privatePages;
+    const editor = ws.editor;
+    // saver.flush attend les écritures des blocs. La persistance privée,
+    // elle, est différée. Capturer son dernier état avant de retirer la clé.
+    privateSaving = flushDocument().then(async () => {
+      if (!editor || ws.editor !== editor || ws.currentId !== id || readOnly(id)) return;
+      const data = await editor.save();
+      await pages.save(id, { title: data.title ?? '', blocks: data.blocks }, false);
+    }).then(() => {
+      // La clé reste disponible pour la toute dernière frappe, puis disparaît
+      // avant que la page soit remontée, même si le serveur est indisponible.
+      const closing = pages.lock();
+      void closing.catch(showError);
+      finish(false);
+      if (ws.currentId !== id) { privateSaving = null; return; }
+      ws.generation++;
+      clearDocument();
+      ws.pageCanvas.replaceChildren();
+      ws.assistant.refreshPageActions();
+      privateSaving = null;
+      void select(id).catch(showError);
+    }, () => {
+      privateSaving = null;
+      finish(true);
+    });
+  }
+
   const select = async (id: string): Promise<void> => {
+    if (privateSaving) await privateSaving;
     if (!ws.index) return;
     const openTrace = ws.currentId === id ? undefined : startPageOpen();
     const openOrigin = ws.currentId ? 'navigation' : 'initial';
@@ -895,9 +939,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       onDelete: () => { void action({ id, type: 'delete' }).catch(showError); },
       // Couper la capacité retire « Rendre privée » ; les pages déjà chiffrées s'ouvrent encore.
       onMakePrivate: privatePages && capabilities.getSnapshot()['private-pages'] && !page.sealed && !readOnly(id) ? () => { void makePagePrivate(id).catch(showError); } : undefined,
-      onLockPrivate: privatePages && ws.index.pages.some((item) => item.sealed) ? () => {
-        void privatePages.lock().then(() => { ws.currentId = ''; return select(id); }).catch(showError);
-      } : undefined,
+      privatePageVisible: !!page.sealed && privatePages?.isVisible(id),
+      onLockPrivate: privatePages?.isUnlocked() ? lockPrivatePages : undefined,
     });
     ws.pageToolbar = toolbar;
     applyFullWidth();
@@ -967,6 +1010,26 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     ws.refreshPagePresentation = () => { applyFullWidth(); renderCover(); ws.titleDateMention?.refresh(); pageTags?.refresh(); };
     ws.pageCanvas.replaceChildren(toolbar.element, article);
     if (newPageToFocus === id) ws.pageCanvas.scrollTop = 0;
+    let privateDoc: PlainPage | null = null;
+    if (page.sealed) {
+      if (!privatePages?.isVisible(id)) {
+        status.textContent = '';
+        document.title = shellText('Page privée');
+        ws.pageCanvas.scrollTop = 0;
+        ws.refreshPagePresentation = applyFullWidth;
+        renderLockedPage(holder, async () => {
+          await unlockPrivatePages(true);
+          if (ws.generation !== turn || ws.currentId !== id) return;
+          privatePages?.reveal(id);
+          ws.currentId = '';
+          await select(id);
+        });
+        ws.assistant.refreshPageActions();
+        return;
+      }
+      privateDoc = await privatePages.open(id);
+      if (ws.generation !== turn || !privatePages.isVisible(id)) return;
+    }
     let boardEditorReady = false;
     board = mountPageWhiteboard({
       assets: {origin: ref.kind === 'remote' ? ref.server : undefined, resolve: repository.assetUrl},
@@ -979,19 +1042,6 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       () => ws.generation === turn && activeEditable(),
       () => localStorage.getItem(selectionKey(ref)),
       () => chatApproval(ref).read() === 'always');
-    let privateDoc: PlainPage | null = null;
-    if (privatePages && page.sealed) {
-      if (!privatePages.isUnlocked()) {
-        status.textContent = '';
-        renderLockedPage(holder, async () => {
-          await unlockPrivatePages();
-          if (ws.generation === turn) { ws.currentId = ''; await select(id); }
-        });
-        return;
-      }
-      privateDoc = await privatePages.open(id);
-      if (ws.generation !== turn) return;
-    }
     openTrace?.mark('browser.editor_startup');
     const instance = new Blok({
       holder,
@@ -1087,7 +1137,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         // Hors de la salle de collaboration : chaque enregistrement repart chiffré.
         load: async () => ({ title: privateDoc.title, blocks: privateDoc.blocks }) as OutputData,
         async save(data: OutputData) {
-          await privatePages?.save(id, { title: data.title ?? '', blocks: data.blocks });
+          // Au changement de page, le dernier enregistrement différé de
+          // l’éditeur précédent reste valable. Seul le verrou le remplace.
+          if ((privateSaving && ws.currentId === id) || !privatePages?.isVisible(id)) return;
+          await privatePages.save(id, { title: data.title ?? '', blocks: data.blocks });
         },
         onError: showError,
       } } : ref.kind === 'remote' ? {

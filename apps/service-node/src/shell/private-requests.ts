@@ -163,8 +163,8 @@ export const privateRequests = new PrivateRequests();
  */
 export function privateRequestRoutes(pool: PgPool, requests: PrivateRequests = privateRequests) {
   const router = new Hono();
-  router.use('*', bodyLimit({ maxSize: 4 << 10 }));
-  router.all('/api/workspaces/:slug/private-requests', async (c) => {
+  // Mounted at the root. A wildcard limit also rejects unrelated editor saves.
+  router.all('/api/workspaces/:slug/private-requests', bodyLimit({ maxSize: 4 << 10 }), async (c) => {
     const session = sessionDigest(c);
     if (!session) return c.json({ error: 'Sign in required' }, 401);
     const { rows: [member] } = await pool.query<{ actor: string; workspace: string }>(

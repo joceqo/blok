@@ -300,3 +300,19 @@ it('laisse le fil à la largeur de ses miettes, pas à celle de la barre', () =>
   expect(css).toMatch(/\[data-desktop-page-breadcrumbs\]\s*\{[^}]*flex:\s*0 1 auto/);
   toolbar.destroy();
 });
+
+describe('verrou visible', () => {
+  it('propose le verrou sans menu uniquement quand la page privée est visible', () => {
+    const onLockPrivate = vi.fn();
+    const items = [{ id:'page', title:'Page privée' }];
+    const ordinary = mount(items,{onLockPrivate});
+    expect(inBar(ordinary,'[data-desktop-lock-private]')).toBeNull();
+    ordinary.destroy();
+    const toolbar = mount(items,{onLockPrivate,privatePageVisible:true});
+    const lock = must(inBar<HTMLButtonElement>(toolbar,'[data-desktop-lock-private]'));
+    expect(lock.textContent).toBe('Verrouiller');
+    lock.click();
+    expect(onLockPrivate).toHaveBeenCalledOnce();
+    toolbar.destroy();
+  });
+});
