@@ -1593,5 +1593,8 @@
   "La page n’a pas fini de s’ouvrir. Réessayez.": "La page n’a pas fini de s’ouvrir. Réessayez.",
   "Cette page ne peut pas être rendue privée ici.": "Cette page ne peut pas être rendue privée ici.",
   "Demandes des agents sur les pages privées": "Demandes des agents sur les pages privées",
-  "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.": "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez."
+  "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.": "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.",
+  "a partagé": "a partagé",
+  "« {title} »": "« {title} »",
+  "avec vous": "avec vous"
 }

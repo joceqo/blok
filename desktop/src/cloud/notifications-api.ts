@@ -1,9 +1,10 @@
 import type { CloudClient } from './client';
+import type { PageLevel } from '../page-access';
 
 export interface WorkspaceNotification {
   id: string;
   type: 'join_requested' | 'join_approved' | 'join_rejected' | 'comment_mention' | 'comment_reply' | 'calendar_invitation'
-    | 'calendar_proposal' | 'calendar_proposal_accepted' | 'calendar_proposal_declined';
+    | 'calendar_proposal' | 'calendar_proposal_accepted' | 'calendar_proposal_declined' | 'page_shared';
   proposalEventId?: string;
   proposedStart?: string;
   eventTitle?: string;
@@ -11,6 +12,8 @@ export interface WorkspaceNotification {
   eventAllDay?: boolean;
   pageId?: string;
   pageTitle?: string;
+  /** Niveau accordé par un partage (`page_shared`). */
+  shareLevel?: PageLevel;
   actorName: string;
   workspaceName?: string;
   requestMessage?: string;

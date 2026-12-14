@@ -72,11 +72,25 @@ async function applyMutation(client: PoolClient, workspace: string, page: string
     case 'grant': {
       const member = await client.query('SELECT 1 FROM memberships WHERE workspace_id=$1 AND user_id=$2 FOR SHARE', [workspace, mutation.target]);
       if (!member.rowCount) throw new WorkspaceError(404, 'Member not found');
+      const before = await client.query<{ level: Level }>(
+        'SELECT level FROM page_shares WHERE page_id=$1 AND user_id=$2 FOR UPDATE', [page, mutation.target],
+      );
       await client.query(
         `INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES($1,$2,$3,$4)
          ON CONFLICT(page_id,user_id) DO UPDATE SET level=excluded.level,granted_by=excluded.granted_by`,
         [page, mutation.target, mutation.level, user],
       );
+      // Le destinataire apprend un nouveau partage ou une hausse, jamais une
+      // baisse ni un partage à soi-même. Même transaction : un refus l'annule.
+      const previous = before.rows[0]?.level;
+      const raised = previous === undefined || levels.indexOf(mutation.level) > levels.indexOf(previous);
+      if (raised && mutation.target !== user) {
+        await client.query(
+          `INSERT INTO workspace_notifications(workspace_id,recipient_id,actor_id,type,page_id,share_level)
+           VALUES($1,$2,$3,'page_shared',$4,$5)`,
+          [workspace, mutation.target, user, page, mutation.level],
+        );
+      }
     }
   }
 }

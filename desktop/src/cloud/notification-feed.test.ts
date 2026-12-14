@@ -1,6 +1,7 @@
 import {expect, it, vi} from 'vitest';
 import {mountNotificationList, type WorkspaceNotification} from './notifications';
 import {CloudClient} from './client';
+import {PAGE_LEVELS} from '../access-vocabulary';
 
 it('groups notifications by local date and only opens pending requests with an available action', async () => {
   const now = new Date();
@@ -35,6 +36,37 @@ it('groups notifications by local date and only opens pending requests with an a
     expect(second.querySelector('[data-inbox-decision]')?.textContent).toContain('Approuvée par vous le ');
     expect(second.querySelector('[data-inbox-open-request]')).toBeNull();
     expect(second.querySelectorAll('[role=group] button')).toHaveLength(2);
+  } finally {
+    inbox.destroy();
+    host.remove();
+    vi.restoreAllMocks();
+  }
+});
+
+it('dit qui a partagé quelle page, à quel niveau, et ouvre la page au clic', async () => {
+  const now = new Date();
+  const shared: WorkspaceNotification = {
+    id:'shared', type:'page_shared', actorName:'Camille', pageId:'res', pageTitle:'Espace ressources V2',
+    shareLevel:'view', createdAt:now.toISOString(), readAt:null,
+  };
+  const sealed: WorkspaceNotification = {...shared, id:'sealed', pageId:'vault', pageTitle:undefined, shareLevel:'edit',
+    createdAt:new Date(now.getTime() - 1000).toISOString()};
+  const client = new CloudClient({origin:'http://localhost:9000'});
+  vi.spyOn(client, 'request').mockResolvedValue({notifications:[shared, sealed], unreadCount:2});
+  const onOpenPage = vi.fn();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const inbox = mountNotificationList(host, {client, slug:'atelier', onOpenPage});
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-inbox-row]')).toHaveLength(2));
+    const [first, second] = host.querySelectorAll('[data-inbox-row]');
+    expect(first.querySelector('[data-inbox-description]')?.textContent)
+      .toBe('Camille a partagé « Espace ressources V2 » avec vous · ' + PAGE_LEVELS.view);
+    expect(second.querySelector('[data-inbox-description]')?.textContent)
+      .toBe('Camille a partagé une page avec vous · ' + PAGE_LEVELS.edit);
+    expect(first.querySelector('[data-inbox-decision]')).toBeNull();
+    first.querySelector<HTMLButtonElement>('[data-inbox-open-request]')?.click();
+    expect(onOpenPage).toHaveBeenCalledWith('res');
   } finally {
     inbox.destroy();
     host.remove();
