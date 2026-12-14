@@ -1593,5 +1593,8 @@
   "La page n’a pas fini de s’ouvrir. Réessayez.": "The page has not finished opening. Try again.",
   "Cette page ne peut pas être rendue privée ici.": "This page cannot be made private here.",
   "Demandes des agents sur les pages privées": "Agent requests on private pages",
-  "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.": "An agent can ask to open a private page or to make a page private. You approve with Touch ID, or you decline."
+  "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.": "An agent can ask to open a private page or to make a page private. You approve with Touch ID, or you decline.",
+  "a partagé": "shared",
+  "« {title} »": "“{title}”",
+  "avec vous": "with you"
 }

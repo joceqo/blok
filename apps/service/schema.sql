@@ -915,3 +915,29 @@ DO $$ BEGIN
     INSERT INTO schema_migrations(version) VALUES(38);
   END IF;
 END $$;
+
+-- Migration 39 : un partage de page prévient son destinataire.
+--
+-- Une notification `page_shared` naît dans la transaction qui ajoute un partage
+-- ou en hausse le niveau (apps/service-node/src/shell/page-sharing.ts). Elle
+-- garde le niveau accordé ; le titre se relit à l'affichage, et une page scellée
+-- n'en livre aucun.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=39) THEN
+    ALTER TABLE workspace_notifications ADD COLUMN share_level text CHECK (share_level IN ('view','edit','full'));
+    ALTER TABLE workspace_notifications DROP CONSTRAINT workspace_notifications_type_check;
+    ALTER TABLE workspace_notifications ADD CONSTRAINT workspace_notifications_type_check CHECK (
+      (type='calendar_proposal' AND proposal_event_id IS NOT NULL AND proposed_start IS NOT NULL AND actor_id IS NOT NULL
+       AND event_id IS NULL AND page_id IS NULL AND comment_id IS NULL AND share_level IS NULL)
+      OR (type='page_shared' AND page_id IS NOT NULL AND actor_id IS NOT NULL AND share_level IS NOT NULL
+       AND comment_id IS NULL AND event_id IS NULL AND proposal_event_id IS NULL AND proposed_start IS NULL)
+      OR (proposal_event_id IS NULL AND proposed_start IS NULL AND share_level IS NULL AND (
+        (type IN ('join_requested','join_approved','join_rejected') AND actor_id IS NOT NULL AND page_id IS NULL AND comment_id IS NULL AND event_id IS NULL)
+        OR (type IN ('comment_mention','comment_reply') AND page_id IS NOT NULL AND comment_id IS NOT NULL AND event_id IS NULL)
+        OR (type IN ('calendar_invitation','calendar_response','calendar_proposal_accepted','calendar_proposal_declined')
+            AND event_id IS NOT NULL AND page_id IS NULL AND comment_id IS NULL)
+      ))
+    );
+    INSERT INTO schema_migrations(version) VALUES(39);
+  END IF;
+END $$;

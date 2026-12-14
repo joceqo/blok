@@ -1,4 +1,5 @@
 import {shellText, shellLocale} from '../shell-i18n';
+import {PAGE_LEVELS} from '../access-vocabulary';
 import {notifyCalendarChanged} from '../calendar-store';
 import {readTimeZone} from '../display-preferences';
 import {Fragment, createRef, useId, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref} from 'react';
@@ -49,6 +50,12 @@ function Description({item}: {item: WorkspaceNotification}) {
   }
   if (item.type === 'comment_mention' || item.type === 'comment_reply') {
     return <>{item.type === 'comment_mention' ? shellText("Vous avez été mentionné·e dans un commentaire") : shellText("Votre commentaire a reçu une réponse")} {shellText("sur")} <strong>{item.pageTitle || shellText("une page")}</strong>.</>;
+  }
+  if (item.type === 'page_shared') {
+    // Sans titre lisible (page scellée, page sans nom), la ligne reste générique.
+    return <><strong>{item.actorName || shellText("Un membre")}</strong> {shellText("a partagé")} {item.pageTitle
+      ? <strong>{shellText("« {title} »", {title: item.pageTitle})}</strong> : shellText("une page")} {shellText("avec vous")}
+      {item.shareLevel && <> · {PAGE_LEVELS[item.shareLevel]}</>}</>;
   }
   const target = item.workspaceName && <WorkspaceTarget name={item.workspaceName}/>;
   if (item.type === 'join_requested') {

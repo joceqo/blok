@@ -44,9 +44,12 @@ export function workspaceNotifications(pool: PgPool) {
          )
          SELECT n.id,n.type,n.created_at AS "createdAt",n.read_at AS "readAt",n.archived_at AS "archivedAt",
            n.proposal_event_id AS "proposalEventId",n.proposed_start AS "proposedStart",
-           e.title AS "eventTitle", e.starts_at AS "eventStart", e.all_day AS "eventAllDay", n.page_id AS "pageId",p.metadata->>'title' AS "pageTitle",totals.unread,w.name AS "workspaceName",nullif(j.message,'') AS "requestMessage",
+           e.title AS "eventTitle", e.starts_at AS "eventStart", e.all_day AS "eventAllDay", n.page_id AS "pageId",n.share_level AS "shareLevel",
+           -- Une page scellée garde son titre pour elle : la boîte dit « une page ».
+           CASE WHEN coalesce(jsonb_typeof(p.content)='object' AND p.content ? 'sealed',false)
+             OR coalesce((p.metadata->>'sealed')::boolean,false) THEN NULL ELSE p.metadata->>'title' END AS "pageTitle",totals.unread,w.name AS "workspaceName",nullif(j.message,'') AS "requestMessage",
            (j.status='pending') AS "requestPending",
-           coalesce(nullif(u.name,''), CASE WHEN n.type IN ('join_requested','calendar_proposal','calendar_proposal_accepted','calendar_proposal_declined') THEN u.email WHEN n.page_id IS NOT NULL THEN '' ELSE 'Un administrateur' END) AS "actorName",
+           coalesce(nullif(u.name,''), CASE WHEN n.type IN ('join_requested','page_shared','calendar_proposal','calendar_proposal_accepted','calendar_proposal_declined') THEN u.email WHEN n.page_id IS NOT NULL THEN '' ELSE 'Un administrateur' END) AS "actorName",
            CASE WHEN d.id IS NOT NULL THEN jsonb_build_object(
              'status', CASE WHEN d.type='join_approved' THEN 'approved' ELSE 'rejected' END,
              'actorName',coalesce(nullif(reviewer.name,''),'Un administrateur'),
@@ -66,11 +69,13 @@ export function workspaceNotifications(pool: PgPool) {
         [workspace_id, user_id, await pageAccess(db,workspace_id,user_id), c.req.query('archived') === '1'],
       );
       return {
-        notifications: rows.filter(row => row.id !== null).map(({ unread, decision, requestMessage, requestPending, pageId, pageTitle, eventTitle, eventStart, eventAllDay, proposalEventId, proposedStart, ...notification }) => ({
+        notifications: rows.filter(row => row.id !== null).map(({ unread, decision, requestMessage, requestPending, pageId, pageTitle, shareLevel, eventTitle, eventStart, eventAllDay, proposalEventId, proposedStart, ...notification }) => ({
           ...notification,
           ...(proposalEventId && {proposalEventId,proposedStart}),
           ...(eventTitle && {eventTitle, eventStart, eventAllDay}),
-          ...(pageId && {pageId, pageTitle}),
+          ...(pageId && {pageId}),
+          ...(pageTitle !== null && pageTitle !== undefined && {pageTitle}),
+          ...(shareLevel && {shareLevel}),
           ...(decision && { decision }),
           ...(requestMessage && { requestMessage }),
           ...(requestPending !== null && { requestPending }),
