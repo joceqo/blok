@@ -772,7 +772,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     },
     notify: (text) => {
       if (document.hasFocus()) return;
-      void import('./cloud/system-notifications').then(async ({ sendSystemNotice, systemPermission }) => {
+      void import('./cloud/system-notifications').then(async ({ bringWindowForward, sendSystemNotice, systemPermission }) => {
+        // La demande n'attend qu'une minute : elle doit se voir même si Blok est derrière.
+        await bringWindowForward();
         if (await systemPermission() === 'granted') await sendSystemNotice('private-agent-request', text);
       }).catch(() => { /* Sans notification, la demande reste à l'écran. */ });
     },

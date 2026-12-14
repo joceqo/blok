@@ -121,3 +121,22 @@
   .palette-action kbd { display: none; }
   .palette-header button, .palette-footer button { min-height: 44px; }
 }
+
+/* La demande d'un agent sur une page privée : titre, page, raison, puis deux boutons à droite. */
+[data-navigation-dialog]:has([data-private-agent-request]) { width: min(480px, 100%); }
+[data-private-agent-request] { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 22px; }
+[data-private-agent-request] > :is(h2, p) { flex: 0 0 100%; margin: 0; line-height: 1.5; }
+[data-private-agent-request] > h2 { padding-right: 32px; font-size: 17px; font-weight: 600; }
+[data-private-agent-request] > [data-private-agent-page] { margin-top: 4px; font-weight: 500; }
+[data-private-agent-request] > [data-private-agent-reason] { padding: 8px 10px; border-radius: 6px; background: var(--desktop-hover); }
+[data-private-agent-request] > p:not([data-private-agent-page], [data-private-agent-reason], [role='alert']) { color: var(--desktop-muted); font-size: 13px; }
+[data-private-agent-request] > [role='alert'] { color: #e5484d; font-size: 13px; }
+[data-private-agent-request] > [role='alert']:empty { display: none; }
+[data-private-agent-request] > button {
+  margin-top: 8px; min-height: 32px; padding: 0 14px; border-radius: 6px; font: inherit; font-weight: 500; cursor: pointer;
+  border: 1px solid var(--desktop-border); background: transparent; color: var(--desktop-ink);
+}
+[data-private-agent-request] > button:hover { background: var(--desktop-hover); }
+[data-private-agent-request] > button[type='submit'] { border-color: transparent; background: #2f6fde; color: #fff; }
+[data-private-agent-request] > button[type='submit']:hover { background: #2a63c7; }
+[data-private-agent-request] > button:disabled { opacity: .6; cursor: default; }

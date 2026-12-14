@@ -1,6 +1,6 @@
 import {shellText} from '../shell-i18n';
 import {invoke} from '@tauri-apps/api/core';
-import {getCurrentWindow} from '@tauri-apps/api/window';
+import {getCurrentWindow, UserAttentionType} from '@tauri-apps/api/window';
 import {readInboxPreference} from './inbox-preferences';
 import type {WorkspaceNotification} from './notifications-api';
 
@@ -20,6 +20,16 @@ export function openSystemNotificationSettings(): Promise<void> {
 export async function sendSystemNotice(id: string, body: string) {
   if (nativeMacNotifications()) return invoke<void>('post_system_notification', {id, body});
   new Notification('Blok', {tag: id, body});
+}
+
+/** Une demande attend la personne : ramener la fenêtre devant elle et faire rebondir le Dock. */
+export async function bringWindowForward(): Promise<void> {
+  if (!('__TAURI_INTERNALS__' in window)) return;
+  const current = getCurrentWindow();
+  await current.requestUserAttention(UserAttentionType.Critical).catch(() => {});
+  await current.unminimize().catch(() => {});
+  await current.show().catch(() => {});
+  await current.setFocus().catch(() => {});
 }
 
 export function paintSystemBadge(count: number): void {
