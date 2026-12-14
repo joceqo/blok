@@ -822,6 +822,20 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     });
   }
 
+  // Sans frappe, clic ni défilement pendant une minute, les pages privées se referment.
+  // L'accès d'un agent, qui dépend de la même clé, se referme avec elles.
+  const PRIVATE_IDLE_LOCK = 60_000;
+  let privateActivity = Date.now();
+  function watchPrivateIdle(): void {
+    if (!privatePages) return;
+    const touch = (): void => { privateActivity = Date.now(); };
+    for (const event of ['keydown', 'pointerdown', 'wheel', 'input'] as const) window.addEventListener(event, touch, { capture: true, passive: true });
+    window.setInterval(() => {
+      if (privateSaving || !privatePages?.isUnlocked()) { touch(); return; }
+      if (Date.now() - privateActivity >= PRIVATE_IDLE_LOCK) lockPrivatePages();
+    }, 5_000);
+  }
+
   const select = async (id: string): Promise<void> => {
     if (privateSaving) await privateSaving;
     if (!ws.index) return;
@@ -2262,6 +2276,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         window.addEventListener('focus', refreshDateTitles);
         if (ref.kind === 'remote') {
           listenToAgentRequests();
+          watchPrivateIdle();
           void refreshTeamspacePermission();
           window.addEventListener('focus', refreshTeamspacePermission);
           window.addEventListener('focus', () => { void refreshRemoteManifest(); });
