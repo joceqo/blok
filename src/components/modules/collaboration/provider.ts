@@ -987,6 +987,14 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
       return;
     }
 
+    // Un lecteur n'a rien à envoyer. Le diff n'est pas vide pour autant :
+    // `encodeStateAsUpdate` porte tout l'ensemble des suppressions, que le
+    // vecteur d'état du serveur ne décrit pas. Une valeur remplacée (un titre
+    // tapé lettre à lettre) suffit, et le serveur refuse l'opération.
+    if (options.writeDenied?.() === true) {
+      return;
+    }
+
     const residual = yjs.encodeStateAsUpdate(stateVector);
 
     // Everything the server already has encodes as varUint(0) twice; enveloping
@@ -1540,8 +1548,13 @@ export function createCollabProvider(options: CollabProviderOptions): CollabProv
 
     const socket = attempt.socket;
     const transport = { opened: false };
-    const stage = (): 'opening' | 'synchronizing' | 'connected' =>
-      state.synced ? 'connected' : transport.opened ? 'synchronizing' : 'opening';
+    const stage = (): 'opening' | 'synchronizing' | 'connected' => {
+      if (state.synced) {
+        return 'connected';
+      }
+
+      return transport.opened ? 'synchronizing' : 'opening';
+    };
     const origin: ProviderOrigin = { provider: 'blok-collab' };
 
     socket.binaryType = 'arraybuffer';

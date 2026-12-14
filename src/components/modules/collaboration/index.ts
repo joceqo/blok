@@ -99,6 +99,9 @@ const INFLIGHT_WRITE_GRACE_MS = 2000;
  */
 const grantsWrite = (token: string): boolean => readTicketClaims(token)?.write !== false;
 
+/** Le code de refus du serveur pour un membre sans droit d'écriture (`room/sync.go`). */
+const READ_ONLY_REJECTION = 'read-only';
+
 /**
  * Turns the `server` option into the document's sync URL.
  *
@@ -403,6 +406,16 @@ export class Collaboration extends Module {
   private quarantineRejected = false;
 
   /**
+   * Opérations que le serveur a refusées en `read-only` pendant que le ticket
+   * refusait l'écriture. Un lecteur ne pouvait rien écrire : il n'a rien perdu.
+   * Elles restent en quarantaine, mais ne comptent pas comme travail perdu
+   * (ni « quarantined », ni garde de départ, ni `flush` qui échoue).
+   * Compté pour cette session seulement : une quarantaine plus ancienne,
+   * gardée sur disque, compte toujours.
+   */
+  private readerRefusedOperations = 0;
+
+  /**
    * Attached only in memory mode, and only while rows are waiting. An offline
    * session keeps its rows on disk, so a reload loses nothing and a confirm
    * dialog would be a lie.
@@ -562,6 +575,10 @@ export class Collaboration extends Module {
             && reason !== STALE_LINEAGE_REASON
             && reason !== STALE_FORMAT_REASON;
 
+          if (reason === READ_ONLY_REJECTION && this.writeDenied) {
+            this.readerRefusedOperations += moved;
+          }
+
           // The copy holds the refused write, and a reload that adopted it
           // would send it again. The quarantine keeps its own snapshot.
           if (this.quarantineRejected) {
@@ -620,10 +637,12 @@ export class Collaboration extends Module {
    * @param stats - a fresh read of the store
    */
   private saveStateOf(stats: OperationStoreStats): SaveState {
+    // Ce qu'un lecteur s'est vu refuser n'est pas du travail perdu.
+    const quarantinedOperations = Math.max(0, stats.quarantinedOperations - this.readerRefusedOperations);
     const counts = {
       pendingOperations: stats.pendingOperations,
       pendingBytes: stats.pendingBytes,
-      quarantinedOperations: stats.quarantinedOperations,
+      quarantinedOperations,
       ...(this.serverSequence === undefined ? {} : { serverSequence: this.serverSequence }),
     };
 
@@ -645,7 +664,7 @@ export class Collaboration extends Module {
       };
     }
 
-    if (stats.quarantinedOperations > 0) {
+    if (quarantinedOperations > 0) {
       return {
         state: 'quarantined',
         ...(this.quarantineRejected ? { reason: 'operation-rejected' as const } : {}),
@@ -924,6 +943,7 @@ export class Collaboration extends Module {
       // retired. It is also what makes the provider offer v2 at all.
       outbox: this.store === null ? undefined : this.outboxSeam(this.store),
       keepsLocalCopy: settings.offline,
+      writeDenied: () => this.writeDenied,
       onOperationAcknowledged: (serverSequence) => {
         this.serverSequence = serverSequence;
       },

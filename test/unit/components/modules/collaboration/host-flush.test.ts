@@ -7,7 +7,7 @@ function fixture() {
   const flush = vi.fn();
   const stats = vi.fn(async () => ({ pendingOperations: state.pending, pendingBytes: state.pending, quarantinedOperations: state.quarantined, appendInFlight: false }));
   const module = Object.assign(Object.create(Collaboration.prototype), {
-    settings: { doc: 'test' }, protocol: 'v2', firstSynced: true, resetGeneration: 0, store: { stats },
+    settings: { doc: 'test' }, protocol: 'v2', firstSynced: true, resetGeneration: 0, readerRefusedOperations: 0, store: { stats },
     Blok: { YjsManager: {
       flushPendingBlockWrites: flush,
       onPendingBlockWritesSettled: (callback: () => void) => { state.settled = callback; return unhook; },

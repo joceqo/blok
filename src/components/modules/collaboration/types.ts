@@ -345,6 +345,13 @@ export interface CollabProviderOptions {
   keepsLocalCopy?: boolean;
 
   /**
+   * Le ticket courant refuse l'écriture (`write: false`). Lu à chaque tour de
+   * résidu : un ticket rafraîchi peut accorder ou retirer le droit. Un lecteur
+   * n'a rien à envoyer, et le serveur refuserait l'opération (`read-only`).
+   */
+  writeDenied?: () => boolean;
+
+  /**
    * A store write the PROVIDER issued did not commit — the residual
    * `appendLocal` of the post-drain diff, or a lineage quarantine.
    *
