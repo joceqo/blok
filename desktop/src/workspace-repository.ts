@@ -1,3 +1,4 @@
+import { backlinksIn, type PageBacklink } from './page-backlinks';
 import {shellText} from './shell-i18n';
 import {pageActivity, type ActivityMetadata, type ActivityVersion} from './page-activity';
 import { pageAccess } from './page-access';
@@ -292,6 +293,14 @@ export function workspaceRepository(workspace: WorkspaceRef) {
         assets.push(...assetsOfPage(page, document?.blocks ?? []));
       }
       return assets;
+    },
+    /**
+     * Les pages qui pointent vers `target` (mentions et blocs de lien). Un espace distant les
+     * demande au serveur, qui applique les droits ; un espace local lit ses fichiers.
+     */
+    async backlinks(target: string, pages: readonly { id: string; title: string; icon?: string }[], signal: AbortSignal): Promise<PageBacklink[]> {
+      if (ref.kind === 'remote') return (await request<{ backlinks: PageBacklink[] }>(`${base}/pages/${encodeURIComponent(target)}/backlinks`, { signal, cache: 'no-store' })).backlinks;
+      return backlinksIn(pages, (id) => this.readPage(id), target, signal);
     },
     /** La carte d'un lien de la galerie ; le serveur la demande une fois pour tous. */
     async linkPreview(link: { url: string; pageId: string }): Promise<{ title?: string; image?: string; favicon?: string; domain?: string }> {

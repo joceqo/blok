@@ -72,6 +72,7 @@ import type { PlainPage } from './private-page-crypto';
 import { askPrivatePassword, concealPrivatePage, renderLockedPage } from './private-page-view';
 import { privateAgentJournal, privateRequestHandler, servePrivateRequests } from './private-agent-requests';
 import { agentSessionMinutes } from './private-agent-minutes';
+import { mountPageBacklinks } from './page-backlinks';
 import { LEGACY_PRIVATE_TITLE, publishLegacyTitles } from './private-page-titles';
 import { createPageToolbar, type PageBreadcrumbChoice, type PageBreadcrumbItem, type PageToolbar } from './page-toolbar';
 import { mountPageTags, workspaceTagNames } from './page-tags';
@@ -319,6 +320,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   let openingCalendar: number | undefined;
   let library: ReturnType<typeof import('./workspace-library').mountWorkspaceLibrary> | undefined;
   let pageTags: ReturnType<typeof mountPageTags> | undefined;
+  let pageBacklinks: ReturnType<typeof mountPageBacklinks> | undefined;
   let openingLibrary: string | undefined;
   let libraryPage: string | null | undefined;
   let libraryRequest = 0;
@@ -995,6 +997,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     ws.titleDateMention?.destroy();
     ws.titleDateMention = null;
     pageTags?.destroy(); pageTags = undefined;
+    pageBacklinks?.destroy(); pageBacklinks = undefined;
     selectionChannel?.abort();
     ws.editor?.destroy();
     ws.editor = null;
@@ -1317,6 +1320,12 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       if (ref.kind === 'local' && (!instance.title.get() || page.titleDate)) instance.title.set(page.title, { record: false });
       const title = holder.querySelector<HTMLElement>('[data-blok-page-title]');
       if (title) {
+        pageBacklinks = mountPageBacklinks(title, {
+          load: (signal) => repository.backlinks(id, (ws.index?.pages ?? []).map(({ id, title, icon }) => ({ id, title, ...(icon ? { icon } : {}) })), signal),
+          open: (source, block) => {
+            if (ws.index?.pages.some((item) => item.id === source)) citations.open(source, block);
+          },
+        });
         pageTags = mountPageTags(title, tagAction, {
           tags: () => readPageTags(page.tags),
           choices: () => workspaceTagNames(ws.index?.pages ?? []),
@@ -1931,6 +1940,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     ws.floatingToc?.destroy(); ws.floatingToc = null;
     ws.titleDateMention?.destroy(); ws.titleDateMention = null;
     pageTags?.destroy(); pageTags = undefined;
+    pageBacklinks?.destroy(); pageBacklinks = undefined;
     ws.refreshPagePresentation = null;
     selectionChannel?.abort();
     ws.editor?.destroy(); ws.editor = null;

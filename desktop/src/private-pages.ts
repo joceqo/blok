@@ -1,6 +1,23 @@
 import { KDF_ITERATIONS, openPage, sealPage, type PlainPage, type SealedPage } from './private-page-crypto';
 import { exportKey, importKey, newWorkspaceKey, unwrapWithPassword, wrapWithPassword, type WrappedKey } from './private-page-keys';
 import { openFile, sealFile } from './private-page-files';
+import { pageIndex } from '../../src/view/page-index';
+import type { LooseOutputData } from '../../types';
+
+/**
+ * Les pages vers lesquelles une page privée pointe (mentions et blocs de lien), déclarées en clair
+ * à côté de l'enveloppe, comme le titre et l'icône : les rétroliens marchent page verrouillée.
+ * Seulement le bloc et la page visée, jamais le texte autour.
+ */
+export function declaredLinks(page: PlainPage): { block: string; target: string }[] {
+  const seen = new Set<string>();
+  return pageIndex({ blocks: page.blocks } as LooseOutputData).references.flatMap(({ pageId, sourceBlockId }) => {
+    const key = sourceBlockId + '\n' + pageId;
+    if (!sourceBlockId || !pageId || seen.has(key)) return [];
+    seen.add(key);
+    return [{ block: sourceBlockId, target: pageId }];
+  });
+}
 
 /** Marque l'adresse d'un fichier chiffré : l'app le déchiffre avant de l'afficher ou de l'enregistrer. */
 export const SEALED_FILE_MARK = '#blok-sealed';
@@ -187,7 +204,8 @@ export class PrivatePages {
 
   private async write(pageId: string, page: PlainPage): Promise<void> {
     const sealed = await sealPage(page, this.requireKey());
-    await this.deps.request('PUT', `/pages/${pageId}/sealed`, this.recovery ? { sealed, recovery: this.recovery } : { sealed });
+    const links = declaredLinks(page);
+    await this.deps.request('PUT', `/pages/${pageId}/sealed`, this.recovery ? { sealed, recovery: this.recovery, links } : { sealed, links });
   }
 
   private async fetch(pageId: string): Promise<StoredPrivatePage> {

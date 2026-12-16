@@ -21,6 +21,7 @@ import { workspaceDirectory } from './workspace-directory.ts';
 import { registerTrashRestore } from './page-restore.ts';
 import { pagePurgeRoutes, roomPurger } from './page-purge.ts';
 import { sealedPageRoutes } from './sealed-pages.ts';
+import { pageBacklinkRoutes } from './page-backlinks.ts';
 import { privateRequestRoutes } from './private-requests.ts';
 import { workspaceDayRoutes } from './workspace-days.ts';
 import { roomTickets } from './room-tickets.ts';
@@ -132,6 +133,7 @@ export function createShellApp(pool: PgPool, secret: string, allowedOrigins: Rea
   app.route('/',markdownImportRoutes(pool));
   app.route('/',pagePurgeRoutes(pool,roomPurger(secret)));
   app.route('/',sealedPageRoutes(pool,roomPurger(secret)));
+  app.route('/',pageBacklinkRoutes(pool));
   app.route('/',privateRequestRoutes(pool));
   app.route('/',workspaceDayRoutes(pool));
   registerIndexWrite(app, pool, recheckAccess);

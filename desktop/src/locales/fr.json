@@ -1606,5 +1606,7 @@
   "« {title} »": "« {title} »",
   "avec vous": "avec vous",
   "Durée d’accès des agents": "Durée d’accès des agents",
-  "Après votre Touch ID, un agent peut lire, modifier et créer toutes vos pages privées pendant ce temps.": "Après votre Touch ID, un agent peut lire, modifier et créer toutes vos pages privées pendant ce temps."
+  "Après votre Touch ID, un agent peut lire, modifier et créer toutes vos pages privées pendant ce temps.": "Après votre Touch ID, un agent peut lire, modifier et créer toutes vos pages privées pendant ce temps.",
+  "{v0} rétrolien": "{v0} rétrolien",
+  "{v0} rétroliens": "{v0} rétroliens"
 }

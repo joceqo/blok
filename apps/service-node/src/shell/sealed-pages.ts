@@ -46,17 +46,32 @@ export function isEnvelope(value: unknown): value is SealedEnvelope {
     && Object.keys(sealed).length === 4;
 }
 
-/** Remplace le contenu par l'enveloppe. Rend false si la page n'existe pas. */
-export async function sealPageContent(pool: PgPool, id: string, sealed: unknown, recovery?: unknown): Promise<boolean> {
+/** Un lien qu'une page privée déclare : son bloc et la page visée, sans le texte autour. */
+export interface SealedLink { block: string; target: string }
+const LINK_ID = /^[A-Za-z0-9_-]{1,128}$/;
+export const MAX_SEALED_LINKS = 2000;
+export function isSealedLinks(value: unknown): value is SealedLink[] {
+  return Array.isArray(value) && value.length <= MAX_SEALED_LINKS && value.every((link) =>
+    typeof link === 'object' && link !== null && Object.keys(link).length === 2
+    && typeof (link as SealedLink).block === 'string' && LINK_ID.test((link as SealedLink).block)
+    && typeof (link as SealedLink).target === 'string' && LINK_ID.test((link as SealedLink).target));
+}
+
+/**
+ * Remplace le contenu par l'enveloppe. Rend false si la page n'existe pas. `links` : les pages vers
+ * lesquelles elle pointe, que l'app déclare en clair comme le titre et l'icône, pour les rétroliens.
+ */
+export async function sealPageContent(pool: PgPool, id: string, sealed: unknown, recovery?: unknown, links?: unknown): Promise<boolean> {
   if (!isEnvelope(sealed)) throw new Error('A sealed page takes only an AES-256-GCM envelope');
   if (recovery !== undefined && !isRecoveryKey(recovery)) throw new Error('Invalid recovery key');
+  if (links !== undefined && !isSealedLinks(links)) throw new Error('Invalid links');
   return inTransaction(pool, async (db) => {
     const { rowCount } = await db.query(
-      `UPDATE pages SET content=jsonb_strip_nulls(jsonb_build_object('sealed',$2::jsonb,'recovery',$3::jsonb)),
+      `UPDATE pages SET content=jsonb_strip_nulls(jsonb_build_object('sealed',$2::jsonb,'recovery',$3::jsonb,'links',$4::jsonb)),
          metadata=(metadata - 'summary' - 'excerpt') || jsonb_build_object('sealed',true),
          version=version+1
        WHERE id=$1 AND NOT deleted`,
-      [id, JSON.stringify(sealed), recovery === undefined ? null : JSON.stringify(recovery)],
+      [id, JSON.stringify(sealed), recovery === undefined ? null : JSON.stringify(recovery), links === undefined ? null : JSON.stringify(links)],
     );
     // The workers would reindex later; the plain text must not wait for them.
     await db.query('DELETE FROM page_lexical_blocks WHERE page_id=$1', [id]);
@@ -138,10 +153,11 @@ export function sealedPageRoutes(pool: PgPool, purgeRoom: Purger, unlocked: Unlo
 
   app.put('/api/workspaces/:slug/pages/:id/sealed', async (c) => {
     const id = await access(c, true);
-    const body = await c.req.json<{ sealed?: unknown; recovery?: unknown }>().catch(() => ({}) as { sealed?: unknown; recovery?: unknown });
+    const body = await c.req.json<{ sealed?: unknown; recovery?: unknown; links?: unknown }>().catch(() => ({}) as { sealed?: unknown; recovery?: unknown; links?: unknown });
     if (!isEnvelope(body.sealed)) throw new HTTPException(400, { message: 'Envelope required' });
     if (body.recovery !== undefined && !isRecoveryKey(body.recovery)) throw new HTTPException(400, { message: 'Invalid recovery key' });
-    if (!(await sealPageContent(pool, id, body.sealed, body.recovery))) throw new HTTPException(404, { message: 'Page not found' });
+    if (body.links !== undefined && !isSealedLinks(body.links)) throw new HTTPException(400, { message: 'Invalid links' });
+    if (!(await sealPageContent(pool, id, body.sealed, body.recovery, body.links))) throw new HTTPException(404, { message: 'Page not found' });
     // The room journal still holds the plain history: it goes too.
     await purgeRoom(id);
     unlocked.drop(id);

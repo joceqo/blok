@@ -45,7 +45,7 @@ describe('private pages in the app', () => {
     const pages = new PrivatePages('w', mac.deps);
     await pages.setup(null);
     await pages.makePrivate('p', page);
-    expect(Object.keys(mac.stored.get('p')!)).toEqual(['sealed']);
+    expect(Object.keys(mac.stored.get('p')!)).not.toContain('recovery');
     await pages.lock();
     const restarted = new PrivatePages('w', mac.deps);
     expect(await restarted.unlock()).toBe('unlocked');
@@ -145,6 +145,23 @@ describe('private pages in the app', () => {
 
     await expect(pages.attach('p', new Blob(['x']), 'x.txt')).rejects.toThrow(/verrouillées/);
     expect(mac.files).toEqual([]);
+  });
+
+  it('declares which pages it links to beside the envelope, never the text around them', async () => {
+    const pages = new PrivatePages('w', mac.deps);
+    await pages.setup(null);
+    await pages.makePrivate('p', { title: 'Moi', blocks: [
+      { id: 'm1', type: 'paragraph', data: { text: [{ text: 'Mon ' }, { embed: { page: { id: 'budget' } } }, { text: ' secret' }] } },
+      { id: 'm2', type: 'page-link', data: { pageId: 'journal' } },
+      { id: 'm3', type: 'paragraph', data: { text: 'rien' } },
+    ] });
+
+    const sent = mac.stored.get('p') as { links?: unknown };
+    expect(sent.links).toEqual([{ block: 'm1', target: 'budget' }, { block: 'm2', target: 'journal' }]);
+    expect(JSON.stringify(sent.links)).not.toMatch(/secret|Mon/);
+
+    await pages.save('p', { title: 'Moi', blocks: [] });
+    expect((mac.stored.get('p') as { links?: unknown }).links).toEqual([]);
   });
 
   it('forgets the key and closes every open page on lock', async () => {

@@ -128,10 +128,27 @@ export const pageBlockText = `(
 )`;
 
 
-// Keep dynamic page links distinct from ordinary text written by the author.
+// Keep dynamic page links distinct from ordinary text written by the author. A link is a
+// `page-link` block, a page mentioned in text (a segment, or the older HTML anchor), or a link a
+// private page's app declared beside its envelope: the server cannot read that page's blocks.
+// One row per block and target; a block naming a page twice counts once.
 export const pageLinkTargets = `(
-  SELECT b->>'id' AS block_id,b->'data'->>'pageId' AS target
-  FROM jsonb_array_elements(${arrayAt("p.content->'blocks'")}) b
-  WHERE b->>'type'='page-link' AND jsonb_typeof(b->'data'->'pageId')='string'
-    AND b->'data'->>'pageId'<>''
+  SELECT DISTINCT found.block_id,found.target FROM (
+    SELECT b->>'id' AS block_id,b->'data'->>'pageId' AS target
+    FROM jsonb_array_elements(${arrayAt("p.content->'blocks'")}) b
+    WHERE b->>'type'='page-link' AND jsonb_typeof(b->'data'->'pageId')='string'
+    UNION ALL
+    SELECT b->>'id',mentioned.value #>> '{}'
+    FROM jsonb_array_elements(${arrayAt("p.content->'blocks'")}) b
+    CROSS JOIN LATERAL jsonb_path_query(b->'data','strict $.**.embed.page.id') mentioned(value)
+    WHERE b->>'type' IS DISTINCT FROM 'page-link' AND jsonb_typeof(mentioned.value)='string'
+    UNION ALL
+    SELECT b->>'id',anchor[1]
+    FROM jsonb_array_elements(${arrayAt("p.content->'blocks'")}) b
+    CROSS JOIN LATERAL regexp_matches((b->'data')::text,'data-blok-page-id=\\\\"([^"\\\\]+)','g') anchor
+    UNION ALL
+    SELECT declared->>'block',declared->>'target'
+    FROM jsonb_array_elements(${arrayAt("p.content->'links'")}) declared
+    WHERE p.content ? 'sealed' AND jsonb_typeof(declared->'target')='string'
+  ) found WHERE found.target<>'' AND found.block_id IS NOT NULL
 )`;

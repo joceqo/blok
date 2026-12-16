@@ -4,7 +4,7 @@ import { pageBlockText, pageLinkTargets } from './page-search-text.ts';
 
 // Bump when the block projection, tokenizer or weighting changes. Older pages
 // immediately use the live projection until the worker replaces their index.
-export const lexicalRecipe = 3;
+export const lexicalRecipe = 4;
 export const lexicalWords = (title: string, body: string) =>
   `setweight(to_tsvector('french',translate(coalesce(${title},''),'’‘ʼ','   ')),'A')
     || to_tsvector('french',translate(coalesce(${body},''),'’‘ʼ','   '))`;
