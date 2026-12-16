@@ -207,6 +207,21 @@ pub fn project_links_save(app: tauri::AppHandle, json: String) -> Result<(), Str
     write_links(&dir.join(LINKS_FILE), &json)
 }
 
+/// The saved links, or `{}` when the file is missing, too big or damaged.
+fn load_links(path: &Path) -> String {
+    std::fs::metadata(path).ok().filter(|meta| meta.len() <= LINKS_LIMIT as u64)
+        .and_then(|_| std::fs::read_to_string(path).ok())
+        .filter(|json| validate_links(json).is_ok())
+        .unwrap_or_else(|| "{}".to_string())
+}
+
+#[tauri::command]
+pub fn project_links_load(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri::Manager;
+    let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    Ok(load_links(&dir.join(LINKS_FILE)))
+}
+
 struct Link { workspace: String, page: String, root: String }
 
 fn read_links(home: &Path) -> Vec<Link> {
@@ -537,5 +552,15 @@ mod tests {
         assert!(write_links(&path, "nope").is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), r#"{"w":{"p":{"root":"/x"}}}"#);
         assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    }
+    #[test]
+    fn loading_links_returns_the_saved_file_or_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(LINKS_FILE);
+        assert_eq!(load_links(&path), "{}");
+        write_links(&path, r#"{"w":{"p":{"root":"/x"}}}"#).unwrap();
+        assert_eq!(load_links(&path), r#"{"w":{"p":{"root":"/x"}}}"#);
+        fs::write(&path, "damaged").unwrap();
+        assert_eq!(load_links(&path), "{}");
     }
 }

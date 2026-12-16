@@ -354,11 +354,53 @@ fn find_action_in(root: &str, name: &str, home: &Path) -> Result<(PathBuf, Actio
     Ok((root, action))
 }
 
+/// A folder of `~/Blok/projets` that looks like a project.
+#[derive(serde::Serialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Discovered { pub root: String, pub name: String, pub page_id: Option<String> }
+
+const PROJECTS_DIR: &str = "Blok/projets";
+const DISCOVER_LIMIT: usize = 200;
+
+/// The page a project names in its `blok.json` (`"page": "<id>"`), when it looks like an id.
+fn page_of(root: &Path) -> Option<String> {
+    let text = read_project_file(root, "blok.json", CONFIG_LIMIT)?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let page = value.get("page")?.as_str()?.trim();
+    let valid = (8..=64).contains(&page.len()) && page.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    valid.then(|| page.to_string())
+}
+
+/// Direct subfolders of `~/Blok/projets` that are git repositories or carry a
+/// `blok.json` or an `AGENTS.md`. A missing folder gives an empty list.
+pub(crate) fn discover_in(home: &Path) -> Vec<Discovered> {
+    let Ok(listing) = std::fs::read_dir(home.join(PROJECTS_DIR)) else { return Vec::new() };
+    let mut found = Vec::new();
+    for item in listing.flatten() {
+        let Ok(name) = item.file_name().into_string() else { continue };
+        if name.starts_with('.') { continue; }
+        let Ok(root) = resolve_root_in(&item.path().to_string_lossy(), home) else { continue };
+        let is_project = open_repo(&root).is_some()
+            || ["blok.json", "AGENTS.md"].iter().any(|file| std::fs::symlink_metadata(root.join(file)).is_ok_and(|meta| meta.is_file()));
+        if !is_project { continue; }
+        let page_id = page_of(&root);
+        found.push(Discovered { root: root.to_string_lossy().into_owned(), name, page_id });
+    }
+    found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.name.cmp(&b.name)));
+    found.truncate(DISCOVER_LIMIT);
+    found
+}
+
 // ---------------------------------------------------------------- commands
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce(&Path) -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(move || work(&home_dir()?))
         .await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn projects_discover() -> Result<Vec<Discovered>, String> {
+    blocking(|home| Ok(discover_in(home))).await
 }
 
 #[tauri::command]
@@ -776,5 +818,57 @@ mod tests {
         assert!(events.iter().any(|e| e["kind"] == "stderr" && e["text"] == "oops"), "{events:?}");
         assert_eq!(events.last().unwrap()["code"], 3);
         assert!(registry.lock().unwrap().is_empty());
+    }
+    #[test]
+    fn discover_lists_project_folders_of_blok_projets() {
+        let fx = fixture();
+        let base = fx.home.join("Blok/projets");
+        fs::create_dir_all(base.join("zeta")).unwrap();
+        git2::Repository::init(base.join("zeta")).unwrap();
+        fs::create_dir_all(base.join("assistant")).unwrap();
+        fs::write(base.join("assistant/blok.json"), r#"{"page": "d9ea9ef0-ab4e-426d-802d-9266e3463576", "actions": {}}"#).unwrap();
+        fs::create_dir_all(base.join("notes")).unwrap();
+        fs::write(base.join("notes/AGENTS.md"), "# Agents").unwrap();
+        fs::create_dir_all(base.join("vide")).unwrap();
+        fs::create_dir_all(base.join(".cache")).unwrap();
+        fs::write(base.join(".cache/AGENTS.md"), "x").unwrap();
+        fs::write(base.join("fichier.txt"), "x").unwrap();
+        let found = discover_in(&fx.home);
+        let names: Vec<&str> = found.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["assistant", "notes", "zeta"]);
+        assert_eq!(found[0].root, base.join("assistant").to_string_lossy());
+        assert_eq!(found[0].page_id.as_deref(), Some("d9ea9ef0-ab4e-426d-802d-9266e3463576"));
+        assert_eq!(found[1].page_id, None);
+        assert_eq!(found[2].page_id, None);
+        let json = serde_json::to_value(&found[0]).unwrap();
+        assert_eq!(json["pageId"], "d9ea9ef0-ab4e-426d-802d-9266e3463576");
+    }
+
+    #[test]
+    fn discover_is_empty_without_the_folder() {
+        let fx = fixture();
+        assert!(discover_in(&fx.home).is_empty());
+    }
+
+    #[test]
+    fn discover_ignores_a_bad_page_id_and_links_outside_home() {
+        let fx = fixture();
+        let base = fx.home.join("Blok/projets");
+        for (name, page) in [("a", "\"../x\""), ("b", "42"), ("c", "\"\""), ("d", "\"a b\"")] {
+            fs::create_dir_all(base.join(name)).unwrap();
+            fs::write(base.join(name).join("blok.json"), format!("{{\"page\": {page}}}")).unwrap();
+        }
+        fs::create_dir_all(base.join("e")).unwrap();
+        fs::write(base.join("e/blok.json"), "not json").unwrap();
+        let found = discover_in(&fx.home);
+        assert_eq!(found.len(), 5);
+        assert!(found.iter().all(|p| p.page_id.is_none()), "{found:?}");
+        #[cfg(unix)]
+        {
+            let outside = tempfile::tempdir().unwrap();
+            fs::write(outside.path().join("AGENTS.md"), "x").unwrap();
+            std::os::unix::fs::symlink(outside.path(), base.join("dehors")).unwrap();
+            assert!(discover_in(&fx.home).iter().all(|p| p.name != "dehors"));
+        }
     }
 }

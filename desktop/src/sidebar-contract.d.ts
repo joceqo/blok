@@ -34,6 +34,10 @@ export function createPageFrame(options: {
   /** Vrai quand au moins un espace d'équipe existe, pas quand l'espace est distant. */
   hasTeamspaces?: boolean;
   onOpen(id: string): void;
+  /** Ouvre une page de la section « Projets », dans son Atelier. */
+  onOpenProject?(id: string): void;
+  /** « Ajouter un projet » : relie un dossier (`~/…`) à une page à son nom. Rejette avec un message à montrer. */
+  onAddProject?(path: string): Promise<void> | void;
   onCreate(parentId: string | null): void;
   onAction?(action: SidebarAction): void;
   onFavorite?(id: string, favorite: boolean): void;

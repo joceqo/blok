@@ -72,6 +72,8 @@
     "allow-project-run",
     "allow-project-cancel",
     "allow-project-links-save",
+    "allow-project-links-load",
+    "allow-projects-discover",
     "allow-secrets-list",
     "allow-secrets-project",
     "allow-secrets-set",

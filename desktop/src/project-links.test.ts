@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { linkProject, projectFor, projectPages, unlinkProject } from './project-links';
+import { linkProject, projectFor, projectPages, restoreProjectLinks, unlinkProject } from './project-links';
 
 describe('project links', () => {
   beforeEach(() => {
@@ -50,5 +50,20 @@ describe('project links', () => {
   it('ignores a damaged store instead of failing', () => {
     localStorage.setItem('blok:projects:v1', '{not json');
     expect(projectFor('local:default', 'page-1')).toBeUndefined();
+  });
+  it('restores the links saved on the Mac without overriding the ones kept here', () => {
+    linkProject('local:default', 'page-1', '/mine');
+    const restored = restoreProjectLinks(JSON.stringify({
+      'local:default': { 'page-1': { root: '/theirs' }, 'page-2': { root: '/two' }, bad: { root: 3 } },
+      'remote:x': { p: { root: '/p' } },
+      broken: [],
+    }));
+    expect(restored).toBe(2);
+    expect(projectFor('local:default', 'page-1')).toEqual({ root: '/mine' });
+    expect(projectFor('local:default', 'page-2')).toEqual({ root: '/two' });
+    expect(projectFor('local:default', 'bad')).toBeUndefined();
+    expect(projectFor('remote:x', 'p')).toEqual({ root: '/p' });
+    expect(restoreProjectLinks('{not json')).toBe(0);
+    expect(restoreProjectLinks(JSON.stringify({ 'local:default': { 'page-2': { root: '/two' } } }))).toBe(0);
   });
 });

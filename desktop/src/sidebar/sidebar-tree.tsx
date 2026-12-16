@@ -12,6 +12,7 @@ import { UpcomingEvents } from './upcoming-events';
 import type { LibraryView } from '../library-route';
 import { sectionNames } from '../page-section';
 import { Section, WorkspaceSection } from './tree-section';
+import { ProjectSection } from './project-section';
 import { ShowAllPages } from './show-all-pages';
 
 const pageGroupViews = new Map<string, LibraryView>([
@@ -102,23 +103,11 @@ const usePageSections = () => {
       ),
     });
   const projects = pages.filter((p) => p.project);
-  if (!query && projects.length)
+  // Toujours là dans l'app : les dossiers de ~/Blok/projets s'y ajoutent tout seuls.
+  if (!query && (projects.length || options.onAddProject))
     entries.push({
       id: 'projects',
-      content: (
-        <Section
-          name="projects"
-          label={shellText("Projets")}
-        >
-          {projects.map((page) => (
-            <PageRow
-              key={page.id}
-              page={page}
-              shortcut
-            />
-          ))}
-        </Section>
-      ),
+      content: <ProjectSection projects={projects} />,
     });
   for (const [key, group] of [...groups].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
     const { shown, hidden } = orderedPages(key, group);

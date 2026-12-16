@@ -61,3 +61,37 @@ export function unlinkProject(scope: string, pageId: string): void {
   store[scope] = rest;
   write(store);
 }
+
+/** Toutes les pages reliées d'un espace, avec leur dossier. */
+export function projectLinks(scope: string): Record<string, ProjectLink> {
+  const links: Record<string, ProjectLink> = {};
+  for (const pageId of projectPages(scope)) {
+    const link = projectFor(scope, pageId);
+    if (link) links[pageId] = link;
+  }
+  return links;
+}
+
+/**
+ * Reprend les liens gardés sur le Mac (`projects.json`) qui manquent ici, par
+ * exemple après une réinstallation. Un lien déjà présent ici l'emporte.
+ * Renvoie le nombre de liens repris.
+ */
+export function restoreProjectLinks(saved: string): number {
+  let data: unknown;
+  try { data = JSON.parse(saved); } catch { return 0; }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 0;
+  const store = read();
+  let restored = 0;
+  for (const [scope, pages] of Object.entries(data as Record<string, unknown>)) {
+    if (!scope || !pages || typeof pages !== 'object' || Array.isArray(pages)) continue;
+    for (const [pageId, link] of Object.entries(pages as Record<string, unknown>)) {
+      const root = (link as { root?: unknown } | null)?.root;
+      if (!pageId || typeof root !== 'string' || !root.trim() || store[scope]?.[pageId]) continue;
+      store[scope] = { ...store[scope], [pageId]: { root: root.trim() } };
+      restored += 1;
+    }
+  }
+  if (restored) write(store);
+  return restored;
+}

@@ -47,6 +47,7 @@ import { savedBackupDestination } from './workspace-backup';
 import { nativeBridge } from './native-runtime';
 import { nativeDemandesApi, nativeProjectApi, nativeSecretsApi, nativeTerminalApi } from './project-api';
 import { linkProject, mirrorProjectLinks, projectFor, unlinkProject } from './project-links';
+import { addProject, autoLinkProjects, type ProjectHost } from './project-discovery';
 import { readFile, writeFile } from './storage';
 import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
 import type { CapabilityPreferences } from '../../src/shell/capabilities';
@@ -383,6 +384,27 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const readOnly = (pageId: string): boolean => !ws.access.canEdit(pageId);
   const canCreateUnder = (parentId: string | null): boolean =>
     parentId ? ws.access.canEdit(parentId) : !ws.access.readOnlyWorkspace;
+  /** Les pages Projet : créées à la racine, comme « Nouvelle page », sans les ouvrir. */
+  const projectHost: ProjectHost = {
+    scope: workspaceKey(ref),
+    pages: () => (ws.index?.pages ?? []).filter((page) => !page.databaseRowBody),
+    createPage: async (title) => {
+      if (!ws.index || ws.metadataAction || !canCreateUnder(null)) return undefined;
+      const page: DesktopPage = { ...localCreation(), id: crypto.randomUUID(), title, parentId: null };
+      markEdit(page.id);
+      ws.index.pages.push(page);
+      refreshProjects();
+      saveManifest();
+      await ws.saveOrder;
+      return ws.manifestFailed ? undefined : page.id;
+    },
+  };
+  const addProjectPage = async (path: string): Promise<void> => {
+    const id = await addProject(projectHost, path);
+    refreshProjects();
+    if (!id) throw new Error(shellText('Impossible de créer la page de ce projet.'));
+    navigate(id, false, 'atelier');
+  };
   // The add-cover button is re-appended whenever the core rebuilds the icon row, and
   // WebKit keeps `:hover` latched on a node moved under the cursor. See trackPageHeaderHover.
   trackPageHeaderHover(document);
@@ -1564,6 +1586,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     recentIds: recentPages.ids,
     onRecentsChange: recentPages.save,
     onOpen: (id) => navigate(id),
+    onOpenProject: (id) => navigate(id, false, 'atelier'),
+    onAddProject: nativeBridge() ? addProjectPage : undefined,
     onCreate: (parentId) => createPage(parentId),
     calendarHref: '__TAURI_INTERNALS__' in window ? undefined : calendarUrl(new URL(location.href)).href,
     galleryHref: '__TAURI_INTERNALS__' in window ? undefined : galleryUrl(new URL(location.href)).href,
@@ -2283,6 +2307,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         refreshDateTitles();
         ws.frame.setPages(withSections(loaded.pages), '');
         onRoute();
+        // Une fois par chargement : les dossiers de ~/Blok/projets rejoignent leur page.
+        void autoLinkProjects({ ...projectHost, canCreate: canCreateUnder(null) }).then(refreshProjects, () => {});
         if (pendingSearch && ws.frame.element.isConnected) {
           showPageSearch(pendingSearch.recentIds);
           pendingSearch = undefined;
