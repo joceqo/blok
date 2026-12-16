@@ -47,6 +47,7 @@ import { savedBackupDestination } from './workspace-backup';
 import { nativeBridge } from './native-runtime';
 import { nativeDemandesApi, nativeProjectApi, nativeSecretsApi, nativeTerminalApi } from './project-api';
 import { linkProject, mirrorProjectLinks, projectFor, projectLinks, resolveProjectLink, unlinkProject } from './project-links';
+import { explicitPageView, initialView, rememberedView, rememberView } from './page-views';
 import { addProject, autoLinkProjects, type ProjectHost } from './project-discovery';
 import { readFile, writeFile } from './storage';
 import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
@@ -1079,7 +1080,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       assets: {origin: ref.kind === 'remote' ? ref.server : undefined, resolve: repository.assetUrl},
       getEditor: () => boardEditorReady ? ws.editor : null,
       holder, controls: viewControls, initialView: pageView(new URL(location.href)),
-      onViewChange: view => navigate(id, false, view),
+      onViewChange: view => { rememberView(workspaceKey(ref), id, view); navigate(id, false, view); },
       atelier: () => {
         // Une sous-page sans lien propre ouvre le dossier de son plus proche ancêtre relié.
         const pages = new Map((ws.index?.pages ?? []).map(page => [page.id, page]));
@@ -1592,7 +1593,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     recentIds: recentPages.ids,
     onRecentsChange: recentPages.save,
     onOpen: (id) => navigate(id),
-    onOpenProject: (id) => navigate(id, false, 'atelier'),
+    // La ligne d'un projet rouvre la dernière vue choisie, l'Atelier la première fois.
+    onOpenProject: (id) => navigate(id, false, initialView({remembered: rememberedView(workspaceKey(ref), id), isProject: true, fallback: 'atelier'})),
     onAddProject: nativeBridge() ? addProjectPage : undefined,
     onCreate: (parentId) => createPage(parentId),
     calendarHref: '__TAURI_INTERNALS__' in window ? undefined : calendarUrl(new URL(location.href)).href,
@@ -2225,6 +2227,14 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     if (id !== target) {
       navigate(target, true);
       return;
+    }
+    const url = new URL(location.href);
+    if (!explicitPageView(url)) {
+      // Sans `?view`, la page reprend la dernière vue choisie avec le sélecteur.
+      const pages = new Map(ws.index.pages.map(page => [page.id, page]));
+      const isProject = !!resolveProjectLink(target, pageId => pages.get(pageId)?.parentId, projectLinks(workspaceKey(ref)));
+      const view = initialView({remembered: rememberedView(workspaceKey(ref), target), isProject});
+      if (view !== 'document') history.replaceState(history.state, '', pageUrlForView(url, target, view));
     }
     void select(target).catch((error) => {
       // Another tab or sidebar click can start a new navigation while the old
