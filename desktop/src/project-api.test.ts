@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nativeSecretsApi, nativeTerminalApi } from './project-api';
+import { nativeDemandesApi, nativeSecretsApi, nativeTerminalApi } from './project-api';
 
 describe('native terminals', () => {
   const invoke = vi.fn(async (command: string) => (command === 'terminal_open' ? 'term-1' : 0));
@@ -42,6 +42,38 @@ describe('native secrets', () => {
       ['secrets_project', { root: '/r' }],
       ['secrets_set', { path: 'telegram/bot', value: 'v' }],
       ['secrets_delete', { path: 'telegram/bot' }],
+    ]);
+  });
+});
+
+describe('native demandes', () => {
+  const invoke = vi.fn(async () => []);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Reflect.set(window, '__TAURI_INTERNALS__', { invoke, transformCallback: () => 1 });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+  });
+
+  it('is absent outside the app for macOS', () => {
+    Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+    expect(nativeDemandesApi()).toBeUndefined();
+  });
+
+  it('maps each call to its native command', async () => {
+    const api = nativeDemandesApi();
+    await api?.list('/r');
+    await api?.create('/r', 'codex', 'fais X');
+    await api?.keep('20261216-1452-a1b2');
+    await api?.cancel('20261216-1452-a1b2');
+    await api?.diff('20261216-1452-a1b2');
+    expect(invoke.mock.calls.map((call) => [(call as unknown[])[0], (call as unknown[])[1]])).toEqual([
+      ['demandes_list', { root: '/r' }],
+      ['demande_create', { root: '/r', agent: 'codex', texte: 'fais X' }],
+      ['demande_keep', { id: '20261216-1452-a1b2' }],
+      ['demande_cancel', { id: '20261216-1452-a1b2' }],
+      ['demande_diff', { id: '20261216-1452-a1b2' }],
     ]);
   });
 });

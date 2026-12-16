@@ -97,6 +97,49 @@ export function nativeSecretsApi(): SecretsApi | undefined {
   };
 }
 
+export type DemandeEtat = 'en_attente' | 'en_cours' | 'a_valider' | 'gardee' | 'annulee' | 'echec';
+export type DemandeAgent = 'claude' | 'codex';
+/** Une demande d'amélioration que l'assistant exécute en arrière-plan (contrat `DEMANDES.md`). */
+export interface Demande {
+  id: string;
+  creeLe: number;
+  majLe: number;
+  source: string;
+  projet: { nom: string; root: string };
+  agent: string;
+  texte: string;
+  etat: DemandeEtat;
+  branche?: string | null;
+  resume?: string | null;
+  fichiers: string[];
+  tests?: { ok: boolean; resume: string } | null;
+  commit?: string | null;
+  erreur?: string | null;
+}
+export interface DemandeDiff { text: string; truncated: boolean }
+
+/** Demandes : Blok lit leurs fichiers ; créer, garder et annuler passent par la commande `demande`. */
+export interface DemandesApi {
+  list(root: string): Promise<Demande[]>;
+  create(root: string, agent: DemandeAgent, texte: string): Promise<string>;
+  keep(id: string): Promise<string>;
+  cancel(id: string): Promise<string>;
+  diff(id: string): Promise<DemandeDiff>;
+}
+
+export function nativeDemandesApi(): DemandesApi | undefined {
+  const native = nativeBridge();
+  if (!native) return undefined;
+  const call = <T>(command: string, args: Record<string, unknown>) => native.invoke(command, args) as Promise<T>;
+  return {
+    list: (root) => call('demandes_list', { root }),
+    create: (root, agent, texte) => call('demande_create', { root, agent, texte }),
+    keep: (id) => call('demande_keep', { id }),
+    cancel: (id) => call('demande_cancel', { id }),
+    diff: (id) => call('demande_diff', { id }),
+  };
+}
+
 /** Réglages lus dans `blok.json` à la racine du projet. */
 export interface ProjectConfig { preview?: string }
 

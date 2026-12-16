@@ -1,0 +1,95 @@
+/* Demandes à l'assistant, en haut de l'Atelier. Couleurs neutres du shell ; seul l'échec est en rouge. */
+.blok-demandes {
+  display: grid;
+  gap: 8px;
+  max-height: 45%;
+  padding: 8px 16px 12px;
+  overflow: auto;
+  border-bottom: 1px solid var(--desktop-border);
+  font-size: 13px;
+}
+.blok-demandes p { margin: 0; }
+.blok-demandes code { font-family: var(--blok-font-mono, ui-monospace, monospace); font-size: 12px; }
+.blok-demandes-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  border: 0;
+  border-radius: var(--blok-radius-control, 6px);
+  background: transparent;
+  color: var(--desktop-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.blok-demandes-toggle:hover { background: var(--desktop-hover); }
+.blok-demandes-toggle:focus-visible, .blok-demandes-agents button:focus-visible { outline: 2px solid var(--desktop-focus-ring); }
+.blok-demandes-toggle > svg { flex: none; color: var(--desktop-ink); }
+.blok-demandes-form { display: grid; gap: 6px; }
+.blok-demandes-form textarea { width: 100%; min-height: 52px; padding-block: 4px; resize: vertical; }
+.blok-demandes-form-row { display: flex; align-items: center; gap: 8px; }
+.blok-demandes-agents { display: flex; gap: 2px; }
+.blok-demandes-agents button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--blok-radius-control, 6px);
+  background: transparent;
+  color: var(--desktop-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.blok-demandes-agents button:hover:not(:disabled) { background: var(--desktop-hover); }
+/* Choisi : plaque neutre, même encre qu'un choix inactif. Jamais de bleu. */
+.blok-demandes-agents button[aria-pressed=true] { background: var(--desktop-hover); color: var(--desktop-ink); }
+.blok-demandes-agents button:disabled { cursor: default; }
+.blok-demandes-note { font-size: 12px; }
+.blok-demandes-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.blok-demande {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--desktop-border);
+  border-radius: var(--blok-radius-surface, 10px);
+}
+.blok-demande-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+.blok-demande-state {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--blok-radius-pill, 999px);
+  background: var(--desktop-hover);
+  color: var(--desktop-ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+.blok-demande-state[data-danger] { color: var(--desktop-danger); }
+.blok-demande-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.blok-demande-error { color: var(--desktop-danger); font-size: 12px; white-space: pre-wrap; }
+.blok-demande-outcome {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 12px;
+}
+.blok-demande-outcome dt { color: var(--desktop-muted); }
+.blok-demande-outcome dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.blok-demande-outcome ul { margin: 0; padding: 0; list-style: none; }
+.blok-demande-actions { display: flex; align-items: center; gap: 8px; }
+.blok-demande-note { margin: 0; font-size: 12px; }
+.blok-demande-note[data-kind='pending'], .blok-demande-note[data-kind='done'] { color: var(--desktop-muted); }
+.blok-demande-note[data-kind='error'] { color: var(--desktop-danger); }
+.blok-demande-diff { display: grid; gap: 6px; max-height: 420px; overflow: auto; }
+.blok-demande-diff pre {
+  margin: 0;
+  padding: 8px;
+  overflow: auto;
+  border-radius: var(--blok-radius-control, 6px);
+  background: var(--desktop-hover);
+  font-family: var(--blok-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  white-space: pre;
+}

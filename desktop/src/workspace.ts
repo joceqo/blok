@@ -45,7 +45,7 @@ import { createVaultCommitter, type VaultCommitter } from './vault';
 import { createAutoBackup, type AutoBackup } from './backup-auto';
 import { savedBackupDestination } from './workspace-backup';
 import { nativeBridge } from './native-runtime';
-import { nativeProjectApi, nativeSecretsApi, nativeTerminalApi } from './project-api';
+import { nativeDemandesApi, nativeProjectApi, nativeSecretsApi, nativeTerminalApi } from './project-api';
 import { linkProject, mirrorProjectLinks, projectFor, unlinkProject } from './project-links';
 import { readFile, writeFile } from './storage';
 import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
@@ -1063,6 +1063,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         api: nativeProjectApi(),
         terminals: nativeTerminalApi(),
         secrets: nativeSecretsApi(),
+        demandes: nativeDemandesApi(),
         onLink: root => { linkProject(workspaceKey(ref), id, root); board?.refreshAtelier(); refreshProjects(); },
         onUnlink: () => { unlinkProject(workspaceKey(ref), id); board?.refreshAtelier(); refreshProjects(); },
       }),

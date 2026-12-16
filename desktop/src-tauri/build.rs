@@ -26,6 +26,7 @@ fn main() {
                 "agent_provider_status", "agent_ask", "agent_cancel",
                 "project_inspect", "project_tree", "project_read", "project_diff", "project_log", "project_actions", "project_run", "project_cancel", "project_links_save",
                 "secrets_list", "secrets_project", "secrets_set", "secrets_delete",
+                "demandes_list", "demande_create", "demande_keep", "demande_cancel", "demande_diff",
                 "terminal_open", "terminal_write", "terminal_resize", "terminal_close", "terminal_reset",
                 "list_local_skill_files", "open_local_skill_file",
                 "test_local_embeddings", "compare_embedding_profiles", "local_embedding_models", "ai_local_status", "ai_local_save", "ai_local_delete", "ai_local_models", "ai_local_respond", "ai_local_editor_respond", "ai_local_cancel",

@@ -9,10 +9,12 @@ import { createRoot } from 'react-dom/client';
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, TextField } from './components';
 import {
   projectConfig, type AgentKind, type ProjectAction, type ProjectApi, type ProjectChange, type ProjectDiff,
-  type ProjectEntry, type ProjectFile, type ProjectInfo, type ProjectSecret, type SecretsApi, type StoredSecret,
-  type TerminalApi,
+  type DemandesApi, type ProjectEntry, type ProjectFile, type ProjectInfo, type ProjectSecret, type SecretsApi,
+  type StoredSecret, type TerminalApi,
 } from './project-api';
+import { DemandesPanel } from './project-demandes';
 import { SecretsButton, SecretsPanel } from './project-secrets';
+import { ago, plural } from './project-time';
 import {
   AGENT_LABELS, closeTerminal, ensureShell, focusTerminal, openTerminal, subscribeTerminals, terminalsFor,
 } from './project-terminals';
@@ -27,6 +29,8 @@ export interface AtelierOptions {
   terminals?: TerminalApi;
   /** Secrets du trousseau déclarés dans blok.json ; absents hors de l'app pour macOS. */
   secrets?: SecretsApi;
+  /** Demandes à l'assistant (commande `demande`) ; absentes hors de l'app pour macOS. */
+  demandes?: DemandesApi;
   onLink(root: string): void;
   onUnlink(): void;
 }
@@ -35,17 +39,7 @@ type Panel = 'file' | 'diff' | 'preview';
 type Line = { kind: 'stdout' | 'stderr' | 'note'; text: string };
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
-const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 const themeType = () => (document.documentElement.dataset.blokTheme === 'light' ? 'light' : 'dark');
-
-function ago(seconds: number): string {
-  const minutes = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
-  if (minutes < 1) return shellText("à l'instant");
-  if (minutes < 60) return `${shellText('il y a')} ${minutes} min`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${shellText('il y a')} ${hours} h`;
-  return `${shellText('il y a')} ${plural(Math.round(hours / 24), shellText('jour'), shellText('jours'))}`;
-}
 
 const LinkFolder = ({ onLink }: { onLink(root: string): void }) => {
   const [path, setPath] = useState('');
@@ -340,8 +334,8 @@ function warmUp(entries: ProjectEntry[]) {
   void preloadHighlighter({ themes: [DEFAULT_THEMES.dark, DEFAULT_THEMES.light], langs }).catch(() => {});
 }
 
-const Workbench = ({ root, api, terminals, secrets, onUnlink }: {
-  root: string; api: ProjectApi; terminals?: TerminalApi; secrets?: SecretsApi; onUnlink(): void;
+const Workbench = ({ root, api, terminals, secrets, demandes, onUnlink }: {
+  root: string; api: ProjectApi; terminals?: TerminalApi; secrets?: SecretsApi; demandes?: DemandesApi; onUnlink(): void;
 }) => {
   const [declared, setDeclared] = useState<ProjectSecret[]>();
   const [stored, setStored] = useState<StoredSecret[]>([]);
@@ -443,6 +437,7 @@ const Workbench = ({ root, api, terminals, secrets, onUnlink }: {
         <SecretsPanel roots={[root, ...(info?.root ? [info.root] : [])]} api={secrets} declared={declared} stored={stored}
           error={secretsError} onChanged={loadSecrets} />
       )}
+      {demandes && <DemandesPanel root={root} api={demandes} />}
       <div className="blok-atelier-body">
         <Tree entries={entries} changes={changes} selected={selected} onOpen={(path) => void open(path)}
           onPrefetch={(path) => void fetchFile(path).catch(() => {})} />
@@ -483,7 +478,7 @@ const Workbench = ({ root, api, terminals, secrets, onUnlink }: {
   );
 };
 
-const Atelier = ({ link, api, terminals, secrets, onLink, onUnlink }: AtelierOptions) => {
+const Atelier = ({ link, api, terminals, secrets, demandes, onLink, onUnlink }: AtelierOptions) => {
   if (!api) {
     return (
       <div className="blok-atelier-empty" data-project-unavailable="">
@@ -494,7 +489,7 @@ const Atelier = ({ link, api, terminals, secrets, onLink, onUnlink }: AtelierOpt
   }
   if (!link) return <LinkFolder onLink={onLink} />;
   return <Workbench key={link.root} root={link.root} api={api} terminals={terminals} secrets={secrets}
-    onUnlink={onUnlink} />;
+    demandes={demandes} onUnlink={onUnlink} />;
 };
 
 export function mountProjectAtelier(host: HTMLElement, options: AtelierOptions) {

@@ -16,15 +16,16 @@ const DIFF_FILE_LIMIT: u64 = 1024 * 1024;
 const UNKNOWN_PAGE: &str = "Aucun projet relié à cette page.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum ProjectTool { List, Status, Tree, Read, Diff, Log }
+pub(crate) enum ProjectTool { List, Status, Tree, Read, Diff, Log, Requests }
 
-const TOOLS: [(&str, ProjectTool); 6] = [
+const TOOLS: [(&str, ProjectTool); 7] = [
     ("blok_list_projects", ProjectTool::List),
     ("blok_project_status", ProjectTool::Status),
     ("blok_project_tree", ProjectTool::Tree),
     ("blok_project_read", ProjectTool::Read),
     ("blok_project_diff", ProjectTool::Diff),
     ("blok_project_log", ProjectTool::Log),
+    ("blok_project_requests", ProjectTool::Requests),
 ];
 
 impl ProjectTool {
@@ -104,6 +105,10 @@ impl ProjectTool {
                 let limit = arguments.get("limit").and_then(Value::as_u64).map(|n| n.min(200) as u32);
                 Ok(json!({"commits": crate::projects::log_in(&root_arg, limit, home)?}))
             }
+            Self::Requests => {
+                let dir = crate::demandes::demandes_dir(home);
+                Ok(json!({"requests": crate::demandes::list_in(&dir, Some(&root_arg), home)?}))
+            }
         }
     }
 }
@@ -136,6 +141,8 @@ pub(crate) fn add_to_catalog(tools: &mut Vec<Value>) {
             schema(target(json!({"path": {"type": "string", "minLength": 1}})), &[])),
         ("blok_project_log", format!("List a project's recent commits, newest first. {SUFFIX}"),
             schema(target(json!({"limit": {"type": "integer", "minimum": 1, "maximum": 200}})), &[])),
+        ("blok_project_requests", "List the assistant's background improvement requests (demandes) for a Blok project, newest first (up to 50): text, state, summary, changed files, tests, commit. Give pageId or root. Read-only; never creates, keeps or cancels a request.".to_string(),
+            schema(target(json!({})), &[])),
     ];
     for (name, description, schema) in entries {
         if !tools.iter().any(|tool| tool["name"] == name) {
@@ -385,13 +392,13 @@ mod tests {
     }
 
     #[test]
-    fn catalog_lists_the_six_read_only_tools_once() {
+    fn catalog_lists_the_read_only_tools_once() {
         let mut tools = vec![json!({"name": "blok_read"})];
         add_to_catalog(&mut tools);
         add_to_catalog(&mut tools);
         let names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
         assert_eq!(names, vec!["blok_read", "blok_list_projects", "blok_project_status", "blok_project_tree",
-            "blok_project_read", "blok_project_diff", "blok_project_log"]);
+            "blok_project_read", "blok_project_diff", "blok_project_log", "blok_project_requests"]);
         for tool in &tools[1..] {
             assert_eq!(tool["annotations"]["readOnlyHint"], true);
             assert!(tool["description"].as_str().unwrap().contains("never"), "{tool}");
@@ -483,6 +490,31 @@ mod tests {
         assert!(!text.contains("TOKEN"), "{text}");
         assert_eq!(all["truncated"], false);
         assert!(error_text(&call("blok_project_diff", &fx.home, json!({"pageId": "p1", "path": ".env"}))).contains("ignoré"));
+    }
+
+    #[test]
+    fn requests_lists_the_project_demandes_read_only() {
+        let fx = fixture();
+        let dir = crate::demandes::demandes_dir(&fx.home);
+        fs::create_dir_all(&dir).unwrap();
+        let other = fx.home.join("other");
+        fs::create_dir_all(&other).unwrap();
+        let demande = |id: &str, root: &Path, cree_le: i64| json!({
+            "version": 1, "id": id, "cree_le": cree_le, "maj_le": cree_le, "source": "cli",
+            "projet": {"nom": "x", "root": root}, "agent": "codex", "texte": "fais X", "etat": "en_attente",
+            "worktree": "/secret", "fichiers": []
+        }).to_string();
+        fs::write(dir.join("20261216-1000-aaaa.json"), demande("20261216-1000-aaaa", &fx.root, 1)).unwrap();
+        fs::write(dir.join("20261216-1100-bbbb.json"), demande("20261216-1100-bbbb", &fx.root, 2)).unwrap();
+        fs::write(dir.join("20261216-1200-cccc.json"), demande("20261216-1200-cccc", &other, 3)).unwrap();
+        let listed = data(&call("blok_project_requests", &fx.home, json!({"pageId": "p1"}))).clone();
+        let ids: Vec<&str> = listed["requests"].as_array().unwrap().iter().filter_map(|d| d["id"].as_str()).collect();
+        assert_eq!(ids, vec!["20261216-1100-bbbb", "20261216-1000-aaaa"]);
+        assert!(!listed.to_string().contains("/secret"));
+        let by_root = data(&call("blok_project_requests", &fx.home, json!({"root": fx.root}))).clone();
+        assert_eq!(by_root["requests"].as_array().unwrap().len(), 2);
+        assert!(error_text(&call("blok_project_requests", &fx.home, json!({"root": other}))).contains("relié"));
+        assert!(error_text(&call("blok_project_requests", &fx.home, json!({}))).contains("pageId"));
     }
 
     #[test]
