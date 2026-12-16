@@ -373,22 +373,27 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
         return text({id:page,tags,changed,workspace:ws.slug,url:pageUrl(origin,ws.id,page),revision});
       }
       if (name === 'blok_rename_page') {
-        if (typeof args.title !== 'string' || !args.title || Buffer.byteLength(args.title)>4096) return denied('Invalid page title');
+        const hasTitle = args.title !== undefined, hasIcon = args.icon !== undefined;
+        if (!hasTitle && !hasIcon) return denied('Give a title, an icon, or both');
+        if (hasTitle && (typeof args.title !== 'string' || !args.title || Buffer.byteLength(args.title)>4096)) return denied('Invalid page title');
+        if (hasIcon && (typeof args.icon !== 'string' || !args.icon.trim() || [...args.icon.trim()].length > 8)) return denied('Invalid icon: give one emoji');
+        const change = {...(hasTitle ? {title:args.title} : {}),...(hasIcon ? {icon:String(args.icon).trim()} : {})};
         if (typeof args.page !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(args.page)
             || !(await documentAccess(db,principal,args.page,ws.slug)).write) return denied('Page unavailable');
         // metadata only. content is the journal's projection, and the room checks its fingerprint
         // when it opens (packages/server/node/src/collab/room/page-storage.ts): editing it here
         // makes the room refuse the document outright — ProjectionDiverged, the page stops opening.
         // The title shown in the body belongs to doc.setTitle, through the room.
-        const renamed = await db.query(`UPDATE pages SET metadata=jsonb_set(metadata,'{title}',to_jsonb($2::text)),
+        // A private page's title and icon are public too: only its content is encrypted.
+        const renamed = await db.query(`UPDATE pages SET metadata=metadata || $2::jsonb,
           activity_edited_at=now(),activity_edited_by=$4
-          WHERE id=$1 AND workspace_id=$3 AND NOT trashed AND NOT deleted RETURNING id`,
-          [args.page,args.title,ws.id,account.user_id]);
+          WHERE id=$1 AND workspace_id=$3 AND NOT trashed AND NOT deleted RETURNING id, metadata->>'title' AS title`,
+          [args.page,JSON.stringify(change),ws.id,account.user_id]);
         if (!renamed.rowCount) return denied('Page unavailable');
         const {rows:[bumped]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
         await db.query('COMMIT');
         committed = true;
-        return text({id:args.page,title:args.title,workspace:ws.slug,url:pageUrl(origin,ws.id,args.page),
+        return text({id:args.page,title:renamed.rows[0].title,...(change.icon ? {icon:change.icon} : {}),workspace:ws.slug,url:pageUrl(origin,ws.id,args.page),
           revision:Number(bumped.revision)});
       }
       if (name === 'blok_upload_image') {

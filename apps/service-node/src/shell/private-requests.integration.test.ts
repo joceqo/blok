@@ -200,6 +200,18 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
       expect((await tool('blok_create_page', { workspace: 'ws', title: 'X', icon: 'pas une icône beaucoup trop longue' })).isError).toBe(true);
     });
 
+    it('changes the emoji of an existing page, private or not, and keeps its title', async () => {
+      await db.query("UPDATE pages SET metadata=metadata || '{\"title\":\"Budget\"}' WHERE id='s'");
+      const metadata = async (id: string) => (await db.query<{ metadata: Record<string, unknown> }>('SELECT metadata FROM pages WHERE id=$1', [id])).rows[0]!.metadata;
+
+      expect((await tool('blok_rename_page', { workspace: 'ws', page: 's', icon: '💶' })).isError).toBe(false);
+      expect(await metadata('s')).toMatchObject({ title: 'Budget', icon: '💶' });
+      expect((await tool('blok_rename_page', { workspace: 'ws', page: 'clear', title: 'Courses', icon: '🛒' })).isError).toBe(false);
+      expect(await metadata('clear')).toMatchObject({ title: 'Courses', icon: '🛒' });
+      expect((await tool('blok_rename_page', { workspace: 'ws', page: 's', icon: 'beaucoup trop long pour un emoji' })).isError).toBe(true);
+      expect((await tool('blok_rename_page', { workspace: 'ws', page: 's' })).isError).toBe(true);
+    });
+
     it('creates nothing when the person refuses', async () => {
       app(() => 'refused');
 
