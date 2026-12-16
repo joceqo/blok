@@ -170,6 +170,40 @@ describe('a session: one Touch ID for every private page', () => {
     expect(JSON.stringify(journal)).not.toMatch(/Janvier/);
   });
 
+  it('runs an agent batch without a dialog and gives back its receipt', async () => {
+    const execute = vi.fn()
+      .mockResolvedValueOnce({ answer: 'done', detail: '{"ok":true,"revision":"r2"}' })
+      .mockRejectedValueOnce(new Error('disque'));
+    const { made, journal } = actions({ execute });
+    const handler = privateRequestHandler(made);
+    const batch = JSON.stringify({ commands: [{ name: 'block.delete', args: { id: 'b' } }] });
+    const message: AgentRequestMessage = { type: 'request', id: 'x', kind: 'execute', page: 'p', agent: 'Claude', batch };
+
+    expect(await handler.handle(message)).toEqual({ answer: 'done', detail: '{"ok":true,"revision":"r2"}' });
+    expect(await handler.handle(message)).toBe('failed');
+    expect(execute).toHaveBeenCalledWith('p', batch, 'Claude');
+    expect(document.querySelector('[data-private-agent-request]')).toBeNull();
+    expect(JSON.stringify(journal)).not.toMatch(/block\.delete/);
+  });
+
+  it('posts the receipt with the answer', async () => {
+    const abort = new AbortController();
+    let http!: ReadableStreamDefaultController<Uint8Array>;
+    const body = new ReadableStream<Uint8Array>({ start(controller) { http = controller; } });
+    const replies: unknown[] = [];
+    const listening = servePrivateRequests(async (_query, init) => {
+      if (init.method === 'GET') return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+      replies.push(JSON.parse(String(init.body)));
+      abort.abort();
+      return new Response(null, { status: 204 });
+    }, async () => ({ answer: 'done', detail: '{"ok":true}' }), () => true, abort.signal);
+
+    http.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(unlock) + '\n\n'));
+    await listening;
+
+    expect(replies).toEqual([{ id: 'r1', answer: 'done', detail: '{"ok":true}' }]);
+  });
+
   it('tells the server how many minutes a session lasts', async () => {
     const abort = new AbortController();
     const urls: string[] = [];

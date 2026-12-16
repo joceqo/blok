@@ -771,6 +771,32 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       await refreshRemoteManifest();
       return 'done';
     },
+    execute: async (id, batch, agent) => {
+      if (!privatePages.isUnlocked()) return 'locked';
+      const { editPrivatePage } = await import('./private-page-agent');
+      const editor = ws.currentId === id ? ws.editor : null;
+      // La page est ouverte : partir de ce que l'éditeur tient, comme pour une écriture.
+      let current;
+      if (editor) {
+        await editor.isReady;
+        await editor.saver.flush();
+        const data = await editor.save();
+        current = { title: data.title ?? '', blocks: data.blocks };
+      } else current = await privatePages.open(id);
+      const { result, page } = await editPrivatePage(current, JSON.parse(batch) as { commands: unknown[]; expectRevision?: string },
+        { id: 'agent:' + agent, name: agent, kind: 'agent' });
+      if (page) {
+        await privatePages.save(id, page);
+        if (editor) {
+          ws.currentId = '';
+          await select(id);
+        }
+      }
+      // Le serveur prend un reçu de 48 Kio au plus : sans la copie des blocs modifiés s'il est trop long.
+      const full = JSON.stringify(result);
+      const detail = full.length > 40_000 && result.ok ? JSON.stringify({ ...result, blocks: undefined, moreBlocks: undefined }) : full;
+      return { answer: result.ok ? 'done' : 'failed', detail: detail.slice(0, 40_000) };
+    },
     write: async (id, markdown) => {
       if (!privatePages.isUnlocked()) return 'locked';
       const { markdownToBlocks } = await import('../../src/markdown');

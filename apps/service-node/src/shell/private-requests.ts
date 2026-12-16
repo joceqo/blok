@@ -22,7 +22,7 @@ export interface AgentRequest {
    * `unlock`, `make-private` : la personne répond, avec Touch ID.
    * `write`, `open`, `create` : rien à l'écran, l'app agit si sa clé est en mémoire (session en cours).
    */
-  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create';
+  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create' | 'execute';
   page: string;
   /** Le libellé du jeton MCP : choisi par la personne, pas par l'agent. */
   agent: string;
@@ -33,7 +33,11 @@ export interface AgentRequest {
   markdown?: string;
   /** Pour `unlock` : combien de minutes l'approbation ouvrira toutes les pages privées. */
   minutes?: number;
+  /** Pour `execute` : le lot de commandes de l'agent ({ commands, expectRevision }), en JSON. */
+  batch?: string;
 }
+/** Le reçu que l'app rend avec sa réponse (le résultat du moteur d'édition), en JSON. */
+export const MAX_DETAIL = 48 << 10;
 export type AppMessage = ({ type: 'request'; id: string } & AgentRequest) | { type: 'close'; id: string };
 export const appAnswers = ['approved', 'refused', 'done', 'locked', 'failed'] as const;
 export type AppAnswer = typeof appAnswers[number];
@@ -49,7 +53,7 @@ export interface AppWindow {
   agentMinutes?: number;
 }
 type Mounted = { window: AppWindow; send(message: AppMessage): void };
-type Pending = { actor: string; workspace: string; targets: Set<Mounted>; accepts: readonly AppAnswer[]; finish(outcome: Outcome): void };
+type Pending = { actor: string; workspace: string; targets: Set<Mounted>; accepts: readonly AppAnswer[]; finish(outcome: Outcome, detail?: string): void };
 export interface RequestLogEntry { at: string; kind: AgentRequest['kind']; page: string; agent: string; outcome: Outcome }
 
 /** Une ligne de texte brut, bornée : ce qu'un agent envoie finit affiché à l'écran. */
@@ -133,17 +137,22 @@ export class PrivateRequests {
   }
 
   /** Une action sans écran sur une page privée : rien à approuver, l'app l'applique ou dit pourquoi non. */
-  async relay(actor: string, workspace: string, request: AgentRequest & { kind: 'write' | 'open' | 'create' }): Promise<Outcome> {
-    const available = this.availability(actor, workspace);
-    const outcome = available === 'ok' ? await this.exchange(actor, workspace, request, ['done', 'locked', 'failed'], Math.min(this.timeout, WRITE_TIMEOUT)) : available;
-    this.log({ at: new Date(this.now()).toISOString(), kind: request.kind, page: request.page, agent: request.agent, outcome });
-    return outcome;
+  async relay(actor: string, workspace: string, request: AgentRequest & { kind: 'write' | 'open' | 'create' | 'execute' }): Promise<Outcome> {
+    return (await this.run(actor, workspace, request)).outcome;
   }
 
-  answer(window: Pick<AppWindow, 'actor' | 'workspace'>, id: string, answer: AppAnswer): boolean {
+  /** Comme `relay`, avec le reçu que l'app joint à sa réponse. */
+  async run(actor: string, workspace: string, request: AgentRequest & { kind: 'write' | 'open' | 'create' | 'execute' }): Promise<{ outcome: Outcome; detail?: string }> {
+    const available = this.availability(actor, workspace);
+    const answer = available === 'ok' ? await this.exchange(actor, workspace, request, ['done', 'locked', 'failed'], Math.min(this.timeout, WRITE_TIMEOUT)) : { outcome: available };
+    this.log({ at: new Date(this.now()).toISOString(), kind: request.kind, page: request.page, agent: request.agent, outcome: answer.outcome });
+    return answer;
+  }
+
+  answer(window: Pick<AppWindow, 'actor' | 'workspace'>, id: string, answer: AppAnswer, detail?: string): boolean {
     const request = this.pending.get(id);
     if (!request || request.actor !== window.actor || request.workspace !== window.workspace) return false;
-    request.finish(request.accepts.includes(answer) ? answer : 'failed');
+    request.finish(request.accepts.includes(answer) ? answer : 'failed', detail);
     return true;
   }
 
@@ -162,7 +171,7 @@ export class PrivateRequests {
     if (this.asking.has(actor)) return { outcome: 'busy' };
     this.asking.add(actor);
     try {
-      const outcome = await this.exchange(actor, workspace, request, ['approved', 'refused', 'failed'], this.timeout);
+      const { outcome } = await this.exchange(actor, workspace, request, ['approved', 'refused', 'failed'], this.timeout);
       if (outcome === 'refused') this.refused.set(page, this.now() + REFUSAL_COOLDOWN);
       return { outcome };
     } finally {
@@ -170,19 +179,19 @@ export class PrivateRequests {
     }
   }
 
-  private exchange(actor: string, workspace: string, request: AgentRequest, accepts: readonly AppAnswer[], timeout: number): Promise<Outcome> {
+  private exchange(actor: string, workspace: string, request: AgentRequest, accepts: readonly AppAnswer[], timeout: number): Promise<{ outcome: Outcome; detail?: string }> {
     const targets = new Set(this.of(actor, workspace).filter(({ window }) => window.enabled));
     const id = randomUUID();
-    return new Promise<Outcome>((resolve) => {
+    return new Promise<{ outcome: Outcome; detail?: string }>((resolve) => {
       const timer = setTimeout(() => finish('timeout'), timeout);
-      const finish = (outcome: Outcome): void => {
+      const finish = (outcome: Outcome, detail?: string): void => {
         if (!this.pending.delete(id)) return;
         clearTimeout(timer);
         // Les fenêtres encore ouvertes referment leur demande : elle n'attend plus personne.
         for (const target of targets) {
           try { target.send({ type: 'close', id }); } catch { /* fenêtre partie */ }
         }
-        resolve(outcome);
+        resolve(detail === undefined ? { outcome } : { outcome, detail });
       };
       this.pending.set(id, { actor, workspace, targets, accepts, finish });
       for (const target of [...targets]) {
@@ -203,7 +212,7 @@ export const privateRequests = new PrivateRequests();
 export function privateRequestRoutes(pool: PgPool, requests: PrivateRequests = privateRequests) {
   const router = new Hono();
   // Mounted at the root. A wildcard limit also rejects unrelated editor saves.
-  router.all('/api/workspaces/:slug/private-requests', bodyLimit({ maxSize: 4 << 10 }), async (c) => {
+  router.all('/api/workspaces/:slug/private-requests', bodyLimit({ maxSize: MAX_DETAIL + (4 << 10) }), async (c) => {
     const session = sessionDigest(c);
     if (!session) return c.json({ error: 'Sign in required' }, 401);
     const { rows: [member] } = await pool.query<{ actor: string; workspace: string }>(
@@ -216,10 +225,11 @@ export function privateRequestRoutes(pool: PgPool, requests: PrivateRequests = p
     const window: AppWindow = { ...member, session, enabled: c.req.query('enabled') !== '0',
       ...(Number.isInteger(minutes) && minutes > 0 ? { agentMinutes: Math.min(minutes, MAX_AGENT_SESSION_MINUTES) } : {}) };
     if (c.req.method === 'POST') {
-      const data = await c.req.json<{ id?: unknown; answer?: unknown }>().catch(() => null);
+      const data = await c.req.json<{ id?: unknown; answer?: unknown; detail?: unknown }>().catch(() => null);
       const answer = appAnswers.find((known) => known === data?.answer);
       if (typeof data?.id !== 'string' || !answer) return c.json({ error: 'Invalid answer' }, 400);
-      return requests.answer(window, data.id, answer) ? c.body(null, 204) : c.json({ error: 'Expired request' }, 410);
+      if (data.detail !== undefined && (typeof data.detail !== 'string' || data.detail.length > MAX_DETAIL)) return c.json({ error: 'Invalid detail' }, 400);
+      return requests.answer(window, data.id, answer, data.detail) ? c.body(null, 204) : c.json({ error: 'Expired request' }, 410);
     }
     if (c.req.method !== 'GET') return c.body(null, 405);
     return streamSSE(c, async (stream) => {

@@ -143,6 +143,26 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
       grants.set(after,principal);
       return text({status:'written',page,mode:'append'});
     }
+    if (name === 'blok_execute_private') {
+      if (!access.write || !isPrivate) return denied('Private page unavailable');
+      if (!Array.isArray(args.commands) || args.commands.length === 0) return denied('commands takes a non-empty list of commands, the same as blok_execute takes (blok_describe documents them).');
+      const batch = JSON.stringify({commands:args.commands,...(typeof args.expectRevision === 'string' ? {expectRevision:args.expectRevision} : {})});
+      if (Buffer.byteLength(batch) > 256 << 10) return denied('A batch takes at most 256 KiB: split it.');
+      const available = requests.availability(actor,workspace);
+      if (available !== 'ok') return denied(notGranted[available]);
+      const before = await reach(actor,workspace,principal,page,agent);
+      const inSession = requests.sessionLeft(actor,workspace,principal) !== undefined;
+      const deadline = unlocked.deadline(page);
+      if (!before || deadline === undefined) return denied(notGranted.locked);
+      const {outcome,detail} = await requests.run(actor,workspace,{kind:'execute',page,agent,batch});
+      if (outcome === 'locked') requests.endSessions(actor,workspace);
+      if (!inSession) unlocked.limit(page,deadline);
+      const after = unlocked.get(page);
+      if (after && after !== before) grants.set(after,principal);
+      // The receipt is the editing engine's own result, as blok_execute gives it.
+      if (outcome === 'done') return {content:[{type:'text',text:detail ?? JSON.stringify({ok:true})}]};
+      return denied(outcome === 'failed' && detail ? detail : refusal(outcome));
+    }
     const reason = cleanLine(args.reason,MAX_REASON);
     if (!reason) return denied('A reason is required: one short sentence the user will read before approving, saying what you will do with the page.');
     if (name === 'blok_request_unlock') {
@@ -212,7 +232,7 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
   async function call(principal: string, name: string, args: Record<string,unknown>): Promise<ToolResult> {
     if (!/^mcp:[a-f0-9]{64}$/.test(principal)) return denied('Invalid token');
     // These wait for a person, up to a minute: never inside a database transaction.
-    if (name === 'blok_request_unlock' || name === 'blok_make_private' || name === 'blok_write_private' || name === 'blok_read_private') return privateTool(principal,name,args);
+    if (name === 'blok_request_unlock' || name === 'blok_make_private' || name === 'blok_write_private' || name === 'blok_read_private' || name === 'blok_execute_private') return privateTool(principal,name,args);
     if (name === 'blok_create_page' && args.private === true) return createPrivatePage(principal,args);
     return transact(principal,name,args);
   }

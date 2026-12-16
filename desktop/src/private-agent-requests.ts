@@ -7,7 +7,7 @@ export interface AgentRequestMessage {
   type: 'request';
   id: string;
   /** `open`, `create` et `write` arrivent pendant une session : rien à l'écran. */
-  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create';
+  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create' | 'execute';
   page: string;
   agent: string;
   reason?: string;
@@ -17,9 +17,13 @@ export interface AgentRequestMessage {
   markdown?: string;
   /** Pour `unlock` : la durée de la session qu'ouvre l'approbation. */
   minutes?: number;
+  /** Pour `execute` : le lot de commandes de l'agent ({ commands, expectRevision }), en JSON. */
+  batch?: string;
 }
 export type AgentMessage = AgentRequestMessage | { type: 'close'; id: string };
 export type AgentAnswer = 'approved' | 'refused' | 'done' | 'locked' | 'failed';
+/** Une réponse avec son reçu : le résultat du moteur d'édition, en JSON. */
+export interface DetailedAnswer { answer: AgentAnswer; detail: string }
 
 export interface JournalEntry {
   at: number;
@@ -66,6 +70,8 @@ export interface PrivateRequestActions {
   open?(page: string): Promise<'done' | 'locked'>;
   /** Pendant une session : chiffrer une page que l'agent vient de créer, avec son vrai titre. */
   create?(page: string, title: string): Promise<'done' | 'locked'>;
+  /** Pendant une session : appliquer un lot de commandes de l'agent à une page privée, et en rendre le reçu. */
+  execute?(page: string, batch: string, agent: string): Promise<DetailedAnswer | 'locked'>;
   /** L'approbation d'un `unlock` ouvre toutes les pages privées à l'agent pour ces minutes. */
   startSession?(minutes: number): void;
   /** Un agent agit : la session ne doit pas se refermer pour inactivité. */
@@ -155,7 +161,7 @@ export function privateRequestHandler(actions: PrivateRequestActions) {
   };
 
   return {
-    async handle(message: AgentMessage): Promise<AgentAnswer | undefined> {
+    async handle(message: AgentMessage): Promise<AgentAnswer | DetailedAnswer | undefined> {
       if (message.type === 'close') {
         const shown = open.get(message.id);
         if (shown) {
@@ -163,6 +169,13 @@ export function privateRequestHandler(actions: PrivateRequestActions) {
           shown.dialog.close();
         }
         return undefined;
+      }
+      if (message.kind === 'execute') {
+        actions.activity?.();
+        const ran = await (actions.execute?.(message.page, message.batch ?? '', message.agent) ?? Promise.resolve<AgentAnswer>('failed'))
+          .catch((): AgentAnswer => 'failed');
+        record(message, typeof ran === 'string' ? ran : ran.answer);
+        return ran;
       }
       if (message.kind === 'write' || message.kind === 'open' || message.kind === 'create') {
         actions.activity?.();
@@ -206,7 +219,7 @@ export function privateRequestHandler(actions: PrivateRequestActions) {
  */
 export async function servePrivateRequests(
   request: (query: string, init: RequestInit) => Promise<Response>,
-  handle: (message: AgentMessage) => Promise<AgentAnswer | undefined>,
+  handle: (message: AgentMessage) => Promise<AgentAnswer | DetailedAnswer | undefined>,
   enabled: () => boolean,
   signal: AbortSignal,
   /** La durée d'une session d'agent réglée dans l'app, transmise au serveur à chaque (re)connexion. */
@@ -229,8 +242,9 @@ export async function servePrivateRequests(
         if (!on && message.type === 'request') continue;
         // Sans attendre : la fin d'une demande doit pouvoir arriver pendant qu'elle est à l'écran.
         void handle(message).then((answer) => {
-          if (answer && !signal.aborted) return request('', { method: 'POST', signal, body: JSON.stringify({ id: message.id, answer }) });
-          return undefined;
+          if (!answer || signal.aborted) return undefined;
+          const body = typeof answer === 'string' ? { id: message.id, answer } : { id: message.id, answer: answer.answer, detail: answer.detail };
+          return request('', { method: 'POST', signal, body: JSON.stringify(body) });
         }).catch(() => { /* Demande expirée ou serveur parti : rien à rendre. */ });
       }
     } catch (error) {

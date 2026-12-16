@@ -390,6 +390,58 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
     });
   });
 
+  describe('blok_execute_private', () => {
+    const commands = [{ name: 'text.replace', args: { id: 'b', range: 'all', with: 'Ferritine normale' } }];
+    const appWithDetail = (detail: string, answer: AppAnswer = 'done') => {
+      unmount?.();
+      unmount = requests.mount({ ...window, enabled: true }, (message) => {
+        if (message.type !== 'request') return;
+        asked.push(message);
+        if (message.kind === 'unlock') {
+          unlocked.put(message.page, { title: 'Bilan sanguin', blocks: [] });
+          requests.answer(window, message.id, 'approved');
+          return;
+        }
+        if (message.kind === 'execute') {
+          unlocked.put(message.page, { title: 'Bilan sanguin', blocks: [{ id: 'b', type: 'paragraph', data: { text: 'Ferritine normale' } }] });
+          requests.answer(window, message.id, answer, detail);
+        }
+      });
+    };
+
+    it('runs the commands in the app and gives back its receipt', async () => {
+      appWithDetail(JSON.stringify({ ok: true, revision: 'r2', changed: { updated: ['b'] } }));
+      await tool('blok_request_unlock', { page: 's', reason: 'Corriger le bilan' });
+
+      const answer = await tool('blok_execute_private', { page: 's', commands, expectRevision: 'r1' });
+
+      expect(answer.isError).toBe(false);
+      expect(JSON.parse(answer.text)).toMatchObject({ ok: true, revision: 'r2', changed: { updated: ['b'] } });
+      expect(asked.at(-1)).toMatchObject({ kind: 'execute', page: 's', batch: JSON.stringify({ commands, expectRevision: 'r1' }) });
+    });
+
+    it('says why the app refused the commands', async () => {
+      appWithDetail(JSON.stringify({ ok: false, error: { code: 'BLOCK_NOT_FOUND', message: 'No block "x"' } }), 'failed');
+      await tool('blok_request_unlock', { page: 's', reason: 'Corriger le bilan' });
+
+      const answer = await tool('blok_execute_private', { page: 's', commands });
+
+      expect(answer.isError).toBe(true);
+      expect(answer.text).toMatch(/BLOCK_NOT_FOUND/);
+    });
+
+    it('needs the page unlocked, and a list of commands', async () => {
+      appWithDetail('{}');
+
+      expect((await tool('blok_execute_private', { page: 's', commands })).text).toMatch(/locked/i);
+      await tool('blok_request_unlock', { page: 's', reason: 'Corriger le bilan' });
+      expect((await tool('blok_execute_private', { page: 's', commands: [] })).isError).toBe(true);
+      expect((await tool('blok_execute_private', { page: 's', commands: 'text.replace' })).isError).toBe(true);
+      expect((await tool('blok_execute_private', { page: 'clear', commands })).isError).toBe(true);
+      expect(asked.filter((message) => message.kind === 'execute')).toEqual([]);
+    });
+  });
+
   it('does not report a sealed page as missing when the answer came too late', async () => {
     app(async (message) => { await sealPageContent(db, message.page, envelope); return undefined; });
 
