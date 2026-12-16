@@ -72,6 +72,7 @@ import type { PlainPage } from './private-page-crypto';
 import { askPrivatePassword, concealPrivatePage, renderLockedPage } from './private-page-view';
 import { privateAgentJournal, privateRequestHandler, servePrivateRequests } from './private-agent-requests';
 import { agentSessionMinutes } from './private-agent-minutes';
+import { LEGACY_PRIVATE_TITLE, publishLegacyTitles } from './private-page-titles';
 import { createPageToolbar, type PageBreadcrumbChoice, type PageBreadcrumbItem, type PageToolbar } from './page-toolbar';
 import { mountPageTags, workspaceTagNames } from './page-tags';
 import { changePageTags, maxPageTags, readPageTags } from '../../apps/service-node/src/shell/page-tags';
@@ -682,10 +683,24 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     } },
   }, capabilities.getSnapshot());
   /** `fresh` : redemander l'empreinte même si la clé est déjà là. Un agent n'hérite pas d'un déverrouillage passé. */
+  /** Les pages privées d'avant gardent « Page privée » dans l'index : avec la clé, leurs vrais titres redeviennent publics. */
+  async function publishPrivateTitles(): Promise<void> {
+    if (!privatePages?.isUnlocked() || !ws.index) return;
+    const changed = await publishLegacyTitles(ws.index.pages, (id) => privatePages.titleOf(id));
+    if (!changed.length || !ws.index) return;
+    for (const id of changed) notifyPage(id);
+    ws.frame.setPages(withSections(ws.index.pages), currentLibrary() ? '' : ws.index.activeId);
+    library?.refresh();
+    ws.pageToolbar?.setBreadcrumbs(breadcrumbs(ws.currentId));
+    saveManifest();
+  }
   async function unlockPrivatePages(fresh = false): Promise<void> {
     if (!privatePages) throw new Error(shellText('Les pages privées demandent un espace sur ce Mac.'));
     if (!fresh && privatePages.isUnlocked()) return;
-    if (await privatePages.unlock() === 'unlocked') return;
+    if (await privatePages.unlock() === 'unlocked') {
+      void publishPrivateTitles().catch(showError);
+      return;
+    }
     // Ne jamais initialiser une nouvelle clé à la place de celle de pages existantes.
     if (!ws.index) throw new Error(shellText('La page n’a pas fini de s’ouvrir. Réessayez.'));
     const sealed = ws.index.pages.filter((item) => item.sealed).map((item) => item.id);
@@ -695,6 +710,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       const answer = await askPrivatePassword('recover');
       if (answer?.kind !== 'password') throw new Error(shellText('Déverrouillage annulé.'));
       await privatePages.recover(answer.password, id);
+      void publishPrivateTitles().catch(showError);
       return;
     }
     const answer = await askPrivatePassword('create');
@@ -1126,12 +1142,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       }
       privateDoc = await privatePages.open(id);
       if (ws.generation !== turn || !privatePages.isVisible(id)) return;
-      // Une page rendue privée avant que les titres restent en clair s'appelle encore « Page privée » :
-      // son vrai titre, chiffré avec elle, revient dans la barre latérale.
-      if (page.title === 'Page privée' && privateDoc.title && privateDoc.title !== page.title) {
-        page.title = privateDoc.title;
-        saveManifest();
-      }
+      // Une page rendue privée avant que les titres restent publics s'appelle encore « Page privée ».
+      if (page.title === LEGACY_PRIVATE_TITLE) void publishPrivateTitles().catch(showError);
     }
     let boardEditorReady = false;
     board = mountPageWhiteboard({
