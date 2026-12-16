@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { nativeTerminalApi } from './project-api';
+import { nativeSecretsApi, nativeTerminalApi } from './project-api';
 
 describe('native terminals', () => {
   const invoke = vi.fn(async (command: string) => (command === 'terminal_open' ? 'term-1' : 0));
@@ -18,5 +18,30 @@ describe('native terminals', () => {
     await api?.open('/r', 'claude', 80, 24, () => {});
     const commands = invoke.mock.calls.map(([command]) => command);
     expect(commands).toEqual(['terminal_reset', 'terminal_open', 'terminal_open']);
+  });
+});
+
+describe('native secrets', () => {
+  const invoke = vi.fn(async () => []);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Reflect.set(window, '__TAURI_INTERNALS__', { invoke, transformCallback: () => 1 });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+  });
+
+  it('maps each call to its native command', async () => {
+    const api = nativeSecretsApi();
+    await api?.list();
+    await api?.project('/r');
+    await api?.set('telegram/bot', 'v');
+    await api?.remove('telegram/bot');
+    expect(invoke.mock.calls.map((call) => [(call as unknown[])[0], (call as unknown[])[1]])).toEqual([
+      ['secrets_list', {}],
+      ['secrets_project', { root: '/r' }],
+      ['secrets_set', { path: 'telegram/bot', value: 'v' }],
+      ['secrets_delete', { path: 'telegram/bot' }],
+    ]);
   });
 });

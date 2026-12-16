@@ -70,6 +70,33 @@ export function nativeTerminalApi(): TerminalApi | undefined {
   };
 }
 
+/** Un projet qui reçoit un secret du trousseau. */
+export interface SecretUse { name: string; root: string }
+/** Un secret rangé dans le trousseau du Mac. Sa valeur ne quitte jamais le natif. */
+export interface StoredSecret { path: string; updatedAt: number; usedBy: SecretUse[] }
+/** Un secret que `blok.json` déclare : `"secrets": { "ENV": "chemin" }`. */
+export interface ProjectSecret { env: string; path: string; defined: boolean }
+
+/** Secrets du trousseau. Écrire ou supprimer demande Touch ID côté natif. */
+export interface SecretsApi {
+  list(): Promise<StoredSecret[]>;
+  project(root: string): Promise<ProjectSecret[]>;
+  set(path: string, value: string): Promise<void>;
+  remove(path: string): Promise<void>;
+}
+
+export function nativeSecretsApi(): SecretsApi | undefined {
+  const native = nativeBridge();
+  if (!native) return undefined;
+  const call = <T>(command: string, args: Record<string, unknown>) => native.invoke(command, args) as Promise<T>;
+  return {
+    list: () => call('secrets_list', {}),
+    project: (root) => call('secrets_project', { root }),
+    set: (path, value) => call('secrets_set', { path, value }),
+    remove: (path) => call('secrets_delete', { path }),
+  };
+}
+
 /** Réglages lus dans `blok.json` à la racine du projet. */
 export interface ProjectConfig { preview?: string }
 

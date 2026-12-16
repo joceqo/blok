@@ -9,8 +9,10 @@ import { createRoot } from 'react-dom/client';
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, TextField } from './components';
 import {
   projectConfig, type AgentKind, type ProjectAction, type ProjectApi, type ProjectChange, type ProjectDiff,
-  type ProjectEntry, type ProjectFile, type ProjectInfo, type TerminalApi,
+  type ProjectEntry, type ProjectFile, type ProjectInfo, type ProjectSecret, type SecretsApi, type StoredSecret,
+  type TerminalApi,
 } from './project-api';
+import { SecretsButton, SecretsPanel } from './project-secrets';
 import {
   AGENT_LABELS, closeTerminal, ensureShell, focusTerminal, openTerminal, subscribeTerminals, terminalsFor,
 } from './project-terminals';
@@ -23,6 +25,8 @@ export interface AtelierOptions {
   api?: ProjectApi;
   /** Vrais terminaux ; absents hors de l'app pour macOS. */
   terminals?: TerminalApi;
+  /** Secrets du trousseau déclarés dans blok.json ; absents hors de l'app pour macOS. */
+  secrets?: SecretsApi;
   onLink(root: string): void;
   onUnlink(): void;
 }
@@ -336,9 +340,26 @@ function warmUp(entries: ProjectEntry[]) {
   void preloadHighlighter({ themes: [DEFAULT_THEMES.dark, DEFAULT_THEMES.light], langs }).catch(() => {});
 }
 
-const Workbench = ({ root, api, terminals, onUnlink }: {
-  root: string; api: ProjectApi; terminals?: TerminalApi; onUnlink(): void;
+const Workbench = ({ root, api, terminals, secrets, onUnlink }: {
+  root: string; api: ProjectApi; terminals?: TerminalApi; secrets?: SecretsApi; onUnlink(): void;
 }) => {
+  const [declared, setDeclared] = useState<ProjectSecret[]>();
+  const [stored, setStored] = useState<StoredSecret[]>([]);
+  const [secretsError, setSecretsError] = useState('');
+  const [secretsOpen, setSecretsOpen] = useState(false);
+  const loadSecrets = useCallback(async () => {
+    if (!secrets) return;
+    setSecretsError('');
+    try {
+      const [nextDeclared, nextStored] = await Promise.all([secrets.project(root), secrets.list()]);
+      setDeclared(nextDeclared);
+      setStored(nextStored);
+    } catch (reason) {
+      setSecretsError(message(reason));
+    }
+  }, [secrets, root]);
+  useEffect(() => { void loadSecrets(); }, [loadSecrets]);
+  const missing = declared?.filter((secret) => !secret.defined).length ?? 0;
   const [info, setInfo] = useState<ProjectInfo>();
   const [entries, setEntries] = useState<ProjectEntry[]>([]);
   const [actions, setActions] = useState<ProjectAction[]>([]);
@@ -410,12 +431,18 @@ const Workbench = ({ root, api, terminals, onUnlink }: {
           </span>
         )}
         <span className="blok-atelier-spacer" />
-        <Button variant="ghost" type="button" aria-label={shellText('Actualiser')} title={shellText('Actualiser')} onClick={() => void load()}>
+        {secrets && <SecretsButton missing={missing} open={secretsOpen} onToggle={() => setSecretsOpen(!secretsOpen)} />}
+        <Button variant="ghost" type="button" aria-label={shellText('Actualiser')} title={shellText('Actualiser')}
+          onClick={() => { void load(); void loadSecrets(); }}>
           <RefreshCw aria-hidden="true" size={14} />
         </Button>
         <Button variant="ghost" type="button" onClick={onUnlink}>{shellText('Délier')}</Button>
       </header>
       {error && <p className="blok-atelier-error" role="alert">{error}</p>}
+      {secrets && secretsOpen && (
+        <SecretsPanel roots={[root, ...(info?.root ? [info.root] : [])]} api={secrets} declared={declared} stored={stored}
+          error={secretsError} onChanged={loadSecrets} />
+      )}
       <div className="blok-atelier-body">
         <Tree entries={entries} changes={changes} selected={selected} onOpen={(path) => void open(path)}
           onPrefetch={(path) => void fetchFile(path).catch(() => {})} />
@@ -456,7 +483,7 @@ const Workbench = ({ root, api, terminals, onUnlink }: {
   );
 };
 
-const Atelier = ({ link, api, terminals, onLink, onUnlink }: AtelierOptions) => {
+const Atelier = ({ link, api, terminals, secrets, onLink, onUnlink }: AtelierOptions) => {
   if (!api) {
     return (
       <div className="blok-atelier-empty" data-project-unavailable="">
@@ -466,7 +493,8 @@ const Atelier = ({ link, api, terminals, onLink, onUnlink }: AtelierOptions) => 
     );
   }
   if (!link) return <LinkFolder onLink={onLink} />;
-  return <Workbench key={link.root} root={link.root} api={api} terminals={terminals} onUnlink={onUnlink} />;
+  return <Workbench key={link.root} root={link.root} api={api} terminals={terminals} secrets={secrets}
+    onUnlink={onUnlink} />;
 };
 
 export function mountProjectAtelier(host: HTMLElement, options: AtelierOptions) {
