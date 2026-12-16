@@ -42,14 +42,14 @@ describe.skipIf(!url)('Sealed private pages', () => {
     await admin.end();
   });
 
-  it('replaces the page with its envelope and a neutral title', async () => {
+  it('replaces the content with its envelope, and keeps the title and icon the sidebar shows', async () => {
+    await db.query(`UPDATE pages SET metadata='{"title":"Santé et rendez-vous","icon":"🩺"}' WHERE id='p'`);
     expect(await sealPageContent(db, 'p', envelope)).toBe(true);
     const sealed = await row('p');
 
     expect(sealed.content).toEqual({ sealed: envelope });
-    expect(sealed.metadata).toMatchObject({ title: 'Page privée', sealed: true });
-    expect(sealed.metadata).not.toHaveProperty('icon');
-    expect(JSON.stringify(sealed)).not.toMatch(/Santé|rendez-vous|Cardiologue|🩺/);
+    expect(sealed.metadata).toMatchObject({ title: 'Santé et rendez-vous', icon: '🩺', sealed: true });
+    expect(JSON.stringify(sealed.content)).not.toMatch(/Cardiologue/);
   });
 
   it('gives search nothing to read in a sealed page', async () => {
@@ -237,7 +237,7 @@ describe.skipIf(!url)('Sealed page routes for the app', () => {
     expect(unlocked.get('h')).toBeUndefined();
   });
 
-  it('keeps the neutral title when the sidebar index is saved with the real one', async () => {
+  it('keeps the title and icon the sidebar saves for a private page, never its summary', async () => {
     const index = new Hono();
     registerIndexWrite(index, db, async () => {});
     const { rows } = await db.query<{ revision: string }>("SELECT revision::text FROM workspaces WHERE id='w'");
@@ -251,8 +251,8 @@ describe.skipIf(!url)('Sealed page routes for the app', () => {
 
     expect(res.status).toBeLessThan(300);
     const { rows: [h] } = await db.query<{ metadata: Record<string, unknown> }>("SELECT metadata FROM pages WHERE id='h'");
-    expect(h!.metadata).toMatchObject({ title: 'Page privée', sealed: true });
-    expect(h!.metadata).not.toHaveProperty('icon');
+    expect(h!.metadata).toMatchObject({ title: 'Santé, vrai titre', icon: '🩺', sealed: true });
+    expect(h!.metadata).not.toHaveProperty('summary');
   });
 
   // The sidebar sends back whole metadata objects. A client that never heard of the summary

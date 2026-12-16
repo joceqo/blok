@@ -10,9 +10,10 @@ describe('locked private page', () => {
   it('says the page is private and unlocks on demand', async () => {
     const holder = document.createElement('div');
     const unlock = vi.fn().mockResolvedValue(undefined);
-    renderLockedPage(holder, unlock);
+    renderLockedPage(holder, unlock, 'Budget');
 
-    expect(holder.textContent).toMatch(/Page privée/);
+    expect(holder.querySelector('h2')?.textContent).toBe('Budget');
+    expect(holder.textContent).toMatch(/chiffrée/);
     button(holder, /Touch ID/).click();
     expect(unlock).toHaveBeenCalledOnce();
   });

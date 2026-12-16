@@ -12,7 +12,7 @@ import { loadIndexPages, workspaceIndex } from './workspace-index.ts';
 import { removeAssetFile } from './asset-storage.ts';
 import { storeWorkspaceImage } from './workspace-media.ts';
 import { WorkspaceError } from './workspace-scope.ts';
-import { SEALED_TITLE, UNLOCKED_TTL, unlockedPages, type UnlockedPage, type UnlockedPages } from './sealed-pages.ts';
+import { UNLOCKED_TTL, unlockedPages, type UnlockedPage, type UnlockedPages } from './sealed-pages.ts';
 import { cleanLine, MAX_AGENT_NAME, MAX_REASON, privateRequests, type Outcome, type PrivateRequests } from './private-requests.ts';
 import type { Role } from './page-level.ts';
 import { changePageTags, maxPageTags, parsePageTagChanges, readPageTags } from './page-tags.ts';
@@ -224,8 +224,7 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
     if (!space) return denied('Workspace unavailable');
     const available = requests.availability(space.user_id,space.workspace);
     if (available !== 'ok') return denied(notGranted[available]+' The page was not created.');
-    const page = {...args,title:SEALED_TITLE};
-    const made = await transact(principal,'blok_create_page',page);
+    const made = await transact(principal,'blok_create_page',args);
     if (made.isError) return made;
     const created = JSON.parse(made.content[0]?.text ?? '{}') as {id:string};
     const agent = cleanLine(space.label,MAX_AGENT_NAME) || 'An agent';
@@ -402,6 +401,9 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
       }
       if (name !== 'blok_create_page') return denied('Unknown workspace tool');
       if (typeof args.title !== 'string' || !args.title || Buffer.byteLength(args.title)>4096) return denied('Invalid page title');
+      // One emoji, as the sidebar shows it (a flag or a family takes several code points).
+      if (args.icon !== undefined && (typeof args.icon !== 'string' || !args.icon.trim() || [...args.icon].length > 8)) return denied('Invalid icon: give one emoji');
+      const icon = typeof args.icon === 'string' ? args.icon.trim() : undefined;
       const parentId = args.parentId || null;
       const date = args.date ?? null;
       if (date !== null && !isCalendarDay(date)) return denied('Invalid date: give a calendar day as YYYY-MM-DD');
@@ -414,10 +416,10 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
       }
       const position = await db.query('SELECT count(*)::int AS n FROM pages WHERE workspace_id=$1 AND NOT deleted AND NOT trashed',[ws.id]);
       const id = randomUUID();
-      const metadata = {id,title:args.title,parentId,position:position.rows[0].n,...(date ? {titleDate:date} : {})};
+      const metadata = {id,title:args.title,parentId,position:position.rows[0].n,...(date ? {titleDate:date} : {}),...(icon ? {icon} : {})};
       // content.title is what the page body shows; metadata.title alone leaves the editor on its placeholder.
       await db.query('INSERT INTO pages(id,workspace_id,metadata,content,visibility,activity_created_at,activity_created_by) VALUES($1,$2,$3,$4,$5,now(),$6)',
-        [id,ws.id,metadata,{title:args.title,blocks:[]},parentId ? 'inherit' : 'workspace',account.user_id]);
+        [id,ws.id,metadata,{title:args.title,...(icon ? {icon} : {}),blocks:[]},parentId ? 'inherit' : 'workspace',account.user_id]);
       await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES($1,$2,'full',$2)",[id,account.user_id]);
       const {rows:[revision]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
       await db.query('COMMIT');

@@ -173,7 +173,7 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
   });
 
   describe('blok_create_page with private: true', () => {
-    it('creates the page sealed, and never stores its title in the clear', async () => {
+    it('creates the page sealed with its title in the clear, and nothing else', async () => {
       app(async (message) => { await sealPageContent(db, message.page, envelope); return 'approved'; });
 
       const answer = await tool('blok_create_page', { workspace: 'ws', title: 'Arrêt maladie', private: true, reason: 'Suivi médical' });
@@ -183,8 +183,21 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
       expect(created).toMatchObject({ title: 'Arrêt maladie', private: true });
       expect(asked).toMatchObject([{ kind: 'make-private', page: created.id, title: 'Arrêt maladie', fresh: true, reason: 'Suivi médical' }]);
       expect(await sealed(created.id)).toBe(true);
-      const { rows } = await db.query('SELECT metadata::text || coalesce(content::text,\'\') AS all FROM pages');
-      expect(rows.map((row) => row.all).join()).not.toMatch(/Arrêt maladie/);
+      const { rows: [row] } = await db.query<{ title: string; content: string }>("SELECT metadata->>'title' AS title, content::text AS content FROM pages WHERE id=$1", [created.id]);
+      expect(row).toMatchObject({ title: 'Arrêt maladie' });
+      expect(row!.content).not.toMatch(/Arrêt maladie/);
+    });
+
+    it('gives the new page its emoji, private or not', async () => {
+      app(async (message) => { await sealPageContent(db, message.page, envelope); return 'approved'; });
+      const icon = async (args: Record<string, unknown>) => {
+        const { id } = JSON.parse((await tool('blok_create_page', { workspace: 'ws', ...args })).text) as { id: string };
+        return (await db.query<{ icon: string | null }>("SELECT metadata->>'icon' AS icon FROM pages WHERE id=$1", [id])).rows[0]!.icon;
+      };
+
+      expect(await icon({ title: 'Budget', icon: '💶', private: true })).toBe('💶');
+      expect(await icon({ title: 'Courses', icon: '🛒' })).toBe('🛒');
+      expect((await tool('blok_create_page', { workspace: 'ws', title: 'X', icon: 'pas une icône beaucoup trop longue' })).isError).toBe(true);
     });
 
     it('creates nothing when the person refuses', async () => {
@@ -563,7 +576,7 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
     expect((await read()).isError).toBe(true);
   });
 
-  it('only lists a local category for the selected principal with no name or excerpt', async () => {
+  it('lists a local category for the selected principal, with the title but no summary or excerpt', async () => {
     const dir=await mkdtemp(join(tmpdir(),'blok-hint-'));
     const prevDir=process.env.DATA_DIRECTORY;
     const prevDevice=process.env.BLOK_DEVICE_SESSION_SECRET;
@@ -577,9 +590,10 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
       expect(await listing()).not.toHaveProperty('summary');
       await writeFile(join(dir,'private-page-hints.json'),JSON.stringify({[hintKey(principal,'w','s')]:'work'}));
       const info=await listing();
-      expect(info).toMatchObject({title:'Page privée',privateTitle:'Travail',summaryBy:'preset',sealed:true});
-      for (const k of ['createdBy','editedBy','excerpt','icon']) expect(info).not.toHaveProperty(k);
-      expect(JSON.stringify(info)).not.toContain('Bilan');
+      expect(info).toMatchObject({privateTitle:'Travail',summaryBy:'preset',sealed:true});
+      for (const k of ['createdBy','editedBy','excerpt']) expect(info).not.toHaveProperty(k);
+      expect(info).toMatchObject({title:'Bilan sanguin'});
+      expect(JSON.stringify(info)).not.toContain('Ferritine');
     } finally {
       if (prevDir===undefined) delete process.env.DATA_DIRECTORY; else process.env.DATA_DIRECTORY=prevDir;
       if (prevDevice===undefined) delete process.env.BLOK_DEVICE_SESSION_SECRET; else process.env.BLOK_DEVICE_SESSION_SECRET=prevDevice;

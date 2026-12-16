@@ -9,17 +9,17 @@ import { createNavigationDialog } from './navigation-modal';
 export const MIN_PASSWORD_LENGTH = 12;
 
 /**
- * L'écran d'une page privée verrouillée. Le titre n'est pas montré : il est
- * chiffré avec la page, et l'app ne le connaît pas encore.
+ * L'écran d'une page privée verrouillée : son titre, qui reste en clair comme dans la
+ * barre latérale, et de quoi la déverrouiller. Seul le contenu est chiffré.
  */
-export function renderLockedPage(holder: HTMLElement, unlock: () => Promise<void>): void {
+export function renderLockedPage(holder: HTMLElement, unlock: () => Promise<void>, title?: string): void {
   const panel = document.createElement('section');
   const heading = document.createElement('h2');
   const text = document.createElement('p');
   const action = document.createElement('button');
   const error = document.createElement('p');
   panel.setAttribute('data-private-page-locked', '');
-  heading.textContent = shellText('Page privée');
+  heading.textContent = title || shellText('Page privée');
   text.textContent = shellText('Cette page est chiffrée. Elle s’ouvre avec votre empreinte, ou le mot de passe de votre Mac.');
   action.type = 'button';
   action.textContent = shellText('Déverrouiller avec Touch ID');

@@ -712,9 +712,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     const data = await editor.save();
     await privatePages.makePrivate(id, { title: data.title ?? page.title, blocks: data.blocks });
     if (reveal) privatePages.reveal(id);
+    // Le titre et l'icône restent dans la barre latérale : seul le contenu est chiffré.
     page.sealed = true;
-    page.title = 'Page privée';
-    page.icon = undefined;
     saveManifest();
     ws.currentId = '';
     await select(id);
@@ -737,9 +736,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const agentRequests = !privatePages ? null : privateRequestHandler({
     journal: privateAgentJournal(workspaceKey(ref)),
     titleOf: async (id) => {
+      // Le titre d'une page privée est en clair dans la barre latérale ; seule une page d'avant
+      // (encore « Page privée ») a besoin de la clé pour le retrouver.
       const page = ws.index?.pages.find((item) => item.id === id);
-      if (page?.sealed && (privateSaving || !privatePages.isVisible(id))) return shellText('Page privée');
-      const known = page?.sealed ? await privatePages.titleOf(id) : page?.title;
+      if (page?.title && page.title !== 'Page privée') return page.title;
+      const known = page?.sealed && privatePages.isUnlocked() ? await privatePages.titleOf(id) : page?.title;
       return known || shellText('Page privée');
     },
     touchId: () => unlockPrivatePages(true),
@@ -873,7 +874,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       return;
     }
     const finish = concealPrivatePage(ws.pageCanvas, lockPrivatePages);
-    document.title = shellText('Page privée');
+    document.title = ws.index?.pages.find((item) => item.id === id)?.title || shellText('Page privée');
     const pages = privatePages;
     const editor = ws.editor;
     // saver.flush attend les écritures des blocs. La persistance privée,
@@ -1110,7 +1111,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     if (page.sealed) {
       if (!privatePages?.isVisible(id)) {
         status.textContent = '';
-        document.title = shellText('Page privée');
+        document.title = page.title || shellText('Page privée');
         ws.pageCanvas.scrollTop = 0;
         ws.refreshPagePresentation = applyFullWidth;
         renderLockedPage(holder, async () => {
@@ -1119,12 +1120,18 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
           privatePages?.reveal(id);
           ws.currentId = '';
           await select(id);
-        });
+        }, page.title);
         ws.assistant.refreshPageActions();
         return;
       }
       privateDoc = await privatePages.open(id);
       if (ws.generation !== turn || !privatePages.isVisible(id)) return;
+      // Une page rendue privée avant que les titres restent en clair s'appelle encore « Page privée » :
+      // son vrai titre, chiffré avec elle, revient dans la barre latérale.
+      if (page.title === 'Page privée' && privateDoc.title && privateDoc.title !== page.title) {
+        page.title = privateDoc.title;
+        saveManifest();
+      }
     }
     let boardEditorReady = false;
     board = mountPageWhiteboard({

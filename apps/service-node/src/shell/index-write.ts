@@ -2,7 +2,6 @@ import type { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { PgPool } from '../db/pool.ts';
 import { IndexError, parseIndex, planIndexSave } from './index-save.ts';
-import { SEALED_TITLE } from './sealed-pages.ts';
 import { sessionDigest } from './session.ts';
 import { loadIndexPages, type Role } from './workspace-index.ts';
 
@@ -32,11 +31,11 @@ async function saveIndex(pool: PgPool, key: string, slug: string, body: unknown)
       FROM jsonb_to_recordset($2::jsonb) s(id text,position int)
       WHERE p.workspace_id=$1 AND p.id=s.id AND NOT p.deleted
         AND p.metadata->'position' IS DISTINCT FROM to_jsonb(s.position)`, [workspace.id, JSON.stringify(fixed)]);
-    // A sealed page keeps its neutral title: the index must not leak the real one.
+    // A sealed page keeps the title and icon the sidebar sends: only its content is encrypted.
     // The one-line summary and excerpt are the server's (migration 38): planIndexSave drops what
     // the client sent, and the stored ones stay. A sealed page has neither.
     await client.query(`UPDATE pages p SET metadata=CASE WHEN jsonb_typeof(p.content)='object' AND p.content ? 'sealed'
-        THEN (s.metadata - 'icon') || jsonb_build_object('title','${SEALED_TITLE}','sealed',true)
+        THEN (s.metadata - 'summary' - 'excerpt') || jsonb_build_object('sealed',true)
         ELSE s.metadata || jsonb_strip_nulls(jsonb_build_object('summary',p.metadata->'summary','excerpt',p.metadata->'excerpt'))
         END, trashed=s.trashed,
       activity_edited_at=CASE WHEN p.metadata-'position'-'summary'-'excerpt' IS DISTINCT FROM s.metadata-'position' THEN now() ELSE p.activity_edited_at END,

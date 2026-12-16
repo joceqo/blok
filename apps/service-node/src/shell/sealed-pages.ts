@@ -19,7 +19,8 @@ export interface SealedEnvelope {
   ct: string;
 }
 
-export const SEALED_TITLE = 'Page privée';
+// Le titre et l'icône d'une page privée restent en clair, dans la barre latérale et l'en-tête :
+// seul le contenu est chiffré.
 /** Le plus gros fichier chiffré qu'une page privée accepte. */
 export const SEALED_FILE_LIMIT = 10 << 20;
 
@@ -51,11 +52,11 @@ export async function sealPageContent(pool: PgPool, id: string, sealed: unknown,
   if (recovery !== undefined && !isRecoveryKey(recovery)) throw new Error('Invalid recovery key');
   return inTransaction(pool, async (db) => {
     const { rowCount } = await db.query(
-      `UPDATE pages SET content=jsonb_strip_nulls(jsonb_build_object('sealed',$2::jsonb,'recovery',$4::jsonb)),
-         metadata=(metadata - 'icon') || jsonb_build_object('title',$3::text,'sealed',true),
+      `UPDATE pages SET content=jsonb_strip_nulls(jsonb_build_object('sealed',$2::jsonb,'recovery',$3::jsonb)),
+         metadata=(metadata - 'summary' - 'excerpt') || jsonb_build_object('sealed',true),
          version=version+1
        WHERE id=$1 AND NOT deleted`,
-      [id, JSON.stringify(sealed), SEALED_TITLE, recovery === undefined ? null : JSON.stringify(recovery)],
+      [id, JSON.stringify(sealed), recovery === undefined ? null : JSON.stringify(recovery)],
     );
     // The workers would reindex later; the plain text must not wait for them.
     await db.query('DELETE FROM page_lexical_blocks WHERE page_id=$1', [id]);

@@ -29,7 +29,9 @@ export function privateListing(page: Record<string,unknown>, category: unknown) 
     ? categories[category as keyof typeof categories] : undefined;
   return {
     id:page.id, parentId:page.parentId, position:page.position, sealed:true, tags:[],
-    title:'Page privée',
+    // The title and icon stay in the clear, as the sidebar shows them; the rest is the page's content.
+    title:typeof page.title === 'string' ? page.title : 'Page privée',
+    ...(typeof page.icon === 'string' ? {icon:page.icon} : {}),
     ...(preset ? {privateTitle:preset.title,summary:preset.summary,summaryBy:'preset'} : {}),
   };
 }
