@@ -6,7 +6,8 @@ import { shellText } from './shell-i18n';
 export interface AgentRequestMessage {
   type: 'request';
   id: string;
-  kind: 'unlock' | 'make-private' | 'write';
+  /** `open`, `create` et `write` arrivent pendant une session : rien à l'écran. */
+  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create';
   page: string;
   agent: string;
   reason?: string;
@@ -14,6 +15,8 @@ export interface AgentRequestMessage {
   title?: string;
   fresh?: boolean;
   markdown?: string;
+  /** Pour `unlock` : la durée de la session qu'ouvre l'approbation. */
+  minutes?: number;
 }
 export type AgentMessage = AgentRequestMessage | { type: 'close'; id: string };
 export type AgentAnswer = 'approved' | 'refused' | 'done' | 'locked' | 'failed';
@@ -59,6 +62,14 @@ export interface PrivateRequestActions {
   unlock(page: string): Promise<void>;
   makePrivate(page: string, options: { title?: string; fresh?: boolean }): Promise<void>;
   write(page: string, markdown: string): Promise<'done' | 'locked'>;
+  /** Pendant une session : partager une page déchiffrée avec le serveur, sans rien demander. */
+  open?(page: string): Promise<'done' | 'locked'>;
+  /** Pendant une session : chiffrer une page que l'agent vient de créer, avec son vrai titre. */
+  create?(page: string, title: string): Promise<'done' | 'locked'>;
+  /** L'approbation d'un `unlock` ouvre toutes les pages privées à l'agent pour ces minutes. */
+  startSession?(minutes: number): void;
+  /** Un agent agit : la session ne doit pas se refermer pour inactivité. */
+  activity?(): void;
   journal: { add(entry: JournalEntry): void };
   /** La fenêtre n'est pas au premier plan : prévenir la personne. */
   notify?(text: string): void;
@@ -102,8 +113,8 @@ function askApproval(request: AgentRequestMessage, title: string, approve: () =>
     line(shellText('Page : {v0}', { v0: title }), 'data-private-agent-page'),
     line(shellText('Raison donnée : {v0}', { v0: request.reason ?? '' }), 'data-private-agent-reason'),
     line(shellText(request.kind === 'unlock'
-      ? 'Si vous approuvez, {v0} pourra lire cette page et y ajouter du texte pendant 15 minutes. Elle se referme ensuite pour lui.'
-      : 'Si vous approuvez, la page est chiffrée dans l’app. {v0} pourra la lire et y ajouter du texte pendant 15 minutes.', { v0: request.agent })),
+      ? 'Si vous approuvez, {v0} pourra lire, modifier et créer toutes vos pages privées pendant {v1} minutes, sans redemander. Tout se referme ensuite, ou dès que vous verrouillez.'
+      : 'Si vous approuvez, la page est chiffrée dans l’app. {v0} pourra la lire et y ajouter du texte pendant 15 minutes.', { v0: request.agent, v1: String(request.minutes ?? 15) })),
     error, refuse, accept,
   );
   dialog.surface.append(form);
@@ -153,8 +164,12 @@ export function privateRequestHandler(actions: PrivateRequestActions) {
         }
         return undefined;
       }
-      if (message.kind === 'write') {
-        const outcome = await actions.write(message.page, message.markdown ?? '').catch((): AgentAnswer => 'failed');
+      if (message.kind === 'write' || message.kind === 'open' || message.kind === 'create') {
+        actions.activity?.();
+        const run = message.kind === 'write' ? actions.write(message.page, message.markdown ?? '')
+          : message.kind === 'open' ? actions.open?.(message.page)
+          : actions.create?.(message.page, message.title ?? '');
+        const outcome = await (run ?? Promise.resolve<AgentAnswer>('failed')).catch((): AgentAnswer => 'failed');
         record(message, outcome);
         return outcome;
       }
@@ -162,8 +177,10 @@ export function privateRequestHandler(actions: PrivateRequestActions) {
       const { kind, page } = message;
       const dialog = askApproval(message, title, async () => {
         await actions.touchId();
-        if (kind === 'unlock') await actions.unlock(page);
-        else await actions.makePrivate(page, { title: message.title, fresh: message.fresh });
+        if (kind === 'unlock') {
+          await actions.unlock(page);
+          actions.startSession?.(message.minutes ?? 15);
+        } else await actions.makePrivate(page, { title: message.title, fresh: message.fresh });
       });
       const shown = { dialog, expired: false };
       open.set(message.id, shown);
@@ -192,12 +209,17 @@ export async function servePrivateRequests(
   handle: (message: AgentMessage) => Promise<AgentAnswer | undefined>,
   enabled: () => boolean,
   signal: AbortSignal,
+  /** La durée d'une session d'agent réglée dans l'app, transmise au serveur à chaque (re)connexion. */
+  minutes?: () => number,
 ): Promise<void> {
   let delay = 500;
   while (!signal.aborted) {
     try {
       const on = enabled();
-      const response = await request(on ? '' : '?enabled=0', { method: 'GET', headers: { Accept: 'text/event-stream' }, signal });
+      const query = new URLSearchParams();
+      if (!on) query.set('enabled', '0');
+      if (minutes) query.set('agentMinutes', String(minutes()));
+      const response = await request(query.size ? '?' + query.toString() : '', { method: 'GET', headers: { Accept: 'text/event-stream' }, signal });
       if (!response.headers.get('content-type')?.includes('text/event-stream')) return;
       delay = 500;
       for await (const event of readSse(response, signal)) {

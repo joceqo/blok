@@ -13,9 +13,16 @@ export const WRITE_TIMEOUT = 15_000;
 export const REFUSAL_COOLDOWN = 5 * 60_000;
 export const MAX_REASON = 200;
 export const MAX_AGENT_NAME = 60;
+/** Durée d'une session d'agent quand l'app n'en règle pas d'autre. */
+export const AGENT_SESSION_MINUTES = 15;
+export const MAX_AGENT_SESSION_MINUTES = 8 * 60;
 
 export interface AgentRequest {
-  kind: 'unlock' | 'make-private' | 'write';
+  /**
+   * `unlock`, `make-private` : la personne répond, avec Touch ID.
+   * `write`, `open`, `create` : rien à l'écran, l'app agit si sa clé est en mémoire (session en cours).
+   */
+  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create';
   page: string;
   /** Le libellé du jeton MCP : choisi par la personne, pas par l'agent. */
   agent: string;
@@ -24,6 +31,8 @@ export interface AgentRequest {
   title?: string;
   fresh?: boolean;
   markdown?: string;
+  /** Pour `unlock` : combien de minutes l'approbation ouvrira toutes les pages privées. */
+  minutes?: number;
 }
 export type AppMessage = ({ type: 'request'; id: string } & AgentRequest) | { type: 'close'; id: string };
 export const appAnswers = ['approved', 'refused', 'done', 'locked', 'failed'] as const;
@@ -36,6 +45,8 @@ export interface AppWindow {
   workspace: string;
   session: string;
   enabled: boolean;
+  /** Combien de minutes une approbation ouvre toutes les pages privées à un agent, réglé dans l'app. */
+  agentMinutes?: number;
 }
 type Mounted = { window: AppWindow; send(message: AppMessage): void };
 type Pending = { actor: string; workspace: string; targets: Set<Mounted>; accepts: readonly AppAnswer[]; finish(outcome: Outcome): void };
@@ -59,6 +70,8 @@ export class PrivateRequests {
   private readonly pending = new Map<string, Pending>();
   private readonly asking = new Set<string>();
   private readonly refused = new Map<string, number>();
+  /** Personne, espace et agent → fin de la session ouverte par sa dernière approbation. */
+  private readonly sessions = new Map<string, number>();
   private readonly now: () => number;
   private readonly timeout: number;
   private readonly log: (entry: RequestLogEntry) => void;
@@ -93,8 +106,34 @@ export class PrivateRequests {
     return answer;
   }
 
-  /** Une écriture dans une page déjà déverrouillée : rien à approuver, l'app l'applique ou dit pourquoi non. */
-  async relay(actor: string, workspace: string, request: AgentRequest & { kind: 'write' }): Promise<Outcome> {
+  /** Les minutes réglées dans les fenêtres ouvertes de cet espace : la plus longue l'emporte. */
+  sessionMinutes(actor: string, workspace: string): number {
+    const set = this.of(actor, workspace).filter(({ window }) => window.enabled).map(({ window }) => window.agentMinutes ?? AGENT_SESSION_MINUTES);
+    return set.length ? Math.max(...set) : AGENT_SESSION_MINUTES;
+  }
+
+  /** Après une approbation : toutes les pages privées de l'espace sont ouvertes à cet agent pour la durée réglée. */
+  startSession(actor: string, workspace: string, principal: string): void {
+    this.sessions.set(actor + '\n' + workspace + '\n' + principal, this.now() + this.sessionMinutes(actor, workspace) * 60_000);
+  }
+
+  /** Le temps qui reste à la session de cet agent, ou undefined si elle est finie. */
+  sessionLeft(actor: string, workspace: string, principal: string): number | undefined {
+    const key = actor + '\n' + workspace + '\n' + principal;
+    const left = (this.sessions.get(key) ?? 0) - this.now();
+    if (left > 0) return left;
+    this.sessions.delete(key);
+    return undefined;
+  }
+
+  /** L'app s'est verrouillée : plus aucun agent n'a de session dans cet espace. */
+  endSessions(actor: string, workspace: string): void {
+    const prefix = actor + '\n' + workspace + '\n';
+    for (const key of [...this.sessions.keys()]) if (key.startsWith(prefix)) this.sessions.delete(key);
+  }
+
+  /** Une action sans écran sur une page privée : rien à approuver, l'app l'applique ou dit pourquoi non. */
+  async relay(actor: string, workspace: string, request: AgentRequest & { kind: 'write' | 'open' | 'create' }): Promise<Outcome> {
     const available = this.availability(actor, workspace);
     const outcome = available === 'ok' ? await this.exchange(actor, workspace, request, ['done', 'locked', 'failed'], Math.min(this.timeout, WRITE_TIMEOUT)) : available;
     this.log({ at: new Date(this.now()).toISOString(), kind: request.kind, page: request.page, agent: request.agent, outcome });
@@ -173,7 +212,9 @@ export function privateRequestRoutes(pool: PgPool, requests: PrivateRequests = p
        WHERE s.id=$1 AND s.expires_at>now() AND (w.slug=$2 OR w.id=$2) ORDER BY (w.slug=$2) DESC LIMIT 1`,
       [session, c.req.param('slug')]);
     if (!member) return c.json({ error: 'Sign in required' }, 401);
-    const window: AppWindow = { ...member, session, enabled: c.req.query('enabled') !== '0' };
+    const minutes = Number(c.req.query('agentMinutes'));
+    const window: AppWindow = { ...member, session, enabled: c.req.query('enabled') !== '0',
+      ...(Number.isInteger(minutes) && minutes > 0 ? { agentMinutes: Math.min(minutes, MAX_AGENT_SESSION_MINUTES) } : {}) };
     if (c.req.method === 'POST') {
       const data = await c.req.json<{ id?: unknown; answer?: unknown }>().catch(() => null);
       const answer = appAnswers.find((known) => known === data?.answer);

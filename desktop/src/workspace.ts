@@ -70,6 +70,7 @@ import { PrivatePages } from './private-pages';
 import type { PlainPage } from './private-page-crypto';
 import { askPrivatePassword, concealPrivatePage, renderLockedPage } from './private-page-view';
 import { privateAgentJournal, privateRequestHandler, servePrivateRequests } from './private-agent-requests';
+import { agentSessionMinutes } from './private-agent-minutes';
 import { createPageToolbar, type PageBreadcrumbChoice, type PageBreadcrumbItem, type PageToolbar } from './page-toolbar';
 import { mountPageTags, workspaceTagNames } from './page-tags';
 import { changePageTags, maxPageTags, readPageTags } from '../../apps/service-node/src/shell/page-tags';
@@ -725,7 +726,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   }
   // Ce qu'un agent peut demander sur une page privée. Rien ici ne s'exécute sans
   // l'empreinte donnée dans la fenêtre de demande, sauf l'écriture, qui exige
-  // une page déjà déverrouillée.
+  // une page déjà déverrouillée, et ce qu'ouvre une session : après l'approbation
+  // d'un déverrouillage, l'agent ouvre et crée des pages privées sans redemander,
+  // tant que la clé est en mémoire et que la session dure.
+  let agentSessionUntil = 0;
+  const inAgentSession = (): boolean => Boolean(privatePages?.isUnlocked()) && Date.now() < agentSessionUntil;
   const agentRequests = !privatePages ? null : privateRequestHandler({
     journal: privateAgentJournal(workspaceKey(ref)),
     titleOf: async (id) => {
@@ -751,6 +756,20 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       if (pageFromUrl() !== id) navigate(id);
       await pageSynced(id);
       await makePagePrivate(id, false);
+    },
+    startSession: (minutes) => { agentSessionUntil = Date.now() + minutes * 60_000; },
+    activity: () => { privateActivity = Date.now(); },
+    open: async (id) => {
+      if (!inAgentSession()) return 'locked';
+      await privatePages.open(id);
+      return 'done';
+    },
+    create: async (id, title) => {
+      if (!inAgentSession()) return 'locked';
+      await privatePages.makePrivate(id, { title, blocks: [] });
+      await privatePages.open(id);
+      await refreshRemoteManifest();
+      return 'done';
     },
     write: async (id, markdown) => {
       if (!privatePages.isUnlocked()) return 'locked';
@@ -781,13 +800,25 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   });
   function listenToAgentRequests(): void {
     if (!agentRequests) return;
-    void servePrivateRequests((query, init) => repository.privateRequestChannel(query, init),
-      (message) => agentRequests.handle(message),
-      () => capabilities.getSnapshot()['private-pages-agent'], new AbortController().signal);
+    let listening = new AbortController();
+    const listen = (): void => {
+      void servePrivateRequests((query, init) => repository.privateRequestChannel(query, init),
+        (message) => agentRequests.handle(message),
+        () => capabilities.getSnapshot()['private-pages-agent'], listening.signal, () => agentSessionMinutes.get());
+    };
+    // Le serveur lit la durée à la connexion : une nouvelle durée reconnecte le canal.
+    agentSessionMinutes.subscribe(() => {
+      listening.abort();
+      listening = new AbortController();
+      listen();
+    });
+    listen();
   }
   let privateSaving: Promise<void> | null = null;
   function lockPrivatePages(): void {
     if (!privatePages || privateSaving) return;
+    // Verrouiller ferme aussi la session d'un agent.
+    agentSessionUntil = 0;
     const id = ws.currentId;
     if (!privatePages.isVisible(id)) {
       void privatePages.lock().catch(showError);
@@ -823,7 +854,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   }
 
   // Sans frappe, clic ni défilement pendant une minute, les pages privées se referment.
-  // L'accès d'un agent, qui dépend de la même clé, se referme avec elles.
+  // Sauf pendant la session d'un agent que la personne a approuvée : elle dure le temps
+  // réglé, puis tout se referme.
   const PRIVATE_IDLE_LOCK = 60_000;
   let privateActivity = Date.now();
   function watchPrivateIdle(): void {
@@ -831,7 +863,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     const touch = (): void => { privateActivity = Date.now(); };
     for (const event of ['keydown', 'pointerdown', 'wheel', 'input'] as const) window.addEventListener(event, touch, { capture: true, passive: true });
     window.setInterval(() => {
-      if (privateSaving || !privatePages?.isUnlocked()) { touch(); return; }
+      if (privateSaving || !privatePages?.isUnlocked() || Date.now() < agentSessionUntil) { touch(); return; }
       if (Date.now() - privateActivity >= PRIVATE_IDLE_LOCK) lockPrivatePages();
     }, 5_000);
   }

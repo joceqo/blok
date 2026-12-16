@@ -1596,7 +1596,7 @@
   "Approuver avec Touch ID": "Approuver avec Touch ID",
   "Page : {v0}": "Page : {v0}",
   "Raison donnée : {v0}": "Raison donnée : {v0}",
-  "Si vous approuvez, {v0} pourra lire cette page et y ajouter du texte pendant 15 minutes. Elle se referme ensuite pour lui.": "Si vous approuvez, {v0} pourra lire cette page et y ajouter du texte pendant 15 minutes. Elle se referme ensuite pour lui.",
+  "Si vous approuvez, {v0} pourra lire, modifier et créer toutes vos pages privées pendant {v1} minutes, sans redemander. Tout se referme ensuite, ou dès que vous verrouillez.": "Si vous approuvez, {v0} pourra lire, modifier et créer toutes vos pages privées pendant {v1} minutes, sans redemander. Tout se referme ensuite, ou dès que vous verrouillez.",
   "Si vous approuvez, la page est chiffrée dans l’app. {v0} pourra la lire et y ajouter du texte pendant 15 minutes.": "Si vous approuvez, la page est chiffrée dans l’app. {v0} pourra la lire et y ajouter du texte pendant 15 minutes.",
   "La page n’a pas fini de s’ouvrir. Réessayez.": "La page n’a pas fini de s’ouvrir. Réessayez.",
   "Cette page ne peut pas être rendue privée ici.": "Cette page ne peut pas être rendue privée ici.",
@@ -1604,5 +1604,7 @@
   "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.": "Un agent peut demander à ouvrir une page privée ou à en rendre une privée. Vous approuvez avec Touch ID, ou vous refusez.",
   "a partagé": "a partagé",
   "« {title} »": "« {title} »",
-  "avec vous": "avec vous"
+  "avec vous": "avec vous",
+  "Durée d’accès des agents": "Durée d’accès des agents",
+  "Après votre Touch ID, un agent peut lire, modifier et créer toutes vos pages privées pendant ce temps.": "Après votre Touch ID, un agent peut lire, modifier et créer toutes vos pages privées pendant ce temps."
 }

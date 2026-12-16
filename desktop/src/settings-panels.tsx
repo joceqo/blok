@@ -12,6 +12,7 @@ import {userCapabilities, wiredCapabilities, capabilityLabels, type CapabilityPr
 import {describeSync, validateRemoteUrl} from './vault-settings';
 import {WorkspaceExportSettings} from './workspace-export-settings';
 import type {ExportWorkspace} from './workspace-export';
+import {AgentSessionMinutesRow} from './private-agent-minutes-row';
 import './settings-panels.css';
 
 type Preferences = {
@@ -157,6 +158,7 @@ function CapabilitiesSection({capabilities}: {capabilities: CapabilityPreference
     {available.map((name) => <SwitchRow key={name} settingId={`capability-${name}`}
       label={shellText(capabilityLabels[name].label)} help={shellText(capabilityLabels[name].help)}
       checked={state[name]} onChange={(value) => capabilities.set(name, value)}/>)}
+    {available.includes('private-pages-agent') && state['private-pages-agent'] && <AgentSessionMinutesRow/>}
   </Section>;
 }
 

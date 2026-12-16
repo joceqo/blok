@@ -132,6 +132,57 @@ describe('a request from an agent, on screen', () => {
   });
 });
 
+describe('a session: one Touch ID for every private page', () => {
+  it('says the approval opens every private page for the minutes set, then starts the session', async () => {
+    const startSession = vi.fn();
+    const { made } = actions({ startSession });
+    const answer = privateRequestHandler(made).handle({ ...unlock, minutes: 30 });
+    await vi.waitFor(() => expect(button(/Touch ID/)).toBeTruthy());
+
+    expect(document.querySelector('[data-private-agent-request]')!.textContent).toMatch(/toutes vos pages privées pendant 30 minutes/);
+    button(/Touch ID/).click();
+
+    expect(await answer).toBe('approved');
+    expect(startSession).toHaveBeenCalledWith(30);
+  });
+
+  it('opens and creates pages without a dialog, and says locked once the key is gone', async () => {
+    const open = vi.fn().mockResolvedValueOnce('done').mockResolvedValueOnce('locked');
+    const create = vi.fn().mockResolvedValueOnce('done').mockRejectedValueOnce(new Error('disque'));
+    const activity = vi.fn();
+    const { made, journal } = actions({ open, create, activity });
+    const handler = privateRequestHandler(made);
+    const opening: AgentRequestMessage = { type: 'request', id: 'o', kind: 'open', page: 'p', agent: 'Claude' };
+    const creating: AgentRequestMessage = { type: 'request', id: 'c', kind: 'create', page: 'n', agent: 'Claude', title: 'Janvier 2027' };
+
+    expect(await handler.handle(opening)).toBe('done');
+    expect(await handler.handle(opening)).toBe('locked');
+    expect(await handler.handle(creating)).toBe('done');
+    expect(await handler.handle(creating)).toBe('failed');
+
+    expect(open).toHaveBeenCalledWith('p');
+    expect(create).toHaveBeenCalledWith('n', 'Janvier 2027');
+    expect(document.querySelector('[data-private-agent-request]')).toBeNull();
+    expect(journal.map((entry) => entry.kind)).toEqual(['open', 'open', 'create', 'create']);
+    // Un agent au travail compte comme une activité : la session ne se referme pas sous lui.
+    expect(activity).toHaveBeenCalledTimes(4);
+    // Le journal ne garde pas le titre d'une page privée.
+    expect(JSON.stringify(journal)).not.toMatch(/Janvier/);
+  });
+
+  it('tells the server how many minutes a session lasts', async () => {
+    const abort = new AbortController();
+    const urls: string[] = [];
+    await servePrivateRequests(async (query) => {
+      urls.push(query);
+      abort.abort();
+      return new Response(null, { headers: { 'content-type': 'text/event-stream' } });
+    }, vi.fn(), () => true, abort.signal, () => 30);
+
+    expect(urls[0]).toBe('?agentMinutes=30');
+  });
+});
+
 describe('the journal of agent requests', () => {
   it('keeps the last requests on this Mac, newest first', () => {
     const journal = privateAgentJournal('w');

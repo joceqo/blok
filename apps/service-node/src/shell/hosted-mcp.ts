@@ -12,7 +12,7 @@ import { loadIndexPages, workspaceIndex } from './workspace-index.ts';
 import { removeAssetFile } from './asset-storage.ts';
 import { storeWorkspaceImage } from './workspace-media.ts';
 import { WorkspaceError } from './workspace-scope.ts';
-import { SEALED_TITLE, UNLOCKED_TTL, unlockedPages, type UnlockedPages } from './sealed-pages.ts';
+import { SEALED_TITLE, UNLOCKED_TTL, unlockedPages, type UnlockedPage, type UnlockedPages } from './sealed-pages.ts';
 import { cleanLine, MAX_AGENT_NAME, MAX_REASON, privateRequests, type Outcome, type PrivateRequests } from './private-requests.ts';
 import type { Role } from './page-level.ts';
 import { changePageTags, maxPageTags, parsePageTagChanges, readPageTags } from './page-tags.ts';
@@ -69,6 +69,26 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
     if (current) grants.set(current,principal);
     return Boolean(current);
   }
+  /**
+   * The plain page an agent may use now, if any. Inside a session opened by the user's last
+   * approval, every private page is the agent's: one the app has not shared yet is asked for
+   * (no prompt: the app opens it only while its key is in memory). Outside one, only the page
+   * it was approved for.
+   */
+  async function reach(actor: string, workspace: string, principal: string, page: string, agent: string): Promise<UnlockedPage | undefined> {
+    const current = unlocked.get(page);
+    const inSession = requests.sessionLeft(actor,workspace,principal) !== undefined;
+    if (current && (inSession || permitted(current,principal))) {
+      grants.set(current,principal);
+      return current;
+    }
+    if (!inSession) return undefined;
+    const outcome = await requests.relay(actor,workspace,{kind:'open',page,agent});
+    if (outcome === 'locked') requests.endSessions(actor,workspace);
+    const opened = outcome === 'done' ? unlocked.get(page) : undefined;
+    if (opened) grants.set(opened,principal);
+    return opened;
+  }
   const isSealed = async (doc: string) =>
     Boolean((await pool.query("SELECT 1 FROM pages WHERE id=$1 AND jsonb_typeof(content)='object' AND content ? 'sealed'",[doc])).rowCount);
   async function authorize(principal: string, doc: string, write: boolean) {
@@ -96,18 +116,27 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
     if (!access.read || !workspace) return denied('Page unavailable');
     const isPrivate = await isSealed(page);
     const agent = cleanLine(token.label,MAX_AGENT_NAME) || 'An agent';
+    const actor = token.user_id;
+    if (name === 'blok_read_private') {
+      if (!isPrivate) return denied('Private page unavailable');
+      const open = await reach(actor,workspace,principal,page,agent);
+      return open ? text(open) : denied(notGranted.locked);
+    }
     if (name === 'blok_write_private') {
       if (!access.write || !isPrivate) return denied('Private page unavailable');
       if (args.mode !== undefined && args.mode !== 'append') return denied('Only mode "append" exists: this tool adds to the end of the page and cannot replace or delete.');
       const markdown = typeof args.markdown === 'string' ? args.markdown : '';
       if (!markdown.trim() || Buffer.byteLength(markdown) > 64 << 10) return denied('markdown takes 1 byte to 64 KiB of text');
-      const available = requests.availability(token.user_id,workspace);
+      const available = requests.availability(actor,workspace);
       if (available !== 'ok') return denied(notGranted[available]);
-      const before = unlocked.get(page), deadline = unlocked.deadline(page);
-      if (!before || !permitted(before,principal) || deadline === undefined) return denied(notGranted.locked);
-      const outcome = await requests.relay(token.user_id,workspace,{kind:'write',page,agent,markdown});
-      // The app shares the page again after it encrypts it; that must not buy more time.
-      unlocked.limit(page,deadline);
+      const before = await reach(actor,workspace,principal,page,agent);
+      const inSession = requests.sessionLeft(actor,workspace,principal) !== undefined;
+      const deadline = unlocked.deadline(page);
+      if (!before || deadline === undefined) return denied(notGranted.locked);
+      const outcome = await requests.relay(actor,workspace,{kind:'write',page,agent,markdown});
+      if (outcome === 'locked') requests.endSessions(actor,workspace);
+      // Outside a session the app shares the page again after it encrypts it; that must not buy more time.
+      if (!inSession) unlocked.limit(page,deadline);
       const after = unlocked.get(page);
       if (outcome !== 'done') return denied(refusal(outcome));
       if (!after || after === before) return denied(notGranted.failed);
@@ -118,14 +147,20 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
     if (!reason) return denied('A reason is required: one short sentence the user will read before approving, saying what you will do with the page.');
     if (name === 'blok_request_unlock') {
       if (!isPrivate) return denied('Private page unavailable');
-      const ready = {status:'unlocked',page,minutes:UNLOCKED_TTL/60_000,
-        next:'Read it with blok_read_private and add to it with blok_write_private. It locks again by itself.'};
-      if (requests.availability(token.user_id,workspace) === 'disabled') return denied(notGranted.disabled);
-      const current = unlocked.get(page);
-      if (current && permitted(current,principal)) return text(ready);
-      const {outcome} = await requests.ask(token.user_id,workspace,{kind:'unlock',page,agent,reason});
+      const ready = () => {
+        const left = requests.sessionLeft(actor,workspace,principal);
+        return text({status:'unlocked',page,minutes:Math.ceil((left ?? UNLOCKED_TTL)/60_000),
+          next:left === undefined
+            ? 'Read it with blok_read_private and add to it with blok_write_private. It locks again by itself.'
+            : 'Every private page of this workspace is open to you until then: read with blok_read_private, add with blok_write_private, create with blok_create_page private: true, all without asking again. It locks again by itself.'});
+      };
+      if (requests.availability(actor,workspace) === 'disabled') return denied(notGranted.disabled);
+      if (await reach(actor,workspace,principal,page,agent)) return ready();
+      const {outcome} = await requests.ask(actor,workspace,{kind:'unlock',page,agent,reason,minutes:requests.sessionMinutes(actor,workspace)});
       if (outcome !== 'approved') return denied(refusal(outcome));
-      return approve(page,principal) ? text(ready) : denied(notGranted.failed);
+      if (!approve(page,principal)) return denied(notGranted.failed);
+      requests.startSession(actor,workspace,principal);
+      return ready();
     }
     if (!access.write) return denied('Page unavailable');
     if (isPrivate) return denied('This page is already private. To read or add to it, call blok_request_unlock.');
@@ -153,21 +188,31 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
     const made = await transact(principal,'blok_create_page',page);
     if (made.isError) return made;
     const created = JSON.parse(made.content[0]?.text ?? '{}') as {id:string};
-    const {outcome} = await requests.ask(space.user_id,space.workspace,{kind:'make-private',page:created.id,fresh:true,title:args.title,
-      agent:cleanLine(space.label,MAX_AGENT_NAME) || 'An agent',reason:cleanLine(args.reason,MAX_REASON) || 'Create a private page'});
-    if (outcome === 'approved' && await isSealed(created.id)) {
+    const agent = cleanLine(space.label,MAX_AGENT_NAME) || 'An agent';
+    // Inside a session the user already approved with Touch ID: the app seals it without asking again.
+    const inSession = requests.sessionLeft(space.user_id,space.workspace,principal) !== undefined;
+    const outcome = inSession
+      ? await requests.relay(space.user_id,space.workspace,{kind:'create',page:created.id,title:args.title,agent})
+      : (await requests.ask(space.user_id,space.workspace,{kind:'make-private',page:created.id,fresh:true,title:args.title,
+        agent,reason:cleanLine(args.reason,MAX_REASON) || 'Create a private page'})).outcome;
+    if (outcome === 'locked') requests.endSessions(space.user_id,space.workspace);
+    const born = () => {
       approve(created.id,principal);
       return text({...created,title:args.title,private:true,
-        next:'The page is encrypted and empty. Add to it with blok_write_private (it stays unlocked for you for up to '+UNLOCKED_TTL/60_000+' minutes; after that, blok_request_unlock). blok_open and blok_execute do not reach it.'});
-    }
+        next:'The page is encrypted and empty. Add to it with blok_write_private (it stays unlocked for you for up to '+UNLOCKED_TTL/60_000+' minutes, or until your session ends; after that, blok_request_unlock). blok_open and blok_execute do not reach it.'});
+    };
+    if ((outcome === 'approved' || outcome === 'done') && await isSealed(created.id)) return born();
     await pool.query("UPDATE pages SET deleted=true WHERE id=$1 AND NOT (content ? 'sealed')",[created.id]);
+    // The app may have sealed it after the answer stopped being awaited: then it exists, and saying
+    // otherwise makes the agent create it twice.
+    if (await isSealed(created.id)) return born();
     await pool.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1',[space.workspace]);
     return denied(refusal(outcome)+' The page was not created.');
   }
   async function call(principal: string, name: string, args: Record<string,unknown>): Promise<ToolResult> {
     if (!/^mcp:[a-f0-9]{64}$/.test(principal)) return denied('Invalid token');
     // These wait for a person, up to a minute: never inside a database transaction.
-    if (name === 'blok_request_unlock' || name === 'blok_make_private' || name === 'blok_write_private') return privateTool(principal,name,args);
+    if (name === 'blok_request_unlock' || name === 'blok_make_private' || name === 'blok_write_private' || name === 'blok_read_private') return privateTool(principal,name,args);
     if (name === 'blok_create_page' && args.private === true) return createPrivatePage(principal,args);
     return transact(principal,name,args);
   }
@@ -181,12 +226,6 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
       await db.query(databaseTool || name === 'blok_search' || name === 'blok_find_lost_assets' ? 'BEGIN ISOLATION LEVEL REPEATABLE READ':'BEGIN');
       const {rows:[account]} = await db.query<{user_id:string}>('SELECT user_id FROM mcp_tokens WHERE id=$1 AND expires_at>now() FOR SHARE',[principal.slice(4)]);
       if (!account) return denied('Invalid or expired token');
-      if (name === 'blok_read_private') {
-        const page = typeof args.page === 'string' ? args.page : '';
-        if (!(await documentAccess(db,principal,page)).read || !(await isSealed(page))) return denied('Private page unavailable');
-        const open = unlocked.get(page);
-        return open && permitted(open,principal) ? text(open) : denied(notGranted.locked);
-      }
       if (name === 'blok_list_workspaces') {
         const {rows} = await db.query(`SELECT w.id,w.slug,w.name,m.role FROM workspaces w JOIN memberships m ON m.workspace_id=w.id
           WHERE m.user_id=$1 ORDER BY w.name,w.id`,[account.user_id]);

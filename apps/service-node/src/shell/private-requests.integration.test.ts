@@ -268,6 +268,138 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
     });
   });
 
+  describe('one Touch ID opens every private page for a while', () => {
+    const minute = 60_000;
+    /** The app as it is during a session: the key is in memory, so opening, creating and writing need no one. */
+    const session = (message: Asked): AppAnswer | undefined => {
+      if (message.kind === 'unlock' || message.kind === 'open') {
+        unlocked.put(message.page, { title: 'Titre de ' + message.page, blocks: [] });
+        return message.kind === 'unlock' ? 'approved' : 'done';
+      }
+      if (message.kind === 'create') return undefined;
+      return undefined;
+    };
+    const mountWith = (react: Parameters<typeof app>[0], agentMinutes?: number) => {
+      unmount?.();
+      unmount = requests.mount({ ...window, enabled: true, ...(agentMinutes ? { agentMinutes } : {}) }, (message) => {
+        if (message.type !== 'request') return;
+        asked.push(message);
+        void Promise.resolve(react(message)).then((answer) => { if (answer) requests.answer(window, message.id, answer); });
+      });
+    };
+    beforeEach(async () => {
+      await db.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES ('s2','w','{}',$1,'workspace')", [plain]);
+      await sealPageContent(db, 's2', envelope);
+    });
+
+    it('reads another private page without asking again', async () => {
+      mountWith(session);
+      expect((await tool('blok_request_unlock', { page: 's', reason: 'Faire le budget' })).isError).toBe(false);
+
+      const other = await tool('blok_read_private', { page: 's2' });
+
+      expect(other.isError).toBe(false);
+      expect(JSON.parse(other.text)).toMatchObject({ title: 'Titre de s2' });
+      expect(asked.map((message) => message.kind)).toEqual(['unlock', 'open']);
+    });
+
+    it('answers a second unlock at once, with the minutes left', async () => {
+      mountWith(session);
+      await tool('blok_request_unlock', { page: 's', reason: 'Faire le budget' });
+      clock += 5 * minute;
+
+      const again = await tool('blok_request_unlock', { page: 's2', reason: 'Faire le budget' });
+
+      expect(JSON.parse(again.text)).toMatchObject({ status: 'unlocked', page: 's2', minutes: 10 });
+      expect(asked.filter((message) => message.kind === 'unlock')).toHaveLength(1);
+    });
+
+    it('writes to a page it has not opened yet', async () => {
+      mountWith((message) => {
+        if (message.kind !== 'write') return session(message);
+        const page = unlocked.get(message.page)!;
+        unlocked.put(message.page, { ...page, blocks: [...page.blocks, { text: message.markdown }] });
+        return 'done';
+      });
+      await tool('blok_request_unlock', { page: 's', reason: 'Faire le budget' });
+
+      expect((await tool('blok_write_private', { page: 's2', markdown: 'Loyer : 920 €' })).isError).toBe(false);
+      expect(JSON.parse((await tool('blok_read_private', { page: 's2' })).text).blocks).toEqual([{ text: 'Loyer : 920 €' }]);
+    });
+
+    it('lasts the minutes set in the app, then asks again', async () => {
+      mountWith(session, 30);
+      await tool('blok_request_unlock', { page: 's', reason: 'Faire le budget' });
+
+      clock += 29 * minute;
+      unlocked.drop('s2');
+      expect((await tool('blok_read_private', { page: 's2' })).isError).toBe(false);
+
+      clock += 2 * minute;
+      unlocked.drop('s2');
+      expect((await tool('blok_read_private', { page: 's2' })).text).toMatch(/locked/i);
+      await tool('blok_request_unlock', { page: 's2', reason: 'Faire le budget' });
+      expect(asked.filter((message) => message.kind === 'unlock')).toHaveLength(2);
+    });
+
+    it('ends the session as soon as the app says it is locked', async () => {
+      mountWith((message) => message.kind === 'open' ? 'locked' : session(message));
+      await tool('blok_request_unlock', { page: 's', reason: 'Faire le budget' });
+
+      expect((await tool('blok_read_private', { page: 's2' })).text).toMatch(/locked/i);
+      expect((await tool('blok_read_private', { page: 's2' })).text).toMatch(/locked/i);
+      expect(asked.filter((message) => message.kind === 'open')).toHaveLength(1);
+    });
+
+    it('creates many private pages with no new Touch ID', async () => {
+      mountWith(async (message) => {
+        if (message.kind !== 'create') return session(message);
+        await sealPageContent(db, message.page, envelope);
+        unlocked.put(message.page, { title: message.title ?? '', blocks: [] });
+        return 'done';
+      });
+      await tool('blok_request_unlock', { page: 's', reason: 'Faire le budget' });
+
+      for (const title of ['Janvier', 'Février', 'Mars']) {
+        const answer = await tool('blok_create_page', { workspace: 'ws', title, private: true, reason: 'Budget' });
+        expect(answer.isError, title).toBe(false);
+        expect(await sealed(JSON.parse(answer.text).id), title).toBe(true);
+      }
+      expect(asked.map((message) => message.kind)).toEqual(['unlock', 'create', 'create', 'create']);
+      expect(asked.filter((message) => message.kind === 'create').map((message) => message.title)).toEqual(['Janvier', 'Février', 'Mars']);
+    });
+
+    it('still asks for each creation outside a session', async () => {
+      mountWith(async (message) => { await sealPageContent(db, message.page, envelope); return 'approved'; });
+
+      await tool('blok_create_page', { workspace: 'ws', title: 'Janvier', private: true });
+
+      expect(asked.map((message) => message.kind)).toEqual(['make-private']);
+    });
+
+    it('opens every page on the Mac too, where approval is bound to the agent', async () => {
+      const backend = mcpBackend(db, 'http://127.0.0.1:17777', unlocked, requests, true);
+      mountWith(session);
+      await backend.call(principal, 'blok_request_unlock', { page: 's', reason: 'Faire le budget' });
+      unlocked.put('s2', { title: 'Ouverte à l’écran', blocks: [] });
+
+      const result = await backend.call(principal, 'blok_read_private', { page: 's2' });
+
+      expect(result.isError).toBeFalsy();
+      expect(JSON.parse(result.content[0]!.text)).toMatchObject({ title: 'Ouverte à l’écran' });
+    });
+  });
+
+  it('does not report a sealed page as missing when the answer came too late', async () => {
+    app(async (message) => { await sealPageContent(db, message.page, envelope); return undefined; });
+
+    const answer = await tool('blok_create_page', { workspace: 'ws', title: 'Janvier', private: true });
+
+    expect(answer.isError).toBe(false);
+    expect(JSON.parse(answer.text)).toMatchObject({ title: 'Janvier', private: true });
+    expect((await db.query("SELECT 1 FROM pages WHERE NOT deleted AND content ? 'sealed'")).rowCount).toBe(2);
+  });
+
   it('answers disabled for the three tools when the setting is off', async () => {
     unlocked.put('s', { title: 'Bilan sanguin', blocks: [] });
     app(() => 'approved', false);
@@ -328,7 +460,11 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
     app(() => { unlocked.put('s',{title:'privé',blocks:[]}); return 'approved'; });
     expect((await ask()).isError).toBeFalsy();
     expect((await read()).isError).toBeFalsy();
+    // The app locks: its key is gone, so it answers « locked », and the agent's session ends with it.
+    app((message) => message.kind === 'open' ? 'locked' : undefined);
     unlocked.drop('s');
+    expect((await read()).isError).toBe(true);
+    // Opening the page on screen again is not consent for the agent.
     unlocked.put('s',{title:'privé',blocks:[]});
     expect((await read()).isError).toBe(true);
   });
