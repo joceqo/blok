@@ -7,7 +7,7 @@ export interface AgentRequestMessage {
   type: 'request';
   id: string;
   /** `open`, `create` et `write` arrivent pendant une session : rien à l'écran. */
-  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create' | 'execute';
+  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create' | 'execute' | 'attach';
   page: string;
   agent: string;
   reason?: string;
@@ -19,7 +19,10 @@ export interface AgentRequestMessage {
   minutes?: number;
   /** Pour `execute` : le lot de commandes de l'agent ({ commands, expectRevision }), en JSON. */
   batch?: string;
+  /** Pour `attach` : le fichier, en base64, à chiffrer ici avant de le joindre. */
+  file?: AgentFile;
 }
+export interface AgentFile { name: string; type: string; content: string }
 export type AgentMessage = AgentRequestMessage | { type: 'close'; id: string };
 export type AgentAnswer = 'approved' | 'refused' | 'done' | 'locked' | 'failed';
 /** Une réponse avec son reçu : le résultat du moteur d'édition, en JSON. */
@@ -72,6 +75,8 @@ export interface PrivateRequestActions {
   create?(page: string, title: string): Promise<'done' | 'locked'>;
   /** Pendant une session : appliquer un lot de commandes de l'agent à une page privée, et en rendre le reçu. */
   execute?(page: string, batch: string, agent: string): Promise<DetailedAnswer | 'locked'>;
+  /** Chiffrer un fichier de l'agent avec la clé et le joindre à la fin d'une page privée. */
+  attach?(page: string, file: AgentFile): Promise<DetailedAnswer | 'locked'>;
   /** L'approbation d'un `unlock` ouvre toutes les pages privées à l'agent pour ces minutes. */
   startSession?(minutes: number): void;
   /** Un agent agit : la session ne doit pas se refermer pour inactivité. */
@@ -170,9 +175,11 @@ export function privateRequestHandler(actions: PrivateRequestActions) {
         }
         return undefined;
       }
-      if (message.kind === 'execute') {
+      if (message.kind === 'execute' || message.kind === 'attach') {
         actions.activity?.();
-        const ran = await (actions.execute?.(message.page, message.batch ?? '', message.agent) ?? Promise.resolve<AgentAnswer>('failed'))
+        const job = message.kind === 'execute' ? actions.execute?.(message.page, message.batch ?? '', message.agent)
+          : message.file ? actions.attach?.(message.page, message.file) : undefined;
+        const ran = await (job ?? Promise.resolve<AgentAnswer>('failed'))
           .catch((): AgentAnswer => 'failed');
         record(message, typeof ran === 'string' ? ran : ran.answer);
         return ran;

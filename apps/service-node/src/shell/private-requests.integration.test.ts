@@ -442,6 +442,48 @@ describe.skipIf(!url)('An agent asks for a private page', () => {
     });
   });
 
+  describe('blok_attach_private', () => {
+    const csv = Buffer.from('date,montant\n2026-01-05,957.58\n').toString('base64');
+    const attachingApp = (answer: AppAnswer = 'done') => {
+      unmount?.();
+      unmount = requests.mount({ ...window, enabled: true }, (message) => {
+        if (message.type !== 'request') return;
+        asked.push(message);
+        if (message.kind === 'unlock') {
+          unlocked.put(message.page, { title: 'Janvier 2026', blocks: [] });
+          requests.answer(window, message.id, 'approved');
+        }
+        if (message.kind === 'attach') {
+          unlocked.put(message.page, { title: 'Janvier 2026', blocks: [{ id: 'f', type: 'file', data: { url: '/files/x.bin' } }] });
+          requests.answer(window, message.id, answer, JSON.stringify({ ok: true, block: 'f' }));
+        }
+      });
+    };
+
+    it('hands the file to the app, which encrypts and attaches it', async () => {
+      attachingApp();
+      await tool('blok_request_unlock', { page: 's', reason: 'Joindre le relevé' });
+
+      const answer = await tool('blok_attach_private', { page: 's', fileName: '2026-01.csv', mimeType: 'text/csv', content: csv });
+
+      expect(answer.isError).toBe(false);
+      expect(JSON.parse(answer.text)).toMatchObject({ ok: true, block: 'f' });
+      expect(asked.at(-1)).toMatchObject({ kind: 'attach', page: 's', file: { name: '2026-01.csv', type: 'text/csv', content: csv } });
+    });
+
+    it('takes a named file in base64, up to 5 MiB, on an unlocked private page', async () => {
+      attachingApp();
+
+      expect((await tool('blok_attach_private', { page: 's', fileName: 'a.csv', content: csv })).text).toMatch(/locked/i);
+      await tool('blok_request_unlock', { page: 's', reason: 'Joindre le relevé' });
+      expect((await tool('blok_attach_private', { page: 's', fileName: '', content: csv })).isError).toBe(true);
+      expect((await tool('blok_attach_private', { page: 's', fileName: 'a.csv', content: 'pas du base64 !' })).isError).toBe(true);
+      expect((await tool('blok_attach_private', { page: 's', fileName: 'a.csv', content: Buffer.alloc((5 << 20) + 1).toString('base64') })).isError).toBe(true);
+      expect((await tool('blok_attach_private', { page: 'clear', fileName: 'a.csv', content: csv })).isError).toBe(true);
+      expect(asked.filter((message) => message.kind === 'attach')).toEqual([]);
+    });
+  });
+
   it('does not report a sealed page as missing when the answer came too late', async () => {
     app(async (message) => { await sealPageContent(db, message.page, envelope); return undefined; });
 

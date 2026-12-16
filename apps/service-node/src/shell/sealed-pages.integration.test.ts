@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pageSearchText } from './page-search-text.ts';
@@ -198,6 +200,33 @@ describe.skipIf(!url)('Sealed page routes for the app', () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ sealed: envelope });
+  });
+
+  it('stores a file the app encrypted for a private page, and nothing for a page in the clear', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'blok-sealed-file-'));
+    const previous = process.env.DATA_DIRECTORY;
+    process.env.DATA_DIRECTORY = dir;
+    try {
+      const sealedBytes = new Uint8Array([1, 2, 3, 4, 5]);
+      const upload = (user: string, page: string, body: BodyInit) => app.request('/api/workspaces/ws/pages/' + page + '/files', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + user, 'Content-Type': 'application/octet-stream' }, body,
+      });
+
+      const stored = await upload('author', 'h', sealedBytes);
+      expect(stored.status).toBe(201);
+      const { url: fileUrl } = await stored.json() as { url: string };
+      expect(fileUrl).toMatch(/^\/files\/[0-9a-f]{32}\.bin$/);
+      expect(new Uint8Array(await readFile(join(dir, 'uploads', fileUrl.slice('/files/'.length))))).toEqual(sealedBytes);
+      expect((await db.query('SELECT 1 FROM assets WHERE name=$1', [fileUrl.slice('/files/'.length)])).rowCount).toBe(1);
+
+      expect((await upload('reader', 'h', sealedBytes)).status).toBe(403);
+      await db.query("INSERT INTO pages(id,workspace_id,metadata,content,visibility) VALUES ('clearfile','w','{}',$1,'workspace')", [plain]);
+      expect((await upload('author', 'clearfile', sealedBytes)).status).toBe(409);
+      expect((await upload('author', 'h', new Uint8Array(0))).status).toBe(400);
+    } finally {
+      if (previous === undefined) delete process.env.DATA_DIRECTORY; else process.env.DATA_DIRECTORY = previous;
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('records an unlock for the assistant, and forgets it on lock', async () => {

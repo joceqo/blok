@@ -31,6 +31,22 @@ async function mediaWrite(host: string, action: string, body: FormData | string)
   return response;
 }
 
+/** Un fichier qu'une page privée a chiffré dans l'app : des octets opaques, rangés comme `.bin`. */
+export async function writeSealedFile(bytes: Buffer, host = mediaOrigin) {
+  if (process.env.BLOK_S3_BUCKET) {
+    const form = new FormData();
+    form.set('file', new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }), 'file.bin');
+    const data = await (await mediaWrite(host, '/upload', form)).json();
+    const name = assetKey(data.url, process.env.PUBLIC_URL || 'http://localhost:8080');
+    if (!name) throw new Error('Invalid private upload response');
+    return name;
+  }
+  const name = randomBytes(16).toString('hex') + '.bin';
+  await mkdir(uploadDirectory(), {recursive:true,mode:0o700});
+  await writeFile(join(uploadDirectory(), name), bytes, {flag:'wx',mode:0o600});
+  return name;
+}
+
 export async function writeImage(bytes: Buffer, extension: string, host = mediaOrigin) {
   if (process.env.BLOK_S3_BUCKET) {
     const form = new FormData();

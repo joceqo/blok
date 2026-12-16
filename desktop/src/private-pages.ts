@@ -1,11 +1,15 @@
 import { KDF_ITERATIONS, openPage, sealPage, type PlainPage, type SealedPage } from './private-page-crypto';
 import { exportKey, importKey, newWorkspaceKey, unwrapWithPassword, wrapWithPassword, type WrappedKey } from './private-page-keys';
+import { openFile, sealFile } from './private-page-files';
+
+/** Marque l'adresse d'un fichier chiffré : l'app le déchiffre avant de l'afficher ou de l'enregistrer. */
+export const SEALED_FILE_MARK = '#blok-sealed';
 
 /** Ce que l'app demande au Mac (trousseau, Touch ID) et au serveur de l'espace. */
 export interface PrivatePagesDeps {
   invoke(command: 'private_key_store' | 'private_key_unlock' | 'private_key_forget', args: Record<string, unknown>): Promise<unknown>;
-  /** `path` part de l'espace : `/pages/<id>/sealed`. Rend le JSON de la réponse, ou null. */
-  request(method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<unknown>;
+  /** `path` part de l'espace : `/pages/<id>/sealed`. Rend le JSON de la réponse, ou null. Un Blob part tel quel. */
+  request(method: 'GET' | 'PUT' | 'DELETE' | 'POST', path: string, body?: unknown): Promise<unknown>;
   iterations?: number;
 }
 
@@ -127,6 +131,25 @@ export class PrivatePages {
     const page = current ?? await this.open(pageId);
     this.open_.add(pageId);
     await this.save(pageId, { title: page.title, blocks: [...page.blocks, ...blocks] });
+  }
+
+  /**
+   * Joint un fichier à la fin de la page : chiffré avec la clé avant l'envoi, le serveur
+   * n'en garde que des octets opaques. Rend l'id de la carte de fichier ajoutée.
+   */
+  async attach(pageId: string, file: Blob, fileName: string, current?: PlainPage): Promise<{ block: string; url: string }> {
+    const sealed = await sealFile(file, this.requireKey());
+    const stored = await this.deps.request('POST', `/pages/${pageId}/files`, sealed) as { url?: unknown } | null;
+    if (typeof stored?.url !== 'string') throw new Error('Le fichier n’a pas pu être envoyé.');
+    const url = stored.url + SEALED_FILE_MARK;
+    const block = 'file-' + crypto.randomUUID();
+    await this.append(pageId, [{ id: block, type: 'file', data: { url, fileName, mimeType: file.type || 'application/octet-stream', size: file.size } }], current);
+    return { block, url };
+  }
+
+  /** Déchiffre un fichier joint à une page privée, avec son type d'origine. */
+  async openFile(sealed: Blob): Promise<Blob> {
+    return openFile(sealed, this.requireKey());
   }
 
   /** Le titre, si la clé est là. Ne partage rien avec l'assistant. */

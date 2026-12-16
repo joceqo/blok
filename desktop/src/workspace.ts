@@ -21,6 +21,7 @@ import { PopoverDesktop } from '@blok/popover';
 import { customEmojiStore } from './custom-emojis';
 import { createEmptyWorkspaceState } from './workspace-empty';
 import { mountRemoteAssets } from './remote-assets';
+import { mountSealedFiles } from './sealed-file-fetch';
 import { Blok, allTools, type OutputData, type CollaborationStatusChangedPayload } from '@bloklabs/core/full';
 import { Audio, Bookmark, File, Video, Callout, Code, Database, DatabaseComment, DatabaseRow, Divider, Image, Page, PageLink, Quiz, QuizQuestion, Quote, Table, TableOfContents, Toggle, type PageConfig } from '@bloklabs/core/tools';
 import { createReactPageFrame } from './sidebar/sidebar-frame';
@@ -255,6 +256,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const emojis = customEmojiStore(ref);
   const pageIcon = (value: string) => /^(https?:|data:image\/|\/files\/)/i.test(value) ? {type: 'image' as const, url: value} : {type: 'emoji' as const, value};
   if (ref.kind === 'remote' && '__TAURI_INTERNALS__' in window) mountRemoteAssets(ref.server, repository.assetUrl);
+  // Monté après : les fichiers chiffrés passent d'abord par ici, puis par la résolution des fichiers distants.
+  if (privatePages) mountSealedFiles((sealed) => privatePages.openFile(sealed));
   // L'interface ne savait dire qu'une chose : cet espace est-il en lecture seule ?
   // Elle dit désormais : cette page-ci l'est-elle. Le niveau vient de l'index, et
   // se réévalue à chaque fois qu'il est reçu.
@@ -770,6 +773,25 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       await privatePages.open(id);
       await refreshRemoteManifest();
       return 'done';
+    },
+    attach: async (id, file) => {
+      if (!privatePages.isUnlocked()) return 'locked';
+      const bytes = Uint8Array.from(atob(file.content), (char) => char.charCodeAt(0));
+      const blob = new Blob([bytes], { type: file.type });
+      const editor = ws.currentId === id ? ws.editor : null;
+      let current;
+      if (editor) {
+        await editor.isReady;
+        await editor.saver.flush();
+        const data = await editor.save();
+        current = { title: data.title ?? '', blocks: data.blocks };
+      }
+      const { block } = await privatePages.attach(id, blob, file.name, current);
+      if (editor) {
+        ws.currentId = '';
+        await select(id);
+      }
+      return { answer: 'done', detail: JSON.stringify({ ok: true, block, fileName: file.name, size: blob.size }) };
     },
     execute: async (id, batch, agent) => {
       if (!privatePages.isUnlocked()) return 'locked';

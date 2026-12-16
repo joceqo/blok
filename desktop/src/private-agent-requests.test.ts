@@ -186,6 +186,20 @@ describe('a session: one Touch ID for every private page', () => {
     expect(JSON.stringify(journal)).not.toMatch(/block\.delete/);
   });
 
+  it('attaches a file without a dialog, and keeps neither its name nor its bytes in the journal', async () => {
+    const attach = vi.fn().mockResolvedValueOnce({ answer: 'done', detail: '{"ok":true,"block":"f"}' }).mockResolvedValueOnce('locked');
+    const { made, journal } = actions({ attach });
+    const handler = privateRequestHandler(made);
+    const file = { name: 'releve-2026-01.csv', type: 'text/csv', content: btoa('date,montant') };
+    const message: AgentRequestMessage = { type: 'request', id: 'a', kind: 'attach', page: 'p', agent: 'Claude', file };
+
+    expect(await handler.handle(message)).toEqual({ answer: 'done', detail: '{"ok":true,"block":"f"}' });
+    expect(await handler.handle(message)).toBe('locked');
+    expect(attach).toHaveBeenCalledWith('p', file);
+    expect(document.querySelector('[data-private-agent-request]')).toBeNull();
+    expect(JSON.stringify(journal)).not.toMatch(/releve|ZGF0ZS/);
+  });
+
   it('posts the receipt with the answer', async () => {
     const abort = new AbortController();
     let http!: ReadableStreamDefaultController<Uint8Array>;

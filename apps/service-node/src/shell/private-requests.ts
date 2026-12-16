@@ -22,7 +22,7 @@ export interface AgentRequest {
    * `unlock`, `make-private` : la personne répond, avec Touch ID.
    * `write`, `open`, `create` : rien à l'écran, l'app agit si sa clé est en mémoire (session en cours).
    */
-  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create' | 'execute';
+  kind: 'unlock' | 'make-private' | 'write' | 'open' | 'create' | 'execute' | 'attach';
   page: string;
   /** Le libellé du jeton MCP : choisi par la personne, pas par l'agent. */
   agent: string;
@@ -35,6 +35,8 @@ export interface AgentRequest {
   minutes?: number;
   /** Pour `execute` : le lot de commandes de l'agent ({ commands, expectRevision }), en JSON. */
   batch?: string;
+  /** Pour `attach` : le fichier à chiffrer dans l'app puis joindre à la page, en base64. */
+  file?: { name: string; type: string; content: string };
 }
 /** Le reçu que l'app rend avec sa réponse (le résultat du moteur d'édition), en JSON. */
 export const MAX_DETAIL = 48 << 10;
@@ -137,12 +139,12 @@ export class PrivateRequests {
   }
 
   /** Une action sans écran sur une page privée : rien à approuver, l'app l'applique ou dit pourquoi non. */
-  async relay(actor: string, workspace: string, request: AgentRequest & { kind: 'write' | 'open' | 'create' | 'execute' }): Promise<Outcome> {
+  async relay(actor: string, workspace: string, request: AgentRequest & { kind: 'write' | 'open' | 'create' | 'execute' | 'attach' }): Promise<Outcome> {
     return (await this.run(actor, workspace, request)).outcome;
   }
 
   /** Comme `relay`, avec le reçu que l'app joint à sa réponse. */
-  async run(actor: string, workspace: string, request: AgentRequest & { kind: 'write' | 'open' | 'create' | 'execute' }): Promise<{ outcome: Outcome; detail?: string }> {
+  async run(actor: string, workspace: string, request: AgentRequest & { kind: 'write' | 'open' | 'create' | 'execute' | 'attach' }): Promise<{ outcome: Outcome; detail?: string }> {
     const available = this.availability(actor, workspace);
     const answer = available === 'ok' ? await this.exchange(actor, workspace, request, ['done', 'locked', 'failed'], Math.min(this.timeout, WRITE_TIMEOUT)) : { outcome: available };
     this.log({ at: new Date(this.now()).toISOString(), kind: request.kind, page: request.page, agent: request.agent, outcome: answer.outcome });

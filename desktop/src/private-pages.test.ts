@@ -10,6 +10,7 @@ function fakeMac(approve = () => true) {
   const stored = new Map<string, unknown>();
   const unlocked = new Map<string, unknown>();
   const calls: string[] = [];
+  const files: Blob[] = [];
   const deps: PrivatePagesDeps = {
     iterations: FAST,
     async invoke(command, args) {
@@ -29,10 +30,11 @@ function fakeMac(approve = () => true) {
       if (path.endsWith('/sealed') && method === 'GET') return stored.get(id) ?? null;
       if (path.endsWith('/unlocked') && method === 'PUT') { unlocked.set(id, body); return null; }
       if (path.endsWith('/unlocked') && method === 'DELETE') { unlocked.delete(id); return null; }
+      if (path.endsWith('/files') && method === 'POST') { files.push(body as Blob); return { url: '/files/' + 'a'.repeat(32) + '.bin' }; }
       throw new Error('unknown route ' + path);
     },
   };
-  return { deps, keychain, stored, unlocked, calls };
+  return { deps, keychain, stored, unlocked, calls, files };
 }
 
 describe('private pages in the app', () => {
@@ -113,6 +115,36 @@ describe('private pages in the app', () => {
 
     expect(JSON.stringify(mac.stored.get('p'))).not.toContain('2027');
     expect(mac.unlocked.get('p')).toEqual(edited);
+  });
+
+  it('attaches a file encrypted with the page key, as a file card at the end of the page', async () => {
+    const pages = new PrivatePages('w', mac.deps);
+    await pages.setup(null);
+    await pages.makePrivate('p', page);
+    const csv = new Blob(['date,montant\n2026-01-05,957.58\n'], { type: 'text/csv' });
+
+    const attached = await pages.attach('p', csv, '2026-01.csv');
+
+    expect(mac.calls).toContain('POST /pages/p/files');
+    const sent = new TextDecoder().decode(await mac.files[0]!.arrayBuffer());
+    expect(sent).not.toMatch(/957\.58|text\/csv/);
+    const card = (await pages.open('p')).blocks.at(-1)!;
+    expect(card).toMatchObject({ id: attached.block, type: 'file',
+      data: { url: '/files/' + 'a'.repeat(32) + '.bin#blok-sealed', fileName: '2026-01.csv', mimeType: 'text/csv', size: csv.size } });
+
+    const opened = await pages.openFile(mac.files[0]!);
+    expect(opened.type).toBe('text/csv');
+    expect(await opened.text()).toMatch(/957\.58/);
+  });
+
+  it('attaches nothing once locked', async () => {
+    const pages = new PrivatePages('w', mac.deps);
+    await pages.setup(null);
+    await pages.makePrivate('p', page);
+    await pages.lock();
+
+    await expect(pages.attach('p', new Blob(['x']), 'x.txt')).rejects.toThrow(/verrouillées/);
+    expect(mac.files).toEqual([]);
   });
 
   it('forgets the key and closes every open page on lock', async () => {

@@ -1,5 +1,7 @@
 import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
+import { removeAssetFile, writeSealedFile } from './asset-storage.ts';
 import type { PgPool } from '../db/pool.ts';
 import { inTransaction } from './bootstrap.ts';
 import { documentAccess } from './room-tickets.ts';
@@ -18,6 +20,8 @@ export interface SealedEnvelope {
 }
 
 export const SEALED_TITLE = 'Page privée';
+/** Le plus gros fichier chiffré qu'une page privée accepte. */
+export const SEALED_FILE_LIMIT = 10 << 20;
 
 /** La clé de l'espace chiffrée par le mot de passe de secours : illisible sans lui. */
 export interface RecoveryKey {
@@ -141,6 +145,23 @@ export function sealedPageRoutes(pool: PgPool, purgeRoom: Purger, unlocked: Unlo
     await purgeRoom(id);
     unlocked.drop(id);
     return c.body(null, 204);
+  });
+  // Un fichier joint à une page privée, que l'app a chiffré avant l'envoi : le serveur ne voit qu'un bloc opaque.
+  app.post('/api/workspaces/:slug/pages/:id/files', bodyLimit({ maxSize: SEALED_FILE_LIMIT, onError: (c) => c.json({ error: 'File too large' }, 413) }), async (c) => {
+    const id = await access(c, true);
+    const { rows: [page] } = await pool.query<{ workspace_id: string }>(
+      "SELECT workspace_id FROM pages WHERE id=$1 AND NOT deleted AND jsonb_typeof(content)='object' AND content ? 'sealed'", [id]);
+    if (!page) throw new HTTPException(409, { message: 'Not a private page' });
+    const bytes = Buffer.from(await c.req.arrayBuffer());
+    if (bytes.length === 0) throw new HTTPException(400, { message: 'File required' });
+    const name = await writeSealedFile(bytes);
+    try {
+      await pool.query('INSERT INTO assets(name,workspace_id) VALUES($1,$2)', [name, page.workspace_id]);
+    } catch (error) {
+      await removeAssetFile(name);
+      throw error;
+    }
+    return c.json({ url: '/files/' + name }, 201);
   });
   app.get('/api/workspaces/:slug/pages/:id/sealed', async (c) => {
     const content = await sealedContent(await access(c, false));

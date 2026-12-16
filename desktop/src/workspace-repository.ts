@@ -58,8 +58,10 @@ export function workspaceRepository(workspace: WorkspaceRef) {
     ref,
     searchSources,
     /** Les routes des pages privées : le serveur ne garde que l'enveloppe chiffrée. */
-    async privateRequest(method: 'GET' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<unknown> {
-      const response = await requestResponse(base + path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    async privateRequest(method: 'GET' | 'PUT' | 'DELETE' | 'POST', path: string, body?: unknown): Promise<unknown> {
+      // Un fichier chiffré part en octets bruts, pas en JSON.
+      const raw = body instanceof Blob ? { body, headers: { 'Content-Type': 'application/octet-stream' } } : body === undefined ? {} : { body: JSON.stringify(body) };
+      const response = await requestResponse(base + path, { method, ...raw });
       return response.status === 204 ? null : await response.json();
     },
     /** Les demandes d'un agent sur les pages privées : écoute (GET) et réponses (POST). */
