@@ -34,6 +34,19 @@ describe('project links', () => {
     expect(heard).toHaveBeenCalledTimes(2);
   });
 
+  it('mirrors the links to the Mac so the MCP relay can find a page folder', async () => {
+    const invoke = vi.fn(async () => true);
+    Reflect.set(window, '__TAURI_INTERNALS__', { invoke });
+    try {
+      linkProject('local:default', 'page-1', '/Users/me/code/app');
+      await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('project_links_save', {
+        json: JSON.stringify({ 'local:default': { 'page-1': { root: '/Users/me/code/app' } } }),
+      }));
+    } finally {
+      Reflect.deleteProperty(window, '__TAURI_INTERNALS__');
+    }
+  });
+
   it('ignores a damaged store instead of failing', () => {
     localStorage.setItem('blok:projects:v1', '{not json');
     expect(projectFor('local:default', 'page-1')).toBeUndefined();

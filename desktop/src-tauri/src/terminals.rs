@@ -170,6 +170,9 @@ fn open_in(root: &str, kind: &str, cols: u16, rows: u16, home: &Path, shell: &Os
     command.env("COLORTERM", "truecolor");
     command.env("BLOK_PROJECT_ROOT", &root);
     if let Some(path) = crate::child_path() { command.env("PATH", path); }
+    // Secrets the project declares in blok.json; a missing one is a warning line, never a failure.
+    let (secrets, warnings) = crate::secrets::env_for_root(&root);
+    for (name, value) in secrets { command.env(name, value); }
 
     let mut active = registry.lock().map_err(|error| error.to_string())?;
     if active.len() >= MAX_SESSIONS { return Err("Trop de terminaux ouverts.".into()); }
@@ -189,6 +192,10 @@ fn open_in(root: &str, kind: &str, cols: u16, rows: u16, home: &Path, shell: &Os
         writer: Arc::new(Mutex::new(writer)), exited: Arc::clone(&exited),
     };
 
+    for warning in warnings {
+        let line = format!("\x1b[33m{warning}\x1b[0m\r\n");
+        sink(TerminalEvent { kind: "data", data: Some(base64::engine::general_purpose::STANDARD.encode(line)), code: None });
+    }
     let (chunks, receiver) = std::sync::mpsc::channel();
     let reader_chunks = chunks.clone();
     std::thread::spawn(move || read_into(reader, reader_chunks));

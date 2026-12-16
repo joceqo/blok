@@ -46,7 +46,7 @@ import { createAutoBackup, type AutoBackup } from './backup-auto';
 import { savedBackupDestination } from './workspace-backup';
 import { nativeBridge } from './native-runtime';
 import { nativeProjectApi, nativeTerminalApi } from './project-api';
-import { linkProject, projectFor, unlinkProject } from './project-links';
+import { linkProject, mirrorProjectLinks, projectFor, unlinkProject } from './project-links';
 import { readFile, writeFile } from './storage';
 import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
 import type { CapabilityPreferences } from '../../src/shell/capabilities';
@@ -367,6 +367,7 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
    */
   /** Personne ne peut rejoindre l'espace local de l'appareil : il ne propose pas d'invitation. */
   const shareable = ref.kind === 'remote' && !ref.embedded;
+  mirrorProjectLinks();
   const refreshProjects = (): void => {
     if (ws.index) ws.frame.setPages(withSections(ws.index.pages), currentLibrary() ? '' : ws.currentId);
   };

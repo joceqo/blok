@@ -1,3 +1,4 @@
+import { nativeBridge } from './native-runtime';
 import { shellText } from './shell-i18n';
 
 /** Le dossier de code qu'une page Projet ouvre dans son Atelier. */
@@ -19,9 +20,21 @@ function read(): Store {
   }
 }
 
+/** Copie sur le Mac (`projects.json`) : le relais MCP y retrouve le dossier d'une page. */
+function mirror(json: string): void {
+  void nativeBridge()?.invoke('project_links_save', { json }).catch(() => {});
+}
+
 function write(store: Store): void {
-  localStorage.setItem(KEY, JSON.stringify(store));
+  const json = JSON.stringify(store);
+  localStorage.setItem(KEY, json);
+  mirror(json);
   window.dispatchEvent(new CustomEvent(PROJECTS_CHANGED));
+}
+
+/** Au démarrage de l'app : les liens créés avant cette copie rejoignent le Mac. */
+export function mirrorProjectLinks(): void {
+  if (localStorage.getItem(KEY)) mirror(JSON.stringify(read()));
 }
 
 export function projectFor(scope: string, pageId: string): ProjectLink | undefined {

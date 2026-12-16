@@ -44,7 +44,7 @@ pub struct FileDiff { pub path: String, pub before: Option<String>, pub after: O
 pub struct Action { pub name: String, pub command: String, pub source: &'static str }
 
 const TEXT_LIMIT: u64 = 1024 * 1024;
-const CONFIG_LIMIT: u64 = 64 * 1024;
+pub(crate) const CONFIG_LIMIT: u64 = 64 * 1024;
 const TREE_LIMIT: usize = 5000;
 const CHANGES_LIMIT: usize = 5000;
 /// Never listed: heavy, generated, or git's own.
@@ -82,18 +82,18 @@ pub(crate) fn resolve_root_in(root: &str, home: &Path) -> Result<PathBuf, String
 }
 
 /// The repository whose working tree is exactly `root`, if any.
-fn open_repo(root: &Path) -> Option<git2::Repository> {
+pub(crate) fn open_repo(root: &Path) -> Option<git2::Repository> {
     let repo = git2::Repository::open(root).ok()?;
     let workdir = repo.workdir()?.canonicalize().ok()?;
     (workdir == root).then_some(repo)
 }
 
-fn is_ignored(repo: &git2::Repository, relative: &str) -> bool {
+pub(crate) fn is_ignored(repo: &git2::Repository, relative: &str) -> bool {
     // Fails closed: a path git cannot judge is treated as private.
     repo.is_path_ignored(relative).unwrap_or(true)
 }
 
-fn has_git_part(path: &Path) -> bool {
+pub(crate) fn has_git_part(path: &Path) -> bool {
     path.components().any(|part| part.as_os_str().eq_ignore_ascii_case(".git"))
 }
 
@@ -144,7 +144,7 @@ fn resolve_path(root: &Path, path: &str) -> Result<(PathBuf, String), String> {
     Ok((full, relative))
 }
 
-fn read_project_file(root: &Path, name: &str, limit: u64) -> Option<String> {
+pub(crate) fn read_project_file(root: &Path, name: &str, limit: u64) -> Option<String> {
     let (path, _) = resolve_path(root, name).ok()?;
     let meta = std::fs::metadata(&path).ok()?;
     if !meta.is_file() || meta.len() > limit { return None; }
@@ -160,7 +160,7 @@ fn decode(bytes: Vec<u8>) -> (bool, Option<String>) {
     }
 }
 
-fn git_error(error: git2::Error) -> String {
+pub(crate) fn git_error(error: git2::Error) -> String {
     format!("Git n’a pas pu lire ce dépôt : {}", error.message())
 }
 
@@ -204,7 +204,7 @@ fn changes_of(repo: &git2::Repository) -> Result<Vec<Change>, String> {
     Ok(changes)
 }
 
-fn inspect_in(root: &str, home: &Path) -> Result<ProjectInfo, String> {
+pub(crate) fn inspect_in(root: &str, home: &Path) -> Result<ProjectInfo, String> {
     let root = resolve_root_in(root, home)?;
     let name = root.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let config = read_project_file(&root, "blok.json", CONFIG_LIMIT);
@@ -250,7 +250,7 @@ fn walk(root: &Path, dir: &Path, prefix: &str, repo: Option<&git2::Repository>, 
     false
 }
 
-fn tree_in(root: &str, home: &Path) -> Result<TreeResult, String> {
+pub(crate) fn tree_in(root: &str, home: &Path) -> Result<TreeResult, String> {
     let root = resolve_root_in(root, home)?;
     let repo = open_repo(&root);
     let mut entries = Vec::new();
@@ -258,7 +258,7 @@ fn tree_in(root: &str, home: &Path) -> Result<TreeResult, String> {
     Ok(TreeResult { entries, truncated })
 }
 
-fn read_in(root: &str, path: &str, home: &Path) -> Result<FileContent, String> {
+pub(crate) fn read_in(root: &str, path: &str, home: &Path) -> Result<FileContent, String> {
     let root = resolve_root_in(root, home)?;
     let (full, relative) = resolve_path(&root, path)?;
     let meta = std::fs::metadata(&full).map_err(|_| "Ce fichier n’existe pas.".to_string())?;
@@ -274,7 +274,7 @@ fn read_in(root: &str, path: &str, home: &Path) -> Result<FileContent, String> {
     Ok(FileContent { path: relative, size, binary, text, too_large: false })
 }
 
-fn diff_in(root: &str, path: &str, home: &Path) -> Result<FileDiff, String> {
+pub(crate) fn diff_in(root: &str, path: &str, home: &Path) -> Result<FileDiff, String> {
     let root = resolve_root_in(root, home)?;
     let (full, relative) = resolve_path(&root, path)?;
     let (mut binary, mut too_large) = (false, false);
@@ -303,7 +303,7 @@ fn diff_in(root: &str, path: &str, home: &Path) -> Result<FileDiff, String> {
     Ok(FileDiff { path: relative, before, after, binary, too_large })
 }
 
-fn log_in(root: &str, limit: Option<u32>, home: &Path) -> Result<Vec<Commit>, String> {
+pub(crate) fn log_in(root: &str, limit: Option<u32>, home: &Path) -> Result<Vec<Commit>, String> {
     let root = resolve_root_in(root, home)?;
     let limit = limit.unwrap_or(30).clamp(1, 200) as usize;
     let Some(repo) = open_repo(&root) else { return Ok(Vec::new()) };
@@ -321,7 +321,7 @@ fn shell_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
-fn actions_of(root: &Path) -> Vec<Action> {
+pub(crate) fn actions_of(root: &Path) -> Vec<Action> {
     let mut actions: Vec<Action> = Vec::new();
     let parse = |name: &str, limit: u64| read_project_file(root, name, limit)
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
@@ -446,6 +446,10 @@ fn start_run(cwd: &Path, command: &str, channel: Channel<RunEvent>, registry: Ar
     let mut shell = shell_command(command);
     shell.current_dir(cwd).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(path) = crate::child_path() { shell.env("PATH", path); }
+    // Secrets the project declares in blok.json; a missing one is a warning line, never a failure.
+    let (secrets, warnings) = crate::secrets::env_for_root(cwd);
+    shell.envs(secrets);
+    for warning in warnings { let _ = channel.send(RunEvent { kind: "stderr", text: Some(warning), code: None }); }
     let mut child = shell.spawn().map_err(|error| format!("Impossible de lancer l’action : {error}"))?;
     let id = new_run_id();
     registry.lock().map_err(|error| error.to_string())?.insert(id.clone(), child.id());
