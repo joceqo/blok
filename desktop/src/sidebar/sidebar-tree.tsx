@@ -101,6 +101,25 @@ const usePageSections = () => {
         </Section>
       ),
     });
+  const projects = pages.filter((p) => p.project);
+  if (!query && projects.length)
+    entries.push({
+      id: 'projects',
+      content: (
+        <Section
+          name="projects"
+          label={shellText("Projets")}
+        >
+          {projects.map((page) => (
+            <PageRow
+              key={page.id}
+              page={page}
+              shortcut
+            />
+          ))}
+        </Section>
+      ),
+    });
   for (const [key, group] of [...groups].sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))) {
     const { shown, hidden } = orderedPages(key, group);
     const rows = [

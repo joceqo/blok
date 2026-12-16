@@ -5,6 +5,8 @@ export interface ShellPage {
   icon?: string;
   parentId: string | null;
   favorite?: boolean;
+  /** La page est reliée à un dossier de code et a une vue Atelier. */
+  project?: boolean;
   /** Titre de section, dérivé de l'état de partage par l'hôte. */
   section?: string;
 }

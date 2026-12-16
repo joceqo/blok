@@ -45,6 +45,8 @@ import { createVaultCommitter, type VaultCommitter } from './vault';
 import { createAutoBackup, type AutoBackup } from './backup-auto';
 import { savedBackupDestination } from './workspace-backup';
 import { nativeBridge } from './native-runtime';
+import { nativeProjectApi, nativeTerminalApi } from './project-api';
+import { linkProject, projectFor, unlinkProject } from './project-links';
 import { readFile, writeFile } from './storage';
 import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
 import type { CapabilityPreferences } from '../../src/shell/capabilities';
@@ -365,8 +367,11 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
    */
   /** Personne ne peut rejoindre l'espace local de l'appareil : il ne propose pas d'invitation. */
   const shareable = ref.kind === 'remote' && !ref.embedded;
+  const refreshProjects = (): void => {
+    if (ws.index) ws.frame.setPages(withSections(ws.index.pages), currentLibrary() ? '' : ws.currentId);
+  };
   const withSections = (pages: DesktopPage[]): DesktopPage[] => {
-    const tagged = pages.filter((page) => !page.databaseRowBody || !page.parentId).map((page) => ({ ...page, updatedAt: Math.max(page.updatedAt ?? 0, edits.at(page.id)), favorite: favorites.has(page.id) }));
+    const tagged = pages.filter((page) => !page.databaseRowBody || !page.parentId).map((page) => ({ ...page, updatedAt: Math.max(page.updatedAt ?? 0, edits.at(page.id)), favorite: favorites.has(page.id), project: projectFor(workspaceKey(ref), page.id) !== undefined }));
     if (ref.kind !== 'remote') return tagged.map(page=>page.parentId ? page : {...page,section:'Privé'});
     if (!ws.index?.access) return tagged.map((page) => ({ ...page, section: page.parentId ? undefined : (shareable ? 'workspace' : 'Privé') }));
     const roots = tagged.filter((page) => !page.parentId);
@@ -1052,6 +1057,13 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       getEditor: () => boardEditorReady ? ws.editor : null,
       holder, controls: viewControls, initialView: pageView(new URL(location.href)),
       onViewChange: view => navigate(id, false, view),
+      atelier: () => ({
+        link: projectFor(workspaceKey(ref), id),
+        api: nativeProjectApi(),
+        terminals: nativeTerminalApi(),
+        onLink: root => { linkProject(workspaceKey(ref), id, root); board?.refreshAtelier(); refreshProjects(); },
+        onUnlink: () => { unlinkProject(workspaceKey(ref), id); board?.refreshAtelier(); refreshProjects(); },
+      }),
     });
     renderCover();
     editAssistant = pageEditorAssistant(ai,

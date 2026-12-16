@@ -62,6 +62,19 @@
     "allow-ai-local-models",
     "allow-ai-local-respond",
     "allow-ai-local-editor-respond",
-    "allow-ai-local-cancel"
+    "allow-ai-local-cancel",
+    "allow-project-inspect",
+    "allow-project-tree",
+    "allow-project-read",
+    "allow-project-diff",
+    "allow-project-log",
+    "allow-project-actions",
+    "allow-project-run",
+    "allow-project-cancel",
+    "allow-terminal-open",
+    "allow-terminal-write",
+    "allow-terminal-resize",
+    "allow-terminal-close",
+    "allow-terminal-reset"
   ]
 }

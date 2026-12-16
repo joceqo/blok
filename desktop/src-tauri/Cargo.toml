@@ -26,6 +26,8 @@ tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
 percent-encoding = "2"
 base64 = "0.22"
 tempfile = "3"
+# Vrais terminaux (shell, claude, codex) dans le dossier d’un projet.
+portable-pty = "=0.9.0"
 # `https` pour parler a GitHub ou GitLab, et rien de plus : pas de libssh2,
 # l'authentification se fait par jeton sur une URL https.
 #

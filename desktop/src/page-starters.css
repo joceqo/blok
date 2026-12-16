@@ -89,7 +89,7 @@ body[data-desktop-page-starters] [data-blok-assistant]:has(textarea:focus-visibl
 }
 
 /* The title keeps its position when the first character or paragraph is typed. */
-:not([data-desktop-whiteboard]) > [data-desktop-document]:not([data-has-cover], [data-has-page-icon]) {
+:not([data-desktop-whiteboard], [data-desktop-atelier]) > [data-desktop-document]:not([data-has-cover], [data-has-page-icon]) {
   padding-block-start: clamp(48px, 10vh, 84px);
 }
 [data-desktop-document] [data-blok-page-title]:empty::before {

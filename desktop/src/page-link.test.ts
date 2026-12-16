@@ -30,6 +30,15 @@ describe('native page links', () => {
     expect(pageView(new URL('https://team.example/?page=p&view=whiteboard&view=calendar'))).toBe('document');
   });
 
+  it('round-trips the project workshop like the whiteboard', () => {
+    const href = workspacePageLink(device, 'p', 'atelier');
+    expect(new URL(href).searchParams.get('view')).toBe('atelier');
+    expect(webPageLink(new URL(href))).toMatchObject({id:'p', view:'atelier'});
+    expect(parsePageLink('blok://page/p?view=atelier')).toEqual({id:'p', device:false, view:'atelier'});
+    expect(pageView(new URL('https://team.example/?page=p&view=atelier'))).toBe('atelier');
+    expect(pageUrlForView(new URL('https://team.example/'), 'p', 'atelier').searchParams.get('view')).toBe('atelier');
+  });
+
   it('reopens a disk page in its local browser or native environment', () => {
     const href = workspacePageLink(initialWorkspace, 'p', 'whiteboard');
     expect(href).toBe(location.origin + '/?page=p&local=1&workspace=default&view=whiteboard');
