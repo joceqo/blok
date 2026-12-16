@@ -46,7 +46,7 @@ import { createAutoBackup, type AutoBackup } from './backup-auto';
 import { savedBackupDestination } from './workspace-backup';
 import { nativeBridge } from './native-runtime';
 import { nativeDemandesApi, nativeProjectApi, nativeSecretsApi, nativeTerminalApi } from './project-api';
-import { linkProject, mirrorProjectLinks, projectFor, unlinkProject } from './project-links';
+import { linkProject, mirrorProjectLinks, projectFor, projectLinks, resolveProjectLink, unlinkProject } from './project-links';
 import { addProject, autoLinkProjects, type ProjectHost } from './project-discovery';
 import { readFile, writeFile } from './storage';
 import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
@@ -1080,15 +1080,21 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       getEditor: () => boardEditorReady ? ws.editor : null,
       holder, controls: viewControls, initialView: pageView(new URL(location.href)),
       onViewChange: view => navigate(id, false, view),
-      atelier: () => ({
-        link: projectFor(workspaceKey(ref), id),
-        api: nativeProjectApi(),
-        terminals: nativeTerminalApi(),
-        secrets: nativeSecretsApi(),
-        demandes: nativeDemandesApi(),
-        onLink: root => { linkProject(workspaceKey(ref), id, root); board?.refreshAtelier(); refreshProjects(); },
-        onUnlink: () => { unlinkProject(workspaceKey(ref), id); board?.refreshAtelier(); refreshProjects(); },
-      }),
+      atelier: () => {
+        // Une sous-page sans lien propre ouvre le dossier de son plus proche ancêtre relié.
+        const pages = new Map((ws.index?.pages ?? []).map(page => [page.id, page]));
+        const project = resolveProjectLink(id, pageId => pages.get(pageId)?.parentId, projectLinks(workspaceKey(ref)));
+        return {
+          link: project?.link,
+          inheritedFrom: project && project.ownerId !== id ? (pages.get(project.ownerId)?.title || shellText('Sans titre')) : undefined,
+          api: nativeProjectApi(),
+          terminals: nativeTerminalApi(),
+          secrets: nativeSecretsApi(),
+          demandes: nativeDemandesApi(),
+          onLink: root => { linkProject(workspaceKey(ref), id, root); board?.refreshAtelier(); refreshProjects(); },
+          onUnlink: () => { unlinkProject(workspaceKey(ref), id); board?.refreshAtelier(); refreshProjects(); },
+        };
+      },
     });
     renderCover();
     editAssistant = pageEditorAssistant(ai,

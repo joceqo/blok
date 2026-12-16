@@ -88,7 +88,6 @@ export const ProjectSection = ({ projects }: { projects: ShellPage[] }) => {
         <PageRow
           key={page.id}
           page={page}
-          shortcut
           onOpen={options.onOpenProject}
         />
       ))}

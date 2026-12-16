@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { linkProject, projectFor, projectPages, restoreProjectLinks, unlinkProject } from './project-links';
+import { linkProject, projectFor, projectPages, resolveProjectLink, restoreProjectLinks, unlinkProject } from './project-links';
 
 describe('project links', () => {
   beforeEach(() => {
@@ -65,5 +65,36 @@ describe('project links', () => {
     expect(projectFor('remote:x', 'p')).toEqual({ root: '/p' });
     expect(restoreProjectLinks('{not json')).toBe(0);
     expect(restoreProjectLinks(JSON.stringify({ 'local:default': { 'page-2': { root: '/two' } } }))).toBe(0);
+  });
+});
+
+describe('resolveProjectLink', () => {
+  const links = { assistant: { root: '~/Blok/projets/assistant' }, outil: { root: '~/code/outil' } };
+  const parents: Record<string, string | null> = {
+    assistant: null, guide: 'assistant', etape: 'guide', outil: 'guide', notes: null,
+  };
+  const parentOf = (id: string) => parents[id] ?? null;
+
+  it('uses the page own link first', () => {
+    expect(resolveProjectLink('assistant', parentOf, links)).toEqual({ link: links.assistant, ownerId: 'assistant' });
+  });
+
+  it('inherits the link of the nearest linked ancestor, across levels', () => {
+    expect(resolveProjectLink('guide', parentOf, links)).toEqual({ link: links.assistant, ownerId: 'assistant' });
+    expect(resolveProjectLink('etape', parentOf, links)).toEqual({ link: links.assistant, ownerId: 'assistant' });
+  });
+
+  it('lets a sub-page own link win over its parent', () => {
+    expect(resolveProjectLink('outil', parentOf, links)).toEqual({ link: links.outil, ownerId: 'outil' });
+  });
+
+  it('finds nothing for a page outside any project', () => {
+    expect(resolveProjectLink('notes', parentOf, links)).toBeUndefined();
+    expect(resolveProjectLink('inconnue', parentOf, links)).toBeUndefined();
+  });
+
+  it('stops on a cycle in the hierarchy', () => {
+    const loop: Record<string, string> = { a: 'b', b: 'c', c: 'a' };
+    expect(resolveProjectLink('a', (id) => loop[id] ?? null, {})).toBeUndefined();
   });
 });

@@ -95,6 +95,20 @@ describe('project atelier', () => {
     expect(onLink).toHaveBeenCalledWith('~/Blok/projets/assistant');
   });
 
+  it('shows a sub-page the folder of its parent project, without unlinking it', async () => {
+    mount({ inheritedFrom: 'assistant' });
+    const header = await find('[data-project-header]');
+    await vi.waitFor(() => expect(header.textContent).toContain('Projet de « assistant »'));
+    expect([...header.querySelectorAll('button')].some((item) => item.textContent?.trim() === 'Délier')).toBe(false);
+  });
+
+  it('offers to unlink a page linked on its own', async () => {
+    mount({});
+    const header = await find('[data-project-header]');
+    expect(header.textContent).not.toContain('Projet de');
+    await button('Délier');
+  });
+
   it('shows the project, its branch and what changed', async () => {
     mount({});
     const header = await find('[data-project-header]');

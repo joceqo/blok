@@ -62,6 +62,24 @@ export function unlinkProject(scope: string, pageId: string): void {
   write(store);
 }
 
+/**
+ * Le dossier qu'ouvre une page : son propre lien, sinon celui de son plus
+ * proche ancêtre relié. Une boucle dans la hiérarchie s'arrête sans lien.
+ */
+export function resolveProjectLink(
+  pageId: string,
+  parentOf: (id: string) => string | null | undefined,
+  links: Record<string, ProjectLink>,
+): { link: ProjectLink; ownerId: string } | undefined {
+  const seen = new Set<string>();
+  for (let id: string | null | undefined = pageId; id && !seen.has(id); id = parentOf(id)) {
+    seen.add(id);
+    const link = links[id];
+    if (link) return { link, ownerId: id };
+  }
+  return undefined;
+}
+
 /** Toutes les pages reliées d'un espace, avec leur dossier. */
 export function projectLinks(scope: string): Record<string, ProjectLink> {
   const links: Record<string, ProjectLink> = {};

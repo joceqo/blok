@@ -24,6 +24,8 @@ import './project-atelier.css';
 
 export interface AtelierOptions {
   link?: ProjectLink;
+  /** Titre de la page parente qui porte le lien, quand cette page en hérite. */
+  inheritedFrom?: string;
   api?: ProjectApi;
   /** Vrais terminaux ; absents hors de l'app pour macOS. */
   terminals?: TerminalApi;
@@ -334,8 +336,8 @@ function warmUp(entries: ProjectEntry[]) {
   void preloadHighlighter({ themes: [DEFAULT_THEMES.dark, DEFAULT_THEMES.light], langs }).catch(() => {});
 }
 
-const Workbench = ({ root, api, terminals, secrets, demandes, onUnlink }: {
-  root: string; api: ProjectApi; terminals?: TerminalApi; secrets?: SecretsApi; demandes?: DemandesApi; onUnlink(): void;
+const Workbench = ({ root, inheritedFrom, api, terminals, secrets, demandes, onUnlink }: {
+  root: string; inheritedFrom?: string; api: ProjectApi; terminals?: TerminalApi; secrets?: SecretsApi; demandes?: DemandesApi; onUnlink(): void;
 }) => {
   const [declared, setDeclared] = useState<ProjectSecret[]>();
   const [stored, setStored] = useState<StoredSecret[]>([]);
@@ -417,6 +419,11 @@ const Workbench = ({ root, api, terminals, secrets, demandes, onUnlink }: {
         <Folder aria-hidden="true" size={16} />
         <strong>{info?.name ?? root.split('/').at(-1)}</strong>
         <span className="blok-atelier-muted blok-atelier-path" title={info?.root ?? root}>{root}</span>
+        {inheritedFrom !== undefined && (
+          <span className="blok-atelier-muted" data-project-inherited="">
+            {shellText('Projet de « {v0} »', { v0: inheritedFrom })}
+          </span>
+        )}
         {info?.branch && <span className="blok-atelier-chip"><GitBranch aria-hidden="true" size={13} />{info.branch}</span>}
         {info && <span>{plural(info.changed.length, shellText('modification'), shellText('modifications'))}</span>}
         {info?.head && (
@@ -430,7 +437,7 @@ const Workbench = ({ root, api, terminals, secrets, demandes, onUnlink }: {
           onClick={() => { void load(); void loadSecrets(); }}>
           <RefreshCw aria-hidden="true" size={14} />
         </Button>
-        <Button variant="ghost" type="button" onClick={onUnlink}>{shellText('Délier')}</Button>
+        {inheritedFrom === undefined && <Button variant="ghost" type="button" onClick={onUnlink}>{shellText('Délier')}</Button>}
       </header>
       {error && <p className="blok-atelier-error" role="alert">{error}</p>}
       {secrets && secretsOpen && (
@@ -478,7 +485,7 @@ const Workbench = ({ root, api, terminals, secrets, demandes, onUnlink }: {
   );
 };
 
-const Atelier = ({ link, api, terminals, secrets, demandes, onLink, onUnlink }: AtelierOptions) => {
+const Atelier = ({ link, inheritedFrom, api, terminals, secrets, demandes, onLink, onUnlink }: AtelierOptions) => {
   if (!api) {
     return (
       <div className="blok-atelier-empty" data-project-unavailable="">
@@ -488,7 +495,7 @@ const Atelier = ({ link, api, terminals, secrets, demandes, onLink, onUnlink }: 
     );
   }
   if (!link) return <LinkFolder onLink={onLink} />;
-  return <Workbench key={link.root} root={link.root} api={api} terminals={terminals} secrets={secrets}
+  return <Workbench key={link.root} root={link.root} inheritedFrom={inheritedFrom} api={api} terminals={terminals} secrets={secrets}
     demandes={demandes} onUnlink={onUnlink} />;
 };
 

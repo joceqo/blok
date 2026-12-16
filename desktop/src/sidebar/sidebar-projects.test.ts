@@ -125,3 +125,33 @@ it('hides “Projets” while searching', () => {
   flushSync(() => search.dispatchEvent(new Event('input', { bubbles: true })));
   expect(frame.element.querySelector('[data-blok-sidebar-section="projects"]')).toBeNull();
 });
+
+it('shows a project row like any page row: it unfolds to its sub-pages, which open as documents', () => {
+  const onOpen = vi.fn();
+  const onOpenProject = vi.fn();
+  const frame = createReactPageFrame({
+    pages: [
+      { id: 'assistant', parentId: null, section: 'Privé', title: 'assistant', project: true },
+      { id: 'guide', parentId: 'assistant', title: 'Comment ça marche' },
+    ],
+    activeId: '',
+    preferenceKey: 'projects-test-children',
+    collapsedByDefault: true,
+    onOpen,
+    onOpenProject,
+    onCreate: vi.fn(),
+  });
+  document.body.append(frame.element);
+  const section = () => frame.element.querySelector<HTMLElement>('[data-blok-sidebar-section="projects"]');
+  const toggle = section()?.querySelector<HTMLButtonElement>('[data-blok-sidebar-toggle]');
+  expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+  expect(section()?.querySelector('[data-blok-sidebar-add]')).not.toBeNull();
+  flushSync(() => toggle?.click());
+  const rows = [...(section()?.querySelectorAll<HTMLElement>('[data-blok-sidebar-row]') ?? [])];
+  expect(rows.map((row) => row.textContent?.trim())).toEqual(['assistant', 'Comment ça marche']);
+  flushSync(() => rows[1]?.querySelector<HTMLElement>('[data-blok-sidebar-link]')?.click());
+  expect(onOpen).toHaveBeenCalledWith('guide');
+  flushSync(() => rows[0]?.querySelector<HTMLElement>('[data-blok-sidebar-link]')?.click());
+  expect(onOpenProject).toHaveBeenCalledWith('assistant');
+  expect(onOpenProject).toHaveBeenCalledTimes(1);
+});
