@@ -65,7 +65,11 @@ it('dit qui a partagé quelle page, à quel niveau, et ouvre la page au clic', a
     expect(second.querySelector('[data-inbox-description]')?.textContent)
       .toBe('Camille a partagé une page avec vous · ' + PAGE_LEVELS.edit);
     expect(first.querySelector('[data-inbox-decision]')).toBeNull();
-    first.querySelector<HTMLButtonElement>('[data-inbox-open-request]')?.click();
+    // The button covers the whole card: a visible label would print over the description.
+    const open = first.querySelector<HTMLButtonElement>('[data-inbox-open-request]');
+    expect(open?.querySelector('[data-inbox-read-label]')?.textContent).toBe('Ouvrir la page');
+    expect([...(open?.childNodes ?? [])].some(node => node.nodeType === Node.TEXT_NODE)).toBe(false);
+    open?.click();
     expect(onOpenPage).toHaveBeenCalledWith('res');
   } finally {
     inbox.destroy();

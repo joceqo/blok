@@ -125,7 +125,7 @@ function NotificationRow({item, today, onAction, onManage, onOpenPage}: RowActio
       <button type="button" disabled={saving} onClick={()=>void apply('accept')}>{shellText('Accepter le créneau')}</button>
       <button type="button" disabled={saving} onClick={()=>void apply('decline')}>{shellText('Refuser')}</button>
     </div>}
-    {item.pageId && onOpenPage && <button type="button" data-inbox-open-request="" aria-describedby={titleId} onClick={() => onOpenPage(item.pageId!)}>{shellText("Ouvrir la page")}</button>}
+    {item.pageId && onOpenPage && <button type="button" data-inbox-open-request="" aria-describedby={titleId} onClick={() => onOpenPage(item.pageId!)}><span data-inbox-read-label="">{shellText("Ouvrir la page")}</span></button>}
     {canManage && <button type="button" data-inbox-open-request="" onClick={onManage} aria-describedby={titleId}><span data-inbox-read-label="">{shellText("Voir les demandes")}</span></button>}
     <div data-inbox-row-actions="" role="group" aria-describedby={titleId} aria-label={shellText("Actions de la notification")}>
       <button type="button" data-inbox-read="" aria-disabled={saving} title={readLabel} onClick={() => void apply('read')}>
