@@ -43,7 +43,7 @@ export function discussionAlerts() {
     // The first poll is the baseline. Old unread rows returning to the top after
     // a filter or an ACL change must not make the device replay the old inbox.
     const next = items.filter(item => !item.readAt && !item.archivedAt &&
-      (item.type === 'comment_mention' || item.type === 'comment_reply'));
+      (item.type === 'comment_mention' || item.type === 'comment_reply' || item.type === 'page_mention'));
     const fresh = newest === undefined ? [] : next.filter(item => Date.parse(item.createdAt) >= newest! && !seen.has(item.id));
     const latest = Math.max(newest ?? -Infinity, ...items.map(item => Date.parse(item.createdAt)).filter(Number.isFinite));
     if (latest !== newest) seen = new Set();
@@ -54,7 +54,9 @@ export function discussionAlerts() {
       if (await systemPermission() !== 'granted') return;
       for (const item of fresh) {
         if (signal.aborted || !readInboxPreference('comments')) return;
-        const message = item.type === 'comment_mention' ? shellText('Vous avez été mentionné·e dans un commentaire.') : shellText('Votre commentaire a reçu une réponse.');
+        const message = item.type === 'page_mention'
+          ? (item.pageTitle ? shellText('Vous avez été mentionné·e dans « {title} ».', {title: item.pageTitle}) : shellText('Vous avez été mentionné·e dans une page.'))
+          : item.type === 'comment_mention' ? shellText('Vous avez été mentionné·e dans un commentaire.') : shellText('Votre commentaire a reçu une réponse.');
         await sendSystemNotice('discussion-' + item.id, message);
       }
     })().catch(() => { /* Permission may change between the poll and delivery. */ });

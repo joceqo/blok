@@ -87,6 +87,18 @@ describe('live inline page references', () => {
     vi.restoreAllMocks();
   });
 
+  it('keeps a saved person mention whole: not editable inside, and saved as it was', async () => {
+    const instance = createEditor({}, 'Voir <span data-blok-person-id="u1">@Camille</span>');
+
+    await instance.isReady;
+    await settleFrame();
+
+    const mention = holder?.querySelector<HTMLElement>('span[data-blok-person-id]');
+
+    expect(mention?.getAttribute('contenteditable')).toBe('false');
+    expect(htmlOf((await instance.save()).blocks[0]?.data.text)).toBe('Voir <span data-blok-person-id="u1">@Camille</span>');
+  });
+
   it('repaints a saved date mention from its calendar value', async () => {
     const day = new Date();
     const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;

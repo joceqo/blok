@@ -941,3 +941,34 @@ DO $$ BEGIN
     INSERT INTO schema_migrations(version) VALUES(39);
   END IF;
 END $$;
+
+-- Migration 40 : une mention de personne dans le texte d'une page prévient la personne.
+--
+-- Une notification `page_mention` naît quand la sauvegarde d'une page fait apparaître
+-- `data-blok-person-id` dans un bloc (apps/service-node/src/shell/comment-notifications.ts).
+-- block_id est le bloc qui mentionne : une personne n'est prévenue qu'une fois par bloc.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT FROM schema_migrations WHERE version=40) THEN
+    ALTER TABLE workspace_notifications ADD COLUMN block_id text;
+    CREATE UNIQUE INDEX workspace_notifications_block_recipient
+      ON workspace_notifications(page_id,block_id,recipient_id) WHERE block_id IS NOT NULL;
+    ALTER TABLE workspace_notifications DROP CONSTRAINT workspace_notifications_type_check;
+    ALTER TABLE workspace_notifications ADD CONSTRAINT workspace_notifications_type_check CHECK (
+      (type='page_mention' AND page_id IS NOT NULL AND block_id IS NOT NULL
+       AND comment_id IS NULL AND event_id IS NULL AND proposal_event_id IS NULL AND proposed_start IS NULL AND share_level IS NULL)
+      OR (block_id IS NULL AND (
+        (type='calendar_proposal' AND proposal_event_id IS NOT NULL AND proposed_start IS NOT NULL AND actor_id IS NOT NULL
+         AND event_id IS NULL AND page_id IS NULL AND comment_id IS NULL AND share_level IS NULL)
+        OR (type='page_shared' AND page_id IS NOT NULL AND actor_id IS NOT NULL AND share_level IS NOT NULL
+         AND comment_id IS NULL AND event_id IS NULL AND proposal_event_id IS NULL AND proposed_start IS NULL)
+        OR (proposal_event_id IS NULL AND proposed_start IS NULL AND share_level IS NULL AND (
+          (type IN ('join_requested','join_approved','join_rejected') AND actor_id IS NOT NULL AND page_id IS NULL AND comment_id IS NULL AND event_id IS NULL)
+          OR (type IN ('comment_mention','comment_reply') AND page_id IS NOT NULL AND comment_id IS NOT NULL AND event_id IS NULL)
+          OR (type IN ('calendar_invitation','calendar_response','calendar_proposal_accepted','calendar_proposal_declined')
+              AND event_id IS NOT NULL AND page_id IS NULL AND comment_id IS NULL)
+        ))
+      ))
+    );
+    INSERT INTO schema_migrations(version) VALUES(40);
+  END IF;
+END $$;

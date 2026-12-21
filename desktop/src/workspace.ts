@@ -46,6 +46,9 @@ import { createVaultCommitter, type VaultCommitter } from './vault';
 import { createAutoBackup, type AutoBackup } from './backup-auto';
 import { savedBackupDestination } from './workspace-backup';
 import { nativeBridge } from './native-runtime';
+import { CloudClient } from './cloud/client';
+import { mentionPeople } from './cloud/mention-people';
+import { nativeSessionAdapter } from './native-session';
 import { nativeDemandesApi, nativeProjectApi, nativeSecretsApi, nativeTerminalApi } from './project-api';
 import { linkProject, mirrorProjectLinks, projectFor, projectLinks, resolveProjectLink, unlinkProject } from './project-links';
 import { explicitPageView, initialView, rememberedView, rememberView } from './page-views';
@@ -662,6 +665,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const pageConfig: PageConfig = {
     createFromMention: true,
     todayMention: { label: shellText("Aujourd’hui"), heading: shellText("Date"), locale: shellLocale() },
+    // Only a shared workspace has people to mention; the device's local space has no members.
+    ...(ref.kind === 'remote' ? { peopleMention: { heading: shellText("Personnes"), list: mentionPeople(
+      new CloudClient({ origin: ref.server, ...('__TAURI_INTERNALS__' in window ? { sessionAdapter: nativeSessionAdapter(ref.server) } : {}) }),
+      ref.workspaceId) } } : {}),
     ...(capabilities.getSnapshot()['day-pages'] ? { openDay: (day: string) => openDay(day) } : {}),
     databasePages: true,
     search: async (query) => {

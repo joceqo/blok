@@ -184,6 +184,27 @@ describe.skipIf(!url)('workspace access notifications', () => {
     expect((await update('unread')).status).toBe(200);
     expect(await active()).toEqual(restored);
   });
+  it('tells a person mentioned in a page\'s text, once per block, and only if they can read the page', async () => {
+    await db.query(`INSERT INTO workspaces(id,slug,name) VALUES('mentions','mentions','Mentions');
+      INSERT INTO memberships VALUES ('mentions','owner','admin'), ('mentions','deputy','member'), ('mentions','visitor','member');
+      INSERT INTO pages(id,workspace_id,metadata,visibility) VALUES ('mentioning','mentions','{"title":"Compte rendu"}','private');
+      INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES ('mentioning','owner','full','owner'),('mentioning','deputy','view','owner');`);
+    // Format 1 keeps the span in HTML; format 2 carries it as a tag:span mark.
+    const html = {id:'b1',type:'paragraph',data:{text:'Voir <span data-blok-person-id="deputy">@Lou</span> et <span data-blok-person-id="visitor">@Max</span>'}};
+    const segments = {id:'b2',type:'paragraph',data:{text:[{text:'Aussi '},{text:'@Lou',marks:{'tag:span':{'data-blok-person-id':'deputy'}}}]}};
+    const save = (blocks: unknown[], version: string) =>
+      saveProjection(db,'mentioning',JSON.stringify({blocks}),{version,lineage:null,sequence:null});
+    expect(await save([html],'0')).toBe('1');
+    expect(await inbox('deputy','mentions')).toMatchObject({unreadCount:1,notifications:[{type:'page_mention',pageId:'mentioning',pageTitle:'Compte rendu'}]});
+    expect(await inbox('visitor','mentions')).toEqual({unreadCount:0,notifications:[]});
+    // Editing elsewhere in the page, or saving again, does not tell them twice.
+    expect(await save([html,{id:'b3',type:'paragraph',data:{text:'suite'}}],'1')).toBe('2');
+    expect((await inbox('deputy','mentions')).unreadCount).toBe(1);
+    // A new mention in another block is news.
+    expect(await save([html,segments],'2')).toBe('3');
+    expect((await inbox('deputy','mentions')).unreadCount).toBe(2);
+  });
+
   it('delivers new discussion mentions and replies once and enforces inherited read access again on every inbox operation', async () => {
     await db.query(`INSERT INTO workspaces(id,slug,name) VALUES('discussions','discussions','Discussions');
       INSERT INTO memberships VALUES ('discussions','owner','admin'), ('discussions','deputy','member'), ('discussions','visitor','viewer');

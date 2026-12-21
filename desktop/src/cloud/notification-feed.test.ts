@@ -128,3 +128,27 @@ it('restores archived notifications, updates unread status and returns focus whe
     vi.restoreAllMocks();
   }
 });
+
+it('dit dans quelle page on a été mentionné, et ouvre cette page', async () => {
+  const mention: WorkspaceNotification = {
+    id:'m', type:'page_mention', actorName:'', pageId:'cr', pageTitle:'Compte rendu',
+    createdAt:new Date().toISOString(), readAt:null,
+  };
+  const client = new CloudClient({origin:'http://localhost:9000'});
+  vi.spyOn(client, 'request').mockResolvedValue({notifications:[mention], unreadCount:1});
+  const onOpenPage = vi.fn();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const inbox = mountNotificationList(host, {client, slug:'atelier', onOpenPage});
+  try {
+    await vi.waitFor(() => expect(host.querySelectorAll('[data-inbox-row]')).toHaveLength(1));
+    expect(host.querySelector('[data-inbox-description]')?.textContent)
+      .toBe('Vous avez été mentionné·e dans « Compte rendu ».');
+    host.querySelector<HTMLButtonElement>('[data-inbox-open-request]')?.click();
+    expect(onOpenPage).toHaveBeenCalledWith('cr');
+  } finally {
+    inbox.destroy();
+    host.remove();
+    vi.restoreAllMocks();
+  }
+});

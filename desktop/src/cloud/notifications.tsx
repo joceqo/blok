@@ -51,6 +51,10 @@ function Description({item}: {item: WorkspaceNotification}) {
   if (item.type === 'comment_mention' || item.type === 'comment_reply') {
     return <>{item.type === 'comment_mention' ? shellText("Vous avez été mentionné·e dans un commentaire") : shellText("Votre commentaire a reçu une réponse")} {shellText("sur")} <strong>{item.pageTitle || shellText("une page")}</strong>.</>;
   }
+  if (item.type === 'page_mention') {
+    return <>{shellText("Vous avez été mentionné·e dans")} {item.pageTitle
+      ? <strong>{shellText("« {title} »", {title: item.pageTitle})}</strong> : shellText("une page")}.</>;
+  }
   if (item.type === 'page_shared') {
     // Sans titre lisible (page scellée, page sans nom), la ligne reste générique.
     return <><strong>{item.actorName || shellText("Un membre")}</strong> {shellText("a partagé")} {item.pageTitle

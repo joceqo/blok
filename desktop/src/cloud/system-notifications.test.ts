@@ -63,3 +63,14 @@ it('alerts for new unread discussions once, skips history, read notices and acce
   expect(posted.length).toBe(2);
   expect(BrowserNotice.requestPermission).not.toHaveBeenCalled();
 });
+
+it('alerts for a mention in a page\'s text, naming the page', async () => {
+  const {posted} = browser('granted');
+  setInboxPreference('comments',true);
+  const notify = discussionAlerts();
+  const signal = new AbortController().signal;
+  const base = {actorName:'',readAt:null};
+  notify([{...base,id:'a',type:'comment_reply',createdAt:'2026-11-25T10:00:00Z'}],signal);
+  notify([{...base,id:'b',type:'page_mention',pageTitle:'Compte rendu',createdAt:'2026-11-25T10:01:00Z'}],signal);
+  await vi.waitFor(() => expect(posted).toEqual(['Vous avez été mentionné·e dans « Compte rendu ».']));
+});

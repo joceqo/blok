@@ -594,6 +594,35 @@ describe('PageReferenceTrigger — Notion "@" menu', () => {
     expect(block.dispatchChange).toHaveBeenCalledOnce();
   });
 
+  it('mentions a person: lists the matching people and replaces @query with their saved mention', async () => {
+    const list = vi.fn().mockResolvedValue([
+      { id: 'u1', name: 'Camille Martin', email: 'camille@example.com' },
+      { id: 'u2', name: 'Enzo Ancel', email: 'enzo@example.com' },
+    ]);
+    const { block } = mentionSetup('See @cam', { peopleMention: { heading: 'Personnes', list } });
+
+    await current?.handleInput(inputEvent(block.currentInput as HTMLElement));
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-blok-testid="page-picker-person"]')).toHaveLength(1));
+    expect(document.querySelector('[data-blok-page-picker-section="people"]')?.textContent).toBe('Personnes');
+    expect(option('page-picker-person')?.textContent).toBe('Camille Martin');
+    option('page-picker-person')?.click();
+
+    const mention = block.currentInput?.querySelector('span[data-blok-person-id]');
+
+    expect(mention?.getAttribute('data-blok-person-id')).toBe('u1');
+    expect(mention?.textContent).toBe('@Camille Martin');
+    expect(block.currentInput?.textContent).not.toContain('@cam ');
+    expect(block.dispatchChange).toHaveBeenCalledOnce();
+  });
+
+  it('finds a person by the start of their e-mail address', async () => {
+    const list = vi.fn().mockResolvedValue([{ id: 'u2', name: 'Enzo Ancel', email: 'e.ancel@example.com' }]);
+    const { block } = mentionSetup('See @e.an', { peopleMention: { heading: 'Personnes', list } });
+
+    await current?.handleInput(inputEvent(block.currentInput as HTMLElement));
+    await vi.waitFor(() => expect(option('page-picker-person')?.textContent).toBe('Enzo Ancel'));
+  });
+
   it('creates a titled sub-page, uses the host\'s id and mentions it without opening it', async () => {
     const create = vi.fn().mockResolvedValue({ pageId: 'host-id' });
     const open = vi.fn();

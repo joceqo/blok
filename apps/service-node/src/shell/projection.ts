@@ -1,4 +1,4 @@
-import {recordCommentNotifications, type RecordedNotice} from './comment-notifications.ts';
+import {mayMention, recordCommentNotifications, recordPageMentionNotifications, type RecordedNotice} from './comment-notifications.ts';
 import {deliverNotificationMails} from './notification-mail.ts';
 import type { PgPool } from '../db/pool.ts';
 
@@ -74,10 +74,11 @@ export async function saveProjection(pool: PgPool, id: string, json: string, hea
   try {
     await client.query('BEGIN');
     const hasComments = !head.reset && json.includes('database-comment');
+    const hasMentions = !head.reset && mayMention(json);
     const { rows } = await client.query<ProjectionHead & { same: boolean; workspaceId: string; previous: unknown; sealed: boolean }>(
       `SELECT version::text, lineage, sequence::text, workspace_id AS "workspaceId", CASE WHEN $4 THEN content END AS previous, (content IS NOT DISTINCT FROM $2::jsonb OR ($3 AND content IS NULL AND $2::jsonb='null'::jsonb)) AS same,
          coalesce(jsonb_typeof(content)='object' AND content ? 'sealed', false) AS sealed
-       FROM pages WHERE id=$1 AND NOT deleted FOR UPDATE`, [id, json, head.reset ?? false, hasComments],
+       FROM pages WHERE id=$1 AND NOT deleted FOR UPDATE`, [id, json, head.reset ?? false, hasComments || hasMentions],
     );
     const row = rows[0];
     // The owning workspace is read under the same row lock as the CAS.
@@ -101,7 +102,11 @@ export async function saveProjection(pool: PgPool, id: string, json: string, hea
          WHERE id=$1 RETURNING version::text`, [id, json, head.lineage, head.sequence, head.reset ?? false, !head.reset && !row.same],
       );
       version = updated.rows[0]!.version;
-      if (hasComments && !row.same) notices = await recordCommentNotifications(client,row.workspaceId,id,row.previous,JSON.parse(json));
+      if ((hasComments || hasMentions) && !row.same) {
+        const after: unknown = JSON.parse(json);
+        if (hasComments) notices = await recordCommentNotifications(client,row.workspaceId,id,row.previous,after);
+        if (hasMentions) notices = [...notices, ...await recordPageMentionNotifications(client,row.workspaceId,id,row.previous,after)];
+      }
     }
     await client.query('COMMIT');
     // After the commit only: a mail must never announce a write that rolled back.

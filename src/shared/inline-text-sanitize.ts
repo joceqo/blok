@@ -18,6 +18,7 @@ import {
   readDateMentionDisplay, readDateMentionValue,
 } from './date-mention';
 import { preservePageReferenceAnchor } from './page-reference';
+import { PERSON_MENTION_ATTR } from './person-mention';
 
 /**
  * CSS properties that may remain on color-bearing inline elements (<mark>).
@@ -108,7 +109,7 @@ export const preserveDateMention = (node: Element): { [attr: string]: boolean } 
 
 /**
  * The one `span` rule for text fields: an annotation span keeps its two
- * attributes, an equation span follows {@link preserveEquationSpan}, and any
+ * attributes, a person mention keeps its id, an equation span follows {@link preserveEquationSpan}, and any
  * other span is unwrapped.
  * @param node - the cleaner's copy of the node, in its sandbox document
  * @returns attribute config for a kept span, else `false` to drop the tag
@@ -118,7 +119,9 @@ export const preserveInlineSpan = (node: Element): { [attr: string]: boolean | s
 
   // Empty, not blank: the servers apply the same test and have no JS trim().
   if (text === null || text === '') {
-    return preserveEquationSpan(node);
+    const person = node.getAttribute(PERSON_MENTION_ATTR);
+
+    return person !== null && person !== '' ? { [PERSON_MENTION_ATTR]: true } : preserveEquationSpan(node);
   }
 
   const subtitle = node.getAttribute(ANNOTATION_SUBTITLE_ATTR);

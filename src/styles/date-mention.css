@@ -13,3 +13,9 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* A person mention reads like Notion's: muted ink, kept on one line. */
+[data-blok-interface="blok"] span[data-blok-person-id] {
+  color: var(--blok-text-secondary, #9b9a97);
+  white-space: nowrap;
+}

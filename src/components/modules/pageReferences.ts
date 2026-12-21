@@ -6,6 +6,7 @@ import {
   DATE_MENTION_TIME_ZONE_ATTR, DATE_MENTION_VALUE_ATTR, dateMentionText,
   readDateMentionDisplay, readDateMentionValue,
 } from '../../shared/date-mention';
+import { PERSON_MENTION_ATTR } from '../../shared/person-mention';
 import type { PropertyDefinition } from '../../tools/database/types';
 import type { CellEditorHandle } from '../../tools/database/cells/types';
 import { loadSheet } from '../utils/lazy-styles';
@@ -168,6 +169,7 @@ export class PageReferences extends Module {
     const wrapper = this.Blok.UI.nodes.wrapper;
 
     this.syncDates(wrapper);
+    this.syncPeople(wrapper);
 
     for (const anchor of wrapper.querySelectorAll<HTMLAnchorElement>(`a[${PAGE_REFERENCE_ATTR}]`)) {
       if (anchor.closest(`[${DATA_ATTR.editor}]`) !== wrapper) {
@@ -197,6 +199,15 @@ export class PageReferences extends Module {
 
     for (const [pageId, group] of grouped) {
       this.syncEntry(pageId, group);
+    }
+  }
+
+  /** A person mention is one piece: the caret steps over it, never into the name. */
+  private syncPeople(wrapper: HTMLElement): void {
+    for (const span of wrapper.querySelectorAll<HTMLElement>(`span[${PERSON_MENTION_ATTR}]`)) {
+      if (span.closest(`[${DATA_ATTR.editor}]`) !== wrapper || span.getAttribute('contenteditable') === 'false') continue;
+      span.setAttribute('contenteditable', 'false');
+      span.setAttribute(DATA_ATTR.mutationFree, 'true');
     }
   }
 

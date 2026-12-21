@@ -4,7 +4,7 @@ import type { PageLevel } from '../page-access';
 export interface WorkspaceNotification {
   id: string;
   type: 'join_requested' | 'join_approved' | 'join_rejected' | 'comment_mention' | 'comment_reply' | 'calendar_invitation'
-    | 'calendar_proposal' | 'calendar_proposal_accepted' | 'calendar_proposal_declined' | 'page_shared';
+    | 'calendar_proposal' | 'calendar_proposal_accepted' | 'calendar_proposal_declined' | 'page_shared' | 'page_mention';
   proposalEventId?: string;
   proposedStart?: string;
   eventTitle?: string;

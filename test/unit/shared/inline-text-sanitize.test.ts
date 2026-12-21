@@ -49,6 +49,15 @@ describe('shared inline sanitize rules', () => {
     expect(result).toBe('<mark style="color: red;">hot</mark>');
   });
 
+  it('keeps a person mention across editor and headless sanitizers, and only its id', () => {
+    const input = '<span data-blok-person-id="u1" onclick="bad()" class="x">@Camille</span>';
+    const expected = '<span data-blok-person-id="u1">@Camille</span>';
+
+    expect(clean(input, INLINE_TEXT_SANITIZE)).toBe(expected);
+    expect(sanitizeHtmlFragment(input, INLINE_TEXT_SANITIZE)).toBe(expected);
+    expect(clean('<span data-blok-person-id="">@x</span>', INLINE_TEXT_SANITIZE)).toBe('@x');
+  });
+
   it('keeps fixed date mentions across editor and headless sanitizers', () => {
     const input = '<time datetime="2026-11-08" data-blok-date-mention="" onclick="bad()">8 nov. 2026</time>';
     const expected = '<time datetime="2026-11-08" data-blok-date-mention="">8 nov. 2026</time>';

@@ -32,3 +32,11 @@ describe('desktop tool registry', () => {
     expect(source).toMatch(/page:\s*\{\s*class:\s*Page/);
   });
 });
+
+describe('people in the "@" menu', () => {
+  const source = readFileSync(join(process.cwd(), 'src/workspace.ts'), 'utf8');
+
+  it('offers the members of a shared workspace', () => {
+    expect(source).toMatch(/peopleMention:\s*\{\s*heading:\s*shellText\("Personnes"\),\s*list:\s*mentionPeople\(/);
+  });
+});

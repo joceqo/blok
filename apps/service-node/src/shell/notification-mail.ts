@@ -14,6 +14,7 @@ export interface Notice {
 const governedBy: Record<string, string> = {
   comment_mention: 'activity',
   comment_reply: 'activity',
+  page_mention: 'activity',
   join_requested: 'activity',
   join_approved: 'activity',
   join_rejected: 'activity',
@@ -24,6 +25,7 @@ const governedBy: Record<string, string> = {
 /** What each notification says in its mail, by type. */
 const wording: Record<string, { headline: string; detail: string }> = {
   comment_mention: { headline: 'Vous avez été mentionné', detail: 'Quelqu’un vous a mentionné dans un commentaire.' },
+  page_mention: { headline: 'Vous avez été mentionné', detail: 'Quelqu’un vous a mentionné dans une page.' },
   comment_reply: { headline: 'Réponse à votre commentaire', detail: 'Quelqu’un a répondu à votre commentaire.' },
   join_requested: { headline: 'Demande d’accès', detail: 'Quelqu’un demande à rejoindre cet espace de travail.' },
   join_approved: { headline: 'Demande acceptée', detail: 'Votre demande à rejoindre cet espace a été acceptée.' },
