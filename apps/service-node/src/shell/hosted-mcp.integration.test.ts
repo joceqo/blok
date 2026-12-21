@@ -6,6 +6,13 @@ import {Hono} from 'hono';
 import {EditorSelections,editorSelectionRoutes} from './editor-selection.ts';
 import {createHostedMcp} from './hosted-mcp.ts';
 import {hashSecret} from '../auth/codes.ts';
+import {seedUpdate} from '../../../../packages/server/node/src/collab/room/page-document.ts';
+
+// The media service is not running in this suite: storing an image answers the path it would.
+vi.mock('./workspace-media.ts', async (original) => ({
+  ...(await original<typeof import('./workspace-media.ts')>()),
+  storeWorkspaceImage: vi.fn(async () => '/files/'+'a'.repeat(32)+'.png'),
+}));
 
 const url=process.env.SHELL_TEST_DATABASE_URL;
 describe.skipIf(!url)('hosted MCP workspace tools',()=>{
@@ -59,6 +66,21 @@ describe.skipIf(!url)('hosted MCP workspace tools',()=>{
 
     expect((await callTool('blok_create_page',{workspace:'demo',title:'Non',date:'2026-02-30'})).isError).toBe(true);
     expect((await callTool('blok_create_page',{workspace:'demo',title:'Non',date:'demain'})).isError).toBe(true);
+  });
+
+  it('creates a page with an icon that the collaboration room can open', async () => {
+    // A bare emoji string in content failed the room's format-2 round-trip check: the page never opened.
+    const created=await payload('blok_create_page',{workspace:'demo',title:'Carnet des appels',icon:'📞'});
+    const {rows:[page]}=await pool.query('SELECT content FROM pages WHERE id=$1',[created.id]);
+    expect(() => seedUpdate(page.content)).not.toThrow();
+    expect(page.content.icon).toEqual({type:'emoji',value:'📞'});
+  });
+
+  it('answers an uploaded image with its full URL on this server', async () => {
+    // A bare "/files/…" path is not this server's origin to the desktop app, which signs only
+    // its own server's /files/ URLs: an agent's image never loaded ("Le lien ne répond pas").
+    const image=await payload('blok_upload_image',{workspace:'demo',dataUrl:'data:image/png;base64,iVBORw0KGgo='});
+    expect(image.url).toBe('http://127.0.0.1:17777/files/'+'a'.repeat(32)+'.png');
   });
 
   it('still refuses a workspace the account is not a member of', async () => {

@@ -402,7 +402,9 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
         uploaded = url.slice('/files/'.length);
         await db.query('COMMIT');
         committed = true;
-        return text({url});
+        // The full URL, as the editor's own upload answers it: the desktop app signs only its
+        // server's /files/ URLs, so a bare path never loads in a page.
+        return text({url:new URL(url,origin).href});
       }
       if (name !== 'blok_create_page') return denied('Unknown workspace tool');
       if (typeof args.title !== 'string' || !args.title || Buffer.byteLength(args.title)>4096) return denied('Invalid page title');
@@ -424,7 +426,9 @@ export function mcpBackend(pool: PgPool, origin: string, unlocked: UnlockedPages
       const metadata = {id,title:args.title,parentId,position:position.rows[0].n,...(date ? {titleDate:date} : {}),...(icon ? {icon} : {})};
       // content.title is what the page body shows; metadata.title alone leaves the editor on its placeholder.
       await db.query('INSERT INTO pages(id,workspace_id,metadata,content,visibility,activity_created_at,activity_created_by) VALUES($1,$2,$3,$4,$5,now(),$6)',
-        [id,ws.id,metadata,{title:args.title,...(icon ? {icon} : {}),blocks:[]},parentId ? 'inherit' : 'workspace',account.user_id]);
+        // content is format 2: its icon is a PageIcon object. A bare emoji string is dropped when the room
+        // seeds the page, the round-trip check in page-document.ts fails, and the page never opens.
+        [id,ws.id,metadata,{title:args.title,...(icon ? {icon:{type:'emoji',value:icon}} : {}),blocks:[]},parentId ? 'inherit' : 'workspace',account.user_id]);
       await db.query("INSERT INTO page_shares(page_id,user_id,level,granted_by) VALUES($1,$2,'full',$2)",[id,account.user_id]);
       const {rows:[revision]} = await db.query('UPDATE workspaces SET revision=revision+1 WHERE id=$1 RETURNING revision',[ws.id]);
       await db.query('COMMIT');
