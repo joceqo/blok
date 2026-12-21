@@ -32,6 +32,9 @@
   border-radius: 10px;
   background: var(--desktop-canvas);
 }
+/* The reader scrolls; its parts keep their height. WebKit otherwise shrank the
+   preview below its text, which then ran under the changes summary. */
+[data-history-reader] > * { flex-shrink: 0; }
 /* The page as it was, wearing a page's typography rather than bare HTML. */
 [data-history-preview] {
   min-height: 64px;

@@ -120,3 +120,12 @@ it.each([false, true])(
     }
   },
 );
+
+it('never squeezes the version text under « Modifications de cette version »', async () => {
+  // The reader is a fixed-height flex column that scrolls. WebKit shrank the preview
+  // below its text, which then ran under the changes summary.
+  const { readFileSync } = await import('node:fs');
+  const { join } = await import('node:path');
+  const css = readFileSync(join(process.cwd(), 'src/page-history.css'), 'utf8');
+  expect(css).toMatch(/\[data-history-reader\]\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/);
+});
