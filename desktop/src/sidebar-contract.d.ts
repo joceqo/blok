@@ -5,6 +5,8 @@ export interface ShellPage {
   icon?: string;
   parentId: string | null;
   favorite?: boolean;
+  /** La page est reliée à un dossier de code et a une vue Atelier. */
+  project?: boolean;
   /** Titre de section, dérivé de l'état de partage par l'hôte. */
   section?: string;
 }
@@ -32,6 +34,10 @@ export function createPageFrame(options: {
   /** Vrai quand au moins un espace d'équipe existe, pas quand l'espace est distant. */
   hasTeamspaces?: boolean;
   onOpen(id: string): void;
+  /** Ouvre une page de la section « Projets », dans son Atelier. */
+  onOpenProject?(id: string): void;
+  /** « Ajouter un projet » : relie un dossier (`~/…`) à une page à son nom. Rejette avec un message à montrer. */
+  onAddProject?(path: string): Promise<void> | void;
   onCreate(parentId: string | null): void;
   onAction?(action: SidebarAction): void;
   onFavorite?(id: string, favorite: boolean): void;

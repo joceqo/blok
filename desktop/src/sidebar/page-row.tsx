@@ -59,9 +59,11 @@ interface PageRowProps {
   page: ShellPage;
   depth?: number;
   shortcut?: boolean;
+  /** Remplace l'ouverture habituelle, par exemple pour ouvrir l'Atelier d'un projet. */
+  onOpen?(id: string): void;
 }
 
-export const PageRow = ({ page, depth = 0, shortcut = false }: PageRowProps) => {
+export const PageRow = ({ page, depth = 0, shortcut = false, onOpen }: PageRowProps) => {
   const tree = useTree();
   const { options } = tree;
   const children = shortcut ? [] : (tree.children.get(page.id) ?? []);
@@ -127,7 +129,7 @@ export const PageRow = ({ page, depth = 0, shortcut = false }: PageRowProps) => 
             data-blok-sidebar-link=""
             title={page.title}
             aria-current={active ? 'page' : undefined}
-            onClick={() => options.onOpen(page.id)}
+            onClick={() => (onOpen ?? options.onOpen)(page.id)}
           >
             <span data-blok-sidebar-label="">{page.title}</span>
           </Button>

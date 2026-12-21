@@ -1,7 +1,11 @@
 import { editorUrl } from './calendar-route';
 import type { WorkspaceRef } from './workspace-registry';
 
-export type PageView = 'document' | 'whiteboard';
+export type PageView = 'document' | 'whiteboard' | 'atelier';
+const SPECIAL_VIEWS: readonly PageView[] = ['whiteboard', 'atelier'];
+function isSpecialView(value: string): value is PageView {
+  return (SPECIAL_VIEWS as readonly string[]).includes(value);
+}
 export type PageTarget = { id: string; view?: PageView };
 export type PageLink = PageTarget & { device: boolean; local?: true; origin?: string; workspace?: string };
 type PageRoute = PageTarget & { local?: true; workspace?: string };
@@ -9,24 +13,24 @@ type WebPageLink = PageRoute & { origin: string };
 
 export function pageView(url: URL): PageView {
   const views = url.searchParams.getAll('view');
-  return views.length === 1 && views[0] === 'whiteboard' ? 'whiteboard' : 'document';
+  return views.length === 1 && isSpecialView(views[0]) ? views[0] : 'document';
 }
 
 export function pageUrlForView(from: URL, id: string, view: PageView = 'document'): URL {
   const url = editorUrl(from);
   url.searchParams.set('page', id);
-  if (view === 'whiteboard') url.searchParams.set('view', view);
+  if (view !== 'document') url.searchParams.set('view', view);
   return url;
 }
 
 export function clearPageRoute(url: URL): void {
   url.searchParams.delete('page');
-  if (url.searchParams.getAll('view').includes('whiteboard')) url.searchParams.delete('view');
+  if (url.searchParams.getAll('view').some(isSpecialView)) url.searchParams.delete('view');
 }
 
 function pageTarget(url: URL, id: string): PageTarget {
   const view = pageView(url);
-  return view === 'whiteboard' ? {id, view} : {id};
+  return view !== 'document' ? {id, view} : {id};
 }
 
 const pageId = /^[a-zA-Z0-9_-]{1,128}$/;
@@ -105,7 +109,7 @@ export function nativePageLink(id: string, view: PageView = 'document', diskWork
     url.searchParams.set('local', '1');
     url.searchParams.set('workspace', diskWorkspace);
   }
-  if (view === 'whiteboard') url.searchParams.set('view', view);
+  if (view !== 'document') url.searchParams.set('view', view);
   return url.href;
 }
 
@@ -115,6 +119,6 @@ export function workspacePageLink(ref: WorkspaceRef, id: string, view: PageView 
   url.searchParams.set('page', id);
   if (ref.kind === 'local') url.searchParams.set('local', '1');
   url.searchParams.set('workspace', ref.id);
-  if (view === 'whiteboard') url.searchParams.set('view', view);
+  if (view !== 'document') url.searchParams.set('view', view);
   return url.href;
 }

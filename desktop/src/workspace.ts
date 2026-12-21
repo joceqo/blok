@@ -46,6 +46,10 @@ import { createVaultCommitter, type VaultCommitter } from './vault';
 import { createAutoBackup, type AutoBackup } from './backup-auto';
 import { savedBackupDestination } from './workspace-backup';
 import { nativeBridge } from './native-runtime';
+import { nativeDemandesApi, nativeProjectApi, nativeSecretsApi, nativeTerminalApi } from './project-api';
+import { linkProject, mirrorProjectLinks, projectFor, projectLinks, resolveProjectLink, unlinkProject } from './project-links';
+import { explicitPageView, initialView, rememberedView, rememberView } from './page-views';
+import { addProject, autoLinkProjects, type ProjectHost } from './project-discovery';
 import { readFile, writeFile } from './storage';
 import { capabilitiesFor, reloadOnCapabilityChange } from './capabilities';
 import type { CapabilityPreferences } from '../../src/shell/capabilities';
@@ -372,8 +376,12 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
    */
   /** Personne ne peut rejoindre l'espace local de l'appareil : il ne propose pas d'invitation. */
   const shareable = ref.kind === 'remote' && !ref.embedded;
+  mirrorProjectLinks();
+  const refreshProjects = (): void => {
+    if (ws.index) ws.frame.setPages(withSections(ws.index.pages), currentLibrary() ? '' : ws.currentId);
+  };
   const withSections = (pages: DesktopPage[]): DesktopPage[] => {
-    const tagged = pages.filter((page) => !page.databaseRowBody || !page.parentId).map((page) => ({ ...page, updatedAt: Math.max(page.updatedAt ?? 0, edits.at(page.id)), favorite: favorites.has(page.id) }));
+    const tagged = pages.filter((page) => !page.databaseRowBody || !page.parentId).map((page) => ({ ...page, updatedAt: Math.max(page.updatedAt ?? 0, edits.at(page.id)), favorite: favorites.has(page.id), project: projectFor(workspaceKey(ref), page.id) !== undefined }));
     if (ref.kind !== 'remote') return tagged.map(page=>page.parentId ? page : {...page,section:'Privé'});
     if (!ws.index?.access) return tagged.map((page) => ({ ...page, section: page.parentId ? undefined : (shareable ? 'workspace' : 'Privé') }));
     const roots = tagged.filter((page) => !page.parentId);
@@ -384,6 +392,27 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const readOnly = (pageId: string): boolean => !ws.access.canEdit(pageId);
   const canCreateUnder = (parentId: string | null): boolean =>
     parentId ? ws.access.canEdit(parentId) : !ws.access.readOnlyWorkspace;
+  /** Les pages Projet : créées à la racine, comme « Nouvelle page », sans les ouvrir. */
+  const projectHost: ProjectHost = {
+    scope: workspaceKey(ref),
+    pages: () => (ws.index?.pages ?? []).filter((page) => !page.databaseRowBody),
+    createPage: async (title) => {
+      if (!ws.index || ws.metadataAction || !canCreateUnder(null)) return undefined;
+      const page: DesktopPage = { ...localCreation(), id: crypto.randomUUID(), title, parentId: null };
+      markEdit(page.id);
+      ws.index.pages.push(page);
+      refreshProjects();
+      saveManifest();
+      await ws.saveOrder;
+      return ws.manifestFailed ? undefined : page.id;
+    },
+  };
+  const addProjectPage = async (path: string): Promise<void> => {
+    const id = await addProject(projectHost, path);
+    refreshProjects();
+    if (!id) throw new Error(shellText('Impossible de créer la page de ce projet.'));
+    navigate(id, false, 'atelier');
+  };
   // The add-cover button is re-appended whenever the core rebuilds the icon row, and
   // WebKit keeps `:hover` latched on a node moved under the cursor. See trackPageHeaderHover.
   trackPageHeaderHover(document);
@@ -1153,7 +1182,22 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       assets: {origin: ref.kind === 'remote' ? ref.server : undefined, resolve: repository.assetUrl},
       getEditor: () => boardEditorReady ? ws.editor : null,
       holder, controls: viewControls, initialView: pageView(new URL(location.href)),
-      onViewChange: view => navigate(id, false, view),
+      onViewChange: view => { rememberView(workspaceKey(ref), id, view); navigate(id, false, view); },
+      atelier: () => {
+        // Une sous-page sans lien propre ouvre le dossier de son plus proche ancêtre relié.
+        const pages = new Map((ws.index?.pages ?? []).map(page => [page.id, page]));
+        const project = resolveProjectLink(id, pageId => pages.get(pageId)?.parentId, projectLinks(workspaceKey(ref)));
+        return {
+          link: project?.link,
+          inheritedFrom: project && project.ownerId !== id ? (pages.get(project.ownerId)?.title || shellText('Sans titre')) : undefined,
+          api: nativeProjectApi(),
+          terminals: nativeTerminalApi(),
+          secrets: nativeSecretsApi(),
+          demandes: nativeDemandesApi(),
+          onLink: root => { linkProject(workspaceKey(ref), id, root); board?.refreshAtelier(); refreshProjects(); },
+          onUnlink: () => { unlinkProject(workspaceKey(ref), id); board?.refreshAtelier(); refreshProjects(); },
+        };
+      },
     });
     renderCover();
     editAssistant = pageEditorAssistant(ai,
@@ -1657,6 +1701,9 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
     recentIds: recentPages.ids,
     onRecentsChange: recentPages.save,
     onOpen: (id) => navigate(id),
+    // La ligne d'un projet rouvre la dernière vue choisie, l'Atelier la première fois.
+    onOpenProject: (id) => navigate(id, false, initialView({remembered: rememberedView(workspaceKey(ref), id), isProject: true, fallback: 'atelier'})),
+    onAddProject: nativeBridge() ? addProjectPage : undefined,
     onCreate: (parentId) => createPage(parentId),
     calendarHref: '__TAURI_INTERNALS__' in window ? undefined : calendarUrl(new URL(location.href)).href,
     galleryHref: '__TAURI_INTERNALS__' in window ? undefined : galleryUrl(new URL(location.href)).href,
@@ -2290,6 +2337,14 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
       navigate(target, true);
       return;
     }
+    const url = new URL(location.href);
+    if (!explicitPageView(url)) {
+      // Sans `?view`, la page reprend la dernière vue choisie avec le sélecteur.
+      const pages = new Map(ws.index.pages.map(page => [page.id, page]));
+      const isProject = !!resolveProjectLink(target, pageId => pages.get(pageId)?.parentId, projectLinks(workspaceKey(ref)));
+      const view = initialView({remembered: rememberedView(workspaceKey(ref), target), isProject});
+      if (view !== 'document') history.replaceState(history.state, '', pageUrlForView(url, target, view));
+    }
     void select(target).catch((error) => {
       // Another tab or sidebar click can start a new navigation while the old
       // editor waits for its save receipt. Only roll back the route that failed.
@@ -2377,6 +2432,8 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
         refreshDateTitles();
         ws.frame.setPages(withSections(loaded.pages), '');
         onRoute();
+        // Une fois par chargement : les dossiers de ~/Blok/projets rejoignent leur page.
+        void autoLinkProjects({ ...projectHost, canCreate: canCreateUnder(null) }).then(refreshProjects, () => {});
         if (pendingSearch && ws.frame.element.isConnected) {
           showPageSearch(pendingSearch.recentIds);
           pendingSearch = undefined;

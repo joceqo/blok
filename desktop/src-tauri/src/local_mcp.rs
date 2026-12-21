@@ -1,4 +1,5 @@
 use crate::local_skills::mcp::{self as skill_mcp, SkillTool};
+use crate::project_mcp::{self, ProjectTool};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -9,6 +10,35 @@ use std::time::Duration;
 const NAME: &str = "blok-local";
 const ARG: &str = "--local-mcp-stdio";
 const ENVELOPE_VERSION: &str = "/params/_meta/io.modelcontextprotocol~1protocolVersion";
+
+/// A tool the relay answers from this device after the server checks the session.
+#[derive(Clone, Copy)]
+enum LocalTool {
+    Skill(SkillTool),
+    Project(ProjectTool),
+}
+
+impl LocalTool {
+    fn for_request(message: &Value) -> Option<Self> {
+        SkillTool::for_request(message)
+            .map(Self::Skill)
+            .or_else(|| ProjectTool::for_request(message).map(Self::Project))
+    }
+
+    fn upstream(self, message: &Value) -> Option<Value> {
+        match self {
+            Self::Skill(tool) => tool.upstream(message),
+            Self::Project(tool) => tool.upstream(message),
+        }
+    }
+
+    fn apply(self, home: Option<&Path>, arguments: Option<&Value>, result: &mut Value) {
+        match self {
+            Self::Skill(tool) => tool.apply(home, arguments, result),
+            Self::Project(tool) => tool.apply(home, arguments, result),
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize)]
 struct Connection {
@@ -316,7 +346,7 @@ async fn forward(
             continue;
         }
         let message: Value = serde_json::from_str(&line).map_err(|_| "Message MCP invalide.")?;
-        let skill = SkillTool::for_request(&message);
+        let skill = LocalTool::for_request(&message);
         // Local tools validate the session and workspace through the embedded server.
         // Skill files and their metadata stay in the local connector.
         let mut upstream = skill.and_then(|tool| tool.upstream(&message));
@@ -433,6 +463,7 @@ async fn forward(
                 if message["method"] == "tools/list" && reply.pointer("/result/nextCursor").is_none_or(Value::is_null) {
                     if let Some(tools) = reply.pointer_mut("/result/tools").and_then(Value::as_array_mut) {
                         skill_mcp::add_to_catalog(tools);
+                        project_mcp::add_to_catalog(tools);
                     }
                 } else if let Some(skill) = skill {
                     if let Some(result) = reply.get_mut("result") {
@@ -671,6 +702,7 @@ mod tests {
         assert_eq!(replies.len(), 10);
         assert_eq!(replies[1]["result"]["tools"][0]["name"], "blok_list_skills");
         assert_eq!(replies[1]["result"]["tools"][1]["name"], "blok_get_skill");
+        assert!(replies[1]["result"]["tools"].as_array().unwrap().iter().any(|tool| tool["name"] == "blok_project_status"));
         let listed = &replies[2]["result"]["structuredContent"]["skills"][0];
         assert_eq!(listed["id"], "example");
         assert_eq!(listed["description"], "A local skill.");

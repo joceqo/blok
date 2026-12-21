@@ -11,6 +11,11 @@ mod chat_images;
 mod local_mcp;
 mod local_skills;
 mod embedded_server;
+mod projects;
+mod project_mcp;
+mod terminals;
+mod secrets;
+mod demandes;
 use tauri::menu::{
     HELP_SUBMENU_ID, Menu, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID,
 };
@@ -493,17 +498,22 @@ fn agent_binary(provider: &str) -> Result<PathBuf, String> {
         ))
 }
 
-fn agent_command(binary: &PathBuf) -> Command {
-    let mut command = Command::new(binary);
-    // Same filter on what the child inherits: the wrapper would otherwise be
-    // picked up again by anything the CLI shells out to.
+/// The PATH a spawned CLI inherits. Same filter as `agent_binary`: the
+/// wrapper would otherwise be picked up again by anything the CLI shells
+/// out to. Shared with the project actions (`projects::project_run`).
+pub(crate) fn child_path() -> Option<std::ffi::OsString> {
     let mut paths: Vec<PathBuf> = std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
         .filter(|dir| !wraps_the_cli(dir)).collect();
     paths.extend([PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin"), PathBuf::from("/usr/bin"), PathBuf::from("/bin")]);
     if let Some(home) = std::env::var_os("HOME") {
         paths.push(PathBuf::from(home).join(".asdf/shims"));
     }
-    if let Ok(value) = std::env::join_paths(paths) {
+    std::env::join_paths(paths).ok()
+}
+
+fn agent_command(binary: &PathBuf) -> Command {
+    let mut command = Command::new(binary);
+    if let Some(value) = child_path() {
         command.env("PATH", value);
     }
     command
@@ -1003,6 +1013,9 @@ mod login_path {
 pub fn run() {
     #[cfg(unix)]
     login_path::adopt();
+    if secrets::requested() {
+        secrets::run_cli();
+    }
     if local_mcp::requested() {
         if let Err(e)=local_mcp::serve() {eprintln!("{e}");std::process::exit(1);}
         return;
@@ -1076,6 +1089,8 @@ pub fn run() {
         })
         .on_window_event(editor_close::window_event)
         .manage(AgentRuns::default())
+        .manage(projects::ProjectRuns::default())
+        .manage(terminals::TerminalSessions::default())
         .manage(embedded_server::EmbeddedServer::default())
         .manage(ai::LocalAiRuns::default())
         .menu(|app| editor_menu(app))
@@ -1099,7 +1114,8 @@ pub fn run() {
                 let _ = window.eval(script);
             }
         })
-        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, save_workspace_asset, workspace_asset_path, delete_workspace_file, vault_init, vault_commit, vault_log, vault_restore, vault_set_remote, vault_remote, vault_sync, backup_set_token, backup_has_token, private_keys::private_key_store, private_keys::private_key_unlock, private_keys::private_key_forget, agent_provider_status, agent_ask, agent_cancel, workspace_export::save_workspace_export])
+        .invoke_handler(tauri::generate_handler![speech::speech_session, system_notifications::notification_permission, system_notifications::post_system_notification, system_notifications::open_notification_settings, page_links::take_page_link, open_calendar_authorization, open_external, embedded_server::embedded_server_available, embedded_server::ensure_embedded_server, embedded_server::embedded_agent_origin, embedded_server::embedded_device_session, embedded_server::embedded_workspace_backup, embedded_server::connect_local_codex, local_embeddings::test_local_embeddings, local_embeddings::compare_embedding_profiles, local_embeddings::local_embedding_models, local_skills::list_local_skill_files, local_skills::open_local_skill_file, ai::ai_local_status, ai::ai_local_save, ai::ai_local_delete, ai::ai_local_models, ai::ai_local_respond, ai::ai_local_editor_respond, ai::ai_local_cancel, close_editor_window, editor_close::arm_editor_close, editor_close::finish_editor_close, load_cloud_session, save_cloud_session, load_workspace_file, save_workspace_file, workspace_data_directory, save_workspace_asset, workspace_asset_path, delete_workspace_file, vault_init, vault_commit, vault_log, vault_restore, vault_set_remote, vault_remote, vault_sync, backup_set_token, backup_has_token, private_keys::private_key_store, private_keys::private_key_unlock, private_keys::private_key_forget, agent_provider_status, agent_ask, agent_cancel, projects::project_inspect, projects::project_tree, projects::project_read, projects::project_diff, projects::project_log, projects::project_actions, projects::project_run, projects::project_cancel, secrets::secrets_list, secrets::secrets_project, secrets::secrets_set, secrets::secrets_delete, demandes::demandes_list, demandes::demande_create, demandes::demande_keep, demandes::demande_cancel, demandes::demande_diff, project_mcp::project_links_save, project_mcp::project_links_load, projects::projects_discover, terminals::terminal_open, terminals::terminal_write, terminals::terminal_resize, terminals::terminal_close,
+            terminals::terminal_reset, workspace_export::save_workspace_export])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
@@ -1107,6 +1123,7 @@ pub fn run() {
             if let tauri::RunEvent::Opened { ref urls } = event { page_links::opened(app, urls); }
             if matches!(event, tauri::RunEvent::Exit) {
                 app.state::<embedded_server::EmbeddedServer>().shutdown();
+                app.state::<terminals::TerminalSessions>().close_all();
             }
         });
 }

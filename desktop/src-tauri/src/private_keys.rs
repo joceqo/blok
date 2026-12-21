@@ -76,13 +76,13 @@ fn outcome(code: i32) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
-fn authenticate(reason: &str) -> Result<(), String> {
+pub(crate) fn authenticate(reason: &str) -> Result<(), String> {
     let reason = std::ffi::CString::new(reason).map_err(|_| "Raison invalide".to_string())?;
     outcome(unsafe { blok_authenticate_owner(reason.as_ptr()) })
 }
 
 #[cfg(not(target_os = "macos"))]
-fn authenticate(_reason: &str) -> Result<(), String> {
+pub(crate) fn authenticate(_reason: &str) -> Result<(), String> {
     Err("Le déverrouillage par empreinte n'existe que sur macOS.".into())
 }
 

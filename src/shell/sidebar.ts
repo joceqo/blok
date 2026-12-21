@@ -21,6 +21,8 @@ export interface ShellPage {
   parentId: string | null;
   /** Toggled from the page menu. A filled star is the on state. */
   favorite?: boolean;
+  /** The page is linked to a code folder and has a workshop view. */
+  project?: boolean;
   /**
    * Section heading this page belongs under. Derived by the host from sharing
    * state and never stored: a page moves out of its section on its own when

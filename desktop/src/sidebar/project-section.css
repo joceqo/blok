@@ -1,0 +1,24 @@
+[data-blok-sidebar-project-hint] {
+  margin: var(--blok-space-1) var(--blok-space-2);
+  color: var(--blok-text-secondary);
+  font-size: 13px;
+}
+
+[data-blok-sidebar-project-form] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--blok-space-2);
+  margin: var(--blok-space-1) var(--blok-space-2);
+}
+
+[data-blok-sidebar-project-form] input {
+  flex: 1;
+  min-width: 0;
+}
+
+[data-blok-sidebar-project-form] [role='alert'] {
+  flex-basis: 100%;
+  color: var(--blok-item-destructive-text);
+  font-size: 12px;
+}

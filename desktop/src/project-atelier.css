@@ -1,0 +1,313 @@
+/* Atelier d'une page Projet : arbre, fichier ou diff, console. Couleurs du shell (shell.css). */
+.blok-atelier-stage {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  height: max(360px, calc(100dvh - 130px));
+  color: var(--desktop-ink, CanvasText);
+}
+.blok-atelier {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  border-top: 1px solid var(--desktop-border);
+}
+.blok-atelier-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--desktop-border);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.blok-atelier-header > svg { flex: none; }
+.blok-atelier-path, .blok-atelier-commit { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.blok-atelier-path { font-family: var(--blok-font-mono, ui-monospace, monospace); font-size: 12px; }
+.blok-atelier-commit { display: inline-flex; align-items: center; gap: 4px; }
+.blok-atelier-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: var(--blok-radius-pill, 999px);
+  background: var(--desktop-hover);
+  font-family: var(--blok-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+.blok-atelier-spacer { flex: 1; }
+.blok-atelier-muted { color: var(--desktop-muted); }
+.blok-atelier-error { margin: 0; padding: 8px 16px; color: var(--desktop-danger); font-size: 13px; }
+.blok-atelier-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  min-height: 0;
+}
+.blok-atelier-tree {
+  margin: 0;
+  padding: 6px 4px;
+  overflow: auto;
+  list-style: none;
+  border-right: 1px solid var(--desktop-border);
+  font-size: 13px;
+}
+.blok-atelier-tree button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 28px;
+  padding-inline-end: 8px;
+  border: 0;
+  border-radius: var(--blok-radius-control, 6px);
+  background: transparent;
+  color: var(--desktop-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.blok-atelier-tree button > span:first-of-type { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blok-atelier-tree button:hover, .blok-atelier-tree button[aria-current=true] { background: var(--desktop-hover); }
+.blok-atelier-tree button:focus-visible, .blok-atelier-tabs button:focus-visible { outline: 2px solid var(--desktop-focus-ring); }
+.blok-atelier-status {
+  flex: none;
+  font-family: var(--blok-font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  color: #c2711b;
+}
+.blok-atelier-status[data-status='?'], .blok-atelier-status[data-status='A'] { color: #2f8a4c; }
+.blok-atelier-status[data-status='D'] { color: var(--desktop-danger); }
+.blok-atelier-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+.blok-atelier-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--desktop-border);
+  font-size: 13px;
+}
+.blok-atelier-tabs button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--blok-radius-control, 6px);
+  background: transparent;
+  color: var(--desktop-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.blok-atelier-tabs button:hover:not(:disabled) { color: var(--desktop-ink); }
+.blok-atelier-tabs button[aria-pressed=true] { background: var(--desktop-hover); color: var(--desktop-ink); }
+.blok-atelier-tabs button:disabled { cursor: default; }
+.blok-atelier-tabs > span { margin-inline-start: 8px; font-family: var(--blok-font-mono, ui-monospace, monospace); font-size: 12px; }
+.blok-atelier-view { min-height: 0; overflow: auto; }
+.blok-atelier-view > p { padding: 16px; margin: 0; font-size: 13px; }
+.blok-atelier-view iframe { width: 100%; height: 100%; border: 0; background: white; }
+.blok-atelier-empty {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  max-width: 520px;
+  margin: 48px auto;
+  padding: 0 24px;
+  font-size: 14px;
+}
+.blok-atelier-empty h2 { margin: 0; font-size: 18px; }
+.blok-atelier-empty p { margin: 0; color: var(--desktop-muted); }
+.blok-atelier-empty input { width: 100%; box-sizing: border-box; }
+.blok-atelier-stage > .blok-atelier-empty { width: 100%; }
+[data-desktop-atelier] .blok-page-starters { display: none; }
+[data-desktop-atelier] > [data-desktop-document] { width: 100%; min-height: 0; padding: 0; }
+[data-blok-agent-editor][data-desktop-atelier] { display: flex; flex-direction: column; overflow: hidden; }
+:is([data-blok-agent-editor], [data-desktop-shell])[data-desktop-atelier] > [data-desktop-document] {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+:is([data-blok-agent-editor], [data-desktop-shell]) > [data-desktop-document] > .blok-atelier-stage { flex: 1; height: auto; }
+[data-desktop-atelier] > :is([data-desktop-cover], [data-desktop-floating-toc]) { display: none; }
+
+/* Panneau du bas, à la manière du terminal d'un éditeur : sections, icônes, sessions à droite. */
+.blok-atelier-console {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 300px;
+  border-top: 1px solid var(--desktop-border);
+  font-size: 13px;
+}
+.blok-atelier-console[data-maximized] { height: 68%; }
+.blok-atelier-console[data-collapsed] { height: auto; }
+.blok-atelier-console-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 34px;
+  padding: 0 8px 0 12px;
+  min-width: 0;
+}
+.blok-atelier-sections { display: flex; align-self: stretch; gap: 16px; }
+.blok-atelier-sections button {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.blok-atelier-sections button:hover { color: var(--desktop-ink); }
+.blok-atelier-sections button[aria-selected=true] { color: var(--desktop-ink); }
+.blok-atelier-sections button[aria-selected=true]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 6px;
+  height: 1px;
+  background: var(--desktop-ink);
+}
+.blok-atelier-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--blok-radius-control, 6px);
+  background: transparent;
+  color: var(--desktop-ink);
+  cursor: pointer;
+}
+.blok-atelier-icon:hover, .blok-atelier-icon[aria-expanded=true] { background: var(--desktop-hover); }
+.blok-atelier-icon:focus-visible, .blok-atelier-sections button:focus-visible { outline: 2px solid var(--desktop-focus-ring); }
+.blok-atelier-split { display: flex; }
+.blok-atelier-split .blok-atelier-icon:last-child { width: 18px; }
+.blok-atelier-terminals { display: grid; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; }
+.blok-atelier-terminal { min-width: 0; min-height: 0; padding: 2px 0 0 12px; overflow: hidden; }
+.blok-atelier-terminal-empty { grid-column: 1 / -1; grid-row: 1; margin: 0; padding: 8px 12px; }
+.blok-atelier-xterm { width: 100%; height: 100%; }
+.blok-atelier-sessions {
+  width: 180px;
+  padding: 4px;
+  overflow-y: auto;
+  border-inline-start: 1px solid var(--desktop-border);
+}
+.blok-atelier-sessions [role=tab] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--blok-radius-control, 6px);
+  color: var(--desktop-ink);
+  cursor: pointer;
+}
+.blok-atelier-sessions [role=tab] > span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blok-atelier-sessions [role=tab]:hover, .blok-atelier-sessions [role=tab][aria-selected=true] { background: var(--desktop-hover); }
+.blok-atelier-sessions [role=tab]:focus-visible { outline: 2px solid var(--desktop-focus-ring); }
+.blok-atelier-sessions [role=tab][data-exited] > span { color: var(--desktop-muted); }
+.blok-atelier-sessions [role=tab] button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--blok-radius-control-sm, 4px);
+  background: transparent;
+  color: var(--desktop-ink);
+  visibility: hidden;
+  cursor: pointer;
+}
+.blok-atelier-sessions [role=tab]:is(:hover, :focus-within, [aria-selected=true]) button { visibility: visible; }
+.blok-atelier-sessions [role=tab] button:hover { background: color-mix(in srgb, var(--desktop-hover), var(--desktop-ink) 10%); }
+.blok-atelier-output { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-height: 0; }
+.blok-atelier-output .blok-atelier-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px; }
+.blok-atelier-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--desktop-hover);
+}
+.blok-atelier-confirm code { font-family: var(--blok-font-mono, ui-monospace, monospace); font-size: 12px; }
+.blok-atelier-output pre {
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  font-family: var(--blok-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.blok-atelier-output pre [data-kind='stderr'] { color: var(--desktop-danger); }
+.blok-atelier-output pre [data-kind='note'] { color: var(--desktop-muted); }
+
+/* Poignée de redimensionnement, posée sur la bordure haute du panneau. */
+.blok-atelier-sash {
+  position: absolute;
+  inset: -3px 0 auto;
+  z-index: 1;
+  height: 6px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.blok-atelier-sash:hover, .blok-atelier-sash:focus-visible { background: var(--desktop-border); outline: none; }
+
+/* Secrets du trousseau : bouton à pastille dans l'en-tête, panneau sous l'en-tête. */
+.blok-atelier-secrets-trigger { position: relative; }
+.blok-atelier-secrets-badge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: var(--blok-radius-pill, 999px);
+  background: var(--desktop-danger);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+}
+.blok-atelier-secrets {
+  display: grid;
+  gap: 8px;
+  max-height: 40%;
+  padding: 10px 16px 12px;
+  overflow: auto;
+  border-bottom: 1px solid var(--desktop-border);
+  font-size: 13px;
+}
+.blok-atelier-secrets > p { margin: 0; }
+.blok-atelier-secrets code { font-family: var(--blok-font-mono, ui-monospace, monospace); font-size: 12px; }
+.blok-atelier-secret-list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; }
+.blok-atelier-secret { display: grid; gap: 4px; padding: 4px 0; }
+.blok-atelier-secret-line { display: flex; align-items: center; gap: 10px; min-height: 28px; min-width: 0; }
+.blok-atelier-secret-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--blok-font-mono, ui-monospace, monospace); font-size: 12px; }
+.blok-atelier-secret-state {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--blok-radius-pill, 999px);
+  background: var(--desktop-hover);
+  color: var(--desktop-danger);
+  font-size: 12px;
+}
+.blok-atelier-secret-state[data-defined] { color: var(--desktop-ink); }
+.blok-atelier-secret-form { display: flex; align-items: center; gap: 8px; }
+.blok-atelier-secret-form input { flex: 1; min-width: 0; max-width: 360px; }
+.blok-atelier-secret-note { margin: 0; font-size: 12px; }
+.blok-atelier-secret-note[data-kind='pending'] { color: var(--desktop-muted); }
+.blok-atelier-secret-note[data-kind='error'] { color: var(--desktop-danger); }
