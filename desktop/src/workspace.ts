@@ -23,7 +23,7 @@ import { createEmptyWorkspaceState } from './workspace-empty';
 import { mountRemoteAssets } from './remote-assets';
 import { mountSealedFiles } from './sealed-file-fetch';
 import { Blok, allTools, type OutputData, type CollaborationStatusChangedPayload } from '@bloklabs/core/full';
-import { Audio, Bookmark, File, Video, Callout, Code, Database, DatabaseComment, DatabaseRow, Divider, Image, Page, PageLink, Quiz, QuizQuestion, Quote, Table, TableOfContents, Toggle, type PageConfig } from '@bloklabs/core/tools';
+import { Audio, Bookmark, File, Video, Callout, Code, Column, ColumnList, Database, DatabaseComment, DatabaseRow, Divider, Image, Page, PageLink, Quiz, QuizQuestion, Quote, Table, TableOfContents, Toggle, type PageConfig } from '@bloklabs/core/tools';
 import { createReactPageFrame } from './sidebar/sidebar-frame';
 import { createPageFrame, type PageFrame, type ShellPage, type SidebarAction } from '@blok/sidebar';
 import { type DesktopPage, type WorkspaceIndex } from './storage';
@@ -194,6 +194,8 @@ const desktopTools = {
   whiteboardPlacement: whiteboardPlacementTune,
   whiteboardElement: whiteboardElementTool,
   paragraph: { ...allTools.paragraph, tunes: ['whiteboardPlacement'] },
+  column_list: { class: ColumnList },
+  column: { class: Column },
   table: { class: Table },
   database: { class: Database },
   'database-row': { class: DatabaseRow },

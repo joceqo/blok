@@ -20,6 +20,11 @@ describe('desktop tool registry', () => {
     expect(source).toMatch(new RegExp(`\\b${tool}:\\s*\\{\\s*class:`, 'i'));
   });
 
+  it('registers both levels of column layouts inserted by the MCP', () => {
+    expect(source).toMatch(/\bcolumn_list:\s*\{\s*class:\s*ColumnList\b/);
+    expect(source).toMatch(/\bcolumn:\s*\{\s*class:\s*Column\b/);
+  });
+
   it('still registers the database and page blocks it already had', () => {
     for (const tool of ['table', 'database', 'database-row', 'database-comment']) {
       expect(source).toContain(`'${tool}'`.replace(/^'([a-z]+)'$/, '$1'));
