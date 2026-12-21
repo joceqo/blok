@@ -98,4 +98,20 @@ describe.skipIf(!databaseUrl)('notification de partage de page', () => {
     expect(await shared('reader')).toEqual([]);
   });
 
+  it('ne propose à la mention que les personnes qui peuvent lire la page, partages hérités compris', async () => {
+    const mentionable = async (user: string, page: string) => {
+      const res = await app.request('/api/workspaces/demo/pages/' + page + '/mentionable', { headers: { Authorization: 'Bearer ' + user } });
+      return { status: res.status, body: res.status === 200 ? await res.json() as { people: unknown[] } : undefined };
+    };
+    expect(await mentionable('owner', 'child')).toEqual({ status: 200, body: { people: [{ id: 'owner', name: 'Camille', email: 'owner@test' }] } });
+    expect((await share('owner', 'res', 'reader', 'view')).status).toBe(200);
+    expect((await mentionable('owner', 'child')).body?.people).toEqual([
+      { id: 'owner', name: 'Camille', email: 'owner@test' },
+      { id: 'reader', name: 'reader@test', email: 'reader@test' },
+    ]);
+    // Une page qu'on ne lit pas ne livre pas ses lecteurs.
+    expect((await share('owner', 'res', 'reader')).status).toBe(200);
+    expect((await mentionable('reader', 'child')).status).toBe(404);
+  });
+
 });

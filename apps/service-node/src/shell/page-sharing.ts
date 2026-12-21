@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import type { PoolClient } from 'pg';
 import type { PgPool } from '../db/pool.ts';
-import { levels, resolvePageLevel, type Level, type Visibility } from './page-level.ts';
+import { levels, resolvePageLevel, type Level, type Role, type Visibility } from './page-level.ts';
 import { WorkspaceError, readWorkspaceScope } from './workspace-scope.ts';
 import { sessionDigest } from './session.ts';
 
@@ -165,6 +165,38 @@ export function createPageSharing(pool: PgPool, recheckAccess: (workspaceId: str
     }
     return c.json({ ok: true });
   }
+  /** The people "@" may mention on a page: the members who can read it. Only a reader of the page may ask. */
+  router.get('/:id/mentionable', async c => {
+    const key = sessionDigest(c);
+    if (!key) throw new WorkspaceError(401, 'Sign in required');
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+      const scope = await readWorkspaceScope(client, key, c.req.param('slug')!, false);
+      const chain = await ancestors(client, scope.workspace_id, c.req.param('id')!, scope.user_id);
+      const visibility = visibilityOf(chain);
+      const best = Math.max(-1, ...chain.map(p => p.share ? levels.indexOf(p.share) : -1));
+      if (!chain.length || !resolvePageLevel(scope.role, visibility, best)) throw new WorkspaceError(404, 'Page not found');
+      const { rows } = await client.query<{ id: string; name: string; email: string; role: Role; best: number | null }>(
+        `SELECT u.id, coalesce(nullif(u.name,''),u.email) AS name, u.email, m.role,
+           max(array_position($3::text[], s.level) - 1) AS best
+         FROM memberships m JOIN users u ON u.id=m.user_id
+         LEFT JOIN page_shares s ON s.user_id=m.user_id AND s.page_id=ANY($2)
+         WHERE m.workspace_id=$1 GROUP BY u.id,u.name,u.email,m.role
+         ORDER BY lower(coalesce(nullif(u.name,''),u.email)), u.id`,
+        [scope.workspace_id, chain.map(p => p.id), levels],
+      );
+      await client.query('COMMIT');
+      const people = rows.filter(row => resolvePageLevel(row.role, visibility, row.best ?? -1))
+        .map(({ id, name, email }) => ({ id, name, email }));
+      return c.json({ people });
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
   router.on(['GET', 'PUT'], '/:id/access', handle);
   router.on(['PUT', 'DELETE'], '/:id/shares/:target', handle);
   return router;

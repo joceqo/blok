@@ -4,27 +4,21 @@ import {mentionPeople} from './mention-people';
 
 afterEach(() => vi.restoreAllMocks());
 
-it('lists the workspace members for "@", named by their name or else their address, read once', async () => {
+it('lists, for "@", the people who can read the open page', async () => {
   const client = new CloudClient({origin:'http://localhost:9000'});
-  const request = vi.spyOn(client, 'request').mockResolvedValue({members:[
-    {id:'u1', name:'Camille Martin', email:'camille@example.com', role:'member'},
-    {id:'u2', name:'', email:'enzo@example.com', role:'admin'},
-  ]});
-  const list = mentionPeople(client, 'atelier');
-  expect(await list()).toEqual([
-    {id:'u1', name:'Camille Martin', email:'camille@example.com'},
-    {id:'u2', name:'enzo@example.com', email:'enzo@example.com'},
-  ]);
+  const request = vi.spyOn(client, 'request').mockResolvedValue({people:[{id:'u1', name:'Camille Martin', email:'camille@example.com'}]});
+  let page = 'p1';
+  const list = mentionPeople(client, 'atelier', () => page);
+  expect(await list()).toEqual([{id:'u1', name:'Camille Martin', email:'camille@example.com'}]);
+  expect(request).toHaveBeenLastCalledWith('/api/workspaces/atelier/pages/p1/mentionable');
+  page = 'p2';
   await list();
-  expect(request).toHaveBeenCalledOnce();
-  expect(request).toHaveBeenCalledWith('/api/workspaces/atelier/members');
+  expect(request).toHaveBeenLastCalledWith('/api/workspaces/atelier/pages/p2/mentionable');
 });
 
-it('asks again after a failure instead of keeping it', async () => {
+it('offers nobody when no page is open', async () => {
   const client = new CloudClient({origin:'http://localhost:9000'});
-  const request = vi.spyOn(client, 'request').mockRejectedValueOnce(new Error('offline')).mockResolvedValue({members:[]});
-  const list = mentionPeople(client, 'atelier');
-  await expect(list()).rejects.toThrow('offline');
-  expect(await list()).toEqual([]);
-  expect(request).toHaveBeenCalledTimes(2);
+  const request = vi.spyOn(client, 'request');
+  expect(await mentionPeople(client, 'atelier', () => '')()).toEqual([]);
+  expect(request).not.toHaveBeenCalled();
 });

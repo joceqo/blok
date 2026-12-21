@@ -665,10 +665,10 @@ export function createWorkspace(onLayout: (width: number) => void, onPageIcon: (
   const pageConfig: PageConfig = {
     createFromMention: true,
     todayMention: { label: shellText("Aujourd’hui"), heading: shellText("Date"), locale: shellLocale() },
-    // Only a shared workspace has people to mention; the device's local space has no members.
+    // Only a shared workspace has people to mention, and only those who can read the open page.
     ...(ref.kind === 'remote' ? { peopleMention: { heading: shellText("Personnes"), list: mentionPeople(
       new CloudClient({ origin: ref.server, ...('__TAURI_INTERNALS__' in window ? { sessionAdapter: nativeSessionAdapter(ref.server) } : {}) }),
-      ref.workspaceId) } } : {}),
+      ref.workspaceId, () => ws.currentId) } } : {}),
     ...(capabilities.getSnapshot()['day-pages'] ? { openDay: (day: string) => openDay(day) } : {}),
     databasePages: true,
     search: async (query) => {
