@@ -51,6 +51,28 @@ describe('page cover UI', () => {
   };
   const picker = (): HTMLElement | null => document.querySelector<HTMLElement>(`[${DATA_ATTR.pageCoverPicker}]`);
 
+  it('marks the header when a cover is in, so the CSS never asks :has()', async () => {
+    const editor = await boot();
+    const header = (): HTMLElement | null => holder.querySelector<HTMLElement>('[data-blok-page-has-cover]');
+
+    // A `:has()` rule is re-evaluated on every DOM mutation anywhere in the
+    // document, matched or not. Keeping 325 of them turned a plain line break
+    // on a 190-block page into 124 ms; the structural ones alone account for
+    // 99 of those. The control knows when the strip goes in and out.
+    expect(header()).toBeNull();
+
+    addCover()?.click();
+    await Promise.resolve();
+
+    expect(header()).not.toBeNull();
+    expect(header()?.querySelector(`:scope > [${DATA_ATTR.pageCover}]`)).not.toBeNull();
+
+    editor.title.cover.set(null);
+    await Promise.resolve();
+
+    expect(header()).toBeNull();
+  });
+
   it('with the flag off, the header has no cover and no Add cover, even when the page has one', async () => {
     await boot({ pageTitle: true }, { ...DOC, cover: IMAGE });
 
@@ -210,6 +232,20 @@ describe('page cover UI', () => {
 
       expect(editor.title.cover.get()).toEqual({ ...IMAGE, position: 50 });
       expect(strip()?.querySelector(`[${DATA_ATTR.pageCoverHint}]`)).toBeNull();
+    });
+
+    it('click-away commits the draft, while Escape cancels it', async () => {
+      const editor = await boot({}, { ...DOC, cover: IMAGE });
+      byTestId('page-cover-reposition').click();
+      drag(-20);
+      document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));
+      expect(editor.title.cover.get()).toEqual({...IMAGE, position:50});
+      expect(strip()?.hasAttribute(DATA_ATTR.pageCoverRepositioning)).toBe(false);
+      byTestId('page-cover-reposition').click();
+      drag(-20);
+      document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+      expect(editor.title.cover.get()).toEqual({...IMAGE, position:50});
+      expect(strip()?.querySelector('img')?.style.objectPosition).toBe('center 50%');
     });
 
     it('Cancel keeps the saved position', async () => {

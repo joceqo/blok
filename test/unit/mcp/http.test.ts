@@ -136,6 +136,25 @@ describe('startHttpServer', () => {
     expect(await postWithHost(url, 'mcp.example.com')).toBe(200);
   });
 
+  it('says why it refused, rather than answering an empty body a client cannot read', async () => {
+    const url = await start({ auth: { kind: 'none' }, principal: 'local' });
+    const refusals = await Promise.all([
+      post(`${url}/mcp`, { Origin: 'https://evil.example' }),
+      fetch(`${url}/other`),
+      post(`${url}/mcp`, {}, { pad: 'x'.repeat(5 * 1024 * 1024) }),
+    ]);
+
+    expect(refusals.map((response) => response.status)).toEqual([403, 404, 413]);
+    for (const response of refusals) {
+      expect(response.headers.get('content-type')).toContain('application/json');
+      const body = await response.json() as { error?: { code?: number; message?: string } };
+
+      // A JSON-RPC error object with a message: an empty body makes every failure look alike.
+      expect(body.error?.code).toBe(-32_000);
+      expect(body.error?.message).toMatch(/\S/);
+    }
+  });
+
   it('404s other paths', async () => {
     const url = await start({ auth: { kind: 'none' }, principal: 'local' });
 

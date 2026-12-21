@@ -1,0 +1,21 @@
+[data-blok-interface="blok"] time[data-blok-date-mention] {
+  color: var(--blok-text-secondary, #9b9a97);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+[data-blok-interface="blok"] time[data-blok-date-mention]::before {
+  content: '@';
+  opacity: .6;
+}
+
+[data-blok-interface="blok"] time[data-blok-date-mention]:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* A person mention reads like Notion's: muted ink, kept on one line. */
+[data-blok-interface="blok"] span[data-blok-person-id] {
+  color: var(--blok-text-secondary, #9b9a97);
+  white-space: nowrap;
+}

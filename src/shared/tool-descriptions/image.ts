@@ -254,7 +254,7 @@ export const describeImage = (config: Record<string, unknown> = {}): BlockToolDe
   data: Array.isArray(config.filters)
     ? { ...IMAGE_DATA, properties: { ...IMAGE_DATA.properties, filter: { type: 'string', enum: filterNames(config.filters) } } }
     : IMAGE_DATA,
-  summaryFields: ['alignment', 'size', 'width'],
+  summaryFields: ['caption', 'alignment', 'size', 'width'],
   findFields: ['caption'],
   guardedFields: { markup: 'image.*Markup' },
   actions: IMAGE_ACTIONS,

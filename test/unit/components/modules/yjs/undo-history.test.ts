@@ -3,6 +3,7 @@ import * as Y from 'yjs';
 import { UndoHistory } from '../../../../../src/components/modules/yjs/undo-history';
 import type { BlokModules } from '../../../../../src/types-internal/blok-modules';
 import type { BlockPlacement, CaretHistoryEntry, SingleMoveEntry, UndoScopeType } from '../../../../../src/components/modules/yjs/types';
+import { setToolSelectionMark } from '../../../../../src/components/utils/tool-selection-mark';
 
 const rootPlacement = (afterId: string | null): BlockPlacement => ({ parentId: null, afterId });
 
@@ -1109,7 +1110,7 @@ describe('UndoHistory', () => {
       const input = document.createElement('div');
 
       input.textContent = 'A1';
-      grid.setAttribute('data-blok-tool-selection', JSON.stringify({ minRow: 0, maxRow: 0, minCol: 0, maxCol: 1 }));
+      setToolSelectionMark(grid, JSON.stringify({ minRow: 0, maxRow: 0, minCol: 0, maxCol: 1 }));
       grid.appendChild(input);
       holder.appendChild(grid);
       document.body.appendChild(holder);

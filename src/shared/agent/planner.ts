@@ -193,10 +193,14 @@ export const planBatch = (input: {
 
     state.results.push(result);
     if (command.ref !== undefined) {
-      const id = isRecord(result) ? result.id : undefined;
+      const madeHere = (value: unknown): value is string => typeof value === 'string' && value !== '' &&
+        existing?.has(value) !== true && state.draft.has(value) && state.changed.created.slice(createdAt).includes(value);
+      // A command names its new block as it pleases: block.insert `id`, database.addRow `rowId`.
+      // Taking whichever field holds a block this command just made lets a row and
+      // the body of its page go in one batch, instead of a second round trip per row.
+      const id = isRecord(result) ? Object.values(result).find(madeHere) : undefined;
 
-      if (typeof id !== 'string' || id === '' || existing?.has(id) === true ||
-        !state.draft.has(id) || !state.changed.created.slice(createdAt).includes(id)) {
+      if (id === undefined) {
         throw failure('INVALID_ARGS', `"${command.name}" creates no referenced block, so it cannot carry a ref.`, {
           commandIndex: index, path: `/commands/${index}/ref`,
         });

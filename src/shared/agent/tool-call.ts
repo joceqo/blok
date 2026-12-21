@@ -17,14 +17,15 @@ export type AgentToolName = 'blok_read' | 'blok_describe' | 'blok_execute';
  */
 export const TOOL_ARGUMENTS: Readonly<Record<'blok_describe' | 'blok_execute', readonly string[]>> = {
   blok_describe: ['tool', 'command'],
-  blok_execute: ['commands', 'expectRevision'],
+  blok_execute: ['commands', 'expectRevision', 'brief'],
 };
 
 export type ToolCall =
   | { name: 'blok_read'; view: Record<string, unknown>; page?: string }
   | { name: 'blok_describe'; query: { tool?: string; command?: string } }
   // Core's checkEnvelope validates the batch, malformed entries included.
-  | { name: 'blok_execute'; batch: Record<string, unknown>; page?: string };
+  // `brief` is the answer's shape, not the batch's: it never reaches the session.
+  | { name: 'blok_execute'; batch: Record<string, unknown>; brief?: true; page?: string };
 
 export type ParsedToolCall = { ok: true; call: ToolCall } | { ok: false; error: AgentError };
 
@@ -121,7 +122,16 @@ export const parseToolCall = (name: AgentToolName, input: unknown, options: { pa
   const accepted = options.pages ? [...TOOL_ARGUMENTS.blok_execute, 'page'] : TOOL_ARGUMENTS.blok_execute;
   const extra = unknownArgument(name, rest, accepted);
 
-  return extra === null ? { ok: true, call: { name, batch: rest, ...pageField } } : { ok: false, error: extra };
+  if (extra !== null) {
+    return { ok: false, error: extra };
+  }
+  const { brief, ...batch } = rest;
+
+  if (brief !== undefined && typeof brief !== 'boolean') {
+    return refused('INVALID_ARGS', '`brief` must be true or false.', '/brief');
+  }
+
+  return { ok: true, call: { name, batch, ...(brief === true && { brief: true }), ...pageField } };
 };
 
 /** A batch refused before it ran. */

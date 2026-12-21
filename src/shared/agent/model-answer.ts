@@ -54,12 +54,16 @@ const answerField = (key: string, value: unknown): unknown => {
 // Warnings come right after ok, so up to 50 block rows cannot bury them.
 const FIRST_KEYS = ['ok', 'warnings'];
 
+/** What a brief answer leaves out: the changed blocks, the bulk of a batch that touched many. */
+const BULKY_KEYS = ['blocks', 'moreBlocks'];
+
 /**
  * The answer a model sees for one batch: empty fields left out, long id lists capped.
  * Hosts keep the full result; only what goes to the model is trimmed.
+ * `brief` drops the changed blocks too, leaving the ids and each command's result.
  */
-export const modelAnswer = (result: AgentResult): Answer => {
-  const entries = Object.entries(result);
+export const modelAnswer = (result: AgentResult, options: { brief?: boolean } = {}): Answer => {
+  const entries = Object.entries(result).filter(([key]) => options.brief !== true || !BULKY_KEYS.includes(key));
   const ordered = [
     ...FIRST_KEYS.flatMap(key => entries.filter(([name]) => name === key)),
     ...entries.filter(([name]) => !FIRST_KEYS.includes(name)),

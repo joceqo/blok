@@ -1,4 +1,6 @@
 import { PAGE_REFERENCE_ATTR, PAGE_REFERENCE_FALLBACK } from '../../../../shared/page-reference';
+import { DATE_MENTION_ATTR, dateMentionLabel, localDateIso } from '../../../../shared/date-mention';
+import { PERSON_MENTION_ATTR, type MentionPerson } from '../../../../shared/person-mention';
 import { DATA_ATTR } from '../../../constants/data-attributes';
 import type { PagePicker, PagePickerNewPage } from '../../../../tools/page/page-picker';
 import { createdId } from '../../../../tools/page/page-values';
@@ -136,6 +138,14 @@ export class PageReferenceTrigger extends BlockEventComposer {
         void this.commit(pageId);
       }, {
         newPage: this.newPageActions(page),
+        today: page.todayMention === undefined ? undefined : {
+          ...page.todayMention,
+          onPick: () => this.insertToday(),
+        },
+        people: page.peopleMention === undefined ? undefined : {
+          heading: page.peopleMention.heading,
+          onPick: (person) => this.insertPerson(person),
+        },
         popover: { width: `min(${menuWidthPx('at-menu', this.Blok.I18n.getLocale())}, calc(100vw - 32px))` },
         onClose: () => this.handlePickerClosed(picker),
         onActiveTitle: (title) => {
@@ -143,6 +153,7 @@ export class PageReferenceTrigger extends BlockEventComposer {
           this.paintPillHint();
         },
       });
+      this.loadPeople(picker, page);
     }
 
     this.active = { block, input, start: query.start, end, text: query.text };
@@ -456,6 +467,52 @@ export class PageReferenceTrigger extends BlockEventComposer {
 
   /** Replaces "@query" with an inline page reference and closes the menu. */
   private insertMention(active: ActiveQuery, pageId: string): void {
+    const anchor = document.createElement('a');
+
+    anchor.setAttribute(PAGE_REFERENCE_ATTR, pageId);
+    anchor.textContent = PAGE_REFERENCE_FALLBACK;
+    this.insertInline(active, anchor);
+  }
+
+  /** Reads the people once per menu; a failed list leaves the section out. */
+  private loadPeople(picker: PagePicker, page: PageConfig): void {
+    const people = page.peopleMention;
+
+    if (people === undefined) return;
+    void people.list().then((list) => {
+      if (this.picker === picker) picker.setPeople(list);
+    }, () => undefined);
+  }
+
+  /** Replaces "@query" with the person's saved mention. */
+  private insertPerson(person: MentionPerson): void {
+    const active = this.active;
+
+    if (active === null) return;
+    const span = document.createElement('span');
+
+    span.setAttribute(PERSON_MENTION_ATTR, person.id);
+    span.textContent = `@${person.name}`;
+    this.insertInline(active, span);
+  }
+
+  /** Stores the selected calendar day, not a rolling "today" expression. */
+  private insertToday(): void {
+    const active = this.active;
+
+    if (active === null) return;
+    const now = new Date();
+    const iso = localDateIso(now);
+    const time = document.createElement('time');
+
+    time.setAttribute('datetime', iso);
+    time.setAttribute(DATE_MENTION_ATTR, '');
+    time.textContent = dateMentionLabel(iso, now, this.pageConfig?.todayMention?.locale);
+    this.insertInline(active, time);
+  }
+
+  /** Replaces the intact query with a single saved inline element. */
+  private insertInline(active: ActiveQuery, node: HTMLElement): void {
     const { input, block, start, end } = active;
     const selection = window.getSelection();
 
@@ -482,15 +539,11 @@ export class PageReferenceTrigger extends BlockEventComposer {
     range.setEnd(to.node, to.offset);
     range.deleteContents();
 
-    const anchor = document.createElement('a');
-
-    anchor.setAttribute(PAGE_REFERENCE_ATTR, pageId);
-    anchor.textContent = PAGE_REFERENCE_FALLBACK;
-    range.insertNode(anchor);
+    range.insertNode(node);
 
     const after = document.createRange();
 
-    after.setStartAfter(anchor);
+    after.setStartAfter(node);
     after.collapse(true);
     selection.removeAllRanges();
     selection.addRange(after);

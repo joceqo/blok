@@ -129,7 +129,64 @@ describe('row page peek modes', () => {
     await openRow('r1');
 
     expect(drawer()?.getAttribute('data-peek-mode')).toBe('side');
-    expect(drawer()?.getAttribute('role')).toBe('complementary');
+    expect(drawer()?.getAttribute('role')).toBe('dialog');
+  });
+
+  it('keeps the parent row open while opening and closing a row in its nested table', async () => {
+    const blocks = doc();
+    blocks[1].content = ['nested'];
+    await make([...blocks,
+      { ...blocks[0], id: 'nested', parent: 'r1', content: ['inner'] },
+      { ...blocks[1], id: 'inner', parent: 'nested', content: [], data: { properties: { t: 'Inner' }, position: 'a0' } },
+    ]);
+    await openRow('r1');
+    const parent = drawer();
+    const innerOpen = parent?.querySelector<HTMLElement>('[data-row-id="inner"] [data-blok-database-table-open]');
+
+    expect(innerOpen).toBeTruthy();
+    await click(innerOpen!);
+    const child = parent?.querySelector<HTMLElement>('[data-blok-database-drawer][data-open]');
+
+    expect(parent?.hasAttribute('data-open')).toBe(true);
+    expect(child?.querySelector<HTMLTextAreaElement>('[data-blok-database-drawer-title]')?.value).toBe('Inner');
+    expect(child?.closest('[inert]')).toBeNull();
+    await click(child!.querySelector('[data-blok-database-drawer-close]'));
+    expect(parent?.hasAttribute('data-open')).toBe(true);
+    expect(innerOpen?.closest('[inert]')).toBeNull();
+  });
+
+  it('opens a task from a linked table inside a sprint and returns to the same sprint', async () => {
+    const blocks = doc();
+    blocks[1].content = ['linked'];
+    await make([...blocks,
+      { id: 'linked', type: 'database', parent: 'r1', data: {
+        ...blocks[0].data, source: { databaseId: 'tasks' },
+      } },
+      { ...blocks[0], id: 'tasks', content: ['task'] },
+      { id: 'task', type: 'database-row', parent: 'tasks', content: ['body'],
+        data: { properties: { t: 'Task' }, position: 'a0' } },
+      { id: 'body', type: 'paragraph', parent: 'task', data: { text: 'Task details' } },
+    ]);
+    await openRow('r1');
+    const parent = drawer()!;
+    const taskButton = parent.querySelector('[data-row-id="task"] [data-blok-database-table-open]');
+
+    expect(taskButton).toBeTruthy();
+    await click(taskButton);
+    const child = parent.querySelector<HTMLElement>('[data-blok-database-drawer][data-open]');
+
+    expect(parent.hasAttribute('data-open')).toBe(true);
+    expect(child?.querySelector<HTMLTextAreaElement>('[data-blok-database-drawer-title]')?.value).toBe('Task');
+    expect(child?.querySelector('[data-blok-database-drawer-editor]')?.textContent).toContain('Task details');
+    expect(child?.closest('[inert]')).toBeNull();
+    await click(child!.querySelector('[data-blok-database-drawer-close]'));
+    expect(parent.hasAttribute('data-open')).toBe(true);
+    expect(taskButton?.closest('[inert]')).toBeNull();
+    child!.dispatchEvent(Object.assign(new Event('transitionend'), { propertyName: 'transform' }));
+    expect(q('[data-blok-id="tasks"] [data-blok-database-row-pool] [data-blok-id="task"]')).toBeTruthy();
+    const saved = await editor!.save();
+    expect(saved.blocks.find(b => b.id === 'task')?.parent).toBe('tasks');
+    expect(saved.blocks.find(b => b.id === 'body')?.parent).toBe('task');
   });
 
   // notion-spec-2 §25.3 (60-peek-open.png, 62-close-hover.png, 63-after-close.png).

@@ -653,13 +653,16 @@ export class BlockSelectionKeys extends BlockEventComposer {
   public ignoreTypingOverAsker(event: KeyboardEvent): boolean {
     const { BlockManager, BlockSelection } = this.Blok;
     const isShortcut = event.metaKey || (event.ctrlKey && !event.altKey);
-    // A text range keeps native typing, as in BlockSelection.clearSelection.
-    const textSelected = SelectionUtils.isSelectionExists && SelectionUtils.isCollapsed === false;
 
-    if (!isPrintableKeyEvent(event) || event.key === 'Enter' || isShortcut || event.isComposing || !BlockSelection.anyBlockSelected || textSelected) {
+    if (!isPrintableKeyEvent(event) || event.key === 'Enter' || isShortcut || event.isComposing || !BlockSelection.anyBlockSelected) {
       return false;
     }
-    if (!selectionHoldsAsker(BlockManager.blocks)) {
+
+    // Only selected blocks can intercept typing. Reading the DOM selection on
+    // an ordinary keystroke can synchronously flush pending layout in Chromium.
+    const textSelected = SelectionUtils.isSelectionExists && SelectionUtils.isCollapsed === false;
+
+    if (textSelected || !selectionHoldsAsker(BlockManager.blocks)) {
       return false;
     }
     event.preventDefault();

@@ -148,6 +148,19 @@ export interface PageConfig {
    * (see `databasePages`).
    */
   createFromMention?: boolean;
+  /** Offers @today as a saved calendar day with a relative display label. */
+  todayMention?: { label: string; heading: string; locale?: string };
+  /**
+   * Offers people in the "@" menu. `list` is read once per menu and filtered by
+   * name or e-mail. A pick saves `<span data-blok-person-id>@Name</span>`.
+   */
+  peopleMention?: { heading: string; list(): Promise<ReadonlyArray<{ id: string; name: string; email?: string }>> };
+  /**
+   * Opens a calendar day (`YYYY-MM-DD`) from an @date mention: on Cmd or Ctrl
+   * click, and on a plain click when the editor is read-only. A plain click in
+   * an editable page still opens the date editor.
+   */
+  openDay?(day: string): void;
   /**
    * Searches visible pages for an inline reference. The "@" menu asks with
    * `''` as soon as "@" is typed: answer with recent pages.

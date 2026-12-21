@@ -1495,6 +1495,11 @@ export interface DatabaseComments {
 }
 
 export interface DatabaseConfig {
+  /** Host-owned persistent cover presets and upload path for row pages. */
+  coverGallery?: ReadonlyArray<{label: string; items: ReadonlyArray<{label: string; url: string}>}>;
+  uploadCover?: (file: File) => Promise<string>;
+  /** Workspace image emojis offered in row page icon pickers. */
+  customEmojis?: () => Promise<ReadonlyArray<{id: string; name: string; url: string}>>;
   automations?: DatabaseAutomations;
   forms?: DatabaseForms;
   map?: DatabaseMap;
@@ -1626,6 +1631,8 @@ export interface DatabaseViewStateStore {
 }
 
 export interface DatabaseConfig {
+  /** Opening time until the row sheet can first paint, in milliseconds. */
+  onRowPageShown?: (duration: number, mode: OpenPagesIn) => void;
   adapter?: DatabaseAdapter;
   rowPages?: DatabaseRowPages;
   /** Directory for the person property. */
@@ -1658,11 +1665,6 @@ export interface DatabaseConfig {
   /** "Learn about reminders" and "Learn about imports". */
   helpLinks?: DatabaseHelpLinks;
   /**
-   * How far the page beside a side peek slides aside, in px. The page keeps its width; the
-   * part the peek still covers pans out with a scrollbar. `'all'`: as far as the window allows. Default: 320.
-   */
-  peekPush?: number | 'all';
-  /**
    * ⤢ "Open as full page" on an inline database: show it on the host's own
    * page. Without it, the database takes over the editor and the URL gets
    * `#<databaseId>?full`, so Back returns and a reload reopens it.
@@ -1681,6 +1683,13 @@ export type DatabaseConstructorOptions = BlockToolConstructorOptions<DatabaseDat
  * child `database-row` blocks.
  */
 export declare class Database implements BlockTool {
+  /** Browse built-in database templates before inserting a block. */
+  static showTemplateGallery(options: {
+    t: (key: string, vars?: Record<string, string>) => string;
+    onEmpty: () => void;
+    onTemplate: (id: string) => void;
+    directionSource?: Element | null;
+  }): { close: () => void };
   /**
    * Tool's Toolbox settings
    */

@@ -71,12 +71,18 @@ export const describeContract = (
     };
   }
 
+  const tools = contract.manifest.blocks.map(entry => ({ name: entry.name, summary: entry.summary }));
+  const commands = contract.commands.map(entry => entry.available
+    ? { name: entry.name, summary: entry.summary }
+    : { name: entry.name, summary: entry.summary, available: false as const, reason: entry.unavailableReason ?? 'runtime' });
+
   return {
     index: {
-      tools: contract.manifest.blocks.map(entry => ({ name: entry.name, summary: entry.summary })),
-      commands: contract.commands.map(entry => entry.available
-        ? { name: entry.name, summary: entry.summary }
-        : { name: entry.name, summary: entry.summary, available: false as const, reason: entry.unavailableReason ?? 'runtime' }),
+      tools,
+      commands,
+      // The caller writing about this surface needs its size. Counting the arrays by hand is a
+      // number that goes stale in silence; the server is the one that knows.
+      counts: { tools: tools.length, commands: commands.length },
       guidance: contract.guidance.general,
     },
   };

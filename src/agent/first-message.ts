@@ -5,6 +5,21 @@ export const OUTLINE_READ = { limit: 50, textLimit: 120 } as const satisfies Vie
 
 const LEFT_OUT = `Text is cut at ${OUTLINE_READ.textLimit} characters and has no formatting. For full text, formatting, table cells or other block data, call blok_read with ids.`;
 
+function toggleBatch(view: DocumentView, selectionLength: number): string {
+  const first = view.blocks[0];
+  if (!first || view.blocks.length !== selectionLength || view.blocks.some(block => block.parentId !== first.parentId)) return '';
+
+  const commands = [
+    { name: 'block.insert', ref: 'group', args: {
+      type: 'toggle', parentId: first.parentId ?? null, position: { before: first.id }, data: { text: '…' },
+    } },
+    ...view.blocks.map(({ id }) => ({ name: 'block.move', args: { id, parentId: '$group', position: 'end' } })),
+  ];
+
+  return 'If the user requests a toggle, choose its title and apply this batch: ' +
+    JSON.stringify({ expectRevision: view.revision, commands });
+}
+
 /**
  * The assistant's first user message: the request, the document as blok_read
  * returns it, then where the user is. The eval in-app surface sends the same text.
@@ -12,13 +27,34 @@ const LEFT_OUT = `Text is cut at ${OUTLINE_READ.textLimit} characters and has no
  * @param context - the caret or selection line; it names block ids, so it goes after the document
  * @param read - the turn's blok_read
  * @param focus - the blocks the context names; read by id when the outline does not reach them
+ * @param selected - explicit text or whole-block selection captured before focus left the editor
  */
 export async function composeFirstMessage(
   prompt: string,
   context: string,
   read: (args: ViewArgs) => Promise<DocumentView>,
-  focus: readonly string[] = []
+  focus: readonly string[] = [],
+  selected: false | 'text' | 'blocks' = false
 ): Promise<string> {
+  if (selected && focus.length > 0) {
+    const args = { ids: focus.slice(0, 50), detail: 'full' } as const;
+    const view = await read(args).catch(() => null);
+    const parts = [prompt, context];
+
+    if (focus.length > args.ids.length) parts.push('Only the first 50 selected blocks were read. Read the remaining selected ids before editing them.');
+    if (view) {
+      parts.push(selected === 'blocks' ? toggleBatch(view, focus.length) : '');
+      const full = JSON.stringify(view);
+      const payload = full.length <= 48_000 ? full : JSON.stringify({
+        revision: view.revision,
+        blocks: view.blocks.map(({ id, type, parentId, text }) => ({ id, type, parentId, text })),
+      });
+
+      parts.push(`Selected blocks, read with blok_read. Use this revision as expectRevision. Read other blocks if the request needs them.\n${payload}`);
+    }
+
+    return parts.filter(Boolean).join('\n\n');
+  }
   // The run must not fail over a read: the model can still read.
   const view = await read(OUTLINE_READ).catch(() => null);
 

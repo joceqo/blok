@@ -415,6 +415,8 @@ interface BootOptions {
   editor?: { id: string; name?: string };
   loader?: BlokConfig['loader'];
   tools?: Record<string, { class: BlockToolConstructable }>;
+  pageTitle?: BlokConfig['pageTitle'];
+  ticketSource?: BlokConfig['ticket'];
 }
 
 const boot = async (options: BootOptions = {}): Promise<Harness> => {
@@ -459,6 +461,8 @@ const boot = async (options: BootOptions = {}): Promise<Harness> => {
       ? {}
       : { server: options.server ?? 'https://sync.test/api/', collaboration }),
     ...(options.ticket === undefined ? {} : { ticket: options.ticket }),
+    ...(options.ticketSource === undefined ? {} : { ticket: options.ticketSource }),
+    ...(options.pageTitle === undefined ? {} : { pageTitle: options.pageTitle }),
   });
 
   await core.isReady;
@@ -2341,6 +2345,73 @@ describe('collaboration — sync-first load', () => {
     });
   });
 
+  /**
+   * Un membre à qui la page est partagée en « Peut voir » : son ticket porte
+   * `write: false`. Le serveur refuse toute opération de sa part (`read-only`),
+   * et une opération refusée reste en quarantaine, bloque la navigation et
+   * affiche « Erreur ». Ouvrir la page ne doit donc RIEN émettre.
+   */
+  describe('un lecteur n’écrit rien', () => {
+    const readerTicket = (): string => `header.${btoa(JSON.stringify({
+      exp: Math.floor(Date.now() / 1000) + 3600,
+      write: false,
+    }))}.signature`;
+
+    const operationFrames = (socket: MockSocket): string[] => socket.sent
+      .map((bytes) => decode(bytes))
+      .filter((frame) => frame.type === 'operation' || frame.type === 'update')
+      .map((frame) => frame.type);
+
+    it('n’émet aucune opération à l’ouverture d’une page peuplée (titre, icône, paragraphe)', async () => {
+      const harness = await boot({
+        doc: 'shared-view',
+        readOnly: true,
+        pageTitle: { placeholder: 'Nouvelle page' },
+        ticketSource: async () => readerTicket(),
+      });
+
+      await waitFor(() => harness.sockets.length === 1, 'socket after the ticket mint');
+
+      // La salle telle que la propriétaire l'a laissée : un paragraphe vide, et
+      // un titre tapé lettre à lettre. Chaque frappe remplace la valeur du
+      // champ, donc le document porte des suppressions.
+      const room = peerWith([{ id: 'p1', type: 'paragraph', data: { text: '' } }]);
+
+      for (const title of ['P', 'Pa', 'Page', 'Page partagée']) {
+        room.pageFromJSON({ title, icon: { type: 'emoji', value: '📘' } });
+      }
+
+      const socket = harness.socket();
+
+      socket.open(V2);
+      socket.deliver(controlFrame());
+      socket.deliver({ type: 'syncStep1', stateVector: room.getStateVector() });
+      socket.deliver({
+        type: 'syncStep2',
+        update: room.encodeStateAsUpdate(harness.core.moduleInstances.YjsManager.getStateVector()),
+      });
+
+      await waitFor(() => collabAttr(harness.core) === 'connected', 'connected');
+      await waitFor(() => harness.core.moduleInstances.BlockManager.blocks.length === 1, 'the shared paragraph');
+
+      // Section 7.1 étape 4 : l'outbox vide, le client redemande le vecteur
+      // d'état du serveur, qui répond par le sien.
+      await waitFor(
+        () => socket.sent.filter((bytes) => decode(bytes).type === 'syncStep1').length >= 2,
+        'the residual round request'
+      );
+      socket.deliver({ type: 'syncStep1', stateVector: room.getStateVector() });
+      room.destroy();
+
+      // Laisse passer le rendu, l'arbitrage et le journal de l'outbox.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(operationFrames(socket)).toEqual([]);
+      expect(harness.core.moduleInstances.ReadOnly.isEnabled).toBe(true);
+    });
+
+  });
+
   describe('an editable editor always has somewhere to type', () => {
     it('seeds when a later ticket grants the write access the first one denied', async () => {
       // Short-lived on purpose: the ticket source caches a pass until 30s
@@ -3269,6 +3340,52 @@ describe('collaboration — sync-first load', () => {
         pendingBytes: 0,
         quarantinedOperations: 1,
       });
+    }, 20_000);
+
+    /**
+     * Défense en profondeur. Si une écriture parasite part malgré tout d'une
+     * session dont le ticket refuse l'écriture, le serveur la refuse en
+     * `read-only`. Rien de ce que ce lecteur pouvait écrire n'est perdu : la
+     * page doit rester en simple lecture seule, sans « Erreur », sans garde de
+     * départ, et l'hôte doit pouvoir changer de page (`flush` résout).
+     */
+    it('a read-only refusal on a session whose ticket refuses writes is not reported as lost work', async () => {
+      const readerTicket = `header.${btoa(JSON.stringify({
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        write: false,
+      }))}.signature`;
+      const { harness, seen } = await watched({ readOnly: true, ticketSource: async () => readerTicket });
+
+      await waitFor(() => harness.sockets.length === 1, 'socket after the ticket mint');
+
+      const socket = firstSync(harness, [{ id: 'b1', type: 'paragraph', data: { text: 'synced' } }], V2);
+
+      await waitFor(() => harness.core.moduleInstances.BlockManager.blocks.length === 1, 'first sync');
+      await settle(seen);
+
+      // L'écriture parasite : rien ne doit en produire, mais si elle part,
+      // c'est elle que le serveur refuse.
+      harness.core.moduleInstances.YjsManager.updateBlockData('b1', 'text', 'stray write');
+      await waitFor(() => operationOn(socket) !== undefined, 'the stray operation on the wire', 3000);
+
+      socket.deliver({
+        type: 'rejection',
+        lineage: LINEAGE,
+        operationId: operationOn(socket)?.operationId ?? '',
+        code: 'read-only',
+      });
+      await settle(seen);
+
+      expect(states(seen), 'a reader was told its work was lost').not.toContain('quarantined');
+      expect(seen.at(-1)?.save?.state).toBe('saved');
+
+      const leaving = new Event('beforeunload', { cancelable: true });
+
+      window.dispatchEvent(leaving);
+
+      expect(leaving.defaultPrevented, 'a reader was asked to stay on the page').toBe(false);
+      await expect(harness.core.moduleInstances.Collaboration.flush(1000)).resolves.toBeUndefined();
+      expect(harness.core.moduleInstances.ReadOnly.isEnabled).toBe(true);
     }, 20_000);
 
     /**

@@ -393,6 +393,14 @@ export interface HeaderMenuContext {
 /** The property menu puts AI Autofill right after this row (research/08). */
 export const SHOW_PAGE_ICON_ITEM = 'database-show-page-icon';
 
+export const headerFilterItem = (i18n: T, onActivate: () => void): PopoverItemDefaultBaseParams => ({
+  type: PopoverItemType.Default,
+  name: 'database-header-filter',
+  title: i18n.t('tools.database.tableFilter'),
+  icon: IconFilter20,
+  onActivate,
+});
+
 /**
  * The VIEW-level rows of a column header menu, in Notion's order (research/08).
  * Property-level rows (rename, type, duplicate, delete) belong to the
@@ -431,7 +439,7 @@ export const headerViewItems = (ctx: HeaderMenuContext): PopoverItemParams[] => 
   const groupable = property.type !== 'files' && property.type !== 'uniqueId' && property.type !== 'place';
   const queries: PopoverItemParams[] = queryable
     ? [
-      item('database-header-filter', 'tools.database.tableFilter', ctx.onFilter, IconFilter20),
+      headerFilterItem(i18n, ctx.onFilter),
       // notion-live-7/80-menu-text.png: Sort shows a "›"; it opens the two sort choices.
       { ...item('database-header-sort', 'tools.database.tableSort', ctx.onSort, IconSort20), chevron: true },
       // notion-motion.md Round 93 §1 #1: Group opens nothing, so the row closes the menu itself.

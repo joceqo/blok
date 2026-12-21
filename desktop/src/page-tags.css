@@ -1,0 +1,10 @@
+.page-tag-action-host { display: contents; }
+.page-tags-host:not(:empty) {
+  box-sizing: border-box;
+  max-width: var(--blok-content-column);
+  margin-inline: auto;
+  padding: 4px var(--blok-block-padding-inline, 2px) 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

@@ -1,5 +1,5 @@
 import { createHighlighter } from './highlight/engine';
-import { BASE_GRAMMARS, createGrammarLoader } from './highlight/grammar-loader';
+import { BASE_GRAMMARS, GRAMMARS, GRAMMAR_ALIASES, createGrammarLoader } from './highlight/grammar-loader';
 import { HIGHLIGHTABLE_LANGUAGES } from './constants';
 
 /** Blok language id → grammar name. Several Blok ids share one grammar on purpose. */
@@ -47,8 +47,24 @@ const createState = (): { hl: ReturnType<typeof createHighlighter>; load: (id: s
 let state = createState();
 
 /** Returns true if this language should be syntax-highlighted */
+/**
+ * The grammar that colours `lang`, or undefined. The language picker offers a
+ * short curated list, but a language reaches a block other ways — a pasted
+ * fence, a Markdown import, an agent writing over MCP — and those deserve
+ * colour too. So the question is not "is it in the picker" but "do we have a
+ * grammar for it", through Prism's own aliases (`yml` is yaml, `js` is
+ * javascript).
+ * @param lang - the language id stored on the block
+ */
+const grammarFor = (lang: string): string | undefined => {
+  const id = Object.prototype.hasOwnProperty.call(LANG_MAP, lang) ? LANG_MAP[lang] : lang;
+  const resolved = Object.prototype.hasOwnProperty.call(GRAMMAR_ALIASES, id) ? GRAMMAR_ALIASES[id] : id;
+
+  return Object.prototype.hasOwnProperty.call(GRAMMARS, resolved) ? resolved : undefined;
+};
+
 export function isHighlightable(lang: string): boolean {
-  return HIGHLIGHTABLE_LANGUAGES.has(lang);
+  return HIGHLIGHTABLE_LANGUAGES.has(lang) || grammarFor(lang) !== undefined;
 }
 
 /**
@@ -59,9 +75,9 @@ export function isHighlightable(lang: string): boolean {
 export async function tokenizePrism(code: string, lang: string): Promise<string | null> {
   if (!isHighlightable(lang)) return null;
 
-  const grammarName = Object.prototype.hasOwnProperty.call(LANG_MAP, lang) ? LANG_MAP[lang] : undefined;
+  const grammarName = grammarFor(lang);
 
-  if (!grammarName) return null;
+  if (grammarName === undefined) return null;
 
   const { hl, load } = state;
 

@@ -10,6 +10,7 @@ import { ToolboxConfig } from './tool-settings';
  */
 export interface ToggleData extends BlockToolData {
   text: RichText;
+  meetingNotes?: boolean;
   /** Block text color, a preset name such as 'red'. Absent = inherit. */
   textColor?: string;
   /** Block background color, a preset name such as 'blue'. Absent = none. */
@@ -23,6 +24,7 @@ export interface ToggleData extends BlockToolData {
 export interface ToggleToolData extends BlockToolData {
   /** Inline HTML. */
   text: string;
+  meetingNotes?: boolean;
   /** Block text color, a preset name such as 'red'. Absent = inherit. */
   textColor?: string;
   /** Block background color, a preset name such as 'blue'. Absent = none. */
@@ -35,6 +37,8 @@ export interface ToggleToolData extends BlockToolData {
 export interface ToggleConfig {
   /** Custom placeholder text for empty toggle items */
   placeholder?: string;
+  /** Desktop recording controls for a meeting notes container. */
+  meetingNotes?: { title: string; renderControls: (blockId: string) => HTMLElement };
 }
 
 /**

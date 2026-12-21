@@ -12,7 +12,13 @@ import type { SanitizerConfig } from '../../types';
 import type { TagConfig } from '../../types/configs/sanitizer-config';
 import { ANNOTATION_ATTR, ANNOTATION_SUBTITLE_ATTR } from './annotation-mark';
 import { EQUATION_SOURCE_ATTR } from './equation-mark';
+import {
+  DATE_MENTION_ATTR, DATE_MENTION_FORMAT_ATTR, DATE_MENTION_TIME_FORMAT_ATTR,
+  DATE_MENTION_TIME_ZONE_ATTR, DATE_MENTION_VALUE_ATTR, readDateMention,
+  readDateMentionDisplay, readDateMentionValue,
+} from './date-mention';
 import { preservePageReferenceAnchor } from './page-reference';
+import { PERSON_MENTION_ATTR } from './person-mention';
 
 /**
  * CSS properties that may remain on color-bearing inline elements (<mark>).
@@ -81,9 +87,29 @@ export const preserveEquationSpan = (node: Element): { [attr: string]: boolean |
   return { [EQUATION_SOURCE_ATTR]: true };
 };
 
+/** Keeps only valid, fixed calendar dates created by the @today action. */
+export const preserveDateMention = (node: Element): { [attr: string]: boolean } | false => {
+  const value = readDateMentionValue(node);
+
+  if (!node.hasAttribute(DATE_MENTION_ATTR) || value === null ||
+    readDateMention(node.getAttribute('datetime')) === null ||
+    node.getAttribute('datetime') !== value.slice(0, 10)) return false;
+
+  const display = readDateMentionDisplay(node);
+
+  return {
+    datetime: true,
+    [DATE_MENTION_ATTR]: true,
+    ...(node.hasAttribute(DATE_MENTION_VALUE_ATTR) ? { [DATE_MENTION_VALUE_ATTR]: true } : {}),
+    ...(node.getAttribute(DATE_MENTION_FORMAT_ATTR) === display.dateFormat ? { [DATE_MENTION_FORMAT_ATTR]: true } : {}),
+    ...(node.getAttribute(DATE_MENTION_TIME_FORMAT_ATTR) === display.timeFormat ? { [DATE_MENTION_TIME_FORMAT_ATTR]: true } : {}),
+    ...(node.getAttribute(DATE_MENTION_TIME_ZONE_ATTR) === display.timeZone ? { [DATE_MENTION_TIME_ZONE_ATTR]: true } : {}),
+  };
+};
+
 /**
  * The one `span` rule for text fields: an annotation span keeps its two
- * attributes, an equation span follows {@link preserveEquationSpan}, and any
+ * attributes, a person mention keeps its id, an equation span follows {@link preserveEquationSpan}, and any
  * other span is unwrapped.
  * @param node - the cleaner's copy of the node, in its sandbox document
  * @returns attribute config for a kept span, else `false` to drop the tag
@@ -93,7 +119,9 @@ export const preserveInlineSpan = (node: Element): { [attr: string]: boolean | s
 
   // Empty, not blank: the servers apply the same test and have no JS trim().
   if (text === null || text === '') {
-    return preserveEquationSpan(node);
+    const person = node.getAttribute(PERSON_MENTION_ATTR);
+
+    return person !== null && person !== '' ? { [PERSON_MENTION_ATTR]: true } : preserveEquationSpan(node);
   }
 
   const subtitle = node.getAttribute(ANNOTATION_SUBTITLE_ATTR);
@@ -148,4 +176,5 @@ export const INLINE_TEXT_SANITIZE = {
   sub: {},
   mark: preserveColorStyles,
   span: preserveInlineSpan,
+  time: preserveDateMention,
 } as unknown as SanitizerConfig;

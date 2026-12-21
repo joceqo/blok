@@ -1,4 +1,4 @@
-import type { OutputBlockData } from '../../../../types';
+import type { BlokConfig, OutputBlockData } from '../../../../types';
 import type { CollaborationStatusChangedPayload } from '../../../../types/events/editor-events';
 import type { ModuleConfig } from '../../../types-internal/module-config';
 import { Module } from '../../__module';
@@ -59,6 +59,8 @@ export interface CollaborationConfig {
    */
   offlineScope?: string;
   /** @internal Opens the transport; defaults to the global `WebSocket`. */
+  onOpenPhase?: NonNullable<BlokConfig['collaboration']>['onOpenPhase'];
+  onTransportSignal?: NonNullable<BlokConfig['collaboration']>['onTransportSignal'];
   socketFactory?: CollabSocketFactory;
   /** @internal How long to wait for the server's control frame. */
   handshakeTimeoutMs?: number;
@@ -96,6 +98,9 @@ const INFLIGHT_WRITE_GRACE_MS = 2000;
  * @param token - the raw ticket the host's endpoint minted
  */
 const grantsWrite = (token: string): boolean => readTicketClaims(token)?.write !== false;
+
+/** Le code de refus du serveur pour un membre sans droit d'écriture (`room/sync.go`). */
+const READ_ONLY_REJECTION = 'read-only';
 
 /**
  * Turns the `server` option into the document's sync URL.
@@ -176,7 +181,9 @@ interface CollabSettings {
 
   /** Identity partition the local copy is keyed by. Empty unless `offline`. */
   offlineScope: string;
-  ticketEndpoint: string | undefined;
+  ticketEndpoint: BlokConfig['ticket'];
+  onOpenPhase: CollaborationConfig['onOpenPhase'];
+  onTransportSignal: CollaborationConfig['onTransportSignal'];
   socketFactory: CollabSocketFactory | undefined;
   handshakeTimeoutMs: number | undefined;
   random: (() => number) | undefined;
@@ -264,6 +271,57 @@ export class Collaboration extends Module {
    */
   private store: OperationStore | null = null;
 
+  /** Flush deferred typing before a host changes page, then await durable receipt.
+   * @param timeoutMs - maximum wait; a timeout leaves the current editor intact
+   */
+  public async flush(timeoutMs = 10_000): Promise<void> {
+    if (!Number.isFinite(timeoutMs) || timeoutMs < 0) {
+      throw new Error('The flush timeout must be a finite non-negative number');
+    }
+    const deadline = Date.now() + timeoutMs;
+    // An asynchronous tool save may not have reached the write buffer yet.
+    await Promise.resolve();
+    await new Promise<void>((resolve, reject) => {
+      const subscription = { remove: (): void => {} };
+      const timer = setTimeout(() => {
+        subscription.remove();
+        reject(new Error('A block is still saving; keep this page open'));
+      }, Math.max(0, deadline - Date.now()));
+      subscription.remove = this.Blok.YjsManager.onPendingBlockWritesSettled(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    this.Blok.YjsManager.flushPendingBlockWrites();
+    if (this.settings === null) {
+      return;
+    }
+    // Before a memory-only session's first sync the editor is read-only and
+    // there is no persisted outbox to recover. It has no receipt to wait for.
+    if (!this.settings.offline && !this.hasLineage && this.resetGeneration === 0 && !this.durabilityLost && !this.isDestroyed) {
+      return;
+    }
+    const waitForReceipt = async (): Promise<void> => {
+      if (this.isDestroyed) {
+        throw new Error('The editor was destroyed before its changes were acknowledged');
+      }
+      const stats = await this.store?.stats();
+      const state = stats === undefined ? undefined : this.saveStateOf(stats).state;
+      if (state === 'saved') {
+        return;
+      }
+      if (state === 'blocked' || state === 'quarantined') {
+        throw new Error('Some changes could not be saved; keep this page open to recover them');
+      }
+      if (Date.now() >= deadline) {
+        throw new Error('Changes have not been acknowledged by the server yet');
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 25));
+      return waitForReceipt();
+    };
+    await waitForReceipt();
+  }
+
   /**
    * Origins this module applied FROM the network. The unfiltered tap sees
    * local and remote updates alike and has no other way to tell them apart.
@@ -348,6 +406,16 @@ export class Collaboration extends Module {
   private quarantineRejected = false;
 
   /**
+   * Opérations que le serveur a refusées en `read-only` pendant que le ticket
+   * refusait l'écriture. Un lecteur ne pouvait rien écrire : il n'a rien perdu.
+   * Elles restent en quarantaine, mais ne comptent pas comme travail perdu
+   * (ni « quarantined », ni garde de départ, ni `flush` qui échoue).
+   * Compté pour cette session seulement : une quarantaine plus ancienne,
+   * gardée sur disque, compte toujours.
+   */
+  private readerRefusedOperations = 0;
+
+  /**
    * Attached only in memory mode, and only while rows are waiting. An offline
    * session keeps its rows on disk, so a reload loses nothing and a confirm
    * dialog would be a lie.
@@ -406,6 +474,8 @@ export class Collaboration extends Module {
       // is only ever reached on a session that opens no database at all.
       offlineScope: collaboration.offlineScope ?? '',
       ticketEndpoint: this.config.ticket,
+      onOpenPhase: collaboration.onOpenPhase,
+      onTransportSignal: collaboration.onTransportSignal,
       socketFactory: collaboration.socketFactory,
       handshakeTimeoutMs: collaboration.handshakeTimeoutMs,
       random: collaboration.random,
@@ -494,6 +564,7 @@ export class Collaboration extends Module {
       }),
       quarantineLineage: (lineage, reason, snapshot, filter) =>
         store.quarantineLineage(lineage, reason, snapshot, filter).then((moved) => {
+          logLabeled(`collaboration quarantined ${moved} operation(s) of ${lineage}: ${reason}`, 'warn');
           // Read off THIS quarantine's own reason. THREE are not refusals: a
           // room reset, a row of a lineage this session no longer serves, and
           // a row an older build wrote in another format — the drain sweeps
@@ -503,6 +574,10 @@ export class Collaboration extends Module {
           this.quarantineRejected = reason !== RELINEAGE_REASON
             && reason !== STALE_LINEAGE_REASON
             && reason !== STALE_FORMAT_REASON;
+
+          if (reason === READ_ONLY_REJECTION && this.writeDenied) {
+            this.readerRefusedOperations += moved;
+          }
 
           // The copy holds the refused write, and a reload that adopted it
           // would send it again. The quarantine keeps its own snapshot.
@@ -562,10 +637,12 @@ export class Collaboration extends Module {
    * @param stats - a fresh read of the store
    */
   private saveStateOf(stats: OperationStoreStats): SaveState {
+    // Ce qu'un lecteur s'est vu refuser n'est pas du travail perdu.
+    const quarantinedOperations = Math.max(0, stats.quarantinedOperations - this.readerRefusedOperations);
     const counts = {
       pendingOperations: stats.pendingOperations,
       pendingBytes: stats.pendingBytes,
-      quarantinedOperations: stats.quarantinedOperations,
+      quarantinedOperations,
       ...(this.serverSequence === undefined ? {} : { serverSequence: this.serverSequence }),
     };
 
@@ -587,7 +664,7 @@ export class Collaboration extends Module {
       };
     }
 
-    if (stats.quarantinedOperations > 0) {
+    if (quarantinedOperations > 0) {
       return {
         state: 'quarantined',
         ...(this.quarantineRejected ? { reason: 'operation-rejected' as const } : {}),
@@ -852,6 +929,8 @@ export class Collaboration extends Module {
       docId: settings.doc,
       yjs: this.seam(),
       ticketSource: this.ticketSource(),
+      onOpenPhase: settings.onOpenPhase,
+      onTransportSignal: settings.onTransportSignal,
       socketFactory: settings.socketFactory,
       handshakeTimeoutMs: settings.handshakeTimeoutMs,
       random: settings.random,
@@ -864,6 +943,7 @@ export class Collaboration extends Module {
       // retired. It is also what makes the provider offer v2 at all.
       outbox: this.store === null ? undefined : this.outboxSeam(this.store),
       keepsLocalCopy: settings.offline,
+      writeDenied: () => this.writeDenied,
       onOperationAcknowledged: (serverSequence) => {
         this.serverSequence = serverSequence;
       },

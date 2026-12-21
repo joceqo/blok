@@ -1,4 +1,5 @@
 import type { PhrasingContent, Root } from '../../../types/data-formats/markdown-tree';
+import { isDetailsMarker } from './details';
 import { extractDefinitions } from './block-definitions';
 import { makeBlock, type Block, type Kind } from './block-model';
 import {
@@ -30,6 +31,7 @@ export interface BlockResult {
 }
 
 export interface BlockOptions {
+  details?: boolean;
   gfm: boolean;
   math: boolean;
 }
@@ -637,6 +639,18 @@ class BlockParser {
 
     if (kind === 0) {
       return Start.None;
+    }
+
+    // Give a structural tag its own leaf. Raw HTML would otherwise consume
+    // the following Markdown (including fences) up to the next blank line.
+    const marker = this.options.details ? this.line.slice(this.nextNonspace).trimEnd() : '';
+    if (marker && isDetailsMarker(marker)) {
+      this.closeUnmatched();
+      const tag = this.addChild('html');
+      tag.lines.push(marker);
+      tag.endings.push(this.ending);
+      this.finalize(tag);
+      return Start.Done;
     }
 
     if (kind === 7 && this.tip.kind === 'paragraph' && this.isLazy() && this.ending !== '') {

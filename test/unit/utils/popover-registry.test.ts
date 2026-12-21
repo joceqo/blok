@@ -563,7 +563,7 @@ describe('PopoverRegistry', () => {
     });
   });
 
-  describe('same-trigger click suppression (clicking the item that opened the popover does nothing)', () => {
+  describe('repeat activation of a popover trigger', () => {
     /**
      * Simulates a full press gesture on an element: pointerdown (arms the
      * suppression when the popover is already open) followed by the click.
@@ -573,7 +573,7 @@ describe('PopoverRegistry', () => {
       element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     };
 
-    it('swallows the click of a press that started on the open popover\'s interactive trigger', () => {
+    it('closes the menu and swallows the click of a press that started on the open popover\'s interactive trigger', () => {
       const { popover, trigger } = createMockPopover();
 
       document.body.appendChild(trigger);
@@ -585,7 +585,7 @@ describe('PopoverRegistry', () => {
       pressAndClick(trigger);
 
       expect(clickListener).not.toHaveBeenCalled();
-      expect(popover.hide).not.toHaveBeenCalled();
+      expect(popover.hide).toHaveBeenCalledOnce();
 
       trigger.remove();
     });

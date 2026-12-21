@@ -1,0 +1,631 @@
+{
+  "requires": {
+    "markup": [],
+    "css": [],
+    "clike": [],
+    "javascript": [
+      "clike"
+    ],
+    "abap": [],
+    "abnf": [],
+    "actionscript": [
+      "javascript"
+    ],
+    "ada": [],
+    "agda": [],
+    "al": [],
+    "antlr4": [],
+    "apacheconf": [],
+    "apex": [
+      "clike",
+      "sql"
+    ],
+    "apl": [],
+    "applescript": [],
+    "aql": [],
+    "arduino": [
+      "cpp"
+    ],
+    "arff": [],
+    "armasm": [],
+    "arturo": [],
+    "asciidoc": [],
+    "aspnet": [
+      "markup",
+      "csharp"
+    ],
+    "asm6502": [],
+    "asmatmel": [],
+    "autohotkey": [],
+    "autoit": [],
+    "avisynth": [],
+    "avro-idl": [],
+    "awk": [],
+    "bash": [],
+    "basic": [],
+    "batch": [],
+    "bbcode": [],
+    "bbj": [],
+    "bicep": [],
+    "birb": [
+      "clike"
+    ],
+    "bison": [
+      "c"
+    ],
+    "bnf": [],
+    "bqn": [],
+    "brainfuck": [],
+    "brightscript": [],
+    "bro": [],
+    "bsl": [],
+    "c": [
+      "clike"
+    ],
+    "csharp": [
+      "clike"
+    ],
+    "cpp": [
+      "c"
+    ],
+    "cfscript": [
+      "clike"
+    ],
+    "chaiscript": [
+      "clike",
+      "cpp"
+    ],
+    "cil": [],
+    "cilkc": [
+      "c"
+    ],
+    "cilkcpp": [
+      "cpp"
+    ],
+    "clojure": [],
+    "cmake": [],
+    "cobol": [],
+    "coffeescript": [
+      "javascript"
+    ],
+    "concurnas": [],
+    "csp": [],
+    "cooklang": [],
+    "coq": [],
+    "crystal": [
+      "ruby"
+    ],
+    "css-extras": [
+      "css"
+    ],
+    "csv": [],
+    "cue": [],
+    "cypher": [],
+    "d": [
+      "clike"
+    ],
+    "dart": [
+      "clike"
+    ],
+    "dataweave": [],
+    "dax": [],
+    "dhall": [],
+    "diff": [],
+    "django": [
+      "markup-templating"
+    ],
+    "dns-zone-file": [],
+    "docker": [],
+    "dot": [],
+    "ebnf": [],
+    "editorconfig": [],
+    "eiffel": [],
+    "ejs": [
+      "javascript",
+      "markup-templating"
+    ],
+    "elixir": [],
+    "elm": [],
+    "etlua": [
+      "lua",
+      "markup-templating"
+    ],
+    "erb": [
+      "ruby",
+      "markup-templating"
+    ],
+    "erlang": [],
+    "excel-formula": [],
+    "fsharp": [
+      "clike"
+    ],
+    "factor": [],
+    "false": [],
+    "firestore-security-rules": [
+      "clike"
+    ],
+    "flow": [
+      "javascript"
+    ],
+    "fortran": [],
+    "ftl": [
+      "markup-templating"
+    ],
+    "gml": [
+      "clike"
+    ],
+    "gap": [],
+    "gcode": [],
+    "gdscript": [],
+    "gedcom": [],
+    "gettext": [],
+    "gherkin": [],
+    "git": [],
+    "glsl": [
+      "c"
+    ],
+    "gn": [],
+    "linker-script": [],
+    "go": [
+      "clike"
+    ],
+    "go-module": [],
+    "gradle": [
+      "clike"
+    ],
+    "graphql": [],
+    "groovy": [
+      "clike"
+    ],
+    "haml": [
+      "ruby"
+    ],
+    "handlebars": [
+      "markup-templating"
+    ],
+    "haskell": [],
+    "haxe": [
+      "clike"
+    ],
+    "hcl": [],
+    "hlsl": [
+      "c"
+    ],
+    "hoon": [],
+    "http": [],
+    "hpkp": [],
+    "hsts": [],
+    "ichigojam": [],
+    "icon": [],
+    "icu-message-format": [],
+    "idris": [
+      "haskell"
+    ],
+    "ignore": [],
+    "inform7": [],
+    "ini": [],
+    "io": [],
+    "j": [],
+    "java": [
+      "clike"
+    ],
+    "javadoc": [
+      "markup",
+      "java",
+      "javadoclike"
+    ],
+    "javadoclike": [],
+    "javastacktrace": [],
+    "jexl": [],
+    "jolie": [
+      "clike"
+    ],
+    "jq": [],
+    "jsdoc": [
+      "javascript",
+      "javadoclike",
+      "typescript"
+    ],
+    "js-extras": [
+      "javascript"
+    ],
+    "json": [],
+    "json5": [
+      "json"
+    ],
+    "jsonp": [
+      "json"
+    ],
+    "jsstacktrace": [],
+    "js-templates": [
+      "javascript"
+    ],
+    "julia": [],
+    "keepalived": [],
+    "keyman": [],
+    "kotlin": [
+      "clike"
+    ],
+    "kumir": [],
+    "kusto": [],
+    "latex": [],
+    "latte": [
+      "clike",
+      "markup-templating",
+      "php"
+    ],
+    "less": [
+      "css"
+    ],
+    "lilypond": [
+      "scheme"
+    ],
+    "liquid": [
+      "markup-templating"
+    ],
+    "lisp": [],
+    "livescript": [],
+    "llvm": [],
+    "log": [],
+    "lolcode": [],
+    "lua": [],
+    "magma": [],
+    "makefile": [],
+    "markdown": [
+      "markup"
+    ],
+    "markup-templating": [
+      "markup"
+    ],
+    "mata": [],
+    "matlab": [],
+    "maxscript": [],
+    "mel": [],
+    "mermaid": [],
+    "metafont": [],
+    "mizar": [],
+    "mongodb": [
+      "javascript"
+    ],
+    "monkey": [],
+    "moonscript": [],
+    "n1ql": [],
+    "n4js": [
+      "javascript"
+    ],
+    "nand2tetris-hdl": [],
+    "naniscript": [],
+    "nasm": [],
+    "neon": [],
+    "nevod": [],
+    "nginx": [],
+    "nim": [],
+    "nix": [],
+    "nsis": [],
+    "objectivec": [
+      "c"
+    ],
+    "ocaml": [],
+    "odin": [],
+    "opencl": [
+      "c"
+    ],
+    "openqasm": [],
+    "oz": [],
+    "parigp": [],
+    "parser": [
+      "markup"
+    ],
+    "pascal": [],
+    "pascaligo": [],
+    "psl": [],
+    "pcaxis": [],
+    "peoplecode": [],
+    "perl": [],
+    "php": [
+      "markup-templating"
+    ],
+    "phpdoc": [
+      "php",
+      "javadoclike"
+    ],
+    "php-extras": [
+      "php"
+    ],
+    "plant-uml": [],
+    "plsql": [
+      "sql"
+    ],
+    "powerquery": [],
+    "powershell": [],
+    "processing": [
+      "clike"
+    ],
+    "prolog": [],
+    "promql": [],
+    "properties": [],
+    "protobuf": [
+      "clike"
+    ],
+    "pug": [
+      "markup",
+      "javascript"
+    ],
+    "puppet": [],
+    "pure": [],
+    "purebasic": [
+      "clike"
+    ],
+    "purescript": [
+      "haskell"
+    ],
+    "python": [],
+    "qsharp": [
+      "clike"
+    ],
+    "q": [],
+    "qml": [
+      "javascript"
+    ],
+    "qore": [
+      "clike"
+    ],
+    "r": [],
+    "racket": [
+      "scheme"
+    ],
+    "cshtml": [
+      "markup",
+      "csharp"
+    ],
+    "jsx": [
+      "markup",
+      "javascript"
+    ],
+    "tsx": [
+      "jsx",
+      "typescript"
+    ],
+    "reason": [
+      "clike"
+    ],
+    "regex": [],
+    "rego": [],
+    "renpy": [],
+    "rescript": [],
+    "rest": [],
+    "rip": [],
+    "roboconf": [],
+    "robotframework": [],
+    "ruby": [
+      "clike"
+    ],
+    "rust": [],
+    "sas": [],
+    "sass": [
+      "css"
+    ],
+    "scss": [
+      "css"
+    ],
+    "scala": [
+      "java"
+    ],
+    "scheme": [],
+    "shell-session": [
+      "bash"
+    ],
+    "smali": [],
+    "smalltalk": [],
+    "smarty": [
+      "markup-templating"
+    ],
+    "sml": [],
+    "solidity": [
+      "clike"
+    ],
+    "solution-file": [],
+    "soy": [
+      "markup-templating"
+    ],
+    "sparql": [
+      "turtle"
+    ],
+    "splunk-spl": [],
+    "sqf": [
+      "clike"
+    ],
+    "sql": [],
+    "squirrel": [
+      "clike"
+    ],
+    "stan": [],
+    "stata": [
+      "mata",
+      "java",
+      "python"
+    ],
+    "iecst": [],
+    "stylus": [],
+    "supercollider": [],
+    "swift": [],
+    "systemd": [],
+    "t4-templating": [],
+    "t4-cs": [
+      "t4-templating",
+      "csharp"
+    ],
+    "t4-vb": [
+      "t4-templating",
+      "vbnet"
+    ],
+    "tap": [
+      "yaml"
+    ],
+    "tcl": [],
+    "tt2": [
+      "clike",
+      "markup-templating"
+    ],
+    "textile": [
+      "markup"
+    ],
+    "toml": [],
+    "tremor": [],
+    "turtle": [],
+    "twig": [
+      "markup-templating"
+    ],
+    "typescript": [
+      "javascript"
+    ],
+    "typoscript": [],
+    "unrealscript": [],
+    "uorazor": [],
+    "uri": [],
+    "v": [
+      "clike"
+    ],
+    "vala": [
+      "clike"
+    ],
+    "vbnet": [
+      "basic"
+    ],
+    "velocity": [
+      "markup"
+    ],
+    "verilog": [],
+    "vhdl": [],
+    "vim": [],
+    "visual-basic": [],
+    "warpscript": [],
+    "wasm": [],
+    "web-idl": [],
+    "wgsl": [],
+    "wiki": [
+      "markup"
+    ],
+    "wolfram": [],
+    "wren": [],
+    "xeora": [
+      "markup"
+    ],
+    "xml-doc": [
+      "markup"
+    ],
+    "xojo": [],
+    "xquery": [
+      "markup"
+    ],
+    "yaml": [],
+    "yang": [],
+    "zig": []
+  },
+  "aliases": {
+    "html": "markup",
+    "xml": "markup",
+    "svg": "markup",
+    "mathml": "markup",
+    "ssml": "markup",
+    "atom": "markup",
+    "rss": "markup",
+    "js": "javascript",
+    "g4": "antlr4",
+    "ino": "arduino",
+    "arm-asm": "armasm",
+    "art": "arturo",
+    "adoc": "asciidoc",
+    "avs": "avisynth",
+    "avdl": "avro-idl",
+    "gawk": "awk",
+    "sh": "bash",
+    "shell": "bash",
+    "shortcode": "bbcode",
+    "rbnf": "bnf",
+    "oscript": "bsl",
+    "cs": "csharp",
+    "dotnet": "csharp",
+    "cfc": "cfscript",
+    "cilk-c": "cilkc",
+    "cilk-cpp": "cilkcpp",
+    "cilk": "cilkcpp",
+    "coffee": "coffeescript",
+    "conc": "concurnas",
+    "jinja2": "django",
+    "dns-zone": "dns-zone-file",
+    "dockerfile": "docker",
+    "gv": "dot",
+    "eta": "ejs",
+    "xlsx": "excel-formula",
+    "xls": "excel-formula",
+    "gamemakerlanguage": "gml",
+    "po": "gettext",
+    "gni": "gn",
+    "ld": "linker-script",
+    "go-mod": "go-module",
+    "hbs": "handlebars",
+    "mustache": "handlebars",
+    "hs": "haskell",
+    "idr": "idris",
+    "gitignore": "ignore",
+    "hgignore": "ignore",
+    "npmignore": "ignore",
+    "webmanifest": "json",
+    "kt": "kotlin",
+    "kts": "kotlin",
+    "kum": "kumir",
+    "tex": "latex",
+    "context": "latex",
+    "ly": "lilypond",
+    "emacs": "lisp",
+    "elisp": "lisp",
+    "emacs-lisp": "lisp",
+    "md": "markdown",
+    "moon": "moonscript",
+    "n4jsd": "n4js",
+    "nani": "naniscript",
+    "objc": "objectivec",
+    "qasm": "openqasm",
+    "objectpascal": "pascal",
+    "px": "pcaxis",
+    "pcode": "peoplecode",
+    "plantuml": "plant-uml",
+    "pq": "powerquery",
+    "mscript": "powerquery",
+    "pbfasm": "purebasic",
+    "purs": "purescript",
+    "py": "python",
+    "qs": "qsharp",
+    "rkt": "racket",
+    "razor": "cshtml",
+    "rpy": "renpy",
+    "res": "rescript",
+    "robot": "robotframework",
+    "rb": "ruby",
+    "sh-session": "shell-session",
+    "shellsession": "shell-session",
+    "smlnj": "sml",
+    "sol": "solidity",
+    "sln": "solution-file",
+    "rq": "sparql",
+    "sclang": "supercollider",
+    "t4": "t4-cs",
+    "trickle": "tremor",
+    "troy": "tremor",
+    "trig": "turtle",
+    "ts": "typescript",
+    "tsconfig": "typoscript",
+    "uscript": "unrealscript",
+    "uc": "unrealscript",
+    "url": "uri",
+    "vb": "visual-basic",
+    "vba": "visual-basic",
+    "webidl": "web-idl",
+    "mathematica": "wolfram",
+    "nb": "wolfram",
+    "wl": "wolfram",
+    "xeoracube": "xeora",
+    "yml": "yaml"
+  }
+}

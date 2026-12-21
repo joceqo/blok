@@ -17,6 +17,8 @@ import { describeList } from './list';
 import { describePage } from './page';
 import { describePageLink } from './page-link';
 import { describeParagraph } from './paragraph';
+import { describeQuiz } from './quiz';
+import { describeQuizQuestion } from './quiz-question';
 import { describeQuote } from './quote';
 import { describeSpacer } from './spacer';
 import { describeTab } from './tab';
@@ -35,6 +37,8 @@ export const BUILT_IN_BLOCK_DESCRIPTIONS: Readonly<Record<string, (config?: Reco
   toggle: describeToggle,
   callout: describeCallout,
   quote: describeQuote,
+  quiz: describeQuiz,
+  'quiz-question': describeQuizQuestion,
   code: describeCode,
   divider: describeDivider,
   spacer: describeSpacer,

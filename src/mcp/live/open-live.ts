@@ -23,6 +23,7 @@ import { createLiveSession, terminalToError } from './live-session';
 import { nodeSocketFactory } from './node-socket';
 import { AgentPresence } from './presence';
 import { createHttpVersionHistory } from './version-history';
+import { linkPreviewService } from './link-previews';
 
 export interface OpenLiveDeps {
   sync: { url: string; origin?: string };
@@ -38,6 +39,8 @@ export interface OpenLiveDeps {
   syncTimeoutMs?: number;
   /** The host's file uploader, for `<tool>.uploadFile`. */
   uploader?: unknown;
+  /** The editors' link preview endpoint, for `bookmark.create` (BlokMcpOptions.linkPreviews). */
+  linkPreviews?: { url: string };
 }
 
 // encodeURIComponent keeps "." and "..", which the URL parser resolves as path steps to another route.
@@ -163,6 +166,9 @@ export const createOpenLive = (deps: OpenLiveDeps) => async (request: OpenReques
       services: {
         versionHistory: createHttpVersionHistory({ roomUrl: url, origin: deps.sync.origin, tickets: ticketSource, write: request.write }),
         ...(deps.uploader !== undefined && { uploader: deps.uploader }),
+        ...(deps.linkPreviews !== undefined && ticketSource !== undefined && {
+          linkMetadata: linkPreviewService(deps.linkPreviews.url, ticketSource),
+        }),
       },
     });
     const presence = new AgentPresence(

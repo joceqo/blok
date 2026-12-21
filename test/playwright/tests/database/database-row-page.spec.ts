@@ -58,8 +58,8 @@ const withSection = (data: OutputBlockData[]): OutputBlockData[] => data.map((bl
   },
 }));
 
-const mount = async (page: Page, data: OutputBlockData[], readOnly = false, peekPush?: number | 'all'): Promise<void> => {
-  await page.evaluate(async ({ data: input, readOnly: ro, push }) => {
+const mount = async (page: Page, data: OutputBlockData[], readOnly = false): Promise<void> => {
+  await page.evaluate(async ({ data: input, readOnly: ro }) => {
     if (window.blokInstance) {
       await window.blokInstance.destroy?.();
       window.blokInstance = undefined;
@@ -70,16 +70,9 @@ const mount = async (page: Page, data: OutputBlockData[], readOnly = false, peek
     holder.id = 'blok';
     holder.style.cssText = 'max-width:900px;margin:40px auto 0';
     document.body.appendChild(holder);
-    const tools = push === undefined ? {} : {
-      tools: {
-        database: { class: window.BlokDatabase, config: { peekPush: push } },
-        'database-row': { class: window.BlokDatabaseRow },
-      },
-    };
-
-    window.blokInstance = new window.Blok({ holder, data: { blocks: input }, readOnly: ro, ...tools });
+    window.blokInstance = new window.Blok({ holder, data: { blocks: input }, readOnly: ro });
     await window.blokInstance.isReady;
-  }, { data, readOnly, push: peekPush });
+  }, { data, readOnly });
   await expect(page.getByRole('grid')).toBeVisible();
 };
 
@@ -540,173 +533,26 @@ test.describe('side peek width', () => {
     await expect(addIcon).toHaveCSS('opacity', '1');
   });
 
-  // Notion: the page jumps aside and back, with no animation.
-  test('the page beside a side peek slides aside and back at once', async ({ page }) => {
+  // notion-motion.md Round 56 §6: switching to a center peek widens the page over 200ms ease.
+  test('switching a side peek to a center peek widens the page over 200ms', async ({ page }) => {
     await mount(page, blocks());
-    const host = page.locator('[data-blok-editor]').first();
-    const left = async (): Promise<number> => Math.round((await host.boundingBox())?.x ?? -1);
-    const start = await left();
-
     await openRow(page, 'r1');
-    await expect(peek(page)).toHaveAttribute('data-open', '');
-    expect(await host.evaluate((el) => el.getAnimations().length)).toBe(0);
-    expect(await left()).toBeLessThan(start);
+    const host = page.locator('[data-blok-database-peek]');
 
-    await peek(page).getByRole('button', { name: 'Close' }).first().click();
-    await expect.poll(() => left()).toBe(start);
-    expect(await host.evaluate((el) => el.getAnimations().length)).toBe(0);
-  });
+    await expect(host).toHaveCount(1);
+    const handle = await host.elementHandle();
 
-  test('switching a side peek to a center peek puts the page back at once', async ({ page }) => {
-    await mount(page, blocks());
-    const host = page.locator('[data-blok-editor]').first();
-    const left = async (): Promise<number> => Math.round((await host.boundingBox())?.x ?? -1);
-    const start = await left();
-
-    await openRow(page, 'r1');
-    await expect.poll(() => left()).toBeLessThan(start);
+    if (handle === null) throw new Error('no host');
     await page.getByRole('button', { name: 'Open pages in' }).click();
     await page.getByText('Center peek').click();
     await expect(peek(page)).toHaveAttribute('data-peek-mode', 'center');
 
-    expect(await left()).toBe(start);
-    await expect(page.locator('[data-blok-database-peek]')).toHaveCount(0);
-    await expect(page.locator('[data-blok-database-peek-scrollbar]')).toHaveCount(0);
-  });
+    const widening = await handle.evaluate((el) => el.getAnimations().map((a) => (a as CSSTransition).transitionProperty));
 
-  test('the page still scrolls beside a side peek', async ({ page }) => {
-    await mount(page, blocks());
-    await page.evaluate(() => {
-      document.body.style.minHeight = '4000px';
-    });
-    await openRow(page, 'r1');
-    await expect(peek(page)).toHaveAttribute('data-open', '');
-
-    await page.mouse.move(100, 400);
-    await page.mouse.wheel(0, 600);
-
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
-  });
-
-  test.describe('how far the page is pushed', () => {
-    const host = (page: Page): Locator => page.locator('[data-blok-editor]').first();
-    // The holder sits at x 306 (900 wide, centred in 1512) until the page moves.
-    const pushed = async (page: Page): Promise<number> => 306 - Math.round((await host(page).boundingBox())?.x ?? 306);
-    const beforeRight = async (page: Page): Promise<number> => {
-      const box = await page.getByText('Before', { exact: true }).boundingBox();
-
-      return box === null ? -1 : Math.round(box.x + box.width);
-    };
-    const peekEdge = (page: Page): Promise<number> => page.evaluate(() => window.innerWidth - 756);
-    const panAll = async (page: Page): Promise<void> => {
-      // Over the page text, not the empty margin.
-      await page.getByText('After', { exact: true }).hover();
-      for (let step = 0; step < 10; step++) await page.mouse.wheel(300, 0);
-    };
-
-    for (const push of [160, 'all'] as const) {
-      test(`the page keeps its width beside a side peek (push ${push})`, async ({ page }) => {
-        await mount(page, blocks(), false, push);
-        const width = async (): Promise<number> => (await page.getByText('Before', { exact: true }).boundingBox())?.width ?? -1;
-        const start = await width();
-
-        await openRow(page, 'r1');
-        await expect(peek(page)).toHaveAttribute('data-open', '');
-        await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
-
-        expect(await width()).toBe(start);
-      });
-    }
-
-    test('pushes the page by at most the cap and pans the rest out from under the peek', async ({ page }) => {
-      await mount(page, blocks(), false, 160);
-      await openRow(page, 'r1');
-      await expect(peek(page)).toHaveAttribute('data-open', '');
-
-      expect(await pushed(page)).toBe(160);
-      expect(await beforeRight(page)).toBeGreaterThan(await peekEdge(page));
-
-      await panAll(page);
-      // The pan runs 96px past the page's end, so the page can rest clear of the peek.
-      await expect.poll(() => beforeRight(page)).toBeLessThanOrEqual(await peekEdge(page) - 96);
-    });
-
-    // A custom property written on the editor host restyles every element under it, registered or not.
-    test('a pan step restyles only the page box, not every element on the page', async ({ page }) => {
-      await mount(page, blocks(), false, 160);
-      await openRow(page, 'r1');
-      await expect(peek(page)).toHaveAttribute('data-open', '');
-      await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
-      await page.getByText('After', { exact: true }).hover();
-      const pageElements = await host(page).evaluate((el) => el.querySelectorAll('*').length);
-      const cdp = await page.context().newCDPSession(page);
-      const events: Array<{ name?: string; args?: { elementCount?: number } }> = [];
-
-      cdp.on('Tracing.dataCollected', ({ value }) => events.push(...(value as typeof events)));
-      const done = new Promise((resolve) => cdp.once('Tracing.tracingComplete', resolve));
-
-      await cdp.send('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
-      await page.mouse.wheel(60, 0);
-      await expect.poll(() => host(page).evaluate((el) => el.getBoundingClientRect().x)).toBeLessThan(306);
-      await cdp.send('Tracing.end');
-      await done;
-      await cdp.detach();
-      const styled = events.reduce((sum, event) => sum + (event.name === 'UpdateLayoutTree' ? event.args?.elementCount ?? 0 : 0), 0);
-
-      expect(styled).toBeLessThan(pageElements / 4);
-    });
-
-    test('a wider peek covers more of the page instead of squeezing it further', async ({ page }) => {
-      await mount(page, blocks(), false, 160);
-      await openRow(page, 'r1');
-      await expect(peek(page)).toHaveAttribute('data-open', '');
-      // A handle read mid-slide is off to the right of where it stops.
-      await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
-      const handle = await peek(page).getByRole('separator', { name: 'Side peek' }).boundingBox();
-
-      if (handle === null) throw new Error('no resize handle');
-      await page.mouse.move(handle.x + handle.width / 2, handle.y + 200);
-      await page.mouse.down();
-      await page.mouse.move(504, handle.y + 200, { steps: 8 });
-      await page.mouse.up();
-
-      expect(await pushed(page)).toBe(160);
-    });
-
-    test('"All the way" slides the text column up to 96px from the window edge, and pans the rest', async ({ page }) => {
-      await mount(page, blocks(), false, 'all');
-      await openRow(page, 'r1');
-      await expect(peek(page)).toHaveAttribute('data-open', '');
-
-      expect(Math.round((await page.getByText('Before', { exact: true }).boundingBox())?.x ?? -1)).toBe(96);
-      await expect(page.locator('[data-blok-database-peek-scrollbar]')).toHaveCount(1);
-    });
-
-    test('the push is the developer\'s setting: the block menu has no row for it', async ({ page }) => {
-      await mount(page, blocks());
-      await page.locator('[data-blok-database-title]').hover();
-      await page.getByTestId('settings-toggler').first().click();
-      const menu = page.getByTestId('block-tunes-popover');
-
-      await expect(menu.locator('[data-blok-item-name="database-open-as-page"]')).toBeVisible();
-      await expect(menu.locator('[data-blok-item-name="database-peek-push"]')).toHaveCount(0);
-    });
-
-    test('a push saved on the block is ignored', async ({ page }) => {
-      const pushOf = async (data: OutputBlockData[]): Promise<number> => {
-        await mount(page, data);
-        await openRow(page, 'r1');
-        await expect(peek(page)).toHaveAttribute('data-open', '');
-        await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
-
-        return pushed(page);
-      };
-      const withSaved = await pushOf(blocks().map((block) => (block.id !== 'db-1' ? block : { ...block, data: { ...block.data, peekPush: 160 } })));
-      const plain = await pushOf(blocks());
-
-      expect(withSaved).not.toBe(160);
-      expect(withSaved).toBe(plain);
-    });
+    // Chromium names the running transition by its physical side.
+    expect(widening).toEqual(expect.arrayContaining(['padding-right']));
+    await expect.poll(() => handle.evaluate((el) => getComputedStyle(el).paddingInlineEnd)).toBe('0px');
+    await expect(host).toHaveCount(0);
   });
 });
 

@@ -174,6 +174,7 @@ const streamStep = (options: AssistantLoopOptions): { early: Early; handle(event
   };
 
   const own = (event: AgentModelStreamEvent): void => {
+    if (event.type === 'text') return;
     if (event.type === 'tool_start') {
       open.set(event.index, { id: event.id, name: event.name, json: '' });
     }

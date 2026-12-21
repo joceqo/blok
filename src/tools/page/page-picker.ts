@@ -1,5 +1,6 @@
 import { DATA_ATTR } from '../../components/constants/data-attributes';
-import { IconArrowDiagonal20, IconChevronRight20, IconPage20, IconPlus20, IconTable20 } from '../../components/icons';
+import { IconArrowDiagonal20, IconCalendar20, IconChevronRight20, IconPage20, IconPlus20, IconTable20, IconUserCircle20 } from '../../components/icons';
+import { personMatches, type MentionPerson } from '../../shared/person-mention';
 import { PopoverDesktop } from '../../components/utils/popover';
 import { prefersReducedMotion } from '../../components/utils/reduced-motion';
 import { PopoverItemType } from '../../components/utils/popover/components/popover-item';
@@ -43,6 +44,8 @@ const toVisiblePage = (value: unknown): PickerPage | null => {
 
 /** Rows shown before the "N more results" row. */
 const COLLAPSED_ROWS = 6;
+/** People shown at once under "@": the query narrows them. */
+const PEOPLE_ROWS = 5;
 
 /** Only the active row is filled: the pointer moves it, so a hover fill would shade a second row. */
 const ROW_FILL_CLASSES = 'mt-px first:mt-0 cursor-pointer rounded-(--blok-radius-inner,var(--blok-radius-control)) aria-selected:bg-item-focus-bg';
@@ -71,6 +74,10 @@ export interface PagePickerOptions {
   heading?: string;
   /** Adds the "New page" section under the pages. Not with `searchField`. */
   newPage?: PagePickerNewPage;
+  /** An inline date action offered for @today, without a separate search field. */
+  today?: { label: string; heading: string; onPick: () => void };
+  /** People to mention, given later with `setPeople`. Not with `searchField`. */
+  people?: { heading: string; onPick: (person: MentionPerson) => void };
   /** Called once when the picker closes without a pick. */
   onClose?: () => void;
   /** Escape closed the picker. Runs after `onClose`. */
@@ -177,6 +184,9 @@ export class PagePicker {
   private onPick: ((pageId: string) => void) | null = null;
   private onChoose: ((pageId: string) => Promise<void>) | null = null;
   private newPage: PagePickerNewPage | null = null;
+  private today: PagePickerOptions['today'] | null = null;
+  private people: PagePickerOptions['people'] | null = null;
+  private peopleList: readonly MentionPerson[] = [];
   /** Section headers show only in the inline menu, not under a search field. */
   private sectioned = false;
   private heading: string | null = null;
@@ -253,6 +263,9 @@ export class PagePicker {
     this.highlightIdle = options.highlightIdle ?? true;
     this.showAll = options.showAll ?? false;
     this.newPage = options.searchField === undefined ? options.newPage ?? null : null;
+    this.today = options.searchField === undefined ? options.today ?? null : null;
+    this.people = options.searchField === undefined ? options.people ?? null : null;
+    this.peopleList = [];
     this.tree = options.searchField === undefined ? null : options.tree ?? null;
     this.content = document.createElement('div');
     const look = options.popover;
@@ -309,6 +322,12 @@ export class PagePicker {
     this.render();
   }
 
+  /** The people the `people` section filters by the query. */
+  public setPeople(people: readonly MentionPerson[]): void {
+    this.peopleList = people;
+    this.render();
+  }
+
   public setResults(results: readonly unknown[]): void {
     if (this.content === null || this.holding) {
       return;
@@ -337,6 +356,8 @@ export class PagePicker {
     this.sectioned = false;
     this.sections = null;
     this.newPage = null;
+    this.today = null;
+    this.people = null;
     this.onChoose = step.onChoose;
     this.results = [];
     this.answered = false;
@@ -441,6 +462,8 @@ export class PagePicker {
     this.beforePick = null;
     this.holding = false;
     this.newPage = null;
+    this.today = null;
+    this.people = null;
     this.heading = null;
     this.sections = null;
     this.highlightIdle = true;
@@ -633,6 +656,24 @@ export class PagePicker {
     if (this.loading && this.results.length === 0) {
       rows.push(skeletonRow(), skeletonRow());
     }
+    const people = this.people === null ? [] : this.peopleList.filter((person) => personMatches(person, this.query)).slice(0, PEOPLE_ROWS);
+
+    if (this.people !== null && people.length > 0) {
+      const section = this.people;
+
+      rows.push(this.buildHeader('people', section.heading));
+      people.forEach((person) => add({
+        key: `person:${person.id}`,
+        element: this.buildActionOption('page-picker-person', IconUserCircle20, person.name),
+        run: () => section.onPick(person),
+      }));
+    }
+    if (this.today !== null && ('today'.startsWith(this.query.toLocaleLowerCase()) ||
+      this.today.label.toLocaleLowerCase().startsWith(this.query.toLocaleLowerCase()))) {
+      rows.push(this.buildHeader('date', this.today.heading));
+      add({ key: 'date:today', element: this.buildActionOption('page-picker-today', IconCalendar20, this.today.label),
+        run: () => this.today?.onPick() });
+    }
     this.appendTree(rows, add);
     if (this.newPage !== null) {
       this.appendNewPageSection(this.newPage, rows, add);
@@ -792,7 +833,7 @@ export class PagePicker {
     return [separator, header];
   }
 
-  private buildHeader(name: 'link' | 'new' | 'workspace', text: string, afterLine = false): HTMLElement {
+  private buildHeader(name: 'link' | 'new' | 'date' | 'people' | 'workspace', text: string, afterLine = false): HTMLElement {
     const header = document.createElement('div');
 
     header.setAttribute('role', 'presentation');

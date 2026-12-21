@@ -41,7 +41,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -78,7 +78,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -115,7 +115,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -152,7 +152,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -189,7 +189,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -253,7 +253,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -315,7 +315,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -377,7 +377,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -439,7 +439,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -468,7 +468,7 @@
                 "tools": {},
                 "prompts": {}
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it.",
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it.",
               "resultType": "complete",
               "ttlMs": 0,
               "cacheScope": "private",
@@ -535,7 +535,7 @@
                 "tools": {},
                 "prompts": {}
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it.",
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it.",
               "resultType": "complete",
               "ttlMs": 0,
               "cacheScope": "private",
@@ -972,7 +972,7 @@
                 },
                 {
                   "name": "blok_open",
-                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
+                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. For edits pass write: true and view: \"edit\" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
                   "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -1000,53 +1000,63 @@
                         "default": false
                       },
                       "view": {
-                        "type": "object",
-                        "properties": {
-                          "rootId": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "depth": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "ids": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1,
-                              "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                            }
-                          },
-                          "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string",
                             "enum": [
-                              "outline",
-                              "full"
+                              "edit"
                             ]
                           },
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 1000
-                          },
-                          "cursor": {
-                            "type": "string"
-                          },
-                          "textLimit": {
-                            "type": "integer",
-                            "minimum": 0
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rootId": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depth": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                }
+                              },
+                              "detail": {
+                                "enum": [
+                                  "outline",
+                                  "full"
+                                ]
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "cursor": {
+                                "type": "string"
+                              },
+                              "textLimit": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
                           }
-                        },
-                        "required": [],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -1133,6 +1143,9 @@
                               },
                               "view": {
                                 "type": "object"
+                              },
+                              "editHint": {
+                                "type": "string"
                               },
                               "documents": {
                                 "type": "array",
@@ -1600,7 +1613,7 @@
                 },
                 {
                   "name": "blok_execute",
-                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
+                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace, toggle.wrap. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
                   "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -2046,6 +2059,86 @@
                                     "with"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "args"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "const": "toggle.wrap"
+                                },
+                                "args": {
+                                  "type": "object",
+                                  "required": [
+                                    "title",
+                                    "from"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "from": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "parentId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Parent block id. Omit or null for the document root."
+                                    },
+                                    "position": {
+                                      "description": "Where the new block goes among its siblings. Default: the end.",
+                                      "oneOf": [
+                                        {
+                                          "enum": [
+                                            "start",
+                                            "end"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "before"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "before": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "after"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "after": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "ref": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -2847,7 +2940,7 @@
                 },
                 {
                   "name": "blok_open",
-                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
+                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. For edits pass write: true and view: \"edit\" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
                   "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -2875,53 +2968,63 @@
                         "default": false
                       },
                       "view": {
-                        "type": "object",
-                        "properties": {
-                          "rootId": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "depth": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "ids": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1,
-                              "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                            }
-                          },
-                          "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string",
                             "enum": [
-                              "outline",
-                              "full"
+                              "edit"
                             ]
                           },
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 1000
-                          },
-                          "cursor": {
-                            "type": "string"
-                          },
-                          "textLimit": {
-                            "type": "integer",
-                            "minimum": 0
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rootId": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depth": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                }
+                              },
+                              "detail": {
+                                "enum": [
+                                  "outline",
+                                  "full"
+                                ]
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "cursor": {
+                                "type": "string"
+                              },
+                              "textLimit": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
                           }
-                        },
-                        "required": [],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -3008,6 +3111,9 @@
                               },
                               "view": {
                                 "type": "object"
+                              },
+                              "editHint": {
+                                "type": "string"
                               },
                               "documents": {
                                 "type": "array",
@@ -3475,7 +3581,7 @@
                 },
                 {
                   "name": "blok_execute",
-                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
+                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace, toggle.wrap. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
                   "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -3921,6 +4027,86 @@
                                     "with"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "args"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "const": "toggle.wrap"
+                                },
+                                "args": {
+                                  "type": "object",
+                                  "required": [
+                                    "title",
+                                    "from"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "from": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "parentId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Parent block id. Omit or null for the document root."
+                                    },
+                                    "position": {
+                                      "description": "Where the new block goes among its siblings. Default: the end.",
+                                      "oneOf": [
+                                        {
+                                          "enum": [
+                                            "start",
+                                            "end"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "before"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "before": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "after"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "after": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "ref": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -4758,7 +4944,7 @@
                 },
                 {
                   "name": "blok_open",
-                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
+                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. For edits pass write: true and view: \"edit\" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
                   "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -4786,53 +4972,63 @@
                         "default": false
                       },
                       "view": {
-                        "type": "object",
-                        "properties": {
-                          "rootId": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "depth": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "ids": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1,
-                              "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                            }
-                          },
-                          "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string",
                             "enum": [
-                              "outline",
-                              "full"
+                              "edit"
                             ]
                           },
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 1000
-                          },
-                          "cursor": {
-                            "type": "string"
-                          },
-                          "textLimit": {
-                            "type": "integer",
-                            "minimum": 0
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rootId": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depth": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                }
+                              },
+                              "detail": {
+                                "enum": [
+                                  "outline",
+                                  "full"
+                                ]
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "cursor": {
+                                "type": "string"
+                              },
+                              "textLimit": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
                           }
-                        },
-                        "required": [],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -4919,6 +5115,9 @@
                               },
                               "view": {
                                 "type": "object"
+                              },
+                              "editHint": {
+                                "type": "string"
                               },
                               "documents": {
                                 "type": "array",
@@ -5386,7 +5585,7 @@
                 },
                 {
                   "name": "blok_execute",
-                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
+                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace, toggle.wrap. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
                   "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -5832,6 +6031,86 @@
                                     "with"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "args"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "const": "toggle.wrap"
+                                },
+                                "args": {
+                                  "type": "object",
+                                  "required": [
+                                    "title",
+                                    "from"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "from": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "parentId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Parent block id. Omit or null for the document root."
+                                    },
+                                    "position": {
+                                      "description": "Where the new block goes among its siblings. Default: the end.",
+                                      "oneOf": [
+                                        {
+                                          "enum": [
+                                            "start",
+                                            "end"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "before"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "before": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "after"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "after": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "ref": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -6637,7 +6916,7 @@
                 },
                 {
                   "name": "blok_open",
-                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
+                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. For edits pass write: true and view: \"edit\" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
                   "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -6665,53 +6944,63 @@
                         "default": false
                       },
                       "view": {
-                        "type": "object",
-                        "properties": {
-                          "rootId": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "depth": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "ids": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1,
-                              "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                            }
-                          },
-                          "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string",
                             "enum": [
-                              "outline",
-                              "full"
+                              "edit"
                             ]
                           },
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 1000
-                          },
-                          "cursor": {
-                            "type": "string"
-                          },
-                          "textLimit": {
-                            "type": "integer",
-                            "minimum": 0
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rootId": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depth": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                }
+                              },
+                              "detail": {
+                                "enum": [
+                                  "outline",
+                                  "full"
+                                ]
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "cursor": {
+                                "type": "string"
+                              },
+                              "textLimit": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
                           }
-                        },
-                        "required": [],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -6798,6 +7087,9 @@
                               },
                               "view": {
                                 "type": "object"
+                              },
+                              "editHint": {
+                                "type": "string"
                               },
                               "documents": {
                                 "type": "array",
@@ -7368,6 +7660,7 @@
                                 "text.format",
                                 "text.insert",
                                 "text.replace",
+                                "toggle.wrap",
                                 "video.setSource"
                               ]
                             },
@@ -7859,7 +8152,7 @@
                 },
                 {
                   "name": "blok_open",
-                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
+                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. For edits pass write: true and view: \"edit\" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
                   "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -7887,53 +8180,63 @@
                         "default": false
                       },
                       "view": {
-                        "type": "object",
-                        "properties": {
-                          "rootId": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "depth": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "ids": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1,
-                              "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                            }
-                          },
-                          "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string",
                             "enum": [
-                              "outline",
-                              "full"
+                              "edit"
                             ]
                           },
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 1000
-                          },
-                          "cursor": {
-                            "type": "string"
-                          },
-                          "textLimit": {
-                            "type": "integer",
-                            "minimum": 0
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rootId": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depth": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                }
+                              },
+                              "detail": {
+                                "enum": [
+                                  "outline",
+                                  "full"
+                                ]
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "cursor": {
+                                "type": "string"
+                              },
+                              "textLimit": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
                           }
-                        },
-                        "required": [],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -8020,6 +8323,9 @@
                               },
                               "view": {
                                 "type": "object"
+                              },
+                              "editHint": {
+                                "type": "string"
                               },
                               "documents": {
                                 "type": "array",
@@ -17129,6 +17435,86 @@
                               "type": "object",
                               "properties": {
                                 "name": {
+                                  "const": "toggle.wrap"
+                                },
+                                "args": {
+                                  "type": "object",
+                                  "required": [
+                                    "title",
+                                    "from"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "from": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "parentId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Parent block id. Omit or null for the document root."
+                                    },
+                                    "position": {
+                                      "description": "Where the new block goes among its siblings. Default: the end.",
+                                      "oneOf": [
+                                        {
+                                          "enum": [
+                                            "start",
+                                            "end"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "before"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "before": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "after"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "after": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "ref": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "args"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
                                   "const": "video.setSource"
                                 },
                                 "args": {
@@ -17669,7 +18055,7 @@
                 },
                 {
                   "name": "blok_open",
-                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. A page block you insert gets a new, empty sub-page document, under the pageId the insert result shows. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
+                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. A page block you insert gets a new, empty sub-page document, under the pageId the insert result shows. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. For edits pass write: true and view: \"edit\" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
                   "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -17697,53 +18083,63 @@
                         "default": false
                       },
                       "view": {
-                        "type": "object",
-                        "properties": {
-                          "rootId": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "depth": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "ids": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1,
-                              "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                            }
-                          },
-                          "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string",
                             "enum": [
-                              "outline",
-                              "full"
+                              "edit"
                             ]
                           },
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 1000
-                          },
-                          "cursor": {
-                            "type": "string"
-                          },
-                          "textLimit": {
-                            "type": "integer",
-                            "minimum": 0
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rootId": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depth": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                }
+                              },
+                              "detail": {
+                                "enum": [
+                                  "outline",
+                                  "full"
+                                ]
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "cursor": {
+                                "type": "string"
+                              },
+                              "textLimit": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
                           }
-                        },
-                        "required": [],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -17830,6 +18226,9 @@
                               },
                               "view": {
                                 "type": "object"
+                              },
+                              "editHint": {
+                                "type": "string"
                               },
                               "documents": {
                                 "type": "array",
@@ -18297,7 +18696,7 @@
                 },
                 {
                   "name": "blok_execute",
-                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
+                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace, toggle.wrap. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
                   "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -18743,6 +19142,86 @@
                                     "with"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "args"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "const": "toggle.wrap"
+                                },
+                                "args": {
+                                  "type": "object",
+                                  "required": [
+                                    "title",
+                                    "from"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "from": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "parentId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Parent block id. Omit or null for the document root."
+                                    },
+                                    "position": {
+                                      "description": "Where the new block goes among its siblings. Default: the end.",
+                                      "oneOf": [
+                                        {
+                                          "enum": [
+                                            "start",
+                                            "end"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "before"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "before": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "after"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "after": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "ref": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -19551,7 +20030,7 @@
                 },
                 {
                   "name": "blok_open",
-                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
+                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. For edits pass write: true and view: \"edit\" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
                   "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -19579,53 +20058,63 @@
                         "default": false
                       },
                       "view": {
-                        "type": "object",
-                        "properties": {
-                          "rootId": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "depth": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "ids": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1,
-                              "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                            }
-                          },
-                          "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string",
                             "enum": [
-                              "outline",
-                              "full"
+                              "edit"
                             ]
                           },
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 1000
-                          },
-                          "cursor": {
-                            "type": "string"
-                          },
-                          "textLimit": {
-                            "type": "integer",
-                            "minimum": 0
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rootId": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depth": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                }
+                              },
+                              "detail": {
+                                "enum": [
+                                  "outline",
+                                  "full"
+                                ]
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "cursor": {
+                                "type": "string"
+                              },
+                              "textLimit": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
                           }
-                        },
-                        "required": [],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -19712,6 +20201,9 @@
                               },
                               "view": {
                                 "type": "object"
+                              },
+                              "editHint": {
+                                "type": "string"
                               },
                               "documents": {
                                 "type": "array",
@@ -20179,7 +20671,7 @@
                 },
                 {
                   "name": "blok_execute",
-                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
+                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace, toggle.wrap. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
                   "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -20625,6 +21117,86 @@
                                     "with"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "args"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "const": "toggle.wrap"
+                                },
+                                "args": {
+                                  "type": "object",
+                                  "required": [
+                                    "title",
+                                    "from"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "from": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "parentId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Parent block id. Omit or null for the document root."
+                                    },
+                                    "position": {
+                                      "description": "Where the new block goes among its siblings. Default: the end.",
+                                      "oneOf": [
+                                        {
+                                          "enum": [
+                                            "start",
+                                            "end"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "before"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "before": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "after"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "after": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "ref": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -21427,7 +21999,7 @@
                 },
                 {
                   "name": "blok_open",
-                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call. A handle expires after 90 seconds without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
+                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. For edits pass write: true and view: \"edit\" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object. A handle expires after 90 seconds without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
                   "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -21455,53 +22027,63 @@
                         "default": false
                       },
                       "view": {
-                        "type": "object",
-                        "properties": {
-                          "rootId": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "depth": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "ids": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1,
-                              "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                            }
-                          },
-                          "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string",
                             "enum": [
-                              "outline",
-                              "full"
+                              "edit"
                             ]
                           },
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 1000
-                          },
-                          "cursor": {
-                            "type": "string"
-                          },
-                          "textLimit": {
-                            "type": "integer",
-                            "minimum": 0
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rootId": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depth": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                }
+                              },
+                              "detail": {
+                                "enum": [
+                                  "outline",
+                                  "full"
+                                ]
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "cursor": {
+                                "type": "string"
+                              },
+                              "textLimit": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
                           }
-                        },
-                        "required": [],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -21588,6 +22170,9 @@
                               },
                               "view": {
                                 "type": "object"
+                              },
+                              "editHint": {
+                                "type": "string"
                               },
                               "documents": {
                                 "type": "array",
@@ -22055,7 +22640,7 @@
                 },
                 {
                   "name": "blok_execute",
-                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
+                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace, toggle.wrap. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
                   "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -22501,6 +23086,86 @@
                                     "with"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "args"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "const": "toggle.wrap"
+                                },
+                                "args": {
+                                  "type": "object",
+                                  "required": [
+                                    "title",
+                                    "from"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "from": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "parentId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Parent block id. Omit or null for the document root."
+                                    },
+                                    "position": {
+                                      "description": "Where the new block goes among its siblings. Default: the end.",
+                                      "oneOf": [
+                                        {
+                                          "enum": [
+                                            "start",
+                                            "end"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "before"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "before": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "after"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "after": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "ref": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -23174,7 +23839,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- To make a new sub-page, insert a page block without data.pageId. Blok creates its document and sets data.pageId. Then write inside it.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To make a new sub-page, insert a page block without data.pageId. Blok creates its document and sets data.pageId. Then write inside it.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1
@@ -23346,7 +24011,7 @@
                 },
                 {
                   "name": "blok_open",
-                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
+                  "description": "Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close. Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id. Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored). Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId. In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed. A page block's data.pageId is the documentId of that sub-page: open it to read or edit the sub-page. The block id is not. mode \"auto\" joins the live room when one is configured, else edits the stored document. Pass write: true if you will edit; a read-only handle refuses blok_execute. unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them. For edits pass write: true and view: \"edit\" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object. A handle expires after 10 minutes without a call; then open again. Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.",
                   "inputSchema": {
                     "type": "object",
                     "additionalProperties": false,
@@ -23374,53 +24039,63 @@
                         "default": false
                       },
                       "view": {
-                        "type": "object",
-                        "properties": {
-                          "rootId": {
-                            "oneOf": [
-                              {
-                                "type": "string",
-                                "minLength": 1,
-                                "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "depth": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "ids": {
-                            "type": "array",
-                            "items": {
-                              "type": "string",
-                              "minLength": 1,
-                              "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
-                            }
-                          },
-                          "detail": {
+                        "anyOf": [
+                          {
+                            "type": "string",
                             "enum": [
-                              "outline",
-                              "full"
+                              "edit"
                             ]
                           },
-                          "limit": {
-                            "type": "integer",
-                            "minimum": 1,
-                            "maximum": 1000
-                          },
-                          "cursor": {
-                            "type": "string"
-                          },
-                          "textLimit": {
-                            "type": "integer",
-                            "minimum": 0
+                          {
+                            "type": "object",
+                            "properties": {
+                              "rootId": {
+                                "oneOf": [
+                                  {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "depth": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "ids": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "A block id, or \"$\" plus the ref of a block an earlier command created."
+                                }
+                              },
+                              "detail": {
+                                "enum": [
+                                  "outline",
+                                  "full"
+                                ]
+                              },
+                              "limit": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 1000
+                              },
+                              "cursor": {
+                                "type": "string"
+                              },
+                              "textLimit": {
+                                "type": "integer",
+                                "minimum": 0
+                              }
+                            },
+                            "required": [],
+                            "additionalProperties": false
                           }
-                        },
-                        "required": [],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
@@ -23507,6 +24182,9 @@
                               },
                               "view": {
                                 "type": "object"
+                              },
+                              "editHint": {
+                                "type": "string"
                               },
                               "documents": {
                                 "type": "array",
@@ -23974,7 +24652,7 @@
                 },
                 {
                   "name": "blok_execute",
-                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
+                  "description": "Run a batch of commands. Either all of them land or none do. Use block ids from blok_read. To add several text blocks at once (headings, paragraphs, lists, code), use one markdown.insert. The schema has the full arguments for block.convert, block.delete, block.insert, block.move, doc.setIcon, doc.setTitle, markdown.insert, text.format, text.replace, toggle.wrap. Call blok_describe for any other command's arguments. Its result lists the changed blocks with their data as they now read, so you can check your work without blok_read.",
                   "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -24420,6 +25098,86 @@
                                     "with"
                                   ],
                                   "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "args"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "const": "toggle.wrap"
+                                },
+                                "args": {
+                                  "type": "object",
+                                  "required": [
+                                    "title",
+                                    "from"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "title": {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    "from": {
+                                      "type": "array",
+                                      "minItems": 1,
+                                      "items": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "parentId": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ],
+                                      "description": "Parent block id. Omit or null for the document root."
+                                    },
+                                    "position": {
+                                      "description": "Where the new block goes among its siblings. Default: the end.",
+                                      "oneOf": [
+                                        {
+                                          "enum": [
+                                            "start",
+                                            "end"
+                                          ]
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "before"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "before": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "type": "object",
+                                          "required": [
+                                            "after"
+                                          ],
+                                          "additionalProperties": false,
+                                          "properties": {
+                                            "after": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "ref": {
+                                  "type": "string"
                                 }
                               },
                               "required": [
@@ -25248,6 +26006,48 @@
                       "required": false
                     }
                   ]
+                },
+                {
+                  "name": "diagram",
+                  "description": "Diagram",
+                  "arguments": [
+                    {
+                      "name": "documentId",
+                      "description": "The Blok document to work on. Without it, blok_open lists the documents to choose from.",
+                      "required": false
+                    },
+                    {
+                      "name": "selection",
+                      "description": "The selected text, word for word.",
+                      "required": false
+                    },
+                    {
+                      "name": "blockId",
+                      "description": "The block the selected text is in.",
+                      "required": false
+                    }
+                  ]
+                },
+                {
+                  "name": "asciiDiagram",
+                  "description": "ASCII diagram",
+                  "arguments": [
+                    {
+                      "name": "documentId",
+                      "description": "The Blok document to work on. Without it, blok_open lists the documents to choose from.",
+                      "required": false
+                    },
+                    {
+                      "name": "selection",
+                      "description": "The selected text, word for word.",
+                      "required": false
+                    },
+                    {
+                      "name": "blockId",
+                      "description": "The block the selected text is in.",
+                      "required": false
+                    }
+                  ]
                 }
               ]
             },
@@ -25444,6 +26244,48 @@
                     {
                       "name": "blockId",
                       "description": "The block where the user is.",
+                      "required": false
+                    }
+                  ]
+                },
+                {
+                  "name": "diagram",
+                  "description": "Diagram",
+                  "arguments": [
+                    {
+                      "name": "documentId",
+                      "description": "The Blok document to work on. Without it, blok_open lists the documents to choose from.",
+                      "required": false
+                    },
+                    {
+                      "name": "selection",
+                      "description": "The selected text, word for word.",
+                      "required": false
+                    },
+                    {
+                      "name": "blockId",
+                      "description": "The block the selected text is in.",
+                      "required": false
+                    }
+                  ]
+                },
+                {
+                  "name": "asciiDiagram",
+                  "description": "ASCII diagram",
+                  "arguments": [
+                    {
+                      "name": "documentId",
+                      "description": "The Blok document to work on. Without it, blok_open lists the documents to choose from.",
+                      "required": false
+                    },
+                    {
+                      "name": "selection",
+                      "description": "The selected text, word for word.",
+                      "required": false
+                    },
+                    {
+                      "name": "blockId",
+                      "description": "The block the selected text is in.",
                       "required": false
                     }
                   ]
@@ -27304,7 +28146,7 @@
                 "name": "blok-mcp",
                 "version": "${version}"
               },
-              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
+              "instructions": "How to write rich text in Blok:\nRich text is a list of segments: { text, marks? } or { embed, marks? }. A plain string is plain text, HTML tags included.\nMarks: bold, italic, underline, strikethrough, code, sup, sub, highlight, color, background, link, annotation, and tag:<name> for a custom inline tool. sup and sub cannot share a run.\nhighlight alone is stored as background \"yellow\"; with a background, as that background. color and background take a preset: \"gray\", \"brown\", \"orange\", \"yellow\", \"green\", \"blue\", \"purple\", \"pink\", \"red\". Hex, rgb and hsl are stored as the nearest preset. A CSS colour name is lowercased and kept, and so is var(--name). Other syntaxes (oklch, lab, hwb, color()) are dropped, as are a transparent colour and a white or dark-grey page background.\nA link needs href. With no target or rel it gets target \"_blank\" and rel \"nofollow\"; an \"#anchor\" href gets target \"_self\". A target or rel you give is kept, but in the editor a host link config replaces both.\nEmbeds: { equation: { expression } } is inline LaTeX; { page: { id } } mentions a page: id is the pageId in a page block's data, not the block id.\ntext.format with unset [\"*\"] clears every mark; \"tag:*\" clears every custom mark.\nmarkdown.insert cannot write underline, sup, sub, highlight or colours: insert the text, then use text.format.\n\nRules for editing a Blok document:\n- Call blok_read when you need blocks, text or data you do not have. Address blocks by the ids it returns.\n- Rich text is segments, not Markdown and not HTML. To add Markdown, use the markdown.insert command.\n- When the blok_execute schema lists a command's full arguments, use them. Otherwise call blok_describe with { command } before using it for the first time. Call it with { tool } for a block type's data.\n- Someone may be typing in the document at the same time, so its text can change between your calls.\n- On a STALE error, call blok_read again and retry with fresh ids and text.\n- A CORRECTED warning means Blok changed your command. Check the result is what you meant.\n- Change only the blocks the request is about. To add something, insert a new block; do not convert or rewrite a nearby block to get it.\n- Put related edits in one blok_execute call. For a toggle use toggle.wrap with {title, from} when available. To wrap sibling blocks in another container, insert the container before the first selected block with a ref, then block.move the existing siblings into it in document order in the same batch. Moving a parent carries its children.\n- For a partial text edit, use text.replace on the selected range. Preserve the surrounding text and formatting.\n- To edit a known page, use blok_open with write: true and view: \"edit\". Use the returned block ids and revision in a single blok_execute with expectRevision. Read further when a needed block or text is missing or truncated. Check the receipt for changes and warnings.\n- A page block's data.pageId is the id of its sub-page document; open it with blok_open to write inside it."
             },
             "jsonrpc": "2.0",
             "id": 1

@@ -64,7 +64,7 @@ export class BlocksAPI extends Module {
       delete: (index?: number, setCaret?: boolean): Promise<void> => this.delete(index, setCaret),
       move: (toIndex: number, fromIndex?: number): void => this.move(toIndex, fromIndex),
       getBlockByIndex: (index: number): BlockAPIInterface | undefined => this.getBlockByIndex(index),
-      getById: (id: string): BlockAPIInterface | null => this.getById(id),
+      getById: (id, options): BlockAPIInterface | null => this.getById(id, options),
       getCurrentBlockIndex: (): number => this.getCurrentBlockIndex(),
       getBlockIndex: (id: string): number | undefined => this.getBlockIndex(id),
       getBlocksCount: (): number => this.getBlocksCount(),
@@ -160,11 +160,11 @@ export class BlocksAPI extends Module {
    * Returns BlockAPI object by Block id
    * @param id - id of block to get
    */
-  public getById(id: string): BlockAPIInterface | null {
+  public getById(id: string, options?: { warnIfMissing?: boolean }): BlockAPIInterface | null {
     const block = this.Blok.BlockManager.getBlockById(id);
 
     if (block === undefined) {
-      logLabeled('There is no block with id `' + id + '`', 'warn');
+      if (options?.warnIfMissing !== false) logLabeled('There is no block with id `' + id + '`', 'warn');
 
       return null;
     }

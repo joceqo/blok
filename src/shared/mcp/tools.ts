@@ -76,6 +76,7 @@ export const listMcpTools = (
       name: 'blok_open',
       description: [
         'Opens a Blok document and returns a handle for blok_read, blok_describe, blok_execute and blok_close.',
+        'Use documentId directly when given an id. If a query returns supported: false, this source cannot list or search. Open the supplied id directly or ask for the page id.',
         'Called without documentId, it opens a document only when exactly one fits: with no query, the only document there is; with a query, the one document whose id or title equals query (case and outer spaces ignored).',
         'Then it returns that documentId and title. Otherwise it opens nothing and returns the documents to choose from, listed the way blok_list_documents lists them; open one by its documentId.',
         'In stored mode an unknown documentId opens a new, empty document (exists: false), so pass only ids you were given or saw listed.',
@@ -84,7 +85,7 @@ export const listMcpTools = (
         'mode "auto" joins the live room when one is configured, else edits the stored document.',
         'Pass write: true if you will edit; a read-only handle refuses blok_execute.',
         'unavailableCommands names the blok_execute commands this handle refuses, if any; do not send them.',
-        'Pass view with blok_read arguments, e.g. view: {}, to get the document back in the same call.',
+        'For edits pass write: true and view: "edit" together to get ids, text and revision immediately. For a custom read pass a blok_read arguments object.',
         `A handle expires after ${idleDuration} without a call; then open again.`,
         'Write rich text with commands such as text.format or markdown.insert. Never put Markdown or HTML into block data.',
       ].join(' '),
@@ -96,7 +97,7 @@ export const listMcpTools = (
           query: { type: 'string', maxLength: 200, description: 'Without documentId: the exact id or title of the document to open.' },
           mode: { enum: ['auto', 'live', 'stored'], default: 'auto' },
           write: { type: 'boolean', default: false },
-          view: readArguments(core),
+          view: { anyOf: [{ type: 'string', enum: ['edit'] }, readArguments(core)] },
         },
       },
       outputSchema: orError({
@@ -122,6 +123,7 @@ export const listMcpTools = (
             },
           },
           view: { type: 'object' },
+          editHint: { type: 'string' },
           documents: DOCUMENTS_SCHEMA,
           nextCursor: { type: ['string', 'null'] },
           supported: { type: 'boolean' },

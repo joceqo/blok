@@ -91,7 +91,9 @@ describe('ScrollLocker', () => {
     locker.lock();
 
     expect(document.body).toHaveAttribute('data-blok-scroll-locked-hard', 'true');
-    expect(document.documentElement?.style.getPropertyValue('--window-scroll-offset')).toBe(`${storedScroll}px`);
+    // Written straight onto the body. A custom property on <html> would be
+    // inherited, restyling every element in the document just to carry a number.
+    expect(document.body.style.top).toBe(`-${storedScroll}px`);
 
     locker.unlock();
 

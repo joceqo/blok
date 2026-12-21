@@ -73,6 +73,7 @@ export const createActionContext = (state: PlanState, block: SnapBlock | undefin
     ...(block !== undefined && { block: {
       id: block.id, type: block.type, data: cloneRecord(block.data), children: [...block.content],
     } }),
+    childrenOf: parentId => [...state.draft.childrenOf(parentId)],
     read: id => {
       const found = state.draft.get(id);
 

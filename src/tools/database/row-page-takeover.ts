@@ -50,9 +50,8 @@ const pageHash = (id: string): string => `#${encodeURIComponent(id)}?full`;
 const urlWithout = (): string => `${window.location.pathname}${window.location.search}`;
 
 class PageTakeover {
-  private marked: HTMLElement[] = [];
-  /** Holders this takeover took the controls from; one that had none already keeps it. */
-  private controlsTaken: HTMLElement[] = [];
+  /** A nested full page only releases attributes it added itself. */
+  private marked: Array<{ element: HTMLElement; attribute: string }> = [];
   private header: HTMLElement | null = null;
   private hash: string | null = null;
   private pushed = false;
@@ -60,7 +59,7 @@ class PageTakeover {
   constructor(private readonly wrapper: HTMLElement, private readonly marks: TakeoverMarks) {}
 
   public get isOpen(): boolean {
-    return this.marked.length > 0;
+    return this.hash !== null;
   }
 
   public enter(id: string): void {
@@ -68,22 +67,19 @@ class PageTakeover {
     const editor = this.wrapper.closest<HTMLElement>('[data-blok-editor]');
 
     if (editor === null) return;
-    editor.setAttribute(this.marks.editor, '');
-    this.marked.push(editor);
+    this.mark(editor, this.marks.editor);
     // Holders only: a write inside another block's tool would read as its edit.
     editor.querySelectorAll<HTMLElement>(`[${DATA_ATTR.element}]`).forEach((el) => {
       if (!el.contains(this.wrapper)) return;
-      el.setAttribute(this.marks.path, '');
+      this.mark(el, this.marks.path);
       // The page's own blocks keep theirs; the blocks around it are not on the page.
-      if (!el.hasAttribute(DATA_ATTR.noControls)) {
-        el.setAttribute(DATA_ATTR.noControls, '');
-        this.controlsTaken.push(el);
-      }
-      this.marked.push(el);
+      this.mark(el, DATA_ATTR.noControls);
     });
     const target = this.marks.target;
 
-    if (target !== undefined) this.wrapper.closest<HTMLElement>(`[${DATA_ATTR.element}]`)?.setAttribute(target, '');
+    const holder = this.wrapper.closest<HTMLElement>(`[${DATA_ATTR.element}]`);
+
+    if (target !== undefined && holder !== null) this.mark(holder, target);
     const instance = editor.getAttribute('data-blok-instance');
     // A host may mount the page title outside the editor; the instance pairs them.
     const header = instance === null ? null : document.querySelector<HTMLElement>(`[data-blok-page-header][data-blok-instance="${CSS.escape(instance)}"]`);
@@ -123,15 +119,15 @@ class PageTakeover {
     this.hash = null;
   }
 
+  private mark(element: HTMLElement, attribute: string): void {
+    if (element.hasAttribute(attribute)) return;
+    element.setAttribute(attribute, '');
+    this.marked.push({ element, attribute });
+  }
+
   private unmark(): void {
-    this.marked.forEach((el) => {
-      el.removeAttribute(this.marks.editor);
-      el.removeAttribute(this.marks.path);
-      if (this.marks.target !== undefined) el.removeAttribute(this.marks.target);
-    });
-    this.controlsTaken.forEach((el) => el.removeAttribute(DATA_ATTR.noControls));
+    this.marked.forEach(({ element, attribute }) => element.removeAttribute(attribute));
     this.marked = [];
-    this.controlsTaken = [];
     if (this.header !== null) this.header.hidden = false;
     this.header = null;
   }

@@ -43,6 +43,43 @@ describe('mountChildBlocks', () => {
     expect(container.contains(holderB)).toBe(true);
   });
 
+  it('mounts connected loading children without reading a caret for every child', async () => {
+    const { mountChildBlocks } = await import('../../../src/tools/nested-blocks');
+    const redactor = document.createElement('div');
+    redactor.setAttribute('inert', '');
+    const target = createContainer();
+    const children = Array.from({ length: 30 }, (_, index) => ({ holder: createHolder(`row-${index}`) }));
+    redactor.append(target, ...children.map(child => child.holder));
+    document.body.append(redactor);
+    const getSelection = vi.spyOn(window, 'getSelection');
+
+    mountChildBlocks(target, children);
+
+    expect([...target.children]).toEqual(children.map(child => child.holder));
+    expect(getSelection).not.toHaveBeenCalled();
+    getSelection.mockRestore();
+    redactor.remove();
+  });
+
+  it('parks connected rows in an inert destination without reading the selection', async () => {
+    const { mountChildBlocks } = await import('../../../src/tools/nested-blocks');
+    const pool = createContainer();
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute('inert', '');
+    wrapper.append(pool);
+    const holder = createHolder('row');
+    document.body.append(wrapper, holder);
+    const getSelection = vi.spyOn(window, 'getSelection');
+    try {
+      mountChildBlocks(pool, [{ holder }]);
+      expect(holder.parentElement).toBe(pool);
+      expect(getSelection).not.toHaveBeenCalled();
+    } finally {
+      getSelection.mockRestore();
+      wrapper.remove();
+    }
+  });
+
   it('should skip children already mounted in the same container', async () => {
     const { mountChildBlocks } = await import('../../../src/tools/nested-blocks');
 

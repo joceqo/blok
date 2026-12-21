@@ -4,6 +4,8 @@ import type { AgentModelRequest, AgentModelResponse, AgentModelStreamEvent } fro
 import { ensureBlokBundleBuilt } from '../helpers/ensure-build';
 import { expect, gotoTestPage, test } from '../helpers/shared-page';
 
+import { dragBetweenCharacters } from '../helpers/text-drag';
+
 const HOLDER_ID = 'blok';
 
 /** Whether a code block's preview area shows a rendered formula or diagram. */
@@ -25,6 +27,7 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 /** One model call the test drives: stream events into it, then answer it. */
 interface LiveCall {
+  prompt: string;
   emit(event: AgentModelStreamEvent): void;
   finish(response: AgentModelResponse): void;
 }
@@ -71,7 +74,7 @@ const setup = async (page: Page, more: Array<Record<string, unknown>> = []): Pro
           model: (request: AgentModelRequest) => new Promise<AgentModelResponse>((resolve, reject) => {
             // Stop must settle the call, or the run never reports it stopped.
             request.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
-            window.liveCalls?.push({ emit: (event) => request.onStream?.(event), finish: resolve });
+            window.liveCalls?.push({ prompt: typeof request.messages[0]?.content === 'string' ? request.messages[0].content : '', emit: (event) => request.onStream?.(event), finish: resolve });
           }),
         },
       },
@@ -157,6 +160,17 @@ const settledBar = async (page: Page): Promise<void> => {
     .map((animation) => animation.finished.catch(() => undefined))));
 };
 
+async function selectWholeBlocks(page: Page, first: Locator): Promise<void> {
+  const second = page.locator('[data-blok-id="p2"] [contenteditable=true]').first();
+  await dragBetweenCharacters(page,{editable:first,offset:1},{editable:second,offset:3});
+  const toolbar = page.getByTestId('inline-toolbar').getByTestId('popover-container');
+  await expect(toolbar).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(toolbar).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-blok-selected=true]')).toHaveCount(2);
+}
+
 test.describe('Ask AI live edits', () => {
   test.beforeAll(() => {
     ensureBlokBundleBuilt();
@@ -171,6 +185,83 @@ test.describe('Ask AI live edits', () => {
   test.afterEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: null });
     await page.evaluate(() => document.getElementById('host-utility')?.remove());
+  });
+
+  for (const gesture of ['shorten','wrap','clarify'] as const) {
+    test(`measures and undoes one assistant batch for ${gesture}`, async ({page}, info) => {
+      const first = page.locator('[data-blok-id="p1"] [contenteditable=true]').first();
+      if (gesture === 'wrap') {
+        await selectWholeBlocks(page,first);
+      } else if (gesture === 'shorten') {
+        await first.evaluate(element => {
+          const node = element.firstChild;
+          const selection = getSelection();
+          if (!node || !selection) throw new Error('Missing editable text');
+          const range = document.createRange();
+          range.setStart(node,4);
+          range.setEnd(node,15);
+          selection.removeAllRanges();
+          selection.addRange(range);
+        });
+      }
+      await page.evaluate(action => {
+        document.addEventListener('blok:agent-timing', event => {
+          document.body.dataset.agentTiming = JSON.stringify((event as CustomEvent).detail);
+        },{once:true});
+        delete document.body.dataset.agentTiming;
+        window.blokInstance?.agent.openAssistant({prompt:action});
+      },gesture);
+      await waitForCall(page,1);
+      const prompt = await page.evaluate(()=>window.liveCalls?.[0].prompt ?? '');
+      const replace = (id:string,range:Record<string, unknown>,value:string) => ({ name:'text.replace',args:{ id,range,with:value } });
+      const input: Record<string,unknown> = gesture === 'wrap'
+        ? JSON.parse(prompt.split('apply this batch: ')[1].split('\n')[0].replace('"text":"…"','"text":"Details"')) as Record<string,unknown>
+        : {commands:gesture === 'shorten'
+          ? [replace('p1',JSON.parse(prompt.split('Selected range: ')[1].split('\n')[0]) as Record<string,unknown>,'red')]
+          : [replace('p1',{find:'The quick brown fox'},'A fox'),replace('p2',{find:'Second'},'Next step')]};
+      await emit(page,0,{type:'tool_start',index:0,id:'edit',name:'blok_execute'});
+      await emit(page,0,{type:'tool_input',index:0,json:JSON.stringify(input)});
+      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+      await finish(page,0,toolUse('edit',input));
+      await waitForCall(page,2);
+      await finish(page,1,endTurn('Done.'));
+      await expect.poll(()=>page.evaluate(()=>document.body.dataset.agentTiming)).toBeTruthy();
+      const timing = await page.evaluate(()=>JSON.parse(document.body.dataset.agentTiming ?? '{}') as Record<string,number|string>);
+      expect(timing).toMatchObject({status:'done',toolCalls:1,failedTools:0});
+      expect(timing.firstCommitMs).toBeGreaterThan(0);
+      expect(timing.firstVisibleMs).toBeGreaterThan(0);
+      await info.attach('timing',{body:JSON.stringify(timing),contentType:'application/json'});
+      const blocks = await page.evaluate(async ()=>(await window.blokInstance?.save())?.blocks);
+      const actual = gesture === 'wrap' ? blocks?.find(block=>block.type === 'toggle')?.content : await savedTexts(page);
+      const expected = { wrap: ['p1','p2'], shorten: ['The red fox','Second'], clarify: ['A fox','Next step'] };
+      expect(actual).toEqual(expected[gesture]);
+      await page.getByRole('button',{name:'Keep',exact:true}).click();
+      await page.keyboard.press(`${MOD}+z`);
+      await expect.poll(()=>savedTexts(page)).toEqual(ORIGINAL);
+    });
+  }
+
+  test('animates a committed move and keeps focus with a user who resumed editing', async ({ page }) => {
+    await ask(page, 'Second', 'Move the second paragraph before the first.');
+    const input = {commands:[{name:'block.move',args:{id:'p2',position:{before:'p1'}}}]};
+    await page.evaluate(() => {
+      const original = Element.prototype.animate;
+      const block = document.querySelector<HTMLElement>('[data-blok-id="p2"]');
+      if (!block) throw new Error('Missing second block');
+      block.animate = function(frames, options) {
+        block.dataset.moveFrames = JSON.stringify(frames);
+        return original.call(this, frames, options);
+      };
+    });
+    await finish(page,0,toolUse('move',input));
+    await waitForCall(page,2);
+    const first = page.locator('[data-blok-id="p1"] [contenteditable=true]').first();
+    await first.focus();
+    await finish(page,1,endTurn('Moved.'));
+    await expect(page.getByRole('button',{name:'Keep',exact:true})).toBeVisible();
+    await expect(first).toBeFocused();
+    expect(await savedTexts(page)).toEqual(['Second','The quick brown fox']);
+    await expect(page.locator('[data-blok-id="p2"]')).toHaveAttribute('data-move-frames',/translate/);
   });
 
   test('words appear in the page before the batch commits', async ({ page }) => {

@@ -7,8 +7,10 @@ import * as Icons from '../../../../src/components/icons';
  * unfocusable in IE/legacy-Edge (focusable="false").
  */
 describe('icon accessibility attributes', () => {
+  // `Icon<Name><size>` only: the module also exports bare `d` attributes (libraryIconPath,
+  // inboxIconPath) that the shell draws inside its own <svg> root, which carries the attributes.
   const iconEntries = Object.entries<unknown>(Icons).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string'
+    (entry): entry is [string, string] => entry[0].startsWith('Icon') && typeof entry[1] === 'string'
   );
 
   it('exports at least one icon string', () => {

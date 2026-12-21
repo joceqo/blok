@@ -1,0 +1,85 @@
+/*
+ * Les pages d'un jour : sous le mini-calendrier, et dans la fenêtre « Journée »
+ * d'un @date. Une seule liste, deux surfaces.
+ *
+ * Les os sont ceux des menus (jetons --blok-menu-*) : ligne de 28, boîte
+ * d'icône de 20, 8 entre la plaque et son contenu. Le bord du contenu, lui, est
+ * celui de la surface : l'icône s'aligne sur le libellé du groupe et sur le
+ * titre du jour, et la plaque de survol déborde de 8 de chaque côté.
+ */
+[data-day-pages] { display: flex; flex-direction: column; min-width: 0; }
+[data-day-pages] ul { display: flex; flex-direction: column; gap: var(--blok-menu-row-gap); margin: 0; padding: 0; list-style: none; }
+[data-day-pages] li { min-width: 0; }
+[data-day-pages] li[hidden] { display: none; }
+
+/* Un libellé de 12/16 a 2px de demi-interligne : les marges les retirent, pour que le texte tombe sur le nombre. */
+[data-day-pages-label] {
+  margin: calc(var(--blok-menu-label-top) - 2px) 0 calc(var(--blok-menu-label-gap) - 2px);
+  padding-inline: var(--blok-menu-plate-pad);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--desktop-muted); font-size: 12px; font-weight: 500; line-height: 16px;
+}
+[data-day-pages-group] + [data-day-pages-group] > [data-day-pages-label] { margin-top: calc(var(--blok-menu-line-label) - 2px); }
+/* Sans libellé, les deux listes se suivent comme une seule. */
+[data-day-pages-group] + [data-day-pages-group] > ul:first-child { margin-top: var(--blok-menu-row-gap); }
+
+[data-day-page-row], [data-day-create], [data-day-pages-more] {
+  display: flex; align-items: center; gap: var(--blok-menu-icon-gap);
+  box-sizing: border-box; width: 100%; min-width: 0; height: var(--blok-menu-row);
+  margin: 0; padding: 0 var(--blok-menu-plate-pad);
+  border: 0; border-radius: var(--blok-radius-control); background: transparent;
+  color: var(--desktop-ink); font: inherit; font-size: 14px; line-height: 20px; text-align: start; cursor: pointer;
+}
+:is([data-day-page-row], [data-day-create], [data-day-pages-more]):hover { background: var(--desktop-hover); }
+:is([data-day-page-row], [data-day-create], [data-day-pages-more]):focus-visible { outline: 2px solid var(--desktop-focus-ring); outline-offset: -2px; }
+ul + :is([data-day-create], [data-day-pages-more]) { margin-top: var(--blok-menu-row-gap); }
+
+/* L'icône garde toute son encre, quelle que soit la couleur du texte à côté. */
+[data-day-page-icon] {
+  display: grid; place-items: center; flex: none;
+  width: var(--blok-menu-icon-box); height: var(--blok-menu-icon-box);
+  color: var(--desktop-ink); font-size: 16px; line-height: 1;
+}
+[data-day-page-icon] svg { display: block; width: var(--blok-menu-icon-box); height: var(--blok-menu-icon-box); }
+[data-day-page-title] { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+[data-day-page-reason] {
+  flex: none; max-width: 45%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--desktop-muted); font-size: 12px; line-height: 16px;
+}
+[data-day-create] [data-day-page-title] { color: var(--desktop-muted); }
+/* « Afficher les N autres » commence là où commencent les titres. */
+[data-day-pages-more] {
+  padding-inline-start: calc(var(--blok-menu-plate-pad) + var(--blok-menu-icon-box) + var(--blok-menu-icon-gap));
+  color: var(--desktop-muted); font-size: 12px;
+}
+
+/* Vide, en chargement ou en erreur : une ligne, de la hauteur d'une ligne de page. */
+[data-day-pages-empty], [data-day-pages-loading] {
+  display: flex; align-items: center; min-height: var(--blok-menu-row);
+  margin: 0; padding-inline: var(--blok-menu-plate-pad);
+  color: var(--desktop-muted); font-size: 13px; line-height: 20px;
+}
+
+/* Sous le mini-calendrier. Les plaques tombent sur celles de la liste des agendas, juste en dessous. */
+[data-calendar-day-pages] {
+  min-width: 0;
+  padding: var(--blok-menu-line-clear) var(--blok-menu-plate-pad) var(--blok-menu-plate-pad);
+  color: var(--desktop-ink);
+}
+[data-day-pages-heading] {
+  display: flex; align-items: center; min-height: var(--blok-menu-row);
+  margin: 0; padding-inline: var(--blok-menu-plate-pad);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-size: 13px; font-weight: 600; line-height: 20px;
+}
+/* Le panneau est étroit et ses voisins sont en 12 : les titres y perdent un point. */
+[data-calendar-day-pages] :is([data-day-page-row], [data-day-create]) { font-size: 13px; }
+/* Pendant qu'un autre jour charge, la liste reste : elle ne répond plus, sans changer de taille ni d'encre. */
+[data-calendar-day-pages] [aria-busy='true'] { pointer-events: none; }
+
+/* La fenêtre « Journée ». Le titre est à 22 du bord : les icônes s'y alignent. */
+[data-navigation-dialog][data-day-dialog-surface] { width: min(440px, 100%); }
+[data-day-dialog] {
+  min-height: 0; overflow-y: auto;
+  padding: 0 calc(22px - var(--blok-menu-plate-pad)) calc(22px - var(--blok-menu-plate-pad));
+}

@@ -32,6 +32,19 @@ describe('describeContract', () => {
     expect(describeContract(contract, { command: 'block.insert' })).not.toHaveProperty('command.preconditions');
   });
 
+  it('the index says how many tools and commands it holds, so a caller never counts them by hand', () => {
+    // Without this an agent writing about the surface greps the repository for a number the
+    // server already has — and the hand count it settles for goes stale on the next release.
+    const slice = describeContract(contract);
+
+    expect('index' in slice && slice.index.counts).toEqual({
+      tools: 'index' in slice ? slice.index.tools.length : 0,
+      commands: 'index' in slice ? slice.index.commands.length : 0,
+    });
+    expect('index' in slice && slice.index.counts.tools).toBeGreaterThan(0);
+    expect('index' in slice && slice.index.counts.commands).toBeGreaterThan(0);
+  });
+
   it('the index marks each command this runtime refuses, with the reason the refusal gives', () => {
     const slice = describeContract(contract);
     const listed = 'index' in slice ? slice.index.commands : [];
